@@ -19,10 +19,10 @@ A picture that has a `.tiles` beside it opens in the editor for sprites, which t
 
 - **What is drawn stays in the tile where it began** (⇧I). Filling, mirroring and the wand do too, and
   *Move* moves what is in one tile. Turn it off for a tree that is two tiles tall.
-- **⇧T has a tile go on in itself**: what leaves on the right comes in on the left. The corner shows it
-  three by three, so that every seam is seen while it is drawn. *Move* then goes around too, which
-  brings the seam to the middle.
-- **A tile that moves plays in the corner**, whichever of its pictures is drawn.
+- **⇧T has a tile go on in itself**: what leaves on the right comes in on the left. The preview
+  under the palette shows it three by three, so that every seam is seen while it is drawn. *Move* then
+  goes around too, which brings the seam to the middle.
+- **A tile that moves plays in the preview**, whichever of its pictures is drawn.
 - **Select takes whole tiles**, and what is pulled goes from tile to tile.
 
 The button with tiles in the band over the canvas goes to what is known of them, and the pencil there
