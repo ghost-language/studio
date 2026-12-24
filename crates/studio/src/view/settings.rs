@@ -11,9 +11,7 @@ use rune::{
     text,
 };
 use rune_kit::syntax::Syntax;
-use rune_kit::{
-    Button, ButtonVariant, Dialog, SegmentedControl, Select, SelectOption, Switch, TextInput,
-};
+use rune_kit::{Button, ButtonVariant, Dialog, SegmentedControl, Select, SelectOption, TextInput};
 use studio_core::{Letters, shown};
 
 use crate::commands::Command;
@@ -270,16 +268,11 @@ fn part(name: &str, look: &Look, it: El) -> El {
 }
 
 fn switch(name: &str, is_on: bool, look: &Look, act: impl Fn(&mut Studio) + 'static) -> El {
-    Switch::new(is_on)
-        .label(name)
-        .hide_label()
-        .track_on_color(Color::srgb(GREEN[1]))
-        .on_toggle(move |studio: &mut Studio| {
-            act(studio);
-            studio.keep_settings();
-        })
-        .build(&look.kit)
-        .key(format!("switch {name}"))
+    let act = move |studio: &mut Studio| {
+        act(studio);
+        studio.keep_settings();
+    };
+    look.switch(is_on, name, act).key(format!("switch {name}"))
 }
 
 fn button(

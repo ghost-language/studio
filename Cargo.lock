@@ -1221,6 +1221,9 @@ name = "studio-core"
 version = "0.1.0"
 dependencies = [
  "ghost-lang",
+ "rune-codecs",
+ "rune-deflate",
+ "rune-json",
 ]
 
 [[package]]

@@ -4,6 +4,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+use crate::sprite::ENDING;
+
 /// A folder with more files than this isn't a game, and listing them all takes too long.
 const MOST_FILES: usize = 20_000;
 
@@ -34,7 +36,7 @@ impl Kind {
         let end = name.rsplit_once('.').map(|(_, end)| end.to_ascii_lowercase());
         match end.as_deref() {
             Some("gs") => Kind::Code,
-            Some("png" | "jpg" | "jpeg" | "gif") => Kind::Picture,
+            Some("png" | "jpg" | "jpeg" | "gif" | "sprite") => Kind::Picture,
             Some("wav" | "ogg" | "mp3") => Kind::Sound,
             Some("json" | "tmj") => Kind::Data,
             _ => Kind::Other,
@@ -82,6 +84,7 @@ impl File {
         let end = self.name().rsplit_once('.').map(|(_, end)| end.to_ascii_lowercase());
         match (self.kind, end.as_deref()) {
             (Kind::Code, _) => "Ghost code",
+            (Kind::Picture, Some(ENDING)) => "Sprite",
             (Kind::Picture, _) => "Picture",
             (Kind::Sound, _) => "Sound",
             (Kind::Data, _) => "Data",
@@ -89,6 +92,16 @@ impl File {
             (Kind::Other, Some("wgsl" | "glsl")) => "Shader",
             (Kind::Other, _) => "File",
         }
+    }
+
+    /// Whether it is a sprite with its layers and frames.
+    pub fn is_sprite(&self) -> bool {
+        self.what() == "Sprite"
+    }
+
+    /// Whether it is a PNG, which can be drawn on as well.
+    pub fn is_png(&self) -> bool {
+        self.kind == Kind::Picture && self.path.to_ascii_lowercase().ends_with(".png")
     }
 
     /// Whether it is Markdown, which is shown as a page.

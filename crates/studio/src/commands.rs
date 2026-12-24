@@ -4,6 +4,7 @@
 use rune::{Icon, Key, KeyEvent, Tx};
 use rune_kit::MenuItem;
 
+use crate::act::{self, Act};
 use crate::files::Content;
 use crate::icons;
 use crate::live::Live;
@@ -16,7 +17,10 @@ pub enum Command {
     Stop,
     /// Writes what was changed in the running game into its program.
     Keep,
+    /// Saves the sprite that is seen.
+    Save,
     New,
+    NewSprite,
     Open,
     Find,
     CloseFile,
@@ -32,17 +36,21 @@ pub enum Command {
     OpenOutside,
     Theme,
     Settings,
+    /// Something that is done to the sprite that is seen.
+    Sprite(Act),
 }
 
 use Command::*;
 
 impl Command {
-    /// Every one, in the order they are listed.
-    pub const ALL: [Command; 19] = [
+    /// Every one of the app itself, in the order they are listed.
+    const OWN: [Command; 21] = [
         Play,
         Stop,
+        Save,
         Keep,
         New,
+        NewSprite,
         Open,
         Find,
         CloseFile,
@@ -60,6 +68,11 @@ impl Command {
         Settings,
     ];
 
+    /// Every one, in the order they are listed.
+    pub fn all() -> impl Iterator<Item = Command> {
+        Command::OWN.into_iter().chain(act::ALL.iter().map(|it| Sprite(it.0)))
+    }
+
     /// What it is called. Some do the opposite when they are used again.
     pub fn name(self, studio: &Studio) -> &'static str {
         let either = |is: bool, one, other| if is { one } else { other };
@@ -67,6 +80,9 @@ impl Command {
             Play => either(studio.is_running(), "Play again", "Play"),
             Stop => "Stop",
             Keep => "Keep the changes in the code",
+            Save => "Save the sprite",
+            NewSprite => "New sprite…",
+            Sprite(act) => act.title(),
             New => "New game…",
             Open => "Open a game…",
             Find => "Find a file or a command",
@@ -106,6 +122,9 @@ impl Command {
             LastFile => "Previous file",
             Stop => "Stop",
             Keep => "Keep the changes in the code",
+            Save => "Save the sprite",
+            NewSprite => "New sprite",
+            Sprite(act) => act.title(),
             Find => "Find a file or a command",
             ReadAgain => "Read the folder again",
             ShowFolder => "Show the folder",
@@ -117,7 +136,9 @@ impl Command {
         match self {
             Play => &icons::PLAY,
             Stop => &icons::STOP,
-            Keep => &icons::SAVE,
+            Save | Keep => &icons::SAVE,
+            NewSprite => &icons::PENCIL,
+            Sprite(act) => act.icon(),
             New => &icons::NEW,
             Open => &icons::FOLDER_OPEN,
             Find => &icons::SEARCH,
@@ -156,14 +177,20 @@ impl Command {
             OpenClosed => return Some(('t', true)),
             NextFile => '\t',
             LastFile => return Some(('\t', true)),
-            Keep => 's',
-            ShowFolder | OpenOutside | Theme => return None,
+            // Only one of them has something to do, mostly.
+            Save | Keep => 's',
+            NewSprite => return Some(('n', true)),
+            // Its keys are in the list of what can be done to one.
+            Sprite(_) | ShowFolder | OpenOutside | Theme => return None,
         };
         Some((key, false))
     }
 
     /// How its key is written.
     pub fn keys(self) -> Option<String> {
+        if let Sprite(act) = self {
+            return act.keys();
+        }
         let (key, is_shifted) = self.key()?;
         if key == '\t' {
             let (control, shift) =
@@ -179,8 +206,8 @@ impl Command {
         })
     }
 
-    /// The one that a key does.
-    pub fn of(event: &KeyEvent) -> Option<Command> {
+    /// The one that a key does. If there are two, it is the one that has something to do.
+    pub fn of(event: &KeyEvent, studio: &Studio) -> Option<Command> {
         let is_it = |command: &Command| {
             command.key().is_some_and(|(key, is_shifted)| {
                 let is_it = match key {
@@ -190,15 +217,23 @@ impl Command {
                 is_it && event.mods.shift == is_shifted
             })
         };
-        Command::ALL.into_iter().find(is_it)
+        let mut those = Command::OWN.into_iter().filter(is_it);
+        let first = those.next()?;
+        Some(if first.can(studio) {
+            first
+        } else {
+            those.find(|it| it.can(studio)).unwrap_or(first)
+        })
     }
 
     /// Whether it does anything now.
     pub fn can(self, studio: &Studio) -> bool {
         match self {
-            Play | ReadAgain | ShowFolder => studio.project.is_some(),
+            Play | ReadAgain | ShowFolder | NewSprite => studio.project.is_some(),
             Stop => studio.is_running(),
             Keep => studio.live.as_ref().is_some_and(Live::has_unkept),
+            Save => studio.is_changed(),
+            Sprite(act) => act.can(studio),
             CloseFile => studio.opened().is_some(),
             OpenClosed => studio.tabs.has_closed(),
             NextFile | LastFile => studio.tabs.all().len() > 1,
@@ -219,7 +254,10 @@ impl Command {
         match self {
             Play => studio.play(),
             Stop => studio.stop(),
+            Save => studio.save_shown(),
             Keep => studio.keep(None),
+            NewSprite => studio.show_over(Some(Over::NewSprite), tx),
+            Sprite(act) => act.run(studio, tx),
             New => studio.show_over(Some(Over::NewGame), tx),
             Open => studio.ask_for_project(tx),
             Find => studio.show_over(Some(Over::Palette), tx),

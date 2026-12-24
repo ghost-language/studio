@@ -10,17 +10,21 @@ use rune::{ColorScheme, FileDialogOptions, Key, KeyEvent, PointerPress, TextEdit
 use rune_kit::shell::PaneState;
 use rune_kit::{Hsv, SelectState};
 use studio_core::print::{NoteKind, Output, Place, Said, place_in};
+use studio_core::sprite::{Adjust, Area, Mask, Tool};
 use studio_core::{
-    End, File, Letters, OpenTab, Player, Project, Run, Settings, Side, Start, folders_of, home,
-    new_game, why_not,
+    End, File, Kind, Letters, OpenTab, Player, Project, Run, Settings, Side, Start, folders_of,
+    home, new_game, why_not,
 };
 
+use crate::act;
+use crate::art::{self, Art, Asking, Editor, Popup};
 use crate::camera::Camera;
 use crate::commands::Command;
 use crate::files::{self, Content, Opened};
 use crate::fonts::{self, Use};
 use crate::live::{self, Live};
 use crate::pictures::Pictures;
+use crate::saving::Bar;
 use crate::sound::Sound;
 use crate::tabs::{Shown, Tabs};
 use crate::view::settings::Page;
@@ -52,6 +56,7 @@ pub enum Over {
     /// The list of files and commands.
     Palette,
     NewGame,
+    NewSprite,
     Settings,
 }
 
@@ -91,6 +96,10 @@ pub struct Studio {
     /// What a new game is to start with, and why it can't be made.
     pub start: Start,
     pub no_game: Option<String>,
+    /// The files that are to be closed once it is said what becomes of their changes.
+    pub closing: Option<Vec<String>>,
+    /// How the tools for sprites are set.
+    pub art: Art,
     /// The game that runs, what it printed, and how the last one ended.
     run: Option<Run>,
     pub printed: Output,
@@ -123,7 +132,7 @@ pub struct Studio {
     /// Whether the weights of the letters of code are shown, and of what is printed.
     pub weights: [SelectState; 2],
     /// Where they are kept, and what is there.
-    settings_file: Option<PathBuf>,
+    pub settings_file: Option<PathBuf>,
     kept: Settings,
     /// Whether the window has been told if it is dark.
     is_dressed: bool,
@@ -178,6 +187,8 @@ impl Studio {
             chosen: 0,
             start: Start::Player,
             no_game: None,
+            closing: None,
+            art: Art::default(),
             run: None,
             printed: Output::default(),
             end: None,
@@ -244,13 +255,19 @@ impl Studio {
         }
         // What has just come to rest is drawn once more, and so is a report that was led to: only
         // then is it known how tall it is.
-        led.is_some() | has_heard | is_moving | std::mem::replace(&mut self.was_moving, is_moving)
+        let is_drawn = self.go_on(tx);
+        led.is_some()
+            | is_drawn
+            | has_heard
+            | is_moving
+            | std::mem::replace(&mut self.was_moving, is_moving)
     }
 
     /// Ends what runs, and keeps the settings. The window is closing.
     pub fn close(&mut self) {
         self.run = None;
         self.live = None;
+        self.put_all_aside();
         self.keep_settings();
     }
 
@@ -280,6 +297,7 @@ impl Studio {
     pub fn open_project(&mut self, folder: &Path) {
         match Project::open(folder) {
             Ok(project) => {
+                self.put_all_aside();
                 self.run = None;
                 self.live = None;
                 self.end = None;
@@ -291,22 +309,24 @@ impl Studio {
                 self.settings.remember(&project.folder);
                 self.tabs = Tabs::default();
                 self.folders.clear();
+                let files = project.files.clone();
+                self.project = Some(project);
                 let mut seen = None;
                 for tab in was.iter().filter(|_| is_last) {
-                    let Some(file) = project.files.iter().find(|file| file.path == tab.path) else {
-                        continue;
-                    };
-                    self.tabs.open(Shown::new(files::open(&project, file)));
+                    let file = files.iter().find(|file| file.path == tab.path);
+                    let Some(shown) = file.and_then(|it| self.read_file(it)) else { continue };
+                    self.tabs.open(shown);
                     self.tabs.keep(&tab.path);
                     seen = seen.or(tab.is_shown.then_some(&tab.path));
                 }
                 if let Some(path) = seen {
                     self.tabs.go_to(path);
                 }
-                if let Some(file) = project.files.first().filter(|_| self.tabs.all().is_empty()) {
-                    self.tabs.open(Shown::new(files::open(&project, file)));
+                if let Some(file) = files.first().filter(|_| self.tabs.all().is_empty())
+                    && let Some(shown) = self.read_file(file)
+                {
+                    self.tabs.open(shown);
                 }
-                self.project = Some(project);
                 self.turn_to_shown();
                 self.problem = None;
                 self.tab = Tab::Details;
@@ -569,7 +589,9 @@ impl Studio {
         self.pages_before.clear();
         self.pages_after.clear();
         match over {
-            Some(Over::Palette | Over::NewGame) => tx.focus_when_shown("typed", false),
+            Some(Over::Palette | Over::NewGame | Over::NewSprite) => {
+                tx.focus_when_shown("typed", false)
+            }
             Some(Over::Settings) => {
                 tx.focus_when_shown(self.page.key(), false);
             }
@@ -666,12 +688,17 @@ impl Studio {
             }
             return;
         }
-        let Some(project) = &self.project else { return };
-        let read = (!self.tabs.all().iter().any(|it| it.path() == file.path))
-            .then(|| Shown::new(files::open(project, file)));
+        let is_open = self.tabs.all().iter().any(|it| it.path() == file.path);
+        let read = if is_open { None } else { self.read_file(file) };
         self.leave();
         match read {
-            Some(shown) => self.tabs.open(shown),
+            Some(shown) => {
+                let has_bar = shown.is_changed();
+                self.tabs.open(shown);
+                if has_bar {
+                    self.tabs.keep(&file.path);
+                }
+            }
             None => _ = self.tabs.go_to(&file.path),
         }
         self.problem = None;
@@ -691,7 +718,12 @@ impl Studio {
     }
 
     pub fn close_file(&mut self, path: &str) {
-        self.change_tabs(|tabs| tabs.close(path));
+        self.close_files(vec![path.to_owned()]);
+    }
+
+    /// Closes files, whatever is in them.
+    pub fn close_now(&mut self, paths: &[String]) {
+        self.change_tabs(|tabs| paths.iter().for_each(|it| tabs.close(it)));
     }
 
     /// Closes the file that is seen.
@@ -709,7 +741,7 @@ impl Studio {
     pub fn close_after(&mut self, path: &str) {
         let after = self.tabs.all().iter().skip_while(|shown| shown.path() != path).skip(1);
         let after: Vec<String> = after.map(|shown| shown.path().to_owned()).collect();
-        self.change_tabs(|tabs| after.iter().for_each(|it| tabs.close(it)));
+        self.close_files(after);
     }
 
     pub fn close_all(&mut self) {
@@ -719,7 +751,7 @@ impl Studio {
     fn close_all_but(&mut self, path: Option<&str>) {
         let all = self.tabs.all().iter().map(|shown| shown.path().to_owned());
         let others: Vec<String> = all.filter(|it| Some(&**it) != path).collect();
-        self.change_tabs(|tabs| others.iter().for_each(|it| tabs.close(it)));
+        self.close_files(others);
     }
 
     /// Opens the file again that was closed last, if it is still there.
@@ -728,7 +760,7 @@ impl Studio {
             let is_open = self.tabs.all().iter().any(|shown| shown.path() == path);
             let Some(project) = self.project.as_ref().filter(|_| !is_open) else { continue };
             if let Some(file) = project.files.iter().find(|file| file.path == path) {
-                let shown = Shown::new(files::open(project, file));
+                let Some(shown) = self.read_file(file) else { return };
                 return self.change_tabs(|tabs| tabs.open_again(shown, at));
             }
         }
@@ -746,15 +778,16 @@ impl Studio {
         }
     }
 
-    /// Nothing plays behind another page.
+    /// Nothing plays behind another page, and what isn't saved is safe.
     fn leave(&mut self) {
+        self.put_all_aside();
         if let Some(sound) = self.sound_mut() {
             sound.hold();
         }
     }
 
     /// Gets the rest of the window ready for the file that is seen now.
-    fn turn_to_shown(&mut self) {
+    pub fn turn_to_shown(&mut self) {
         let file = self.opened().map(|opened| opened.file.clone());
         if self.camera().is_none() && self.tab == Tab::Colors {
             self.tab = Tab::Details;
@@ -923,7 +956,10 @@ impl Studio {
 
     /// The keys that work everywhere.
     pub fn on_key(&mut self, key: &KeyEvent, tx: &mut Tx) -> bool {
-        let command = Command::of(key);
+        let command = Command::of(key, self);
+        if self.closing.is_some() {
+            return false;
+        }
         if self.over.is_some() {
             // The key that opened the palette closes it too, and the one that closes a file.
             let is_done = command == Some(Command::Find) && self.over == Some(Over::Palette)
@@ -954,6 +990,9 @@ impl Studio {
             sound.go_to(sound.place() / sound.length().max(f64::MIN_POSITIVE) + step);
             return true;
         }
+        if self.sprite().is_some() && act::on_key(self, key, tx) {
+            return true;
+        }
         self.camera_mut().is_some_and(|camera| preview::on_key(camera, key))
     }
 
@@ -972,6 +1011,29 @@ impl Studio {
         self.live = live::sample();
         self.tab = Tab::Game;
         self.printed.add([Said::read("Loaded the world", false)]);
+    }
+
+    #[cfg(test)]
+    pub fn sample(&mut self) {
+        self.sample_sprite(0);
+    }
+
+    /// Shows a sprite that is in no game, for a picture of the window.
+    fn sample_sprite(&mut self, frame: usize) {
+        let file = File {
+            path: "resources/slime.sprite".to_owned(),
+            kind: Kind::Picture,
+            size: 4_213,
+            changed: None,
+        };
+        let mut editor = Editor::of_file(art::sample());
+        editor.document.go_to_frame(frame);
+        editor.refresh(&self.art);
+        editor.hover = Some([22.5, 9.5]);
+        let content = Content::Sprite(Box::new(editor));
+        self.tabs.open(Shown::new(Opened { file, content }));
+        self.tabs.keep("resources/slime.sprite");
+        self.turn_to_shown();
     }
 
     /// Has a game print something, for a picture of the window. A `^` begins a colour.
@@ -997,6 +1059,58 @@ pub const SCENES: &[Scene] = &[
     ("colors", |studio| {
         studio.show(".png");
         studio.tab = Tab::Colors;
+    }),
+    ("sprite", |studio| studio.sample_sprite(0)),
+    ("sprite-move", |studio| {
+        studio.sample_sprite(2);
+        studio.art.take(Tool::Move);
+        studio.change_sprite(|editor, art| {
+            art.onion = Some([1, 1]);
+            art.is_preview_open = true;
+            editor.document.go_to_layer(1);
+            let area = Area::new(7, 5, 18, 20);
+            editor
+                .document
+                .choose(Some(Mask::from_fn(area, |at| editor.document.color_at(at, false)[3] > 0)));
+        });
+    }),
+    ("sprite-adjust", |studio| {
+        studio.sample_sprite(0);
+        studio.change_sprite(|editor, art| {
+            let adjust = Adjust { hue: 120.0, saturation: 0.1, ..Adjust::default() };
+            art.asking = Some(Asking::Adjust(adjust));
+            act::try_out(editor, art);
+        });
+    }),
+    ("sprite-size", |studio| {
+        studio.sample_sprite(0);
+        studio.art.asking = Some(Asking::Size([48, 48], [1, 2]));
+    }),
+    ("sprite-brush", |studio| {
+        studio.sample_sprite(0);
+        studio.art.tools.brush.size = 7;
+        studio.art.popup = Some(Popup::Brush);
+    }),
+    ("sprite-found", |studio| {
+        studio.sample_sprite(0);
+        studio.change_sprite(|editor, _| {
+            editor.document.set_unsaved();
+            editor.bar = Some(Bar::Found);
+        });
+    }),
+    ("sprite-close", |studio| {
+        studio.sample_sprite(0);
+        studio.change_sprite(|editor, _| editor.document.set_unsaved());
+        studio.close_shown();
+    }),
+    ("sprite-animation", |studio| {
+        studio.sample_sprite(3);
+        studio.art.timeline = 260.0;
+        studio.change_sprite(|editor, art| art.ask_animation(editor.sprite(), 1));
+    }),
+    ("new-sprite", |studio| {
+        studio.over = Some(Over::NewSprite);
+        studio.typed = TextEdit::new("slime");
     }),
     ("tabs", |studio| {
         for end in ["main.gs", "player.gs", "README.md", "chime.wav"] {

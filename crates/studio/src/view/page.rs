@@ -11,7 +11,7 @@ use rune_kit::{Button, ButtonVariant};
 
 use super::sidebar::{icon_of, name_of};
 use super::toolbar::TALL;
-use super::{EDGE, document, preview, sound, tabs};
+use super::{EDGE, document, preview, sound, sprite, tabs};
 use crate::commands::Command;
 use crate::files::{Content, Line};
 use crate::icons;
@@ -35,7 +35,7 @@ pub fn page(studio: &Studio, look: &Look, cx: &mut Cx<Studio>, layer: &mut Vec<E
         card = card.child(problem(why, look));
     }
     card = card.child(match studio.tabs.shown() {
-        Some(shown) => body(studio, shown, look, cx),
+        Some(shown) => body(studio, shown, look, cx, layer),
         None => welcome(studio, look),
     });
     let left = if studio.sidebar.is_open() { 0.0 } else { EDGE };
@@ -123,7 +123,7 @@ fn welcome(studio: &Studio, look: &Look) -> El {
     )
 }
 
-fn body(studio: &Studio, shown: &Shown, look: &Look, cx: &Cx<Studio>) -> El {
+fn body(studio: &Studio, shown: &Shown, look: &Look, cx: &Cx<Studio>, layer: &mut Vec<El>) -> El {
     let opened = &shown.opened;
     let inside = match &opened.content {
         Content::Text { page: Some(page), .. } if shown.is_page() => {
@@ -141,6 +141,10 @@ fn body(studio: &Studio, shown: &Shown, look: &Look, cx: &Cx<Studio>) -> El {
                 let picture = preview::picture(pixels, camera, look);
                 el().key(opened.file.path.clone()).w_full().h_full().child(picture)
             }
+            None => el(),
+        },
+        Content::Sprite(editor) => match &shown.camera {
+            Some(camera) => sprite::page(studio, editor, camera, look, cx, layer),
             None => el(),
         },
         Content::Sound(sound) => sound::page(sound, look, cx).key(opened.file.path.clone()),

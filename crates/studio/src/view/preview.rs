@@ -56,7 +56,7 @@ fn drag(studio: &mut Studio, drag: &mut Drag, _: &mut Tx) {
 
 /// A wheel draws it larger or smaller, as in other editors, and so do two fingers that go up or
 /// down on a trackpad. With Shift both move it.
-fn wheel(studio: &mut Studio, wheel: WheelEvent, _: &mut Tx) -> bool {
+pub fn wheel(studio: &mut Studio, wheel: WheelEvent, _: &mut Tx) -> bool {
     let Some(camera) = studio.camera_mut() else { return false };
     let at = [wheel.x, wheel.y];
     if wheel.mods.shift {
@@ -70,7 +70,7 @@ fn wheel(studio: &mut Studio, wheel: WheelEvent, _: &mut Tx) -> bool {
     true
 }
 
-fn magnify(studio: &mut Studio, pinch: MagnifyEvent, _: &mut Tx) -> bool {
+pub fn magnify(studio: &mut Studio, pinch: MagnifyEvent, _: &mut Tx) -> bool {
     let Some(camera) = studio.camera_mut() else { return false };
     let at = [pinch.x, pinch.y];
     match pinch.ticks {

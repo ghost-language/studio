@@ -3,6 +3,8 @@
 // A program with a window has no terminal beside it on Windows.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod act;
+mod art;
 mod camera;
 mod commands;
 mod files;
@@ -11,7 +13,9 @@ mod icons;
 mod live;
 mod parts;
 mod pictures;
+mod saving;
 mod sound;
+mod sprites;
 mod studio;
 mod tabs;
 #[cfg(test)]

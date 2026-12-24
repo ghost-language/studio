@@ -11,7 +11,7 @@ use rune::{Color, Pixels, Shadow, TextStyle};
 use rune_kit::syntax::{Syntax, SyntaxTheme};
 use rune_kit::{
     ButtonMetrics, BySize, DialogMetrics, FieldMetrics, FocusRingMetrics, IconButtonMetrics, Kit,
-    MenuMetrics, Palette, PopupRowMetrics, Radius, StateColors, Type,
+    MenuMetrics, Palette, PopoverMetrics, PopupRowMetrics, Radius, StateColors, Type,
 };
 
 /// The fonts, which are in the program.
@@ -252,6 +252,8 @@ impl Look {
             layer_03: self.select,
             bg_inverse: primary,
             bg_contrast: primary,
+            // What a switch is on that is off.
+            layer_04: self.edge,
             bg_button_neutral: self.raised,
             bg_icon_button_contrast: primary,
             bg_accent: self.blue.ink,
@@ -341,6 +343,11 @@ impl Look {
         metrics.focus_ring = Some(FocusRingMetrics { width: 1.5, offset: 0.5 });
         metrics.menu =
             Some(MenuMetrics { padding: 4.0, fill: Some(self.raised), ..MenuMetrics::kit(&base) });
+        metrics.popover = Some(PopoverMetrics {
+            min_width: 0.0,
+            border_color: Some(self.edge),
+            ..PopoverMetrics::kit(&base)
+        });
         metrics.popup_row =
             Some(PopupRowMetrics { height: 28.0, radius: 6.0, ..PopupRowMetrics::kit(&base) });
         let radius = Radius { xs: 4.0, sm: 6.0, md: CONTROL, lg: CARD, xl: CARD };

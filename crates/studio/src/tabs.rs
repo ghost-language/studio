@@ -12,6 +12,7 @@ use rune::{ScrollPos, Tx};
 
 use crate::camera::Camera;
 use crate::files::{Content, Opened};
+use crate::saving::Bar;
 
 /// How many closed files can be opened again.
 const MOST_CLOSED: usize = 20;
@@ -35,6 +36,10 @@ impl Shown {
     pub fn new(opened: Opened) -> Shown {
         let camera = match opened.content {
             Content::Picture { width, height, .. } => Some(Camera::new(width, height)),
+            Content::Sprite(ref editor) => {
+                let area = editor.sprite().area();
+                Some(Camera::new(area.w as u32, area.h as u32))
+            }
             _ => None,
         };
         Shown {
@@ -54,9 +59,9 @@ impl Shown {
         self.is_kept = old.is_kept;
         self.is_source = old.is_source;
         self.scrolled = old.scrolled;
-        if let Content::Picture { width, height, .. } = self.opened.content {
-            let camera = old.camera.filter(|camera| camera.is_for(width, height));
-            self.camera = camera.or(self.camera.take());
+        if let Some(camera) = &self.camera {
+            let same = old.camera.filter(|it| it.is_like(camera));
+            self.camera = same.or(self.camera.take());
         }
     }
 
@@ -103,6 +108,17 @@ impl Shown {
     pub fn path(&self) -> &str {
         &self.opened.file.path
     }
+
+    /// Whether it has changes that aren't saved.
+    pub fn is_changed(&self) -> bool {
+        matches!(&self.opened.content, Content::Sprite(it) if it.document.is_changed())
+    }
+
+    /// Shows the same file as it is now, from where it was seen.
+    pub fn take(&mut self, opened: Opened) {
+        let old = std::mem::replace(self, Shown::new(opened));
+        self.follow(old);
+    }
 }
 
 /// All of them, in the order of their tabs.
@@ -135,6 +151,11 @@ impl Tabs {
 
     fn place(&self, path: &str) -> Option<usize> {
         self.all.iter().position(|it| it.path() == path)
+    }
+
+    /// A file, if it is open.
+    pub fn find_mut(&mut self, path: &str) -> Option<&mut Shown> {
+        self.all.iter_mut().find(|it| it.path() == path)
     }
 
     /// Goes to a file if it is open.
@@ -220,8 +241,25 @@ impl Tabs {
         let seen = self.shown().map(|it| it.path().to_owned());
         let before = self.at;
         let mut left = 0;
-        for (at, old) in std::mem::take(&mut self.all).into_iter().enumerate() {
-            let Some(file) = now(old.path()) else {
+        for (at, mut old) in std::mem::take(&mut self.all).into_iter().enumerate() {
+            let now = now(old.path());
+            // Nobody loses what they have done, whatever has become of the file.
+            let is_changed = old.is_changed();
+            if let Content::Sprite(editor) = &mut old.opened.content
+                && (is_changed || now.as_ref() == Some(&old.opened.file))
+            {
+                match now {
+                    Some(file) if file != old.opened.file => {
+                        editor.bar = Some(Bar::Clash);
+                        old.opened.file = file;
+                    }
+                    Some(_) => {}
+                    None => editor.bar = Some(Bar::Gone),
+                }
+                self.all.push(old);
+                continue;
+            }
+            let Some(file) = now else {
                 left += usize::from(at < before);
                 continue;
             };

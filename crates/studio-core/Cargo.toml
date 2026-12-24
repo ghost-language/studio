@@ -9,6 +9,9 @@ repository.workspace = true
 
 [dependencies]
 ghost-lang.workspace = true
+rune-codecs.workspace = true
+rune-deflate.workspace = true
+rune-json.workspace = true
 
 [lints]
 workspace = true

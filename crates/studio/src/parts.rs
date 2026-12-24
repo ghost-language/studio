@@ -1,7 +1,7 @@
 //! The small things that the window is made of, as Lumen's error window has them.
 
 use rune::{Align, Color, El, Icon, Shadow, Shape, TextStyle, Tx, col, el, icon, row, text};
-use rune_kit::{IconButton, IconButtonVariant};
+use rune_kit::{IconButton, IconButtonVariant, Switch};
 
 use crate::commands::Command;
 use crate::studio::Studio;
@@ -204,6 +204,16 @@ impl Look {
                     .max_w(300.0)
                     .mt(2.0),
             )
+    }
+
+    /// What is on or off. Its name is beside it.
+    pub fn switch(&self, is_on: bool, name: &str, act: impl Fn(&mut Studio) + 'static) -> El {
+        Switch::new(is_on)
+            .label(name)
+            .hide_label()
+            .track_on_color(Color::srgb(GREEN[1]))
+            .on_toggle(act)
+            .build(&self.kit)
     }
 
     /// A line of a table: what something is, and its value at the other end.

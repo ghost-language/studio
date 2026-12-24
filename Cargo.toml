@@ -18,6 +18,9 @@ ghost-lang = { git = "https://github.com/ghost-language/ghost", rev = "560e88951
 lumen = { git = "https://github.com/ghost-language/lumen", rev = "c3bfe560584f468f5a8d8371329dad6594e8e7d1" }
 rune = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75", features = ["native-file-dialog"] }
 rune-codecs = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75" }
+# For the files of sprites, which are ZIPs of pictures and JSON. Neither needs anything else.
+rune-deflate = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75" }
+rune-json = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75" }
 rune-jpeg = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75" }
 # To play sounds. Without its default features there is no video in it.
 rune-media-av = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75", default-features = false, features = ["audio-decode", "windows-media"] }

@@ -56,14 +56,22 @@ pub fn found(studio: &Studio) -> Vec<Found> {
         }
     };
     // The one that opened this does nothing in it.
-    for command in Command::ALL.into_iter().filter(|it| *it != Command::Find && it.can(studio)) {
-        add(rank(typed, command.name(studio), ""), &|| Found::Command(command));
+    let can = |it: &Command| *it != Command::Find && it.can(studio);
+    let (acts, commands): (Vec<_>, Vec<_>) =
+        Command::all().filter(can).partition(|it| matches!(it, Command::Sprite(_)));
+    let command = |it: Command| (rank(typed, it.name(studio), ""), Found::Command(it));
+    for (rank, found) in commands.into_iter().map(command) {
+        add(rank, &|| found.clone());
     }
     for file in studio.project.iter().flat_map(|project| &project.files) {
         add(rank(typed, file.name(), file.folder()), &|| Found::File(file.clone()));
     }
     for game in studio.settings.games.iter().skip(usize::from(studio.project.is_some())) {
         add(rank(typed, &name_of(game), "open game"), &|| Found::Game(game.clone()));
+    }
+    // There are many of these, so that they come after all that is there in every game.
+    for (rank, found) in acts.into_iter().map(command) {
+        add(rank, &|| found.clone());
     }
     // Those that fit as well stay in this order.
     all.sort_by_key(|(rank, _)| *rank);

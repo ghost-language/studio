@@ -6,8 +6,8 @@ nothing else to install to play a game.
 
 It opens a game's folder and shows its code, pages, pictures, sounds and data. It makes a new
 game, runs one, and shows what it prints: a mistake is drawn as Ghost draws it, and leads to its
-line. While a game runs, it can be changed, and what was changed kept in its code. Code, pictures and
-sounds are edited in other apps for now. [docs/plan.md](docs/plan.md) says what it is to become and in
+line. While a game runs, it can be changed, and what was changed kept in its code. It has an editor
+for sprites with layers, frames and animations. Code and sounds are edited in other apps for now. [docs/plan.md](docs/plan.md) says what it is to become and in
 which order.
 
 ```bash
@@ -26,8 +26,9 @@ in the settings.
 | ⌘R | Play the game, or play it again |
 | ⌘. | Stop it |
 | ⌘K | Find a file, a command or a game |
-| ⌘S | Keep what was changed in the running game in its code |
+| ⌘S | Save the sprite, or keep what was changed in the running game in its code |
 | ⌘N | Make a new game |
+| ⇧⌘N | Make a new sprite |
 | ⌘O | Open a game |
 | ⇧⌘R | Read the game's folder again |
 | ⌘, | Settings |
@@ -65,6 +66,15 @@ editor.panel("Player", (panel) => {
 
 Under the output is a line to type Ghost into, which runs in the game. ↑ and ↓ have the lines
 before. A Lumen that is chosen in the settings has to know how to do all this.
+
+## Sprites
+
+A PNG or a `.sprite` opens in an editor with the tools of a pixel artist: brushes, inks, shapes,
+gradients, selections, layers with blend modes, frames, onion skin and animations with names.
+[docs/sprites.md](docs/sprites.md) has all of it, with the keys.
+
+A `.sprite` is a ZIP. Unpack it, or name it `.zip`, and there is a JSON, a PNG for each drawing and a
+finished sheet. Whenever it is saved it can write a PNG beside it, which is what the game loads.
 
 ## Using it
 

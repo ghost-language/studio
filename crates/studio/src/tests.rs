@@ -13,8 +13,10 @@ use rune_kit::syntax::Syntax;
 use lumen::panel::{Control, ControlKind};
 #[cfg(unix)]
 use studio_core::print::{Item, Note, NoteKind, Report};
+use studio_core::sprite::{Begin, SpriteFile, Tool, from_png, gif};
 use studio_core::{End, Settings, Side};
 
+use crate::act::Act;
 use crate::camera::Camera;
 use crate::commands::Command;
 use crate::files::Content;
@@ -120,6 +122,7 @@ fn opened(window: &Runtime<Studio>) -> &str {
 #[test]
 fn starts_with_main_and_opens_what_is_pressed() {
     let game = Game::new("opens");
+    still(&game);
     let mut window = window(Some(&game));
     assert_eq!(opened(&window), "main.gs");
     let content = &window.state.opened().unwrap().content;
@@ -131,10 +134,10 @@ fn starts_with_main_and_opens_what_is_pressed() {
     assert!(lines[1].parts.contains(&(4..9, Syntax::Function)));
 
     // Its folder is closed to begin with.
-    assert!(window.find("resources/hero.png").is_none());
+    assert!(window.find("resources/still.gif").is_none());
     press(&mut window, "resources/");
-    press(&mut window, "resources/hero.png");
-    assert_eq!(opened(&window), "resources/hero.png");
+    press(&mut window, "resources/still.gif");
+    assert_eq!(opened(&window), "resources/still.gif");
     let content = &window.state.opened().unwrap().content;
     let Content::Picture { width: 2, height: 2, colors, .. } = content else { panic!() };
     assert_eq!(colors[..], [[255, 0, 0, 255], [0, 0, 255, 255]]);
@@ -202,14 +205,24 @@ fn the_folders_of_a_file_that_is_opened_are_open() {
 /// No two commands have the same key, and each key does what the list says it does.
 #[test]
 fn every_command_has_a_key_of_its_own() {
-    let keys: Vec<String> = Command::ALL.iter().filter_map(|command| command.keys()).collect();
+    let keys: Vec<String> = Command::all()
+        // The key that saves keeps what was changed in a game when there is nothing to save.
+        .filter(|it| *it != Command::Keep)
+        .filter_map(Command::keys)
+        .collect();
     let mut once = keys.clone();
     once.sort();
     once.dedup();
     assert_eq!(once.len(), keys.len());
     let key = |shift| KeyEvent { key: Key::Command('r'), mods: Mods { shift, ..Mods::default() } };
-    assert_eq!(Command::of(&key(false)), Some(Command::Play));
-    assert_eq!(Command::of(&key(true)), Some(Command::ReadAgain));
+    assert_eq!(
+        Command::of(&key(false), &Studio::new(Settings::default(), None)),
+        Some(Command::Play)
+    );
+    assert_eq!(
+        Command::of(&key(true), &Studio::new(Settings::default(), None)),
+        Some(Command::ReadAgain)
+    );
 }
 
 #[test]
@@ -828,7 +841,7 @@ fn a_file_is_as_it_was_left() {
     let game = Game::new("left");
     fs::write(game.0.join("long.gs"), "let x = 1;\n".repeat(300)).unwrap();
     let mut window = preview(&game);
-    window.update(|studio, _| studio.tabs.keep("resources/hero.png"));
+    window.update(|studio, _| studio.tabs.keep("resources/still.gif"));
     press(&mut window, "closer");
     let zoom = camera(&window).zoom();
     press_twice(&mut window, "long.gs");
@@ -839,7 +852,7 @@ fn a_file_is_as_it_was_left() {
     let place = |window: &Runtime<Studio>| window.find("lines/110");
     let was = place(&window);
     assert!(was.is_some() && window.find("lines/0").is_none());
-    press(&mut window, "tab resources/hero.png");
+    press(&mut window, "tab resources/still.gif");
     assert_eq!(camera(&window).zoom(), zoom);
     press(&mut window, "tab long.gs");
     assert_eq!(place(&window), was);
@@ -973,12 +986,19 @@ fn a_narrow_window_shows_one_side_at_a_time() {
     assert_eq!(sides(&window), (true, false));
 }
 
+/// Makes a picture that can be looked at and not drawn on.
+fn still(game: &Game) {
+    let image = from_png(&fs::read(game.0.join("resources/hero.png")).unwrap()).unwrap();
+    fs::write(game.0.join("resources/still.gif"), gif::write(&[(image, 100)])).unwrap();
+}
+
 /// A window that shows the picture of a game.
 fn preview(game: &Game) -> Runtime<Studio> {
+    still(game);
     let mut window = window(Some(game));
     press(&mut window, "resources/");
-    press(&mut window, "resources/hero.png");
-    assert_eq!(opened(&window), "resources/hero.png");
+    press(&mut window, "resources/still.gif");
+    assert_eq!(opened(&window), "resources/still.gif");
     window
 }
 
@@ -1089,4 +1109,326 @@ fn a_picture_that_is_read_again_is_seen_from_the_same_place() {
     assert!(window.state.camera().is_none());
     press(&mut window, "resources/hero.png");
     assert!(camera(&window).is_fitting());
+}
+
+/// A window that shows a picture to draw on, whose settings are kept in the game's folder.
+fn sprite(game: &Game) -> Runtime<Studio> {
+    let settings = game.0.join(".settings/settings");
+    let mut window = window_with(Settings::default(), Some(settings), Some(game));
+    press(&mut window, "resources/");
+    press(&mut window, "resources/hero.png");
+    assert_eq!(opened(&window), "resources/hero.png");
+    window
+}
+
+/// Where a pixel of the sprite is in the window.
+fn pixel(window: &Runtime<Studio>, [x, y]: [i32; 2]) -> (f32, f32) {
+    let (middle_x, middle_y) = window.find("stage").unwrap();
+    let (camera, area) = (camera(window), window.state.sprite().unwrap().sprite().area());
+    let ([left, top, wide, tall], zoom) = (camera.place(), camera.zoom());
+    // It is in the middle of its room, as nobody has moved it.
+    let _ = (left, top, area);
+    let from = [middle_x - wide / 2.0, middle_y - tall / 2.0];
+    (from[0] + (x as f32 + 0.5) * zoom, from[1] + (y as f32 + 0.5) * zoom)
+}
+
+fn drag(window: &mut Runtime<Studio>, from: [i32; 2], to: [i32; 2]) {
+    let ((x, y), (to_x, to_y)) = (pixel(window, from), pixel(window, to));
+    window.pointer_down(x, y);
+    settle(window);
+    window.pointer_move((x + to_x) / 2.0, (y + to_y) / 2.0);
+    window.pointer_move(to_x, to_y);
+    settle(window);
+    window.pointer_up(to_x, to_y);
+    settle(window);
+}
+
+fn color_at(window: &Runtime<Studio>, at: [i32; 2]) -> [u8; 4] {
+    window.state.sprite().unwrap().document.color_at(at, true)
+}
+
+fn on_disk(game: &Game, path: &str) -> SpriteFile {
+    SpriteFile::read(&fs::read(game.0.join(path)).unwrap()).unwrap()
+}
+
+const BLACK: [u8; 4] = [26, 28, 44, 255];
+
+#[test]
+fn a_picture_is_drawn_on_and_stays_a_picture() {
+    let game = Game::new("draw");
+    let mut window = sprite(&game);
+    window.update(|studio, _| studio.art.set_color(BLACK, false));
+    drag(&mut window, [0, 0], [1, 0]);
+    assert_eq!([color_at(&window, [0, 0]), color_at(&window, [1, 0])], [BLACK; 2]);
+    assert_eq!(color_at(&window, [1, 1]), [255, 0, 0, 255]);
+    assert!(window.find("unsaved").is_some());
+
+    type_key(&mut window, Key::Command('z'));
+    assert_eq!(color_at(&window, [0, 0]), [255, 0, 0, 255]);
+    assert!(window.find("unsaved").is_none(), "it is again as it was");
+    let shift = Mods { shift: true, ..Mods::default() };
+    window.key(KeyEvent { key: Key::Command('z'), mods: shift });
+    settle(&mut window);
+    assert_eq!(color_at(&window, [0, 0]), BLACK);
+
+    type_key(&mut window, Key::Command('s'));
+    assert!(window.find("unsaved").is_none());
+    let image = from_png(&fs::read(game.0.join("resources/hero.png")).unwrap()).unwrap();
+    assert_eq!([image.get([0, 0]), image.get([1, 1])], [BLACK, [255, 0, 0, 255]]);
+    assert_eq!(opened(&window), "resources/hero.png");
+    // What was saved here isn't taken for a change from elsewhere.
+    window.update(|studio, _| studio.catch_up());
+    assert!(window.state.sprite().unwrap().document.can_undo().is_some());
+}
+
+#[test]
+fn a_picture_with_layers_becomes_a_sprite_that_writes_the_picture() {
+    let game = Game::new("layers");
+    let mut window = sprite(&game);
+    press(&mut window, "new-layer");
+    window.update(|studio, _| studio.art.set_color(BLACK, false));
+    drag(&mut window, [0, 1], [0, 1]);
+    assert_eq!(window.state.sprite().unwrap().sprite().layers.len(), 2);
+    press(&mut window, "save");
+    assert_eq!(opened(&window), "resources/hero.sprite");
+    let file = on_disk(&game, "resources/hero.sprite");
+    assert_eq!((file.sprite.layers.len(), file.exports.as_deref()), (2, Some("hero.png")));
+    let picture = || from_png(&fs::read(game.0.join("resources/hero.png")).unwrap()).unwrap();
+    assert_eq!(picture().get([0, 1]), BLACK);
+
+    // A second frame makes the picture wider, as a sheet has them beside each other.
+    press(&mut window, "new-frame");
+    type_key(&mut window, Key::Command('s'));
+    assert_eq!(picture().area().w * picture().area().h, 8);
+
+    // The picture says who writes it, and leads there.
+    press(&mut window, "resources/hero.png");
+    press(&mut window, "Open the sprite");
+    assert_eq!(opened(&window), "resources/hero.sprite");
+}
+
+#[test]
+fn a_sprite_never_writes_outside_its_folder() {
+    let game = Game::new("outside");
+    let mut file = SpriteFile::new(studio_core::sprite::Sprite::new(2, 2));
+    file.exports = Some("../main.png".to_owned());
+    fs::write(game.0.join("resources/bad.sprite"), file.write().unwrap()).unwrap();
+    let mut window = window(Some(&game));
+    press(&mut window, "resources/");
+    press(&mut window, "resources/bad.sprite");
+    drag(&mut window, [0, 0], [1, 1]);
+    type_key(&mut window, Key::Command('s'));
+    assert!(!window.state.is_changed());
+    assert!(!game.0.join("main.png").exists());
+}
+
+#[test]
+fn asks_before_changes_are_lost() {
+    let game = Game::new("closing");
+    let mut window = sprite(&game);
+    window.update(|studio, _| studio.art.set_color(BLACK, false));
+    drag(&mut window, [0, 0], [0, 0]);
+    type_key(&mut window, Key::Command('w'));
+    assert!(window.state.closing.is_some());
+    press(&mut window, "Cancel");
+    assert_eq!((opened(&window), window.state.is_changed()), ("resources/hero.png", true));
+    type_key(&mut window, Key::Command('w'));
+    press(&mut window, "Don't save");
+    assert!(window.state.sprite().is_none());
+    press(&mut window, "resources/hero.png");
+    assert_eq!(color_at(&window, [0, 0]), [255, 0, 0, 255], "they are gone for good");
+
+    drag(&mut window, [0, 0], [0, 0]);
+    type_key(&mut window, Key::Command('w'));
+    press(&mut window, "Save");
+    assert!(window.state.sprite().is_none());
+    press(&mut window, "resources/hero.png");
+    assert_eq!(color_at(&window, [0, 0]), BLACK);
+}
+
+#[test]
+fn what_is_not_saved_is_there_again_the_next_time() {
+    let game = Game::new("aside");
+    let mut first = sprite(&game);
+    first.update(|studio, _| studio.art.set_color(BLACK, false));
+    drag(&mut first, [0, 0], [0, 0]);
+    first.update(|studio, _| studio.close());
+    drop(first);
+
+    let mut window = sprite(&game);
+    assert_eq!((color_at(&window, [0, 0]), window.state.is_changed()), (BLACK, true));
+    assert!(window.find("bar").is_some());
+    press(&mut window, "Go back to the file");
+    assert_eq!(color_at(&window, [0, 0]), [255, 0, 0, 255]);
+    assert!(!window.state.is_changed() && window.find("bar").is_none());
+    let kept = fs::read_dir(game.0.join(".settings/unsaved")).unwrap().count();
+    assert_eq!(kept, 0);
+}
+
+#[test]
+fn a_change_from_elsewhere_is_shown_and_nothing_is_lost() {
+    let game = Game::new("elsewhere");
+    let mut window = sprite(&game);
+    let green = [0, 200, 0, 255];
+    let paint = |color: [u8; 4], count: usize| {
+        let pixels = color.repeat(count);
+        let picture = png::encode_rgba8(2, count as u32 / 2, &pixels).unwrap();
+        fs::write(game.0.join("resources/hero.png"), picture).unwrap();
+    };
+    paint(green, 6);
+    window.update(|studio, _| studio.catch_up());
+    settle(&mut window);
+    assert_eq!(color_at(&window, [1, 2]), green);
+
+    window.update(|studio, _| studio.art.set_color(BLACK, false));
+    drag(&mut window, [0, 0], [0, 0]);
+    paint([1, 2, 3, 255], 8);
+    window.update(|studio, _| studio.catch_up());
+    settle(&mut window);
+    assert_eq!(color_at(&window, [0, 0]), BLACK, "it is still here");
+    press(&mut window, "Use theirs");
+    assert_eq!(color_at(&window, [0, 3]), [1, 2, 3, 255]);
+
+    drag(&mut window, [0, 0], [0, 0]);
+    fs::remove_file(game.0.join("resources/hero.png")).unwrap();
+    window.update(|studio, _| studio.catch_up());
+    settle(&mut window);
+    assert!(window.find("bar").is_some());
+    press(&mut window, "Save");
+    assert!(game.0.join("resources/hero.png").exists());
+}
+
+#[test]
+fn a_sprite_is_made_and_animated() {
+    let game = Game::new("new-sprite");
+    let mut window = sprite(&game);
+    window.update(|studio, tx| Command::NewSprite.run(studio, tx));
+    settle(&mut window);
+    for letter in ["h", "e", "r", "o"] {
+        type_key(&mut window, Key::Text(letter.to_owned()));
+    }
+    assert!(window.state.no_game.is_some(), "there is a hero already");
+    type_key(&mut window, Key::Text("2".to_owned()));
+    press(&mut window, "16 × 16");
+    press(&mut window, "Make it");
+    assert_eq!(opened(&window), "resources/hero2.sprite");
+    assert!(game.0.join("resources/hero2.png").exists());
+
+    // Two more frames, and an animation of the last two.
+    drag(&mut window, [2, 2], [5, 2]);
+    press(&mut window, "new-frame");
+    press(&mut window, "new-frame");
+    let (x, y) = window.find("cel 0 1").unwrap();
+    let (to, _) = window.find("cel 0 2").unwrap();
+    window.pointer_down(x, y);
+    window.pointer_move(to, y);
+    window.pointer_up(to, y);
+    settle(&mut window);
+    assert_eq!(window.state.sprite().unwrap().document.frames(), 1..3);
+    type_key(&mut window, Key::Function(2));
+    press(&mut window, "animation-name");
+    for letter in ["r", "u", "n"] {
+        type_key(&mut window, Key::Text(letter.to_owned()));
+    }
+    press(&mut window, "pingpong");
+    type_key(&mut window, Key::Command('s'));
+    let it = &on_disk(&game, "resources/hero2.sprite").sprite;
+    let animation = &it.animations[0];
+    assert!(animation.name.ends_with("run"), "{}", animation.name);
+    assert_eq!((animation.from, animation.to, it.frames.len()), (1, 2, 3));
+
+    // Playing goes through them, and stops where it began.
+    let is_playing = |window: &Runtime<Studio>| window.state.sprite().unwrap().play.is_some();
+    press(&mut window, "play-frames");
+    assert!(is_playing(&window));
+    press(&mut window, "play-frames");
+    assert!(!is_playing(&window));
+}
+
+#[test]
+fn the_keys_take_tools_and_do_things() {
+    let game = Game::new("sprite-keys");
+    let mut window = sprite(&game);
+    let tool = |window: &Runtime<Studio>| window.state.art.tools.tool;
+    for (key, is) in
+        [("e", Tool::Eraser), ("m", Tool::Select), ("g", Tool::Fill), ("b", Tool::Pencil)]
+    {
+        type_key(&mut window, Key::Text(key.to_owned()));
+        assert_eq!(tool(&window), is);
+    }
+    type_key(&mut window, Key::Command('a'));
+    let document =
+        |window: &Runtime<Studio>| window.state.sprite().unwrap().document.chosen().is_some();
+    assert!(document(&window));
+    type_key(&mut window, Key::Escape);
+    assert!(!document(&window));
+    type_key(&mut window, Key::Text("]".to_owned()));
+    assert_eq!(window.state.art.tools.brush.size, 2);
+    // Tab hides the timeline, and a number typed into a field takes no tool.
+    assert!(window.find("timeline").is_some());
+    type_key(&mut window, Key::Tab);
+    assert!(window.find("timeline").is_none());
+    press(&mut window, "size");
+    type_key(&mut window, Key::Text("5".to_owned()));
+    type_key(&mut window, Key::Enter);
+    assert_eq!((window.state.art.tools.brush.size, tool(&window)), (5, Tool::Pencil));
+}
+
+/// Everything that can be done is done, and none of it fails or leaves anything broken.
+#[test]
+fn everything_in_the_list_can_be_done_to_a_sprite() {
+    for act in crate::act::ALL.iter().map(|it| it.0) {
+        if matches!(act, Act::ExportGif | Act::ExportSheet) {
+            continue;
+        }
+        let mut studio = Studio::new(Settings::default(), None);
+        studio.sample();
+        let mut window = Runtime::new(studio, view::window, (1200.0, 760.0), Env::new(true, 1.0));
+        window.frame(1.0 / 60.0);
+        window.update(|studio, tx| {
+            studio.change_sprite(|editor, _| {
+                editor.document.edit("Frame", |sprite| sprite.add_frame(0, Begin::Link));
+                editor.document.go_to_frame(1);
+                editor.document.choose_all();
+            });
+            act.run(studio, tx);
+        });
+        window.frame(1.0 / 60.0);
+        window.update(|studio, _| {
+            assert_eq!(studio.art.note, None, "{act:?}");
+            studio.change_sprite(crate::act::answer);
+            studio.change_sprite(|editor, _| {
+                while editor.document.can_undo().is_some() {
+                    editor.document.undo();
+                }
+            });
+            let was = &crate::art::sample().sprite;
+            let is = studio.sprite().unwrap().sprite();
+            assert_eq!(is.flatten(0, is.area()), was.flatten(0, was.area()), "{act:?}");
+        });
+        window.frame(1.0 / 60.0);
+    }
+}
+
+#[test]
+fn a_long_animation_is_only_made_where_it_is_seen() {
+    let game = Game::new("long-animation");
+    let mut window = sprite(&game);
+    window.update(|studio, _| {
+        studio.change_sprite(|editor, _| {
+            editor.document.edit("Frames", |sprite| {
+                (0..199).for_each(|at| sprite.add_frame(at, Begin::Copy));
+            });
+            editor.document.go_to_frame(0);
+        });
+    });
+    settle(&mut window);
+    assert!(window.find("cel 0 1").is_some() && window.find("cel 0 199").is_none());
+    // Going there brings it into sight, and what was there is gone.
+    window.update(|studio, tx| Act::ToEnd.run(studio, tx));
+    settle(&mut window);
+    assert!(window.find("cel 0 199").is_some() && window.find("cel 0 1").is_none());
+    press(&mut window, "cel 0 198");
+    let editor = window.state.sprite().unwrap();
+    assert_eq!(editor.document.frame(), 198);
 }

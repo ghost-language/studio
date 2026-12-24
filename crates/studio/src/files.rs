@@ -10,8 +10,10 @@ use rune::Pixels;
 use rune_codecs::{DecodeLimits, gif, png};
 use rune_kit::syntax::{Highlighter, Paint, Syntax, lang_for_path};
 use studio_core::code::{self, Part};
+use studio_core::sprite::{self, SpriteFile};
 use studio_core::{File, Kind, Picture, Pictured, Project, palette, pictures_in_tables};
 
+use crate::art::Editor;
 use crate::sound::Sound;
 
 /// Text longer than this isn't something that somebody wrote.
@@ -58,6 +60,8 @@ pub enum Content {
         height: u32,
         colors: Vec<[u8; 4]>,
     },
+    /// A picture that can be drawn on, or a sprite with layers and frames.
+    Sprite(Box<Editor>),
     Sound(Sound),
     /// Nothing, and why.
     Nothing(String),
@@ -76,7 +80,16 @@ fn read(path: &Path, file: &File) -> Result<Content, String> {
         }
         fs::read(path).map_err(|why| format!("It can't be read: {why}."))
     };
+    let why = |why| format!("It can't be read: {why}.");
     match file.kind {
+        Kind::Picture if file.is_sprite() => {
+            let file = SpriteFile::read(&bytes(MOST_PICTURE)?).map_err(why)?;
+            Ok(Content::Sprite(Box::new(Editor::of_file(file))))
+        }
+        Kind::Picture if file.is_png() => {
+            let image = sprite::from_png(&bytes(MOST_PICTURE)?).map_err(why)?;
+            Ok(Content::Sprite(Box::new(Editor::of_picture(image))))
+        }
         Kind::Picture => {
             let picture =
                 decode(&bytes(MOST_PICTURE)?).map_err(|why| format!("It can't be read: {why}."))?;

@@ -37,7 +37,8 @@ In December 2026:
 runs. These follow from that, and every feature is measured against them:
 
 1. The editor opens any folder with a `main.gs`. There is no import and no project file.
-2. It writes files that a game could have had without it: `.png`, `.wav`, `.json`, `.gs`.
+2. It writes files that a game could have had without it: `.png`, `.wav`, `.json`, `.gs`. A
+   `.sprite` is a ZIP of such files, and writes a `.png` beside it for the game.
    Deleting the editor, or anything it keeps for itself, never breaks a game.
 3. It adds no scene tree, components or inspector that a game has to be written for.
    Lumen has callbacks, and a map or a sprite is a file that they load.
@@ -149,13 +150,23 @@ device, painting into an `El::effect` slot. A game there has to be stopped if it
 returns, which Ghost's `Interpreter::stopper()` is for.
 
 ### Sprites
-Pencil, eraser, fill, line, rectangle, select and move, pick a colour; layers; a palette
-taken from the picture; frames with onion skin, and a preview that plays. Saves one `.png`
-in a grid of equal cells, which is what `new Spritesheet(path, width, height)` reads.
+**Built.** It is a whole editor and not a small one: [Aseprite](https://www.aseprite.org) is what it
+is measured by, and where things are is taken from it, as anybody who draws pixels knows that. What
+is set about a tool is over the canvas, the colours are on the left, the tools on the right, and the
+layers and frames at the bottom. The code, the icons and the look are ours. It was made from
+Aseprite's manual, and nobody read its source for it.
 
-A PNG can't hold layers or the names and speeds of animations. Those go in `hero.json`
-beside `hero.png`, and without it the picture still opens, as one layer. Lumen would have
-to learn to read the names (§6).
+[sprites.md](sprites.md) says what it does, its keys, and what is in its file.
+
+- **A PNG opens and is saved as a PNG.** It can't hold layers or animations, so one that got them is
+  kept as a `.sprite` beside it, which goes on to write the PNG.
+- **A `.sprite` is a ZIP** with a JSON, a PNG for each drawing and a finished sheet, so that everything
+  is in one file and still opens without the editor. All the frames go in a grid of equal cells, which
+  is what `new Spritesheet(path, width, height)` reads.
+- **Colours are colours.** There is no mode with numbered colours as in a GIF. What it is good for is
+  there without one: replacing a colour everywhere, using the palette's colours only, and shading
+  through a row of them.
+- Later, as games ask for them: slices, tiles in a sprite, text, and pictures to draw after.
 
 ### Maps
 Tiles from a sheet, several layers, stamp, erase, fill, rectangle, automatic edges between
@@ -185,7 +196,8 @@ says. An error opens the file at its line. Completion and going to a definition 
 
 ```
 the app               windows, panels, the Kit, input           → Rune
-  └ studio-core       documents, tools, undo, commands, files   → std, ghost-lang
+  └ studio-core       documents, tools, undo, commands, files   → std, ghost-lang, and four of Rune's
+                                                                   small crates: PNG, JPEG, ZIP and JSON
   └ lumen             runs and draws the game, in a process of its own
 ```
 
@@ -225,7 +237,7 @@ nothing to Lumen that is only for the editor.
 | What | For | When |
 |---|---|---|
 | A `Tilemap` that reads our format of a map, and draws only what is seen. Two examples carry one of their own today. | Maps. Useful without an editor. | Phase 3 |
-| Animations by name, from `hero.json`. | Sprites. Useful without an editor. | Phase 2 |
+| Reading a `.sprite`: its sheet, and its animations by name and with their speeds. Until then a game reads the PNG that is written beside it. | Sprites | Next |
 | Taking a changed file into the game that runs, as `lumen --watch`, and a way for the editor and the game to talk (§8). | Hot reload. Useful with any editor. | **Built** |
 | `lumen:editor`, for panels that a game makes (§8). | Values that are changed while it runs | **Built** |
 | A painter that draws into somebody else's device. | The game inside the editor | Phase 5 |
@@ -245,8 +257,8 @@ didn't, from its manual as it was in December 2026. All of it was agreed to.
 | Two pages beside each other | For a map and its code | 4 |
 | Changed Files: what is new, changed or gone since the last commit, with its difference | A mark on a file in the tree that was changed, and no more than that | 4 |
 | [The tile map](https://defold.com/manuals/tilemap/): Space shows the tiles over the map, Shift picks a tile or a block of them from it, X and Y flip the brush, and Z turns it | The same keys. They are quick, and the map stays large. | 3 |
-| Outline: what is in the open file, with an eye to hide a part | The layers and objects of a map, the layers of a sprite and the functions of a file, in the panel | 2, 3, 4 |
-| New files from templates in the project | New files from a menu on the tree: code, a picture, a map | 2 |
+| Outline: what is in the open file, with an eye to hide a part | The layers of a sprite are in its timeline. **Built.** The objects of a map and the functions of a file, in the panel | 3, 4 |
+| New files from templates in the project | *New sprite* is a command. Code and maps from a menu on the tree | 3 |
 | Breakpoints, stepping, and what each name holds | Later. Ghost's machine has nothing to stop at yet. | after 5 |
 
 ## 8. A game that is changed while it runs
@@ -322,7 +334,10 @@ code, sets its Markdown as pages, zooms its pictures and plays its sounds. It ma
 runs one and shows what it prints, and a report leads to its line. One palette finds files,
 commands and games. What is set, and which games were open, is kept in the system's folder.
 The files that are open are tabs, which are there again next time.
-A game is changed while it runs, by saving a file or in the panel (§8). Phase 2 is next.
+A game is changed while it runs, by saving a file or in the panel (§8).
+
+The editor for sprites is built as well. Phase 2 is done when the hero of a new example was drawn in
+it, which nobody has done yet. Phase 3 is next.
 Lumen's cut-down JetBrains Mono stands in for the whole one until the code editor needs it.
 
 Sprites come before maps because a map needs tiles, and code comes late because everybody

@@ -6,7 +6,7 @@ use lumen::panel::{Control, ControlKind};
 use rune::{Color, El, Key, KeyEvent, TextEdit, TextStyle, Tx, col, el, icon, row, text};
 use rune_kit::{
     Button, ButtonVariant, ColorPicker, Hsv, NumberField, NumberFieldState, ScrubPhase, Select,
-    SelectOption, SelectState, Slider, Switch, TextInput,
+    SelectOption, SelectState, Slider, TextInput,
 };
 
 use crate::icons;
@@ -224,13 +224,8 @@ fn stepped(value: f64, step: f64) -> Value {
 }
 
 fn switch(name: &str, is_on: bool, look: &Look, set: impl Fn(&mut Studio, Value) + 'static) -> El {
-    Switch::new(is_on)
-        .label(name)
-        .hide_label()
-        .track_on_color(Color::srgb(GREEN[1]))
-        .on_toggle(move |studio: &mut Studio| set(studio, Value::Bool(!is_on)))
-        .build(&look.kit)
-        .key("switch")
+    let act = move |studio: &mut Studio| set(studio, Value::Bool(!is_on));
+    look.switch(is_on, name, act).key("switch")
 }
 
 /// A number, which can be typed, or changed by dragging it to a side.

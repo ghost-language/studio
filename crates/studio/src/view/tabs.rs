@@ -148,8 +148,16 @@ fn tab(
         .hover(look.select)
         .child(icon(&icons::CLOSE, 13.0).color(look.muted))
         .on_press(move |studio: &mut Studio| studio.close_file(&path));
-    // Elsewhere it is there only under the pointer, and its room is kept.
-    let close = if is_seen { close } else { close.group_opacity(0.0, 1.0) };
+    // Elsewhere it is there only under the pointer, and its room is kept. A dot is there instead
+    // while something isn't saved.
+    let is_changed = shown.is_changed();
+    let close = if is_seen && !is_changed { close } else { close.group_opacity(0.0, 1.0) };
+    let dot = is_changed.then(|| {
+        let dot = el().size(8.0, 8.0).radius(4.0).fill(look.soft);
+        let dot = row().absolute(0.0, 0.0).size(CLOSE, CLOSE).center().child(dot);
+        dot.key("unsaved").label("Not saved").group_opacity(1.0, 0.0)
+    });
+    let close = el().size(CLOSE, CLOSE).children(dot).child(close);
     let mut it = look
         .tab(icon_of(file), name, color, is_seen, at == 0)
         .key(key(&file.path))

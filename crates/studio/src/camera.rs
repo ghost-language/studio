@@ -42,9 +42,14 @@ impl Camera {
         }
     }
 
-    /// Whether it still looks at something of this size.
-    pub fn is_for(&self, width: u32, height: u32) -> bool {
-        self.size == Camera::new(width, height).size
+    /// Takes another size, and looks from where it did.
+    pub fn resize(&mut self, width: u32, height: u32) {
+        self.size = Camera::new(width, height).size;
+    }
+
+    /// Whether the other one looks at something as large.
+    pub fn is_like(&self, other: &Camera) -> bool {
+        self.size == other.size
     }
 
     /// Says how large the opening is.

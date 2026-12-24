@@ -3,6 +3,7 @@
 mod document;
 mod game;
 mod new_game;
+mod new_sprite;
 pub mod output;
 mod page;
 pub mod palette;
@@ -12,10 +13,11 @@ mod report;
 pub mod settings;
 mod sidebar;
 mod sound;
+mod sprite;
 mod tabs;
 mod toolbar;
 
-use rune::{Color, Cx, El, col, el};
+use rune::{Color, Cx, El, Key, KeyEvent, col, el};
 use rune_kit::shell::{PaneMotion, SplitView};
 use rune_kit::{Kit, Palette};
 
@@ -86,14 +88,25 @@ pub fn window(studio: &Studio, cx: &mut Cx<Studio>) -> El {
     match studio.over {
         Some(Over::Palette) => palette::palette(studio, &look, &mut layer),
         Some(Over::NewGame) => new_game::new_game(studio, &look, &mut layer),
+        Some(Over::NewSprite) => new_sprite::new_sprite(studio, &look, &mut layer),
         Some(Over::Settings) => settings::settings(studio, &look, &mut layer),
         None => {}
     }
-    rune_kit::root(body, layer).font(crate::theme::BODY).color(look.ink).on_window_focus(
-        |studio: &mut Studio, is_here, _| {
+    new_sprite::closing(studio, &look, &mut layer);
+    rune_kit::root(body, layer)
+        .font(crate::theme::BODY)
+        .color(look.ink)
+        .on_window_focus(|studio: &mut Studio, is_here, _| {
+            studio.art.is_space = false;
             if is_here {
                 studio.catch_up();
             }
-        },
-    )
+        })
+        .on_key_up(|studio: &mut Studio, key: &KeyEvent, _| {
+            // Space moves the canvas for as long as it is held.
+            if matches!(&key.key, Key::Text(it) if it == " ") {
+                studio.art.is_space = false;
+            }
+            false
+        })
 }

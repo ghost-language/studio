@@ -1,0 +1,718 @@
+//! Everything that can be done to the sprite that is open. It is a part of the list of commands,
+//! and the keys, the menus and the tooltips are made from it as well.
+
+use rune::{Icon, Key, KeyEvent, Tx};
+use studio_core::sprite::{
+    Adjust, Animation, Begin, Brush, Outline, Picked, Place, Tip, Tool, Way, palette,
+};
+
+use crate::art::{Art, Asking, Editor};
+use crate::icons;
+use crate::studio::Studio;
+
+/// Something that can be done to a sprite.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Act {
+    Undo,
+    Redo,
+    Cut,
+    Copy,
+    CopyAll,
+    Paste,
+    Delete,
+    ChooseAll,
+    ChooseNone,
+    ChooseAgain,
+    Invert,
+    Grow,
+    Shrink,
+    Border,
+    FlipAcross,
+    FlipDown,
+    TurnRight,
+    TurnLeft,
+    ToBrush,
+    SwapColors,
+    Replace,
+    Adjust,
+    Outline,
+    NewLayer,
+    NewGroup,
+    CopyLayer,
+    LayerByCopy,
+    LayerByCut,
+    MergeDown,
+    DeleteLayer,
+    HideLayer,
+    NewFrame,
+    EmptyFrame,
+    LinkedFrame,
+    DeleteFrame,
+    Reverse,
+    Link,
+    Unlink,
+    Animation,
+    Play,
+    NextFrame,
+    LastFrame,
+    ToStart,
+    ToEnd,
+    Onion,
+    Preview,
+    Timeline,
+    Grid,
+    Mirror,
+    MirrorDown,
+    Tiles,
+    Size,
+    Scale,
+    Crop,
+    Trim,
+    Turn,
+    Flip,
+    Split,
+    Colors,
+    ExportSheet,
+    ExportGif,
+}
+
+/// The keys that do something.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Keys {
+    on: On,
+    is_cmd: bool,
+    is_shift: bool,
+    is_alt: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum On {
+    Char(char),
+    Function(u8),
+    Named(&'static str),
+}
+
+impl Keys {
+    const fn new(on: On) -> Keys {
+        Keys { on, is_cmd: false, is_shift: false, is_alt: false }
+    }
+
+    /// Whether these are the keys that were pressed. `base` is what the key types by itself.
+    fn are(self, event: &KeyEvent, base: Option<char>) -> bool {
+        let mods = event.mods;
+        let is_command = matches!(event.key, Key::Command(_)) || mods.cmd;
+        if is_command != self.is_cmd || mods.alt != self.is_alt {
+            return false;
+        }
+        match (self.on, &event.key) {
+            (On::Char(it), Key::Command(typed)) => *typed == it && mods.shift == self.is_shift,
+            (On::Char(it), Key::Text(typed)) => {
+                let typed = typed.to_lowercase();
+                let is_typed = typed.chars().eq([it]) || self.is_alt && base == Some(it);
+                // A sign such as `<` is not the same with Shift, and needs no other say in it.
+                is_typed && (mods.shift == self.is_shift || !it.is_alphabetic())
+            }
+            (On::Function(it), Key::Function(typed)) => *typed == it,
+            (On::Named(it), key) => {
+                let is_it = match key {
+                    Key::Enter => it == "Enter",
+                    Key::Tab => it == "Tab",
+                    Key::Home => it == "Home",
+                    Key::End => it == "End",
+                    Key::Delete | Key::Backspace => it == "Delete",
+                    _ => false,
+                };
+                is_it && mods.shift == self.is_shift && !mods.ctrl
+            }
+            _ => false,
+        }
+    }
+
+    /// How they are written.
+    pub fn written(self) -> String {
+        let is_mac = cfg!(target_os = "macos");
+        let mut all = String::new();
+        let mut add = |is: bool, mac: &str, other: &str| {
+            if is {
+                all += if is_mac { mac } else { other };
+            }
+        };
+        if is_mac {
+            add(self.is_alt, "⌥", "");
+            add(self.is_shift, "⇧", "");
+            add(self.is_cmd, "⌘", "");
+        } else {
+            add(self.is_cmd, "", "Ctrl ");
+            add(self.is_alt, "", "Alt ");
+            add(self.is_shift, "", "Shift ");
+        }
+        match self.on {
+            On::Char(it) => all.push(it.to_ascii_uppercase()),
+            On::Function(it) => all += &format!("F{it}"),
+            On::Named("Delete") if is_mac => all.push('⌫'),
+            On::Named(it) => all += it,
+        }
+        all
+    }
+}
+
+const fn key(it: char) -> Option<Keys> {
+    Some(Keys::new(On::Char(it)))
+}
+
+const fn shift(it: char) -> Option<Keys> {
+    Some(Keys { is_shift: true, ..Keys::new(On::Char(it)) })
+}
+
+const fn cmd(it: char) -> Option<Keys> {
+    Some(Keys { is_cmd: true, ..Keys::new(On::Char(it)) })
+}
+
+const fn cmd_shift(it: char) -> Option<Keys> {
+    Some(Keys { is_cmd: true, is_shift: true, ..Keys::new(On::Char(it)) })
+}
+
+const fn alt(it: char) -> Option<Keys> {
+    Some(Keys { is_alt: true, ..Keys::new(On::Char(it)) })
+}
+
+const fn function(it: u8) -> Option<Keys> {
+    Some(Keys::new(On::Function(it)))
+}
+
+const fn named(it: &'static str) -> Option<Keys> {
+    Some(Keys::new(On::Named(it)))
+}
+
+/// What is known of one of them.
+type Row = (Act, &'static str, &'static Icon, Option<Keys>);
+
+/// Every one, in the order they are listed.
+pub const ALL: &[Row] = &[
+    (Act::Undo, "Undo", &icons::UNDO, cmd('z')),
+    (Act::Redo, "Redo", &icons::REDO, cmd_shift('z')),
+    (Act::Cut, "Cut", &icons::CUT, cmd('x')),
+    (Act::Copy, "Copy", &icons::COPY, cmd('c')),
+    (Act::CopyAll, "Copy all layers", &icons::ALL_LAYERS, cmd_shift('c')),
+    (Act::Paste, "Paste", &icons::PASTE, cmd('v')),
+    (Act::Delete, "Delete what is selected", &icons::DELETE, named("Delete")),
+    (Act::ChooseAll, "Select all", &icons::SELECT, cmd('a')),
+    (Act::ChooseNone, "Select nothing", &icons::CLOSE, cmd('d')),
+    (Act::ChooseAgain, "Select again", &icons::AGAIN, cmd_shift('d')),
+    (Act::Invert, "Invert the selection", &icons::CONTRAST, cmd_shift('i')),
+    (Act::Grow, "Grow the selection", &icons::PLUS, None),
+    (Act::Shrink, "Shrink the selection", &icons::MINUS, None),
+    (Act::Border, "Select the border", &icons::SELECT_ONE, None),
+    (Act::FlipAcross, "Flip horizontally", &icons::FLIP_ACROSS, shift('h')),
+    (Act::FlipDown, "Flip vertically", &icons::FLIP_DOWN, shift('v')),
+    (Act::TurnRight, "Rotate to the right", &icons::ROTATE, None),
+    (Act::TurnLeft, "Rotate to the left", &icons::ROTATE_LEFT, None),
+    (Act::ToBrush, "Make a brush of the selection", &icons::BRUSH, shift('b')),
+    (Act::SwapColors, "Swap the colours", &icons::SWAP, key('x')),
+    (Act::Replace, "Replace a colour…", &icons::PICKER, shift('r')),
+    (Act::Adjust, "Adjust the colours…", &icons::GENERAL, cmd('u')),
+    (Act::Outline, "Draw an outline…", &icons::BOTH, shift('o')),
+    (Act::NewLayer, "New layer", &icons::PLUS, shift('n')),
+    (Act::NewGroup, "New group", &icons::ADD_FOLDER, None),
+    (Act::CopyLayer, "Copy the layer", &icons::COPY_LAYER, None),
+    (Act::LayerByCopy, "New layer from a copy", &icons::ONION, None),
+    (Act::LayerByCut, "New layer from the selection", &icons::CUT, None),
+    (Act::MergeDown, "Merge with the layer below", &icons::MERGE, None),
+    (Act::DeleteLayer, "Delete the layer", &icons::DELETE, None),
+    (Act::HideLayer, "Show or hide the layer", &icons::EYE_OFF, shift('x')),
+    (Act::NewFrame, "New frame", &icons::PLUS, alt('n')),
+    (Act::EmptyFrame, "New empty frame", &icons::SELECT, alt('b')),
+    (Act::LinkedFrame, "New linked frame", &icons::CEL_LINK, alt('m')),
+    (Act::DeleteFrame, "Delete the frames", &icons::DELETE, alt('c')),
+    (Act::Reverse, "Reverse the frames", &icons::SWAP, None),
+    (Act::Link, "Link the cels", &icons::CEL_LINK, None),
+    (Act::Unlink, "Unlink the cel", &icons::UNLINK, None),
+    (Act::Animation, "Make an animation of the frames", &icons::TAG, function(2)),
+    (Act::Play, "Play or stop the animation", &icons::PLAY, named("Enter")),
+    (Act::NextFrame, "Next frame", &icons::STEP_ON, key('.')),
+    (Act::LastFrame, "Previous frame", &icons::STEP_BACK, key(',')),
+    (Act::ToStart, "First frame", &icons::FIRST, named("Home")),
+    (Act::ToEnd, "Last frame", &icons::LAST, named("End")),
+    (Act::Onion, "See through to other frames", &icons::ONION, function(3)),
+    (Act::Preview, "Show or hide the preview", &icons::PREVIEW, function(7)),
+    (Act::Timeline, "Show or hide the timeline", &icons::SIDE_BOTTOM, named("Tab")),
+    (Act::Grid, "Show or hide the pixel grid", &icons::GRID, shift('g')),
+    (Act::Mirror, "Mirror from left to right", &icons::MIRROR, shift('m')),
+    (Act::MirrorDown, "Mirror from top to bottom", &icons::MIRROR_DOWN, None),
+    (Act::Tiles, "Repeat it as a tile", &icons::TILES, shift('t')),
+    (Act::Size, "Canvas size…", &icons::CROP, key('c')),
+    (Act::Scale, "Sprite size…", &icons::FIT, None),
+    (Act::Crop, "Crop to the selection", &icons::CROP, None),
+    (Act::Trim, "Trim the empty edges", &icons::CUT, None),
+    (Act::Turn, "Rotate the sprite", &icons::ROTATE, None),
+    (Act::Flip, "Flip the sprite", &icons::FLIP_ACROSS, None),
+    (Act::Split, "Make frames of a sheet…", &icons::ANIMATION, None),
+    (Act::Colors, "Make a palette of the sprite", &icons::COLORS, None),
+    (Act::ExportSheet, "Export a sheet as PNG…", &icons::PICTURE, None),
+    (Act::ExportGif, "Export a GIF…", &icons::ANIMATION, None),
+];
+
+/// What the tools are called, and their keys.
+pub const TOOLS: &[(Tool, &str, &Icon, Option<Keys>)] = &[
+    (Tool::Select, "Select a rectangle", &icons::SELECT, key('m')),
+    (Tool::SelectEllipse, "Select an ellipse", &icons::SELECT_CIRCLE, shift('s')),
+    (Tool::Lasso, "Lasso", &icons::LASSO, key('q')),
+    (Tool::SelectPolygon, "Polygonal lasso", &icons::SELECT_POLYGON, shift('q')),
+    (Tool::Wand, "Magic wand", &icons::WAND, key('w')),
+    (Tool::Move, "Move", &icons::MOVE, key('v')),
+    (Tool::Pencil, "Pencil", &icons::PENCIL, key('b')),
+    (Tool::Spray, "Spray", &icons::SPRAY, key('s')),
+    (Tool::Eraser, "Eraser", &icons::CLEAR, key('e')),
+    (Tool::Picker, "Pick a colour", &icons::PICKER, key('i')),
+    (Tool::Fill, "Fill", &icons::BUCKET, key('g')),
+    (Tool::Gradient, "Gradient", &icons::GRADIENT, key('t')),
+    (Tool::Line, "Line", &icons::LINE, key('l')),
+    (Tool::Curve, "Curve", &icons::CURVE, shift('l')),
+    (Tool::Rectangle, "Rectangle", &icons::RECTANGLE, key('u')),
+    (Tool::Ellipse, "Ellipse", &icons::CIRCLE, shift('u')),
+    (Tool::Contour, "Contour", &icons::CONTOUR, key('d')),
+    (Tool::Polygon, "Polygon", &icons::POLYGON, shift('d')),
+    (Tool::Blur, "Blur", &icons::BLUR, key('r')),
+    (Tool::Jumble, "Jumble", &icons::JUMBLE, key('j')),
+    (Tool::Hand, "Move the canvas", &icons::HAND, key('h')),
+    (Tool::Zoom, "Zoom", &icons::ZOOM, key('z')),
+];
+
+/// What a tool is called, its picture and its keys.
+pub fn about(tool: Tool) -> (&'static str, &'static Icon, Option<Keys>) {
+    let found = TOOLS.iter().find(|it| it.0 == tool).unwrap_or(&TOOLS[0]);
+    (found.1, found.2, found.3)
+}
+
+/// The tool that a key takes.
+pub fn tool_of(event: &KeyEvent, base: Option<char>) -> Option<Tool> {
+    TOOLS.iter().find(|it| it.3.is_some_and(|keys| keys.are(event, base))).map(|it| it.0)
+}
+
+impl Act {
+    fn row(self) -> &'static Row {
+        ALL.iter().find(|it| it.0 == self).unwrap_or(&ALL[0])
+    }
+
+    pub fn title(self) -> &'static str {
+        self.row().1
+    }
+
+    pub fn icon(self) -> &'static Icon {
+        self.row().2
+    }
+
+    pub fn keys(self) -> Option<String> {
+        self.row().3.map(Keys::written)
+    }
+
+    /// The one that a key does.
+    pub fn of(event: &KeyEvent, base: Option<char>) -> Option<Act> {
+        ALL.iter().find(|it| it.3.is_some_and(|keys| keys.are(event, base))).map(|it| it.0)
+    }
+
+    /// Whether it does anything now.
+    pub fn can(self, studio: &Studio) -> bool {
+        let Some(editor) = studio.sprite() else { return false };
+        let (document, sprite) = (&editor.document, editor.sprite());
+        let has_choice = document.chosen().is_some();
+        let has_frames = sprite.frames.len() > 1;
+        match self {
+            Act::Undo => document.can_undo().is_some(),
+            Act::Redo => document.can_redo().is_some(),
+            Act::Paste => studio.art.clip.is_some(),
+            Act::ChooseNone
+            | Act::Grow
+            | Act::Shrink
+            | Act::Border
+            | Act::ToBrush
+            | Act::Crop
+            | Act::LayerByCopy
+            | Act::LayerByCut => has_choice,
+            Act::DeleteFrame
+            | Act::Play
+            | Act::NextFrame
+            | Act::LastFrame
+            | Act::ToStart
+            | Act::ToEnd => has_frames,
+            Act::Reverse | Act::Link => document.frames().len() > 1,
+            Act::Unlink => sprite.is_shared(document.layer(), document.frame()),
+            Act::MergeDown => document.layer() > 0,
+            Act::DeleteLayer => sprite.layers.len() > 1,
+            _ => true,
+        }
+    }
+
+    /// Does it, if it can be done now.
+    pub fn run(self, studio: &mut Studio, tx: &mut Tx) {
+        if !self.can(studio) {
+            return;
+        }
+        match self {
+            Act::ExportSheet => return studio.export_sheet(tx),
+            Act::ExportGif => return studio.export_gif(tx),
+            _ => {}
+        }
+        studio.change_sprite(|editor, art| {
+            (art.note, art.said) = (None, None);
+            // What was asked before is not answered by doing something else.
+            if art.asking.take().is_some() {
+                editor.document.cancel();
+            }
+            if let Err(why) = self.act(editor, art) {
+                art.note = Some(why);
+            }
+        });
+    }
+
+    fn act(self, editor: &mut Editor, art: &mut Art) -> Result<(), String> {
+        let document = &mut editor.document;
+        let area = document.sprite().area();
+        let turned = |by: f32| move |place: Place| Place { angle: place.angle + by, ..place };
+        match self {
+            Act::Undo => document.undo(),
+            Act::Redo => document.redo(),
+            Act::Cut => {
+                art.clip = document.copy(false).or(art.clip.take());
+                document.delete()?;
+            }
+            Act::Copy => art.clip = document.copy(false).or(art.clip.take()),
+            Act::CopyAll => art.clip = document.copy(true).or(art.clip.take()),
+            Act::Paste => {
+                if let Some(clip) = art.clip.clone() {
+                    document.paste(&clip)?;
+                    if !art.tools.tool.selects() {
+                        art.take(Tool::Move);
+                    }
+                }
+            }
+            Act::Delete => document.delete()?,
+            Act::ChooseAll => document.choose_all(),
+            Act::ChooseNone => document.choose(None),
+            Act::ChooseAgain => document.choose_again(),
+            Act::Invert => document.invert(),
+            Act::Grow => document.grow(1),
+            Act::Shrink => document.grow(-1),
+            Act::Border => {
+                let border = document.chosen().map(|it| it.border(1));
+                document.choose(border);
+            }
+            Act::FlipAcross => document.transform("Flip", art.tools.is_smooth, |it| Place {
+                size: [-it.size[0], it.size[1]],
+                ..it
+            })?,
+            Act::FlipDown => document.transform("Flip", art.tools.is_smooth, |it| Place {
+                size: [it.size[0], -it.size[1]],
+                ..it
+            })?,
+            Act::TurnRight => document.transform("Rotate", art.tools.is_smooth, turned(90.0))?,
+            Act::TurnLeft => document.transform("Rotate", art.tools.is_smooth, turned(-90.0))?,
+            Act::ToBrush => {
+                if let Some(brush) = document.brush() {
+                    art.tools.brush = brush;
+                    document.choose(None);
+                    art.take(Tool::Pencil);
+                }
+            }
+            Act::SwapColors => art.swap_colors(),
+            Act::Replace => {
+                art.asking = Some(Asking::Replace([art.tools.front, art.tools.back], 0));
+            }
+            Act::Adjust => art.asking = Some(Asking::Adjust(Adjust::default())),
+            Act::Outline => {
+                let color = art.tools.front;
+                art.asking =
+                    Some(Asking::Outline(Outline { color, is_inside: false, is_square: false }));
+            }
+            Act::NewLayer => document.add_layer(false),
+            Act::NewGroup => document.add_layer(true),
+            Act::CopyLayer => document.copy_layer(),
+            Act::LayerByCopy => document.choose_to_layer(true)?,
+            Act::LayerByCut => document.choose_to_layer(false)?,
+            Act::MergeDown => document.merge_down()?,
+            Act::DeleteLayer => document.remove_layer(document.layer())?,
+            Act::HideLayer => {
+                let at = document.layer();
+                document.edit("Show or hide", |sprite| {
+                    sprite.layers[at].is_visible = !sprite.layers[at].is_visible;
+                });
+            }
+            Act::NewFrame => document.add_frame(Begin::Copy),
+            Act::EmptyFrame => document.add_frame(Begin::Empty),
+            Act::LinkedFrame => document.add_frame(Begin::Link),
+            Act::DeleteFrame => document.remove_frames(),
+            Act::Reverse => {
+                let frames = document.frames();
+                document.edit("Reverse", |sprite| sprite.reverse_frames(frames));
+            }
+            Act::Link => {
+                let (frames, layers) = (document.frames(), layers_of(editor));
+                editor.document.edit("Link", |sprite| {
+                    layers.into_iter().for_each(|at| sprite.link(at, frames.clone()));
+                });
+            }
+            Act::Unlink => {
+                let (layer, frame) = (document.layer(), document.frame());
+                document.edit("Unlink", |sprite| sprite.unlink(layer, frame));
+            }
+            Act::Animation => {
+                let frames = document.frames();
+                let count = document.sprite().animations.len();
+                let color = COLORS[count % COLORS.len()];
+                let has =
+                    |name: &str| document.sprite().animations.iter().any(|it| it.name == name);
+                let name = (1..).map(|at| format!("animation{at}")).find(|it| !has(it));
+                document.edit("New animation", |sprite| {
+                    sprite.animations.push(Animation {
+                        name: name.unwrap_or_default(),
+                        from: frames.start,
+                        to: frames.end - 1,
+                        way: Way::Forward,
+                        color,
+                    });
+                });
+                art.ask_animation(document.sprite(), count);
+                art.is_timeline_open = true;
+            }
+            Act::Play => editor.play_or_stop(),
+            Act::NextFrame => document.step(true),
+            Act::LastFrame => document.step(false),
+            Act::ToStart => document.go_to_frame(0),
+            Act::ToEnd => document.go_to_frame(document.sprite().frames.len() - 1),
+            Act::Onion => art.onion = if art.onion.is_some() { None } else { Some([1, 1]) },
+            Act::Preview => art.is_preview_open = !art.is_preview_open,
+            Act::Timeline => art.is_timeline_open = !art.is_timeline_open,
+            Act::Grid => art.has_grid = !art.has_grid,
+            Act::Mirror => {
+                let again = &mut art.tools.again;
+                again.across = if again.across.is_some() { None } else { Some(area.w - 1) };
+            }
+            Act::MirrorDown => {
+                let again = &mut art.tools.again;
+                again.down = if again.down.is_some() { None } else { Some(area.h - 1) };
+            }
+            Act::Tiles => {
+                let is_on = !art.tools.again.tiles_across;
+                (art.tools.again.tiles_across, art.tools.again.tiles_down) = (is_on, is_on);
+            }
+            Act::Size => art.asking = Some(Asking::Size([area.w, area.h], [1, 1])),
+            Act::Scale => art.asking = Some(Asking::Scale([area.w, area.h])),
+            Act::Split => {
+                let side = area.w.min(area.h);
+                art.asking = Some(Asking::Split([side, side]));
+            }
+            Act::Crop => {
+                if let Some(area) = document.chosen().map(|it| it.area()) {
+                    document.edit("Crop", |sprite| sprite.crop(area));
+                    document.choose(None);
+                }
+            }
+            Act::Trim => {
+                let bounds = document.sprite().bounds();
+                if !bounds.is_empty() {
+                    document.edit("Trim", |sprite| sprite.crop(bounds));
+                }
+            }
+            Act::Turn => _ = document.edit("Rotate the sprite", |sprite| sprite.turn()),
+            Act::Flip => _ = document.edit("Flip the sprite", |sprite| sprite.flip(true)),
+            Act::Colors => {
+                let colors = palette::of_image(&document.sprite().sheet());
+                if colors.len() > palette::MOST_COLORS {
+                    return Err(format!(
+                        "it has {} colours, and a palette can't have more than {}",
+                        colors.len(),
+                        palette::MOST_COLORS
+                    ));
+                }
+                document.edit("Palette", |sprite| sprite.palette = colors);
+            }
+            Act::ExportSheet | Act::ExportGif => {}
+        }
+        Ok(())
+    }
+}
+
+/// What animations are marked with, one after the other.
+pub const COLORS: [[u8; 4]; 6] = [
+    [240, 138, 28, 255],
+    [47, 167, 90, 255],
+    [35, 121, 234, 255],
+    [138, 85, 221, 255],
+    [229, 72, 61, 255],
+    [30, 166, 180, 255],
+];
+
+/// The layers that something is done to: those that are picked, or the one that is seen.
+fn layers_of(editor: &Editor) -> Vec<usize> {
+    let sprite = editor.sprite();
+    match editor.document.picked() {
+        Some(Picked { layers, .. }) => layers.iter().filter_map(|id| sprite.place(*id)).collect(),
+        None => vec![editor.document.layer()],
+    }
+}
+
+/// The keys that work on a sprite and aren't in the list: the arrows, Escape, the size of the
+/// brush, and what ends a shape.
+pub fn on_key(studio: &mut Studio, event: &KeyEvent, tx: &mut Tx) -> bool {
+    let base = tx.key_base();
+    let is_plain = !event.mods.cmd && !event.mods.alt && !event.mods.ctrl;
+    match &event.key {
+        Key::Text(it) if it == " " && is_plain => {
+            studio.art.is_space = true;
+            return true;
+        }
+        Key::Text(it) if is_plain && (it == "[" || it == "]") => {
+            let by = if it == "]" { 1 } else { -1 };
+            let brush = studio.art.tools.held_mut();
+            brush.size = (brush.size + by).clamp(1, studio_core::sprite::MOST_SIZE);
+            return true;
+        }
+        Key::Escape => return studio.change_sprite(escape).unwrap_or(false),
+        Key::Enter if is_plain => {
+            let is_done = studio.change_sprite(|editor, art| {
+                if art.asking.is_some() {
+                    answer(editor, art);
+                } else if editor.document.is_waiting() {
+                    editor.document.finish_with(Some(&art.tools));
+                } else if editor.document.is_lifted() {
+                    editor.document.settle();
+                } else {
+                    return false;
+                }
+                true
+            });
+            if is_done == Some(true) {
+                return true;
+            }
+        }
+        Key::Left | Key::Right | Key::Up | Key::Down if is_plain => {
+            let far = if event.mods.shift { 8 } else { 1 };
+            let by = match event.key {
+                Key::Left => [-far, 0],
+                Key::Right => [far, 0],
+                Key::Up => [0, -far],
+                _ => [0, far],
+            };
+            return studio.change_sprite(|editor, art| arrow(editor, art, by)).unwrap_or(false);
+        }
+        _ => {}
+    }
+    // The keys of a tool that is taken already do more with it.
+    if let Some(tool) = tool_of(event, base) {
+        let tools = &mut studio.art.tools;
+        if tools.tool == tool && matches!(tool, Tool::Rectangle | Tool::Ellipse) {
+            tools.is_filled = !tools.is_filled;
+        }
+        studio.change_sprite(|editor, art| {
+            editor.document.finish_with(Some(&art.tools));
+            art.take(tool);
+        });
+        return true;
+    }
+    match Act::of(event, base) {
+        Some(act) => {
+            act.run(studio, tx);
+            true
+        }
+        None => false,
+    }
+}
+
+/// Goes back by one: what is open closes, and what has begun is taken back.
+fn escape(editor: &mut Editor, art: &mut Art) -> bool {
+    let document = &mut editor.document;
+    if art.popup.take().is_some() || art.typing.take().is_some() {
+        return true;
+    }
+    if art.asking.take().is_some() || document.is_busy() {
+        document.cancel();
+    } else if editor.play.is_some() {
+        editor.play_or_stop();
+    } else if document.is_lifted() {
+        document.settle();
+    } else if document.picked().is_some() {
+        document.pick(None);
+    } else if document.chosen().is_some() {
+        document.choose(None);
+    } else {
+        return art.note.take().is_some();
+    }
+    true
+}
+
+fn arrow(editor: &mut Editor, art: &mut Art, by: [i32; 2]) -> bool {
+    let document = &mut editor.document;
+    let moves = document.chosen().is_some() || art.tools.tool == Tool::Move;
+    if moves {
+        art.note = document.nudge(by).err();
+    } else if by[0] != 0 {
+        document.step(by[0] > 0);
+    } else {
+        let (at, sprite) = (document.layer(), document.sprite());
+        let shown = |at: &usize| sprite.is_listed(*at);
+        let next = if by[1] < 0 {
+            (at + 1..sprite.layers.len()).find(shown)
+        } else {
+            (0..at).rev().find(shown)
+        };
+        if let Some(at) = next {
+            document.go_to_layer(at);
+        }
+    }
+    true
+}
+
+/// Shows what is asked, on the sprite itself.
+pub fn try_out(editor: &mut Editor, art: &Art) {
+    let document = &mut editor.document;
+    match art.asking {
+        Some(Asking::Adjust(adjust)) => document.try_out(&|_, was| adjust.apply(was)),
+        Some(Asking::Outline(outline)) => document.try_edit(|sprite, places, _| {
+            places.iter().for_each(|(layer, frame)| outline.draw(sprite, *layer, *frame));
+        }),
+        Some(Asking::Replace([from, to], far)) => {
+            document.try_out(&|_, was| studio_core::sprite::replaced(was, from, to, far));
+        }
+        _ => {}
+    }
+}
+
+/// Does what was asked.
+pub fn answer(editor: &mut Editor, art: &mut Art) {
+    try_out(editor, art);
+    let document = &mut editor.document;
+    match art.asking.take() {
+        Some(Asking::Adjust(_)) => document.keep("Adjust the colours"),
+        Some(Asking::Outline(_)) => document.keep("Outline"),
+        Some(Asking::Replace(..)) => document.keep("Replace a colour"),
+        Some(Asking::Size([w, h], [across, down])) => {
+            let area = document.sprite().area();
+            // A third of what is added or taken goes to each side that the content isn't at.
+            let from = |more: i32, side: i32| -more * side / 2;
+            let area = studio_core::sprite::Area::new(
+                from(w - area.w, across),
+                from(h - area.h, down),
+                w,
+                h,
+            );
+            document.edit("Canvas size", |sprite| sprite.crop(area));
+        }
+        Some(Asking::Scale([w, h])) => {
+            document.edit("Sprite size", |sprite| sprite.scale(w, h));
+        }
+        Some(Asking::Split([w, h])) => {
+            document.edit("Make frames", |sprite| _ = sprite.split(w, h));
+        }
+        None => {}
+    }
+}
+
+/// The names of the usual tips.
+pub fn tip_name(brush: &Brush) -> &'static str {
+    match brush.tip {
+        Tip::Round => "Round",
+        Tip::Square => "Square",
+        Tip::Line => "Line",
+        Tip::Picture(_) => "A picture",
+    }
+}

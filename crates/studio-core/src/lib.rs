@@ -11,10 +11,12 @@ pub mod print;
 mod project;
 mod run;
 mod settings;
+pub mod sprite;
 mod tree;
 pub mod wave;
+pub mod zip;
 
-pub use edit::{Edit, write_edits};
+pub use edit::{Edit, write_edits, write_file};
 pub use find::rank;
 pub use new_game::{Start, new_game, why_not};
 pub use page::{Pictured, pictures_in_tables};

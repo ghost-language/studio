@@ -52,22 +52,29 @@ pub fn write_edits(folder: &Path, edits: &[Edit]) -> Result<(), String> {
         written.push((file, path, text));
     }
     for (file, path, text) in written {
-        replace(&path, &text).map_err(|why| format!("can't write `{file}`: {why}"))?;
+        write_file(&path, text.as_bytes()).map_err(|why| format!("can't write `{file}`: {why}"))?;
     }
     Ok(())
 }
 
 /// Writes a file beside the old one and puts it in its place, so that it is never half there.
-fn replace(path: &Path, text: &str) -> io::Result<()> {
+/// There doesn't have to be an old one.
+pub fn write_file(path: &Path, bytes: &[u8]) -> io::Result<()> {
     // A link stays one, and what it leads to is written.
-    let path = path.canonicalize()?;
-    let part = path.with_extension(format!("part{}", std::process::id()));
-    let written = fs::write(&part, text)
-        .and_then(|()| fs::set_permissions(&part, fs::metadata(&path)?.permissions()))
-        .and_then(|()| fs::rename(&part, &path));
+    let old = path.canonicalize().ok();
+    let path = old.as_deref().unwrap_or(path);
+    let mut part = path.as_os_str().to_owned();
+    part.push(format!(".part{}", std::process::id()));
+    let part = Path::new(&part);
+    let keep = || match &old {
+        Some(old) => fs::set_permissions(part, fs::metadata(old)?.permissions()),
+        None => Ok(()),
+    };
+    let written =
+        fs::write(part, bytes).and_then(|()| keep()).and_then(|()| fs::rename(part, path));
     if written.is_err() {
         // There is nothing more to be done if that fails too.
-        _ = fs::remove_file(&part);
+        _ = fs::remove_file(part);
     }
     written
 }

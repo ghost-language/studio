@@ -69,14 +69,48 @@ fn details(Opened { file, content }: &Opened, look: &Look) -> El {
                 facts.push(("Rate", format!("{} Hz", heard.rate())));
             }
         }
+        Content::Sprite(editor) => {
+            let (sprite, area) = (editor.sprite(), editor.sprite().area());
+            facts.push(("Pixels", format!("{} × {}", area.w, area.h)));
+            facts.push(("Layers", sprite.layers.len().to_string()));
+            facts.push(("Frames", sprite.frames.len().to_string()));
+            if !sprite.animations.is_empty() {
+                facts.push(("Animations", sprite.animations.len().to_string()));
+            }
+        }
         Content::Nothing(_) => {}
     }
+    let sprite = match content {
+        Content::Sprite(editor) if !editor.is_picture => Some(editor),
+        _ => None,
+    };
     let mut table = col().key("details").w_full();
     for (at, (name, value)) in facts.into_iter().enumerate() {
         if at > 0 {
             table = table.child(look.rule());
         }
         table = table.child(look.fact(name, value));
+    }
+    if let Some(editor) = sprite {
+        let name = "PNG for the game";
+        let png = editor.file.exports.as_deref();
+        let switch = look.switch(png.is_some(), name, Studio::turn_export).key("export");
+        let about = match png {
+            Some(png) => format!("Whenever it is saved, all its frames go into {png} too."),
+            None => "Only the sprite itself is written.".to_owned(),
+        };
+        table = table
+            .child(look.rule())
+            .child(
+                row()
+                    .w_full()
+                    .h(38.0)
+                    .items_center()
+                    .child(text(name).font(BODY).color(look.muted))
+                    .child(el().grow(1.0))
+                    .child(switch),
+            )
+            .child(text(about).font(SMALL).color(look.faint).wrap());
     }
     table
 }
