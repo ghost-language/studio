@@ -15,7 +15,7 @@ repository = "https://github.com/ghost-language/studio"
 # For the colours of code: only what reads a program, without its server and its time zones.
 ghost-lang = { git = "https://github.com/ghost-language/ghost", rev = "560e88951ae3303174200dc57e74a38c4b0e6f19", default-features = false }
 # What runs a game. It is a part of this program, which starts itself again for it.
-lumen = { git = "https://github.com/ghost-language/lumen", rev = "5011355fbfddd09ba79bf551cf33f944916da61e" }
+lumen = { git = "https://github.com/ghost-language/lumen", rev = "c728dbabc1eb403bbb3ef61fd326dcd52bf5b7d5" }
 rune = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75", features = ["native-file-dialog"] }
 rune-codecs = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75" }
 # For the files of sprites, which are ZIPs of pictures and JSON. Neither needs anything else.

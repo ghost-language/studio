@@ -21,7 +21,7 @@ use crate::files::Content;
 use crate::saving::{Upkeep, Work, file_at, why_no_name};
 use crate::sheets::Lent;
 use crate::studio::Studio;
-use crate::tiles::Mark;
+use crate::tiles::{By, Mark};
 
 /// How often tiles that move are looked at.
 const MOVING: Duration = Duration::from_millis(50);
@@ -78,8 +78,10 @@ pub struct MapArt {
     pub new: NewMap,
     /// What a press on a tile says, in the file of a sheet.
     pub mark: Mark,
-    /// Whether a terrain is marked side by side, and not by whole blocks.
-    pub is_by_side: bool,
+    /// How tiles are marked with a terrain.
+    pub by: By,
+    /// How many tiles move together, across and down.
+    pub together: [i32; 2],
 }
 
 impl Default for MapArt {
@@ -98,7 +100,8 @@ impl Default for MapArt {
             asking: None,
             new: NewMap { size: [40, 30], tile: [16, 16], tiles: None },
             mark: Mark::Solid,
-            is_by_side: false,
+            by: By::Block,
+            together: [1, 1],
         }
     }
 }

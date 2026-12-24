@@ -173,6 +173,23 @@ impl TileSet {
         }
     }
 
+    /// The same for a block that has something else in its middle, such as an island: the corner
+    /// that is towards the middle doesn't go on.
+    pub fn set_hole(&mut self, terrain: usize, block: Area, columns: i32, is_away: bool) {
+        let to = |at: i32, size: i32| match at {
+            _ if size < 2 => 0,
+            0 => 1,
+            _ if at == size - 1 => -1,
+            _ => 0,
+        };
+        for [x, y] in block.pixels() {
+            let inwards = [to(x - block.x, block.w), to(y - block.y, block.h)];
+            let sides = Sides::ALL.with(inwards, false);
+            let sides = if inwards.contains(&0) { Sides::ALL } else { sides };
+            self.set_sides(terrain, (y * columns + x) as u32, (!is_away).then_some(sides));
+        }
+    }
+
     /// Says on which sides a terrain goes on from a tile, or that the tile is none of its. A tile
     /// is of a single terrain.
     pub fn set_sides(&mut self, terrain: usize, tile: u32, sides: Option<Sides>) {
@@ -185,6 +202,25 @@ impl TileSet {
                 self.terrains[terrain].tiles.insert(tile, sides);
             }
             None => _ = self.terrains[terrain].tiles.remove(&tile),
+        }
+    }
+
+    /// Has several tiles move together, such as those of a tree. `size` is how many it has across
+    /// and down, and its pictures are from one place to the other, beside or under each other.
+    pub fn set_moving_together(
+        &mut self,
+        from: [i32; 2],
+        to: [i32; 2],
+        size: [i32; 2],
+        columns: i32,
+    ) {
+        let by = [0, 1].map(|side| (to[side] - from[side]).div_euclid(size[side].max(1)).max(0));
+        let steps = Area::new(0, 0, by[0] + 1, by[1] + 1);
+        for [x, y] in Area::new(from[0], from[1], size[0], size[1]).pixels() {
+            let frame = |[i, j]: [i32; 2]| (y + j * size[1]) * columns + x + i * size[0];
+            let is_there = |[i, _]: &[i32; 2]| x + i * size[0] < columns;
+            let frames = steps.pixels().filter(is_there).map(|it| frame(it) as u32);
+            self.set_moving(frames.collect());
         }
     }
 
@@ -206,6 +242,29 @@ mod tests {
 
     fn document() -> TileDocument {
         TileDocument::new(TileSet::new("a.png", [16, 16]))
+    }
+
+    #[test]
+    fn a_hole_has_the_inner_corners() {
+        let mut it = document();
+        it.add_terrain();
+        let mut set = it.set().clone();
+        set.set_hole(0, Area::new(2, 1, 2, 2), 8, false);
+        let missing = |tile: u32, to| !set.terrains[0].tiles[&tile].has(to);
+        assert!(missing(10, [1, 1]) && missing(11, [-1, 1]));
+        assert!(missing(18, [1, -1]) && missing(19, [-1, -1]));
+        assert!(!missing(10, [-1, -1]) && !missing(10, [1, 0]));
+    }
+
+    #[test]
+    fn tiles_move_together() {
+        let mut set = TileSet::new("a.png", [16, 16]);
+        set.set_moving_together([1, 1], [6, 2], [2, 2], 8);
+        assert_eq!(set.moving[&9].frames, [9, 11, 13]);
+        assert_eq!(set.moving[&18].frames, [18, 20, 22]);
+        assert_eq!(set.moving.len(), 4);
+        set.set_moving_together([1, 1], [2, 2], [2, 2], 8);
+        assert!(set.moving.is_empty(), "one picture doesn't move");
     }
 
     #[test]

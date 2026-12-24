@@ -420,3 +420,21 @@ fn a_sheet_is_made_to_be_drawn_on() {
     let text = fs::read_to_string(game.0.join("resources/cave.tiles")).unwrap();
     assert_eq!(TileSet::read(&text).unwrap().picture, "cave.png");
 }
+
+#[test]
+fn inner_corners_and_tiles_that_move_together_are_marked_at_once() {
+    let game = game("map-together");
+    let mut window = with_map(&game);
+    press(&mut window, "open-tiles");
+    type_key(&mut window, Key::Text("3".to_owned()));
+    window.update(|studio, _| studio.map_art.by = crate::tiles::By::Hole);
+    tiles(&mut window, [0, 0], [1, 1]);
+    type_key(&mut window, Key::Text("4".to_owned()));
+    window.update(|studio, _| studio.map_art.together = [2, 2]);
+    tiles(&mut window, [0, 0], [3, 1]);
+    type_key(&mut window, Key::Command('s'));
+    let set = set(&game);
+    assert_eq!(set.terrains[0].tiles[&0].name(), "n ne e s sw w nw");
+    assert_eq!(set.moving.len(), 4);
+    assert_eq!(set.moving[&5].frames, [5, 7]);
+}

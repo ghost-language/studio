@@ -42,6 +42,22 @@ impl Mark {
     ];
 }
 
+/// How tiles are marked with a terrain.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum By {
+    /// A block with a border around it.
+    Block,
+    /// A block with something else in its middle, which has the inner corners.
+    Hole,
+    /// One side of a tile after the other.
+    Side,
+}
+
+impl By {
+    pub const ALL: [(By, &'static str); 3] =
+        [(By::Block, "Block"), (By::Hole, "Hole"), (By::Side, "Sides")];
+}
+
 /// What the pointer is in the middle of.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Marking {
@@ -241,7 +257,7 @@ impl TilesEditor {
                     self.terrain = self.document.add_terrain();
                 }
                 self.document.begin("Terrain");
-                Some(if tools.is_by_side {
+                Some(if tools.by == By::Side {
                     // Pressing a side that is on takes it away, as one does with the others.
                     let of = self.document.set().terrain_of(tile).filter(|it| it.0 == self.terrain);
                     let to = self.side(at);
@@ -286,7 +302,14 @@ impl TilesEditor {
             }
             Some(Marking::Block { from, is_away }) => {
                 let block = Area::between(from, place);
-                self.document.change_anew(|set| set.set_block(terrain, block, columns, is_away));
+                let is_hole = tools.by == By::Hole;
+                self.document.change_anew(|set| {
+                    if is_hole {
+                        set.set_hole(terrain, block, columns, is_away);
+                    } else {
+                        set.set_block(terrain, block, columns, is_away);
+                    }
+                });
             }
             Some(Marking::Sides { is_away }) => self.document.change(|set| {
                 let was = set.terrain_of(tile).filter(|it| it.0 == terrain).map(|it| it.1);
@@ -301,6 +324,12 @@ impl TilesEditor {
                 };
                 set.set_sides(terrain, tile, sides);
             }),
+            Some(Marking::Moving { from }) if tools.together != [1, 1] => {
+                let size = tools.together;
+                self.document.change_anew(|set| {
+                    set.set_moving_together(from, place, size, columns);
+                });
+            }
             Some(Marking::Moving { from }) => {
                 let (from, to) = (self.tile(from), tile);
                 // Going back over them, the first is still the one that is on the map.
@@ -313,6 +342,16 @@ impl TilesEditor {
             }
             None => {}
         }
+    }
+
+    /// The tile that is seen and those that move together with it.
+    pub fn together(&self, size: [i32; 2]) -> Vec<u32> {
+        let Some(chosen) = self.chosen else { return Vec::new() };
+        let columns = self.grid()[0].max(1);
+        let at = [chosen as i32 % columns, chosen as i32 / columns];
+        let all = Area::new(at[0], at[1], size[0], size[1]);
+        let is_there = |it: &[i32; 2]| it[0] < columns;
+        all.pixels().filter(is_there).map(|it| self.tile(it)).collect()
     }
 
     /// Whether the tile that is seen has the shape of the brush. It then changes with it.

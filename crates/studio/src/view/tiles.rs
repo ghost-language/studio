@@ -26,7 +26,7 @@ use crate::parts::line;
 use crate::saving::Work;
 use crate::studio::Studio;
 use crate::theme::*;
-use crate::tiles::{Mark, Marking, TilesEditor};
+use crate::tiles::{By, Mark, Marking, TilesEditor};
 
 const WIDE: f32 = 204.0;
 const PAD: f32 = 10.0;
@@ -481,16 +481,21 @@ fn terrains(studio: &Studio, editor: &TilesEditor, look: &Look) -> El {
             |it, at| it.document.delete_terrain(at),
         )
     };
-    let at = usize::from(studio.map_art.is_by_side);
-    let by = SegmentedControl::new(&["Blocks", "Single sides"], Some(at))
+    let names = By::ALL.map(|it| it.1);
+    let at = By::ALL.iter().position(|it| it.0 == studio.map_art.by);
+    let by = SegmentedControl::new(&names, at)
         .key("by-side")
         .label("How tiles are marked")
-        .on_pick(|studio: &mut Studio, at, _| studio.map_art.is_by_side = at == 1)
+        .on_pick(|studio: &mut Studio, at, _| studio.map_art.by = By::ALL[at].0)
         .build(&look.kit);
-    let how = if studio.map_art.is_by_side {
-        "Press the parts of a tile where it goes on. The middle says that it is one."
-    } else {
-        "Drag over a whole block, such as 3 × 3 tiles with a border: which sides go on is seen from where each is."
+    let how = match studio.map_art.by {
+        By::Block => {
+            "Drag over a whole block, such as 3 × 3 tiles with a border: which sides go on is seen from where each is."
+        }
+        By::Hole => {
+            "Drag over 2 × 2 tiles with something else in their middle. They are the inner corners."
+        }
+        By::Side => "Press the parts of a tile where it goes on. The middle says that it is one.",
     };
     part(look, "Terrains")
         .child(words(look, "Tiles that find their own edges, such as water or a path."))
@@ -525,16 +530,39 @@ fn tile_picture(editor: &TilesEditor, tile: u32, zoom: f32) -> Option<El> {
 }
 
 fn moving(studio: &Studio, editor: &TilesEditor, look: &Look) -> El {
-    let part = part(look, "Animations").child(words(
-        look,
-        "Drag over the tiles that one shows after the other. The first is the one to draw with.",
-    ));
+    let size = studio.map_art.together;
+    let side = |at: usize| {
+        let it = Number {
+            key: ["together-across", "together-down"][at],
+            name: ["Tiles across", "Tiles down"][at],
+            value: size[at],
+            range: [1, 16],
+            wide: 52.0,
+            unit: "",
+        };
+        number(studio, look, it, move |studio, value| studio.map_art.together[at] = value)
+    };
+    let sizes = row()
+        .w_full()
+        .gap(5.0)
+        .items_center()
+        .child(text("Size").font(SMALL).color(look.soft).pl(2.0).grow(1.0))
+        .child(side(0))
+        .child(text("×").font(SMALL).color(look.muted))
+        .child(side(1));
+    let how = if size == [1, 1] {
+        "Drag over the tiles that one shows after the other. The first is the one to draw with."
+    } else {
+        "Drag from the first picture to the last one. All of their tiles move together, and the first ones are those to draw with."
+    };
+    let part = part(look, "Animations").child(sizes).child(words(look, how));
     let Some(chosen) = editor.chosen else { return part };
     let set = editor.document.set();
+    let time = editor.since.elapsed().as_millis() as u64;
+    let shown = together(editor, size, time, look);
     let Some(it) = set.moving.get(&chosen) else {
-        return part.children(tile(editor, chosen, look)).child(words(look, "It doesn't move."));
+        return part.children(shown).child(words(look, "It doesn't move."));
     };
-    let now = set.shown(chosen, editor.since.elapsed().as_millis() as u64);
     let time = Number {
         key: "tile-time",
         name: "How long each is seen",
@@ -544,10 +572,13 @@ fn moving(studio: &Studio, editor: &TilesEditor, look: &Look) -> El {
         unit: "ms",
     };
     let time = number(studio, look, time, move |studio, value| {
-        studio.change_tiles(|editor, _, _| {
+        studio.change_tiles(|editor, tools, _| {
+            let tiles = editor.together(tools.together);
             editor.document.edit("Time of the animation", |set| {
-                if let Some(it) = set.moving.get_mut(&chosen) {
-                    it.time = value as u32;
+                for it in tiles {
+                    if let Some(it) = set.moving.get_mut(&it) {
+                        it.time = value as u32;
+                    }
                 }
             });
         });
@@ -565,11 +596,14 @@ fn moving(studio: &Studio, editor: &TilesEditor, look: &Look) -> El {
         .child(icon(&icons::DELETE, 12.0).color(look.muted))
         .child(text("Take it away").font(SMALL).color(look.soft))
         .on_press(move |studio: &mut Studio| {
-            studio.change_tiles(|editor, _, _| {
-                editor.document.edit("Animation", |set| _ = set.moving.remove(&chosen));
+            studio.change_tiles(|editor, tools, _| {
+                let tiles = editor.together(tools.together);
+                editor.document.edit("Animation", |set| {
+                    tiles.iter().for_each(|it| _ = set.moving.remove(it));
+                });
             });
         });
-    part.children(tile(editor, now, look))
+    part.children(shown)
         .child(
             row()
                 .w_full()
@@ -577,8 +611,32 @@ fn moving(studio: &Studio, editor: &TilesEditor, look: &Look) -> El {
                 .child(text("Each for").font(SMALL).color(look.soft).pl(2.0).grow(1.0))
                 .child(time),
         )
-        .child(words(look, format!("{} tiles, from tile {chosen}.", it.frames.len())))
+        .child(words(look, format!("{} pictures, from tile {chosen}.", it.frames.len())))
         .child(row().child(gone))
+}
+
+/// The tiles that move together as they are at a time, large.
+fn together(editor: &TilesEditor, size: [i32; 2], time: u64, look: &Look) -> Option<El> {
+    let set = editor.document.set();
+    let chosen = editor.chosen? as i32;
+    let columns = editor.grid()[0].max(1);
+    let [wide, tall] = set.tile;
+    let most = (wide * size[0]).max(tall * size[1]).max(1) as f32;
+    let zoom = if size == [1, 1] { SHOWN } else { LARGE * 0.7 } / most;
+    let [across, down] = [wide as f32 * zoom, tall as f32 * zoom];
+    let one = |[x, y]: [i32; 2]| {
+        let tile = set.shown((chosen + y * columns + x) as u32, time);
+        let picture = tile_picture(editor, tile, zoom)?;
+        Some(picture.absolute(x as f32 * across, y as f32 * down))
+    };
+    editor.picture.as_ref().ok()?;
+    Some(
+        el().size(across * size[0] as f32, down * size[1] as f32)
+            .fill(look.block)
+            .radius(6.0)
+            .clip_rounded(6.0)
+            .children(Area::new(0, 0, size[0], size[1]).pixels().filter_map(one)),
+    )
 }
 
 fn of_tile(studio: &Studio, editor: &TilesEditor, look: &Look) -> El {
