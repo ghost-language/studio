@@ -1,0 +1,23 @@
+//! Maps: layers of tiles from a sheet, objects over them, and the files they are kept in.
+//!
+//! None of it knows of a window. A test presses and drags, and looks at the tiles that come out.
+
+mod document;
+mod draw;
+mod history;
+mod model;
+mod patch;
+mod text;
+mod tiled;
+mod tiles;
+
+pub use document::{MapDocument, MapTool, MapTools, Press};
+pub use draw::{Sheet, SheetError, Sheets, draw, tile_image};
+pub use history::History;
+pub use model::{
+    Cell, Collision, Content, MAP_ENDING, MOST_TILES, Map, MapLayer, MapObject, MapValue, Stamp,
+    Turn,
+};
+pub use patch::{Sides, patch};
+pub use tiled::{from_tiled, is_tiled, name_of};
+pub use tiles::{Moving, TILES_ENDING, Terrain, TileSet};

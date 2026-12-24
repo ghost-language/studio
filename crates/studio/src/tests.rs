@@ -322,10 +322,12 @@ fn remembers_the_window_and_the_last_games() {
 /// A program that stands in for Lumen.
 #[cfg(unix)]
 fn pretend_lumen(game: &Game, script: &str) -> Settings {
-    use std::os::unix::fs::PermissionsExt;
     let lumen = game.0.join("lumen");
-    fs::write(&lumen, format!("#!/bin/sh\n{script}\n")).unwrap();
-    fs::set_permissions(&lumen, fs::Permissions::from_mode(0o755)).unwrap();
+    // Another program writes it. If this one did, a program that another test starts at the same
+    // time would have the file open for a moment, and then Linux doesn't start it.
+    let write = "printf '#!/bin/sh\\n%s\\n' \"$1\" > \"$0\" && chmod 755 \"$0\"";
+    let mut shell = std::process::Command::new("/bin/sh");
+    assert!(shell.args(["-c", write]).arg(&lumen).arg(script).status().unwrap().success());
     Settings { lumen: Some(lumen), ..Settings::default() }
 }
 

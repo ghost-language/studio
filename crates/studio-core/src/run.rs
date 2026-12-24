@@ -202,7 +202,6 @@ pub fn home() -> Option<PathBuf> {
 mod tests {
     use super::*;
     use std::fs;
-    use std::os::unix::fs::PermissionsExt;
     use std::time::{Duration, Instant};
 
     /// A program that stands in for Lumen, in a folder that is there for one test.
@@ -212,8 +211,12 @@ mod tests {
         fn new(name: &str, script: &str) -> Pretend {
             let folder = std::env::temp_dir().join(format!("studio-{name}-{}", std::process::id()));
             fs::create_dir_all(&folder).unwrap();
-            fs::write(folder.join("lumen"), format!("#!/bin/sh\n{script}\n")).unwrap();
-            fs::set_permissions(folder.join("lumen"), fs::Permissions::from_mode(0o755)).unwrap();
+            // Another program writes it. If this one did, a program that another test starts at the
+            // same time would have the file open for a moment, and then Linux doesn't start it.
+            let write = "printf '#!/bin/sh\\n%s\\n' \"$1\" > \"$0\" && chmod 755 \"$0\"";
+            let mut shell = Command::new("/bin/sh");
+            shell.args(["-c", write]).arg(folder.join("lumen")).arg(script);
+            assert!(shell.status().unwrap().success());
             Pretend(folder)
         }
 

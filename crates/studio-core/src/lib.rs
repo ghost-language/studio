@@ -4,6 +4,7 @@
 pub mod code;
 mod edit;
 mod find;
+pub mod map;
 mod new_game;
 mod page;
 mod picture;
