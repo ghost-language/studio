@@ -222,6 +222,9 @@ fn what_is_known_of_tiles_is_marked_and_the_map_has_it() {
     tiles(&mut window, [0, 0], [1, 1]);
     type_key(&mut window, Key::Text("4".to_owned()));
     tiles(&mut window, [2, 0], [3, 0]);
+    // One press chooses what moves, and any of its pictures will do.
+    tiles(&mut window, [3, 0], [3, 0]);
+    assert_eq!(window.state.tiles().unwrap().chosen, Some(2));
     type_key(&mut window, Key::Text("5".to_owned()));
     tiles(&mut window, [0, 1], [0, 1]);
     press(&mut window, "add-value");
@@ -432,6 +435,7 @@ fn inner_corners_and_tiles_that_move_together_are_marked_at_once() {
     type_key(&mut window, Key::Text("4".to_owned()));
     window.update(|studio, _| studio.map_art.together = [2, 2]);
     tiles(&mut window, [0, 0], [3, 1]);
+    tiles(&mut window, [0, 0], [1, 1]);
     type_key(&mut window, Key::Command('s'));
     let set = set(&game);
     assert_eq!(set.terrains[0].tiles[&0].name(), "n ne e s sw w nw");

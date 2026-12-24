@@ -70,7 +70,7 @@ pub enum Marking {
     /// Single sides do.
     Sides { is_away: bool },
     /// Tiles are gone over that one shows after the other.
-    Moving { from: [i32; 2] },
+    Moving { from: [i32; 2], is_away: bool },
 }
 
 /// The file of a sheet that is open.
@@ -269,8 +269,12 @@ impl TilesEditor {
             }
             Mark::Moving => {
                 self.document.begin("Animation");
-                self.chosen = Some(tile);
-                Some(Marking::Moving { from: place })
+                // One press only chooses. A later picture stands for the tile that shows it.
+                let moving = &self.document.set().moving;
+                let is_in = |it: &&u32| moving[it].frames.contains(&tile);
+                let first = moving.keys().find(is_in).filter(|_| !moving.contains_key(&tile));
+                self.chosen = Some(first.copied().unwrap_or(tile));
+                Some(Marking::Moving { from: place, is_away: is_other })
             }
             Mark::Values => {
                 self.chosen = Some(tile);
@@ -324,13 +328,21 @@ impl TilesEditor {
                 };
                 set.set_sides(terrain, tile, sides);
             }),
-            Some(Marking::Moving { from }) if tools.together != [1, 1] => {
+            Some(Marking::Moving { is_away: true, .. }) => {
+                let tiles = self.together(tools.together);
+                self.document.change(|set| set.moving.retain(|it, _| !tiles.contains(it)));
+            }
+            Some(Marking::Moving { from, .. }) if tools.together != [1, 1] => {
                 let size = tools.together;
+                // Within one picture, nothing has been said yet.
+                let is_one = (0..2).all(|it| place[it] - from[it] < size[it]);
                 self.document.change_anew(|set| {
-                    set.set_moving_together(from, place, size, columns);
+                    if !is_one {
+                        set.set_moving_together(from, place, size, columns);
+                    }
                 });
             }
-            Some(Marking::Moving { from }) => {
+            Some(Marking::Moving { from, .. }) => {
                 let (from, to) = (self.tile(from), tile);
                 // Going back over them, the first is still the one that is on the map.
                 let frames = if from <= to {
@@ -338,7 +350,11 @@ impl TilesEditor {
                 } else {
                     (to..=from).rev().collect::<Vec<_>>()
                 };
-                self.document.change_anew(|set| set.set_moving(frames));
+                self.document.change_anew(|set| {
+                    if frames.len() > 1 {
+                        set.set_moving(frames);
+                    }
+                });
             }
             None => {}
         }

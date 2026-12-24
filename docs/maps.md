@@ -35,10 +35,10 @@ goes back. A map shows what is drawn at once, before it is saved.
 | 1 | Collision | Choose what part of a tile is in the way and press the tiles. Pull the corners of the large picture for any other shape, of up to 16 corners. *Only from above* makes a platform. |
 | 2 | Flags | What a tile is, in names of your own: water, a ladder, something that hurts. A tile can have several. |
 | 3 | Terrains | Grass, water or a path, whose edges are drawn by themselves. Drag over a block of tiles with a border, over the inner corners as a *hole*, or press single sides. |
-| 4 | Animations | Drag over the tiles that one shows one after the other. |
+| 4 | Animations | Drag over the tiles that one shows one after the other. A press chooses one, for how long each is seen. |
 | 5 | Values | Anything else, as a name and a value |
 
-The right button takes away, and so does pressing what is there already.
+The right button takes away. So does pressing a shape, a flag or a side that is there already.
 
 ## The map
 

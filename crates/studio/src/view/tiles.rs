@@ -760,7 +760,7 @@ fn canvas(
     {
         marks = ring(marks, place(it));
     }
-    if let Some(Marking::Block { from, .. } | Marking::Moving { from }) = editor.marking
+    if let Some(Marking::Block { from, .. } | Marking::Moving { from, .. }) = editor.marking
         && let Some(at) = editor.hover
     {
         let block = Area::between(from, editor.place(at));
