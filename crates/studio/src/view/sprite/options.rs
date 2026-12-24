@@ -59,6 +59,12 @@ pub fn options(studio: &Studio, editor: &Editor, look: &Look, layer: &mut Vec<El
             named(look, "Reach", spray(studio, look, 0)),
             named(look, "Flow", spray(studio, look, 1)),
         ],
+        Tool::Contour | Tool::Polygon => vec![
+            divider(look),
+            toggle(look, "solid", &icons::BUCKET, "Fill the shape", tools.is_solid, |studio, _| {
+                studio.art.tools.is_solid = !studio.art.tools.is_solid;
+            }),
+        ],
         Tool::Rectangle | Tool::Ellipse => {
             let filled = toggle(
                 look,

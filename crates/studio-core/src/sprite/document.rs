@@ -976,8 +976,8 @@ impl Document {
             Busy::Stroke(mut stroke, hand) => {
                 name = tools.map_or("Drawing", |it| it.tool.done());
                 self.last_at = stroke.last();
-                let is_filled = tools.is_none_or(|it| it.is_filled);
-                if hand.is_contour && is_filled {
+                let is_solid = tools.is_none_or(|it| it.is_solid);
+                if hand.is_contour && is_solid {
                     draw::polygon(&hand.corners).into_iter().for_each(|it| stroke.cover(it));
                     self.draw(&mut stroke);
                 } else if hand.is_contour
@@ -992,7 +992,7 @@ impl Document {
             }
             Busy::Corners(Some(mut stroke), corners, _) => {
                 name = "Polygon";
-                if tools.is_none_or(|it| it.is_filled) {
+                if tools.is_none_or(|it| it.is_solid) {
                     draw::polygon(&corners).into_iter().for_each(|it| stroke.cover(it));
                 } else if let Some((first, brush)) =
                     corners.first().zip(tools.map(|it| Rc::new(it.held().clone())))
@@ -1581,9 +1581,20 @@ mod tests {
     }
 
     #[test]
+    fn a_contour_is_filled_when_it_is_closed() {
+        let around = [[0, 0], [4, 0], [4, 3], [0, 3]].map(touch);
+        let mut it = document(&["....."; 4]);
+        go(&mut it, &tools(Tool::Contour), &around);
+        assert_eq!(drawn(&it), ["#####"; 4]);
+        let mut it = document(&["....."; 4]);
+        go(&mut it, &Tools { is_solid: false, ..tools(Tool::Contour) }, &around);
+        assert_eq!(drawn(&it), ["#####", "#...#", "#...#", "#####"]);
+    }
+
+    #[test]
     fn a_polygon_is_drawn_from_corner_to_corner() {
         let mut it = document(&["....."; 5]);
-        let polygon = Tools { is_filled: true, ..tools(Tool::Polygon) };
+        let polygon = tools(Tool::Polygon);
         for at in [[0, 0], [4, 0], [4, 4]] {
             it.press(&polygon, touch(at)).unwrap();
             it.release(&polygon);

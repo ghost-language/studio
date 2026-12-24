@@ -19,7 +19,7 @@ the menu at the right end of the band over the canvas.
 | T | Gradient | Along a line or in a circle, smooth or in a pattern of dots |
 | L, ⇧L | Line, curve | Shift keeps to even angles. |
 | U, ⇧U | Rectangle, ellipse | Shift for a square or a circle, ⌘ from the middle. Space moves it while it is drawn. |
-| D, ⇧D | Contour, polygon | A shape that is filled when it is closed |
+| D, ⇧D | Contour, polygon | A shape that is filled when it is closed, or only its line |
 | R, J | Blur, jumble | |
 | M, ⇧S | Select a rectangle or an ellipse | Shift adds and Alt takes away. With both held, only what overlaps stays. |
 | Q, ⇧Q | Lasso, polygonal lasso | |

@@ -141,8 +141,10 @@ pub struct Tools {
     pub calm: f32,
     /// Whether a pen makes the brush larger the harder it is pressed.
     pub is_pressed: bool,
-    /// Whether a shape is filled.
+    /// Whether a rectangle or an ellipse is filled.
     pub is_filled: bool,
+    /// Whether a contour or a polygon is filled once it is closed.
+    pub is_solid: bool,
     /// How round the corners of a rectangle are.
     pub round: i32,
     /// How paint is poured, and what the wand chooses.
@@ -180,6 +182,7 @@ impl Default for Tools {
             calm: 0.0,
             is_pressed: false,
             is_filled: false,
+            is_solid: true,
             round: 0,
             flood: Flood::default(),
             is_all_layers: false,

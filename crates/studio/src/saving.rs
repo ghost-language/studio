@@ -305,15 +305,23 @@ impl Studio {
 
     // New ones.
 
-    /// The folder that a new sprite goes to: beside the picture that is seen, or where the
-    /// others are.
+    /// The folder that a new sprite goes to: beside the picture that is seen, where the others
+    /// are, or a folder that has the name of one for pictures.
     pub fn sprites_folder(&self) -> String {
         let shown = self.opened().map(|it| &it.file).filter(|it| it.kind == Kind::Picture);
         let first = || {
             let files = self.project.iter().flat_map(|it| &it.files);
             files.into_iter().find(|it| it.kind == Kind::Picture)
         };
-        shown.or_else(first).map_or_else(String::new, |it| it.folder().to_owned())
+        let empty = || {
+            let folders = &self.project.as_ref()?.folders;
+            let names = ["resources", "assets", "sprites", "images"];
+            names.into_iter().find(|name| folders.iter().any(|it| it == name))
+        };
+        match shown.or_else(first) {
+            Some(it) => it.folder().to_owned(),
+            None => empty().map_or_else(String::new, str::to_owned),
+        }
     }
 
     /// Why a sprite can't have the name that is typed.

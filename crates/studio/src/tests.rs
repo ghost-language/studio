@@ -1432,3 +1432,12 @@ fn a_long_animation_is_only_made_where_it_is_seen() {
     let editor = window.state.sprite().unwrap();
     assert_eq!(editor.document.frame(), 198);
 }
+
+#[test]
+fn the_first_sprite_goes_into_the_folder_for_pictures() {
+    let game = Game::new("first-sprite");
+    fs::remove_dir_all(game.0.join("resources")).unwrap();
+    assert_eq!(window(Some(&game)).state.sprites_folder(), "");
+    fs::create_dir(game.0.join("resources")).unwrap();
+    assert_eq!(window(Some(&game)).state.sprites_folder(), "resources");
+}
