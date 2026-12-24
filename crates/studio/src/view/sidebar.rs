@@ -16,8 +16,8 @@ use crate::studio::Studio;
 use crate::theme::*;
 
 /// How tall a row is, and how far one is in for each folder.
-const ROW: f32 = 30.0;
-const STEP: f32 = 16.0;
+const ROW: f32 = 26.0;
+const STEP: f32 = 15.0;
 
 pub fn sidebar(studio: &Studio, look: &Look, cx: &Cx<Studio>, layer: &mut Vec<El>) -> El {
     col()
@@ -28,9 +28,9 @@ pub fn sidebar(studio: &Studio, look: &Look, cx: &Cx<Studio>, layer: &mut Vec<El
         .child(
             row()
                 .w_full()
-                .pl(10.0)
-                .pr(7.0)
-                .pb(10.0)
+                .pl(8.0)
+                .pr(5.0)
+                .pb(6.0)
                 .gap(3.0)
                 .items_center()
                 .child(el().grow(1.0).min_w(0.0).child(find(studio, look)))
@@ -48,13 +48,13 @@ fn find(studio: &Studio, look: &Look) -> El {
         .role("button")
         .label(command.name(studio))
         .w_full()
-        .h(30.0)
-        .pl(8.0)
-        .pr(6.0)
-        .gap(8.0)
+        .h(26.0)
+        .pl(7.0)
+        .pr(4.0)
+        .gap(7.0)
         .items_center()
         .focusable(true)
-        .child(icon(command.icon(), 15.0).color(look.muted))
+        .child(icon(command.icon(), 14.0).color(look.muted))
         .child(line("Find", BODY, look.muted))
         .child(el().grow(1.0));
     if let Some(keys) = command.keys() {
@@ -84,7 +84,7 @@ fn order(studio: &Studio, look: &Look, layer: &mut Vec<El>) -> El {
         .role("button")
         .label("How the files are listed")
         .help("How the files are listed")
-        .size(28.0, 28.0)
+        .size(26.0, 26.0)
         .center()
         .radius(7.0)
         .focusable(true)
@@ -168,8 +168,8 @@ fn list(studio: &Studio, look: &Look) -> El {
         .label("Files")
         .focus_group()
         .w_full()
-        .px(10.0)
-        .pb(8.0)
+        .px(6.0)
+        .pb(6.0)
         .growth(GrowthSpec::default())
         .virtual_rows(
             count,
@@ -199,8 +199,8 @@ fn list(studio: &Studio, look: &Look) -> El {
 fn title(kind: Kind, is_first: bool, look: &Look) -> El {
     row()
         .w_full()
-        .h(if is_first { 28.0 } else { 40.0 })
-        .pt(if is_first { 0.0 } else { 12.0 })
+        .h(if is_first { 24.0 } else { 34.0 })
+        .pt(if is_first { 0.0 } else { 10.0 })
         .px(6.0)
         .items_center()
         .child(text(kind.title()).font(SMALL).color(look.faint))
@@ -234,16 +234,16 @@ fn folder_row(path: &str, depth: usize, is_open: bool, look: &Look) -> El {
         .hover(look.hover)
         .child(branch(depth, look))
         .child(row().w(STEP).center().child(icon(arrow, 13.0).color(look.muted)))
-        .child(icon(image, 16.0).color(look.soft).ml(3.0).mr(8.0).a11y_hidden())
+        .child(icon(image, 15.0).color(look.soft).ml(3.0).mr(7.0).a11y_hidden())
         .child(line(name, BODY, look.soft))
         .on_press(move |studio: &mut Studio| studio.toggle_folder(&path))
 }
 
 /// A file, at its place in the tree or with the folder it is in.
 fn file_row(studio: &Studio, file: &File, depth: Option<usize>, look: &Look) -> El {
-    let is_chosen = studio.opened.as_ref().is_some_and(|opened| opened.file.path == file.path);
+    let is_chosen = studio.opened().is_some_and(|opened| opened.file.path == file.path);
     let (style, color) = if is_chosen { (TITLE, look.ink) } else { (BODY, look.soft) };
-    let image = icon(icon_of(file), 16.0).color(color).a11y_hidden();
+    let image = icon(icon_of(file), 15.0).color(color).a11y_hidden();
     let mut it = row()
         .role(if depth.is_some() { "treeitem" } else { "listitem" })
         .label(file.path.clone())
@@ -259,17 +259,18 @@ fn file_row(studio: &Studio, file: &File, depth: Option<usize>, look: &Look) -> 
         Some(depth) => it
             .level(depth as u32 + 1)
             .child(branch(depth, look))
-            .child(image.ml(STEP + 3.0).mr(8.0))
+            .child(image.ml(STEP + 3.0).mr(7.0))
             .child(line(file.name(), style, color)),
         None => it
-            .child(image.ml(2.0).mr(8.0))
+            .child(image.ml(2.0).mr(7.0))
             .child(line(file.name(), style, color))
             .child(el().grow(1.0).min_w(8.0))
             .child(line(file.folder(), SMALL, look.faint).mr(2.0)),
     };
     it = if is_chosen { it.fill(look.select) } else { it.hover(look.hover) };
-    let file = file.clone();
+    let (file, path) = (file.clone(), file.path.clone());
     it.on_press(move |studio: &mut Studio| studio.open_file(&file))
+        .on_double_press(move |studio: &mut Studio| studio.tabs.keep(&path))
 }
 
 /// The menu of the game that is open, and the button that changes the theme.
@@ -279,7 +280,7 @@ fn foot(studio: &Studio, look: &Look, layer: &mut Vec<El>) -> El {
         .key("game")
         .role("button")
         .label(format!("{name}, the game"))
-        .h(34.0)
+        .h(28.0)
         .px(6.0)
         .gap(8.0)
         .radius(CONTROL)
@@ -288,7 +289,7 @@ fn foot(studio: &Studio, look: &Look, layer: &mut Vec<El>) -> El {
         .min_w(0.0)
         .focusable(true)
         .hover(look.hover)
-        .child(icon(&icons::FOLDER, 16.0).color(look.soft))
+        .child(icon(&icons::FOLDER, 15.0).color(look.soft))
         .child(line(name, TITLE, look.ink))
         .child(icon(&icons::UP_DOWN, 13.0).color(look.muted));
     let mut menu = Menu::new("game-menu")
@@ -322,8 +323,8 @@ fn foot(studio: &Studio, look: &Look, layer: &mut Vec<El>) -> El {
     row()
         .key("foot")
         .w_full()
-        .h(50.0)
-        .px(10.0)
+        .h(40.0)
+        .px(6.0)
         .gap(2.0)
         .items_center()
         .child(menu.item(Command::Settings.item(studio)).build(&look.kit, layer))

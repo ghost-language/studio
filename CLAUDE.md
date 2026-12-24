@@ -32,6 +32,8 @@ what it has to look like.
 - `crates/studio` is the app. `studio.rs` is its state and what can be done to it,
   `view/` the toolbar, sidebar, page, panel, output and dialogs, `parts.rs` the small things they are made of, and
   `files.rs` reads what is shown.
+- `tabs.rs` has the files that are open: which one is seen, and how each was left. `Studio` asks it,
+  and `view/tabs.rs` draws it.
 - `commands.rs` has everything that can be done from anywhere, once. The keys, menus, tooltips,
   the palette and the settings' page of keys are made from it.
 - `studio_core::run` runs a game as a process of its own, and `studio_core::print` reads what

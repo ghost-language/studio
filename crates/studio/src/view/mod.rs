@@ -11,6 +11,7 @@ mod report;
 pub mod settings;
 mod sidebar;
 mod sound;
+mod tabs;
 mod toolbar;
 
 use rune::{Color, Cx, El, col, el};
@@ -21,7 +22,7 @@ use crate::studio::{Over, Studio};
 use crate::theme::Look;
 
 /// How far a page is from the window's edge and from a panel.
-pub const EDGE: f32 = 8.0;
+pub const EDGE: f32 = 6.0;
 
 /// The whole window.
 pub fn window(studio: &Studio, cx: &mut Cx<Studio>) -> El {
@@ -49,7 +50,7 @@ pub fn window(studio: &Studio, cx: &mut Cx<Studio>) -> El {
             .region_labels("Files", "About the file")
     };
     // The toolbar goes over the panel too, so what is in it stays where it is when that opens.
-    let desk = SplitView::new(page::page(studio, &look, cx))
+    let desk = SplitView::new(page::page(studio, &look, cx, &mut layer))
         .key("desk")
         .pane_keys("no-files", "page-pane", "panel-pane")
         .grip_keys("no-grip", "panel-grip")
@@ -62,7 +63,7 @@ pub fn window(studio: &Studio, cx: &mut Cx<Studio>) -> El {
         .key("main")
         .w_full()
         .h_full()
-        .child(toolbar::toolbar(studio, &look, cx))
+        .child(toolbar::toolbar(studio, &look))
         .child(
             el().key("over-output").w_full().grow(1.0).min_h(0.0).child(motion(desk).build(&split)),
         )
@@ -76,6 +77,7 @@ pub fn window(studio: &Studio, cx: &mut Cx<Studio>) -> El {
         .w_full()
         .h_full()
         .child(motion(whole).build(&split))
+        .children(toolbar::name(studio, &look))
         .child(toolbar::sidebar_button(studio, &look, cx));
     match studio.over {
         Some(Over::Palette) => palette::palette(studio, &look, &mut layer),

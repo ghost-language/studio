@@ -1,26 +1,28 @@
 //! The toolbar, which goes over the page and the panel, and the buttons for the sides.
 //!
-//! Nothing in it moves when a side opens or closes, but for the name of the file, which goes
-//! with the page. The buttons for the sides are drawn once and stay where they are, so that
-//! what is under the pointer after a press is what was there before it.
+//! Nothing in it moves when a side opens or closes. The buttons for the sides are drawn once and
+//! stay where they are, so that what is under the pointer after a press is what was there
+//! before it.
 
-use rune::{Cx, El, Tx, col, el, row};
-use rune_kit::{Button, ButtonVariant, SegmentedControl};
+use rune::{Cx, El, Tx, el, row};
+use rune_kit::{Button, ButtonVariant};
 
-use super::{EDGE, preview, sidebar::icon_of};
+use super::EDGE;
 use crate::commands::Command;
-use crate::files::{Content, Opened};
 use crate::icons;
 use crate::parts::line;
 use crate::studio::Studio;
 use crate::theme::*;
 
 /// How tall it is, and what is at the top of the sidebar.
-pub const TALL: f32 = 50.0;
+pub const TALL: f32 = 38.0;
 /// The button for the sidebar.
-const BUTTON: f32 = 28.0;
-/// A toolbar that is less wide than this has only icons on its buttons.
-const NARROW: f32 = 520.0;
+const BUTTON: f32 = 26.0;
+/// How wide the button that plays is, and the one beside it.
+const PLAY: f32 = 32.0;
+/// How much of the window its name can have. One that is less wide than the other has none.
+const NAME: f32 = 0.36;
+const NARROW: f32 = 720.0;
 
 /// Where the button for the sidebar ends. On a Mac it is beside the buttons of the window.
 pub fn after_button(cx: &Cx<Studio>) -> f32 {
@@ -38,60 +40,55 @@ pub fn sidebar_button(studio: &Studio, look: &Look, cx: &Cx<Studio>) -> El {
         .absolute(before_button(cx), (TALL - BUTTON) / 2.0)
 }
 
-pub fn toolbar(studio: &Studio, look: &Look, cx: &Cx<Studio>) -> El {
-    let (left, beside) = if studio.sidebar.is_open() {
-        (6.0, studio.sidebar.width())
-    } else {
-        (after_button(cx) + 12.0, 0.0)
+/// The name of the window, in the middle of it.
+pub fn name(studio: &Studio, look: &Look) -> Option<El> {
+    let project = studio.project.as_ref().filter(|_| studio.width.get() >= NARROW)?;
+    let name = match studio.opened() {
+        Some(opened) => format!("{} — {}", opened.file.name(), project.name),
+        None => project.name.clone(),
     };
-    let mut bar = row()
+    let name = line(&name, SMALL, look.muted).key("window-name");
+    let name = el().max_w(studio.width.get() * NAME).child(name);
+    Some(row().pin(Some(0.0), Some(0.0), Some(0.0), None).h(TALL).center().child(name))
+}
+
+pub fn toolbar(studio: &Studio, look: &Look) -> El {
+    let bar = row()
         .key("toolbar")
         .w_full()
         .h(TALL)
-        .pl(left)
         .pr(EDGE + 2.0)
-        .gap(10.0)
+        .gap(2.0)
         .items_center()
+        .justify_end()
         .window_drag();
     if studio.project.is_none() {
         return bar;
     }
-    let is_narrow = studio.width.get() - beside < NARROW;
-    if let Some(Opened { file, content }) = &studio.opened {
-        let mut names = row().shrink().min_w(0.0).gap(8.0).items_center();
-        names = names.child(col().child(line(file.name(), TITLE, look.ink)).shrink().min_w(0.0));
-        if !file.folder().is_empty() && !is_narrow {
-            names = names
-                .child(col().child(line(file.folder(), SMALL, look.faint)).shrink().min_w(0.0));
-        }
-        bar = bar.child(look.tile(icon_of(file))).child(names).child(el().grow(1.0));
-        if let Some(camera) = &studio.camera {
-            bar = bar.child(preview::controls(camera, is_narrow, look));
-        }
-        if let Content::Text { page: Some(_), .. } = content {
-            bar = bar.child(page_or_source(studio, is_narrow, look));
-        }
+    // It is there only while a game runs. What is beside it doesn't move for it.
+    let again = if studio.is_running() {
+        let play = |studio: &mut Studio, tx: &mut Tx| Command::Play.run(studio, tx);
+        look.icon_button("play-again", &icons::AGAIN, Command::Play.name(studio), play)
+            .help_keys(Command::Play.keys())
     } else {
-        bar = bar.child(el().grow(1.0));
-    }
-    let sides = row()
-        .items_center()
-        .gap(2.0)
-        .child(look.command_button("open-outside", Command::OpenOutside, studio))
+        el()
+    };
+    bar.child(look.command_button("open-outside", Command::OpenOutside, studio))
         .child(look.command_button("toggle-output", Command::Output, studio))
-        .child(look.command_button("toggle-panel", Command::Details, studio));
-    bar.child(sides).child(play(studio, is_narrow, look))
+        .child(look.command_button("toggle-panel", Command::Details, studio))
+        .child(row().w(PLAY).center().child(again))
+        .child(play(studio, look))
 }
 
-/// The button that runs the game, and stops it. It is as wide for one as for the other.
-fn play(studio: &Studio, is_narrow: bool, look: &Look) -> El {
+/// The button that runs the game, and stops it.
+fn play(studio: &Studio, look: &Look) -> El {
     let (command, variant) = if studio.is_running() {
         (Command::Stop, ButtonVariant::Neutral)
     } else {
         (Command::Play, ButtonVariant::Contrast)
     };
     let name = command.name(studio);
-    let button = Button::new(if is_narrow { "" } else { name })
+    Button::new("")
         .icon(command.icon())
         .variant(variant)
         .on_press(move |studio: &mut Studio, tx: &mut Tx| command.run(studio, tx))
@@ -99,20 +96,6 @@ fn play(studio: &Studio, is_narrow: bool, look: &Look) -> El {
         .key("play")
         .label(name)
         .help(name)
-        .w(if is_narrow { 34.0 } else { 74.0 });
-    button.help_keys(command.keys())
-}
-
-/// Whether Markdown is shown as a page or as it was written.
-fn page_or_source(studio: &Studio, is_narrow: bool, look: &Look) -> El {
-    SegmentedControl::new(&["Preview", "Source"], Some(usize::from(studio.is_source)))
-        .key("page-or-source")
-        .label("How it is shown")
-        .icons(&[Some(&icons::EYE), Some(&icons::SOURCE)])
-        .icon_size(14.0)
-        .icon_only(is_narrow)
-        .fit()
-        .on_pick(|studio: &mut Studio, at, _| studio.is_source = at == 1)
-        .build(&look.kit)
-        .help_keys(Command::Source.keys())
+        .w(PLAY)
+        .help_keys(command.keys())
 }

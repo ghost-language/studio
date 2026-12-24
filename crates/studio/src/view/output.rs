@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 
-use rune::{Cursor, Drag, El, GrowthSpec, Phase, ScrollSpec, Span, Tx, col, el, icon, row, text};
+use rune::{Cursor, Drag, El, GrowthSpec, Phase, ScrollSpec, Span, Tx, col, el, row, text};
 use studio_core::End;
 use studio_core::print::{Item, Said, place_in};
 
@@ -11,8 +11,7 @@ use crate::icons;
 use crate::studio::Studio;
 use crate::theme::*;
 
-/// How tall what is over the lines is, and the least and the most that all of it is.
-const HEAD: f32 = 40.0;
+/// The least and the most that it is tall.
 const RANGE: [f32; 2] = [110.0, 560.0];
 /// How tall the window is over the output at least, so that a page is left of it.
 const ABOVE: f32 = 230.0;
@@ -20,9 +19,13 @@ const ABOVE: f32 = 230.0;
 pub fn output(studio: &Studio, look: &Look) -> El {
     let card = look.card(col().key("output").w_full().h_full());
     let left = if studio.sidebar.is_open() { 0.0 } else { EDGE };
-    el().key("output-room").w_full().h(studio.output).pl(left).pr(EDGE).pb(EDGE).child(
-        card.child(head(studio, look)).child(look.rule()).child(lines(studio, look)).child(grip()),
-    )
+    el().key("output-room")
+        .w_full()
+        .h(studio.output)
+        .pl(left)
+        .pr(EDGE)
+        .pb(EDGE)
+        .child(card.padding(1.0).child(head(studio, look)).child(lines(studio, look)).child(grip()))
 }
 
 /// Its upper edge, which makes it taller.
@@ -50,16 +53,11 @@ fn head(studio: &Studio, look: &Look) -> El {
         (None, _) => ("", look.faint),
     };
     let has_lines = !studio.printed.is_empty();
-    row()
+    let name = text("Output").font(BODY).color(look.ink);
+    look.head()
         .key("output-head")
-        .w_full()
-        .h(HEAD)
-        .pl(14.0)
-        .pr(6.0)
-        .gap(8.0)
-        .items_center()
-        .child(icon(&icons::OUTPUT, 14.0).color(look.soft).a11y_hidden())
-        .child(text("Output").font(TITLE).color(look.ink))
+        .pr(5.0)
+        .child(look.tab(&icons::OUTPUT, name, look.ink, true, true).label("Output").mr(12.0))
         .child(text(state).font(SMALL).color(color).key("run-state"))
         .child(el().grow(1.0))
         .child(

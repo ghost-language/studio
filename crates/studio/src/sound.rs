@@ -82,6 +82,13 @@ impl Sound {
         if is_playing { player.pause() } else { player.play() }
     }
 
+    /// Holds it, if it plays.
+    pub fn hold(&mut self) {
+        if self.is_playing() {
+            self.play_or_pause();
+        }
+    }
+
     /// Goes to a part of it, from 0 to 1.
     pub fn go_to(&mut self, part: f64) {
         let seconds = self.length() * part.clamp(0.0, 1.0);

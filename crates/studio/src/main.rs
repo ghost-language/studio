@@ -11,6 +11,7 @@ mod parts;
 mod pictures;
 mod sound;
 mod studio;
+mod tabs;
 #[cfg(test)]
 mod tests;
 mod theme;
@@ -33,7 +34,7 @@ fn main() {
     let chrome = Chrome {
         // Only a Mac draws its buttons over the sidebar, and only there is room left for them.
         full_size_content: cfg!(target_os = "macos"),
-        traffic_lights: cfg!(target_os = "macos").then_some((16.0, 17.0)),
+        traffic_lights: cfg!(target_os = "macos").then_some((14.0, 11.0)),
         drag_regions: true,
     };
     App::new(spec).chrome(chrome).on_close(|studio, _| studio.close()).run();

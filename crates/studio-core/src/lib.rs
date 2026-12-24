@@ -19,5 +19,5 @@ pub use page::{Pictured, pictures_in_tables};
 pub use picture::{Picture, palette};
 pub use project::{File, Kind, Project};
 pub use run::{End, Run, find_lumen, home, shown};
-pub use settings::{Settings, Side};
+pub use settings::{OpenTab, Settings, Side};
 pub use tree::{Row, folders_of};

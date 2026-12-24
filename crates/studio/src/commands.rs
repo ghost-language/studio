@@ -16,6 +16,10 @@ pub enum Command {
     New,
     Open,
     Find,
+    CloseFile,
+    OpenClosed,
+    NextFile,
+    LastFile,
     Source,
     Files,
     Details,
@@ -31,12 +35,16 @@ use Command::*;
 
 impl Command {
     /// Every one, in the order they are listed.
-    pub const ALL: [Command; 14] = [
+    pub const ALL: [Command; 18] = [
         Play,
         Stop,
         New,
         Open,
         Find,
+        CloseFile,
+        OpenClosed,
+        NextFile,
+        LastFile,
         Source,
         Files,
         Details,
@@ -57,7 +65,7 @@ impl Command {
             New => "New game…",
             Open => "Open a game…",
             Find => "Find a file or a command",
-            Source => either(studio.is_source, "Show the page", "Show the source"),
+            Source => either(studio.is_source(), "Show the page", "Show the source"),
             Files => either(studio.sidebar.is_open(), "Hide the files", "Show the files"),
             Details => {
                 either(studio.shown_panel().is_open(), "Hide the details", "Show the details")
@@ -68,6 +76,10 @@ impl Command {
             OpenOutside => "Open the file in its own app",
             Theme => either(studio.was_dark.get(), "Use the light theme", "Use the dark theme"),
             Settings => "Settings…",
+            CloseFile => "Close the file",
+            OpenClosed => "Open what was closed",
+            NextFile => "Next file",
+            LastFile => "Previous file",
         }
     }
 
@@ -83,6 +95,10 @@ impl Command {
             Output => "Show or hide the output",
             Theme => "Use the other theme",
             Settings => "Settings",
+            CloseFile => "Close the file",
+            OpenClosed => "Open what was closed",
+            NextFile => "Next file",
+            LastFile => "Previous file",
             Stop => "Stop",
             Find => "Find a file or a command",
             ReadAgain => "Read the folder again",
@@ -107,10 +123,15 @@ impl Command {
             OpenOutside => &icons::OPEN_OUTSIDE,
             Theme => &icons::CONTRAST,
             Settings => &icons::SETTINGS,
+            CloseFile => &icons::CLOSE,
+            OpenClosed => &icons::BACK,
+            NextFile => &icons::RIGHT,
+            LastFile => &icons::LEFT,
         }
     }
 
-    /// The key that does it with the system's command key, and whether Shift is held too.
+    /// The key that does it with the system's command key, and whether Shift is held too. Tab is
+    /// held with Control on every system.
     fn key(self) -> Option<(char, bool)> {
         let key = match self {
             Play => 'r',
@@ -124,6 +145,10 @@ impl Command {
             Output => 'j',
             ReadAgain => return Some(('r', true)),
             Settings => ',',
+            CloseFile => 'w',
+            OpenClosed => return Some(('t', true)),
+            NextFile => '\t',
+            LastFile => return Some(('\t', true)),
             ShowFolder | OpenOutside | Theme => return None,
         };
         Some((key, false))
@@ -132,6 +157,11 @@ impl Command {
     /// How its key is written.
     pub fn keys(self) -> Option<String> {
         let (key, is_shifted) = self.key()?;
+        if key == '\t' {
+            let (control, shift) =
+                if cfg!(target_os = "macos") { ("⌃", "⇧") } else { ("Ctrl ", "Shift ") };
+            return Some(format!("{control}{}Tab", if is_shifted { shift } else { "" }));
+        }
         let key = key.to_ascii_uppercase();
         Some(match (cfg!(target_os = "macos"), is_shifted) {
             (true, false) => format!("⌘{key}"),
@@ -145,7 +175,11 @@ impl Command {
     pub fn of(event: &KeyEvent) -> Option<Command> {
         let is_it = |command: &Command| {
             command.key().is_some_and(|(key, is_shifted)| {
-                event.key == Key::Command(key) && event.mods.shift == is_shifted
+                let is_it = match key {
+                    '\t' => event.key == Key::Tab && event.mods.ctrl,
+                    key => event.key == Key::Command(key),
+                };
+                is_it && event.mods.shift == is_shifted
             })
         };
         Command::ALL.into_iter().find(is_it)
@@ -156,10 +190,12 @@ impl Command {
         match self {
             Play | ReadAgain | ShowFolder => studio.project.is_some(),
             Stop => studio.is_running(),
-            OpenOutside | Details => studio.opened.is_some(),
+            CloseFile => studio.opened().is_some(),
+            OpenClosed => studio.tabs.has_closed(),
+            NextFile | LastFile => studio.tabs.all().len() > 1,
+            OpenOutside | Details => studio.opened().is_some(),
             Source => studio
-                .opened
-                .as_ref()
+                .opened()
                 .is_some_and(|it| matches!(it.content, Content::Text { page: Some(_), .. })),
             New | Open | Find | Files | Output | Theme | Settings => true,
         }
@@ -176,7 +212,11 @@ impl Command {
             New => studio.show_over(Some(Over::NewGame), tx),
             Open => studio.ask_for_project(tx),
             Find => studio.show_over(Some(Over::Palette), tx),
-            Source => studio.is_source = !studio.is_source,
+            Source => studio.show_source(!studio.is_source()),
+            CloseFile => studio.close_shown(),
+            OpenClosed => studio.open_closed(),
+            NextFile => studio.step(true),
+            LastFile => studio.step(false),
             Files => studio.sidebar.toggle(),
             Details => studio.toggle_panel(),
             Output => studio.toggle_output(),
@@ -187,9 +227,8 @@ impl Command {
                 }
             }
             OpenOutside => {
-                let place = studio.project.as_ref().zip(studio.opened.as_ref());
-                if let Some(path) = place.map(|(project, opened)| project.place(&opened.file)) {
-                    studio.open_outside(&path, tx);
+                if let Some(path) = studio.opened().map(|opened| opened.file.path.clone()) {
+                    studio.open_file_outside(&path, tx);
                 }
             }
             Theme => studio.change_theme(Some(!studio.was_dark.get()), tx),

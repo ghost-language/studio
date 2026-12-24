@@ -11,6 +11,7 @@ macro_rules! icons {
 
 icons! {
     AGAIN = "rotate-cw";
+    BACK = "rotate-ccw";
     CHEVRON_DOWN = "chevron-down";
     CHEVRON_RIGHT = "chevron-right";
     CLEAR = "eraser";

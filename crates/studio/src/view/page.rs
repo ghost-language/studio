@@ -11,27 +11,31 @@ use rune_kit::{Button, ButtonVariant};
 
 use super::sidebar::{icon_of, name_of};
 use super::toolbar::TALL;
-use super::{EDGE, document, preview, sound};
+use super::{EDGE, document, preview, sound, tabs};
 use crate::commands::Command;
-use crate::files::{Content, Line, Opened};
+use crate::files::{Content, Line};
 use crate::icons;
 use crate::parts::line;
 use crate::studio::Studio;
+use crate::tabs::Shown;
 use crate::theme::*;
 
 /// How far what is on a page is from its edge.
 const PAD: f32 = 14.0;
 
-pub fn page(studio: &Studio, look: &Look, cx: &mut Cx<Studio>) -> El {
-    if let Some(camera) = &studio.camera {
+pub fn page(studio: &Studio, look: &Look, cx: &mut Cx<Studio>, layer: &mut Vec<El>) -> El {
+    if let Some(camera) = studio.camera() {
         camera.set_room(cx.layout_size("stage").unwrap_or_default());
     }
-    let mut card = col().key("page").grow(1.0).min_h(0.0).w_full();
+    let mut card = col().key("page").grow(1.0).min_h(0.0).w_full().padding(1.0);
+    if studio.opened().is_some() {
+        card = card.child(tabs::head(studio, look, cx, layer));
+    }
     if let Some(why) = &studio.problem {
         card = card.child(problem(why, look));
     }
-    card = card.child(match &studio.opened {
-        Some(opened) => body(studio, opened, look, cx),
+    card = card.child(match studio.tabs.shown() {
+        Some(shown) => body(studio, shown, look, cx),
         None => welcome(studio, look),
     });
     let left = if studio.sidebar.is_open() { 0.0 } else { EDGE };
@@ -59,7 +63,7 @@ fn problem(why: &str, look: &Look) -> El {
 fn welcome(studio: &Studio, look: &Look) -> El {
     let page = col().key("welcome").w_full().grow(1.0).center().pb(TALL);
     if studio.project.is_some() {
-        return page.child(look.empty(&icons::FILE, "No file is open", "Choose one on the left."));
+        return page.child(look.empty(&icons::FILE, "No file is open", &tabs::hint()));
     }
     let button = |command: Command, name: &str, variant| {
         Button::new(name)
@@ -119,15 +123,20 @@ fn welcome(studio: &Studio, look: &Look) -> El {
     )
 }
 
-fn body(studio: &Studio, opened: &Opened, look: &Look, cx: &Cx<Studio>) -> El {
-    let shown = match &opened.content {
-        Content::Text { page: Some(page), .. } if !studio.is_source => {
-            document::page(page, studio, look).key(format!("{} as a page", opened.file.path))
+fn body(studio: &Studio, shown: &Shown, look: &Look, cx: &Cx<Studio>) -> El {
+    let opened = &shown.opened;
+    let inside = match &opened.content {
+        Content::Text { page: Some(page), .. } if shown.is_page() => {
+            document::page(page, studio, look)
+                .key(shown.key())
+                .on_scroll_offset(shown.hears_scroll())
+                .on_mount_any(shown.goes_back())
         }
-        Content::Text { lines, .. } => {
-            code(lines, studio.line, studio.code_size(), look).key(opened.file.path.clone())
-        }
-        Content::Picture { pixels, .. } => match &studio.camera {
+        Content::Text { lines, .. } => code(lines, shown.line, studio.code_size(), look)
+            .key(shown.key())
+            .on_scroll_offset(shown.hears_scroll())
+            .on_mount_any(shown.goes_back()),
+        Content::Picture { pixels, .. } => match &shown.camera {
             Some(camera) => {
                 let picture = preview::picture(pixels, camera, look);
                 el().key(opened.file.path.clone()).w_full().h_full().child(picture)
@@ -140,7 +149,7 @@ fn body(studio: &Studio, opened: &Opened, look: &Look, cx: &Cx<Studio>) -> El {
             col().key("nothing").w_full().h_full().center().pb(TALL).child(empty)
         }
     };
-    row().key("body").w_full().grow(1.0).min_h(0.0).child(shown)
+    row().key("body").w_full().grow(1.0).min_h(0.0).child(inside)
 }
 
 /// The lines of a text, with their numbers.
@@ -148,7 +157,7 @@ fn code(lines: &Rc<Vec<Line>>, marked: Option<usize>, size: f32, look: &Look) ->
     let font = code_of(size);
     let digits = lines.len().to_string().len().max(2);
     let (rows, look) = (Rc::clone(lines), Look::of(look.is_dark));
-    let content = col().key("lines").w_full().py(14.0).growth(GrowthSpec::default()).virtual_rows(
+    let content = col().key("lines").w_full().py(8.0).growth(GrowthSpec::default()).virtual_rows(
         lines.len(),
         font.line_height,
         |_: &Studio, at| Cow::Owned(at.to_string()),

@@ -16,6 +16,7 @@ use crate::camera::Camera;
 use crate::commands::Command;
 use crate::files::Content;
 use crate::studio::{Over, Studio, Tab};
+use crate::tabs::Shown;
 use crate::view;
 #[cfg(unix)]
 use crate::view::output;
@@ -101,7 +102,7 @@ fn press(window: &mut Runtime<Studio>, key: &str) {
 }
 
 fn opened(window: &Runtime<Studio>) -> &str {
-    window.state.opened.as_ref().map_or("", |opened| &opened.file.path)
+    window.state.opened().map_or("", |opened| &opened.file.path)
 }
 
 #[test]
@@ -109,7 +110,7 @@ fn starts_with_main_and_opens_what_is_pressed() {
     let game = Game::new("opens");
     let mut window = window(Some(&game));
     assert_eq!(opened(&window), "main.gs");
-    let content = &window.state.opened.as_ref().unwrap().content;
+    let content = &window.state.opened().unwrap().content;
     let Content::Text { lines, page: None } = content else { panic!() };
     assert_eq!(lines[0].words, "let x = 1;");
     let parts = [(0..3, Syntax::Keyword), (8..9, Syntax::Number), (9..10, Syntax::Punctuation)];
@@ -122,7 +123,7 @@ fn starts_with_main_and_opens_what_is_pressed() {
     press(&mut window, "resources/");
     press(&mut window, "resources/hero.png");
     assert_eq!(opened(&window), "resources/hero.png");
-    let content = &window.state.opened.as_ref().unwrap().content;
+    let content = &window.state.opened().unwrap().content;
     let Content::Picture { width: 2, height: 2, colors, .. } = content else { panic!() };
     assert_eq!(colors[..], [[255, 0, 0, 255], [0, 0, 255, 255]]);
     assert!(window.find("picture").is_some());
@@ -268,7 +269,7 @@ fn what_is_changed_in_another_app_is_read_and_the_rest_stays() {
     fs::write(game.0.join("main.gs"), "let much = \"longer than before\";\n").unwrap();
     window.update(|studio, _| studio.catch_up());
     settle(&mut window);
-    let content = &window.state.opened.as_ref().unwrap().content;
+    let content = &window.state.opened().unwrap().content;
     let Content::Text { lines, .. } = content else { panic!() };
     assert_eq!(lines[0].words, "let much = \"longer than before\";");
 }
@@ -286,7 +287,7 @@ fn remembers_the_window_and_the_last_games() {
     let place = |game: &Game| game.0.canonicalize().unwrap();
     assert_eq!(kept.games, [place(&two), place(&one)]);
     assert_eq!(kept.is_dark, Some(false));
-    assert_eq!(kept.sidebar, Some(Side { is_open: false, size: 256.0 }));
+    assert_eq!(kept.sidebar, Some(Side { is_open: false, size: 232.0 }));
     let window = window_with(kept, None, None);
     assert!(!window.state.sidebar.is_open());
     // The game that was open is offered where there is none.
@@ -346,10 +347,23 @@ fn plays_a_game_and_leads_to_what_went_wrong() {
 
     press(&mut window, "go resources/world.gs:40");
     settle(&mut window);
-    assert_eq!((opened(&window), window.state.line), ("resources/world.gs", Some(39)));
+    assert_eq!(
+        (opened(&window), window.state.tabs.shown().unwrap().line),
+        ("resources/world.gs", Some(39))
+    );
     // It isn't only open, the line is to be seen: the first one is out of sight.
     let rows = |at: &str| window.find(&format!("lines/{at}"));
     assert!(rows("39").is_some() && rows("0").is_none());
+
+    // It leads there too where the file is open already, and was left somewhere else.
+    press_twice(&mut window, "tab resources/world.gs");
+    let (x, y) = window.find("body").unwrap();
+    window.wheel(x, y, 9_000.0);
+    settle(&mut window);
+    assert!(window.find("lines/0").is_some());
+    press(&mut window, "main.gs");
+    press(&mut window, "go resources/world.gs:40");
+    assert!(window.find("lines/39").is_some() && window.find("lines/0").is_none());
 
     press(&mut window, "clear-output");
     assert!(window.state.printed.is_empty());
@@ -368,7 +382,10 @@ fn a_plain_report_leads_there_too() {
     settle(&mut window);
     let (at, _) = window.state.printed.get(1).unwrap();
     press(&mut window, &output::name(at));
-    assert_eq!((opened(&window), window.state.line), ("resources/world.gs", Some(1)));
+    assert_eq!(
+        (opened(&window), window.state.tabs.shown().unwrap().line),
+        ("resources/world.gs", Some(1))
+    );
 }
 
 #[cfg(unix)]
@@ -378,7 +395,9 @@ fn the_play_button_stops_a_game_and_stays_where_it_is() {
     let settings = pretend_lumen(&game, "echo here; exec sleep 60");
     let mut window = window_with(settings, None, Some(&game));
     let before = window.find("play").unwrap();
+    assert!(window.find("play-again").is_none());
     press(&mut window, "play");
+    assert!(window.find("play-again").is_some());
     wait_until(&mut window, "the game prints", |studio| !studio.printed.is_empty());
     assert!(window.state.is_running());
     let after = window.find("play").unwrap();
@@ -431,12 +450,181 @@ fn the_settings_are_found_and_changed() {
     assert_eq!(window.state.settings.is_dark, Some(true));
 }
 
+/// The files that are open, with the one that is seen in brackets.
+fn tabs(window: &Runtime<Studio>) -> String {
+    let tabs = &window.state.tabs;
+    let name = |(at, it): (usize, &Shown)| {
+        let name = it.opened.file.name();
+        if at == tabs.at() { format!("[{name}]") } else { name.to_owned() }
+    };
+    tabs.all().iter().enumerate().map(name).collect::<Vec<_>>().join(" ")
+}
+
+/// Presses what a menu that is open has.
+fn choose(window: &mut Runtime<Studio>, name: &str) {
+    let [x, y, w, h] = window.find_by_role("menuitem", name).unwrap().rect;
+    window.pointer_down(x + w / 2.0, y + h / 2.0);
+    window.pointer_up(x + w / 2.0, y + h / 2.0);
+    settle(window);
+}
+
+fn press_twice(window: &mut Runtime<Studio>, key: &str) {
+    let (x, y) = window.find(key).unwrap();
+    for _ in 0..2 {
+        window.pointer_down(x, y);
+        window.pointer_up(x, y);
+        window.frame(1.0 / 60.0);
+    }
+    settle(window);
+}
+
+#[test]
+fn files_have_tabs() {
+    let game = Game::new("tabs");
+    for name in ["a.gs", "b.gs", "c.gs"] {
+        fs::write(game.0.join(name), "let x = 1;\n".repeat(200)).unwrap();
+    }
+    let mut window = window(Some(&game));
+    // Those that are only looked at make way for each other.
+    press(&mut window, "a.gs");
+    press(&mut window, "b.gs");
+    assert_eq!(tabs(&window), "[b.gs]");
+    press_twice(&mut window, "b.gs");
+    press(&mut window, "c.gs");
+    press_twice(&mut window, "tab c.gs");
+    press(&mut window, "a.gs");
+    assert_eq!(tabs(&window), "b.gs c.gs [a.gs]");
+    press(&mut window, "tab b.gs");
+    assert_eq!(tabs(&window), "[b.gs] c.gs a.gs");
+
+    let tab =
+        |shift| KeyEvent { key: Key::Tab, mods: Mods { ctrl: true, shift, ..Mods::default() } };
+    window.key(tab(true));
+    settle(&mut window);
+    assert_eq!(tabs(&window), "b.gs c.gs [a.gs]");
+    window.key(tab(false));
+    settle(&mut window);
+    assert_eq!(tabs(&window), "[b.gs] c.gs a.gs");
+
+    // One is pulled past the next, and stays there.
+    let (x, y) = window.find("tab b.gs").unwrap();
+    let step = window.find("tab c.gs").unwrap().0 - x;
+    window.pointer_down(x, y);
+    for part in 1..=10 {
+        window.pointer_move(x + step * part as f32 / 10.0, y);
+        window.frame(1.0 / 60.0);
+    }
+    window.pointer_up(x + step, y);
+    settle(&mut window);
+    assert_eq!(tabs(&window), "c.gs [b.gs] a.gs");
+
+    type_key(&mut window, Key::Command('w'));
+    assert_eq!(tabs(&window), "c.gs [a.gs]");
+    press(&mut window, "tab c.gs/close");
+    assert_eq!(tabs(&window), "[a.gs]");
+    let again = Mods { shift: true, ..Mods::default() };
+    for _ in 0..2 {
+        window.key(KeyEvent { key: Key::Command('t'), mods: again });
+    }
+    settle(&mut window);
+    assert_eq!(tabs(&window), "c.gs [b.gs] a.gs");
+
+    // The menu of one leaves the toolbar as it is.
+    let was = window.find("tab b.gs").unwrap();
+    window.secondary_down(was.0, was.1);
+    window.secondary_up(was.0, was.1);
+    settle(&mut window);
+    assert_eq!(window.find("tab b.gs"), Some(was));
+    choose(&mut window, "Close those to the right");
+    assert_eq!(tabs(&window), "c.gs [b.gs]");
+    window.secondary_down(was.0, was.1);
+    window.secondary_up(was.0, was.1);
+    settle(&mut window);
+    choose(&mut window, "Close the others");
+    assert_eq!(tabs(&window), "[b.gs]");
+
+    window.update(|studio, _| studio.close_all());
+    settle(&mut window);
+    assert!(window.find("empty").is_some());
+    assert!(!window.state.shown_panel().is_open());
+}
+
+#[test]
+fn the_tab_that_is_seen_is_in_sight() {
+    let game = Game::new("many");
+    let names: Vec<String> = (0..20).map(|at| format!("file{at:02}.gs")).collect();
+    for name in &names {
+        fs::write(game.0.join(name), "").unwrap();
+    }
+    let mut window = window(Some(&game));
+    let (right, _) = window.find("play").unwrap();
+    for name in &names {
+        window.update(|studio, _| {
+            let files = &studio.project.as_ref().unwrap().files;
+            let file = files.iter().find(|file| file.path == *name).unwrap().clone();
+            studio.open_file(&file);
+            studio.tabs.keep(name);
+        });
+        settle(&mut window);
+        let (x, _) = window.find(&format!("tab {name}")).unwrap();
+        assert!(x < right, "{name} is at {x}, past {right}");
+    }
+    window.update(|studio, _| studio.go_to_tab("file00.gs"));
+    settle(&mut window);
+    let (left, _) = window.find("tab file00.gs").unwrap();
+    let (body, _) = window.find("tab file01.gs").unwrap();
+    assert!(left > 0.0 && left < body);
+}
+
+/// Whoever comes back to a file finds it as it was left.
+#[test]
+fn a_file_is_as_it_was_left() {
+    let game = Game::new("left");
+    fs::write(game.0.join("long.gs"), "let x = 1;\n".repeat(300)).unwrap();
+    let mut window = preview(&game);
+    window.update(|studio, _| studio.tabs.keep("resources/hero.png"));
+    press(&mut window, "closer");
+    let zoom = camera(&window).zoom();
+    press_twice(&mut window, "long.gs");
+    let (x, y) = window.find("body").unwrap();
+    window.pointer_move(x, y);
+    window.wheel(x, y, -2_000.0);
+    settle(&mut window);
+    let place = |window: &Runtime<Studio>| window.find("lines/110");
+    let was = place(&window);
+    assert!(was.is_some() && window.find("lines/0").is_none());
+    press(&mut window, "tab resources/hero.png");
+    assert_eq!(camera(&window).zoom(), zoom);
+    press(&mut window, "tab long.gs");
+    assert_eq!(place(&window), was);
+}
+
+#[test]
+fn the_last_game_has_its_files_open_again() {
+    let game = Game::new("open-again");
+    let file = game.0.join("kept/settings");
+    fs::write(game.0.join("gone.gs"), "").unwrap();
+    let mut window = window_with(Settings::default(), Some(file.clone()), Some(&game));
+    for key in ["main.gs", "gone.gs", "resources/", "resources/hero.png", "resources/hit.wav"] {
+        press_twice(&mut window, key);
+        if key.ends_with('/') {
+            press(&mut window, key);
+        }
+    }
+    press(&mut window, "tab resources/hero.png");
+    window.state.close();
+    fs::remove_file(game.0.join("gone.gs")).unwrap();
+    let window = window_with(Settings::read(&file), None, Some(&game));
+    assert_eq!(tabs(&window), "main.gs [hero.png] hit.wav");
+}
+
 /// What is in the toolbar has to be where it was, also on the way.
 #[test]
 fn the_toolbar_stays_where_it_is_when_a_side_closes_or_opens() {
     let game = Game::new("still");
     let mut window = preview(&game);
-    let keys = ["toggle-sidebar", "closer", "fit", "toggle-output", "toggle-panel", "play"];
+    let keys =
+        ["toggle-sidebar", "window-name", "open-outside", "toggle-output", "toggle-panel", "play"];
     let places = |window: &Runtime<Studio>| keys.map(|key| window.find(key).unwrap());
     let before = places(&window);
     let sides = |window: &Runtime<Studio>| {
@@ -470,15 +658,15 @@ fn markdown_is_a_page_until_its_source_is_asked_for() {
     fs::write(game.0.join("README.md"), links).unwrap();
     let mut window = window(Some(&game));
     press(&mut window, "README.md");
-    assert!(window.find("README.md as a page").is_some());
+    assert!(window.find("page README.md").is_some());
     assert!(window.state.pictures.get("resources/hero.png").is_some_and(|it| it.image.is_ready()));
     assert!(window.state.pictures.get("../hero.png").is_none());
 
     type_key(&mut window, Key::Command('e'));
-    assert!(window.find("README.md as a page").is_none());
+    assert!(window.find("page README.md").is_none());
     assert!(window.find("lines").is_some());
     type_key(&mut window, Key::Command('e'));
-    assert!(window.find("README.md as a page").is_some());
+    assert!(window.find("page README.md").is_some());
 
     window.update(|studio, tx| studio.follow("no.png", tx));
     settle(&mut window);
@@ -549,7 +737,7 @@ fn preview(game: &Game) -> Runtime<Studio> {
 }
 
 fn camera(window: &Runtime<Studio>) -> &Camera {
-    window.state.camera.as_ref().unwrap()
+    window.state.camera().unwrap()
 }
 
 fn type_key(window: &mut Runtime<Studio>, key: Key) {
@@ -615,7 +803,7 @@ fn a_preview_is_moved_and_follows_the_wheel() {
     let back = camera(&window).place();
     assert!((camera(&window).zoom() - 32.0).abs() < 0.01);
     assert!((back[0] - moved[0]).abs() < 0.1 && (back[1] - moved[1]).abs() < 0.1);
-    window.update(|studio, _| studio.camera.as_mut().unwrap().zoom_to(32.0, None));
+    window.update(|studio, _| studio.camera_mut().unwrap().zoom_to(32.0, None));
     settle(&mut window);
 
     window.wheel_event(WheelEvent::new(0.0, 40.0).at(x, y));
@@ -652,7 +840,7 @@ fn a_picture_that_is_read_again_is_seen_from_the_same_place() {
     settle(&mut window);
     assert_eq!(camera(&window).zoom(), 40.0);
     press(&mut window, "main.gs");
-    assert!(window.state.camera.is_none());
+    assert!(window.state.camera().is_none());
     press(&mut window, "resources/hero.png");
     assert!(camera(&window).is_fitting());
 }

@@ -5,11 +5,12 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use rune::{ColorScheme, FileDialogOptions, Key, KeyEvent, TextEdit, Tx, Waker};
+use rune::{ColorScheme, FileDialogOptions, Key, KeyEvent, PointerPress, TextEdit, Tx, Waker};
 use rune_kit::shell::PaneState;
 use studio_core::print::{Output, Place, Said, place_in};
 use studio_core::{
-    End, File, Project, Run, Settings, Side, Start, find_lumen, folders_of, home, new_game, why_not,
+    End, File, OpenTab, Project, Run, Settings, Side, Start, find_lumen, folders_of, home,
+    new_game, why_not,
 };
 
 use crate::camera::Camera;
@@ -17,13 +18,14 @@ use crate::commands::Command;
 use crate::files::{self, Content, Opened};
 use crate::pictures::Pictures;
 use crate::sound::Sound;
+use crate::tabs::{Shown, Tabs};
 use crate::theme::{CODE, CODE_SIZES};
 use crate::view::settings::Page;
 use crate::view::{EDGE, output, preview};
 
 /// How wide the sidebar and the panel are to begin with, and how tall the output is.
-const SIDEBAR: Side = Side { is_open: true, size: 256.0 };
-const PANEL: Side = Side { is_open: true, size: 300.0 };
+const SIDEBAR: Side = Side { is_open: true, size: 232.0 };
+const PANEL: Side = Side { is_open: true, size: 256.0 };
 const OUTPUT: Side = Side { is_open: true, size: 280.0 };
 /// The least room a page needs. The panel makes way for it when a window is narrow.
 const LEAST_PAGE: f32 = 320.0;
@@ -53,15 +55,12 @@ pub struct Studio {
     pub project: Option<Project>,
     /// Why the last thing that was tried didn't work.
     pub problem: Option<String>,
-    pub opened: Option<Opened>,
-    /// Where the picture that is open is looked at from.
-    pub camera: Option<Camera>,
+    /// The files that are open.
+    pub tabs: Tabs,
+    /// The tab whose menu is open, and where that is.
+    pub tab_menu: Option<(String, PointerPress)>,
     /// The pictures of the page of Markdown that is open.
     pub pictures: Pictures,
-    /// Whether Markdown is shown as it was written.
-    pub is_source: bool,
-    /// The line of the open text that something led to, from 0.
-    pub line: Option<usize>,
     pub is_order_open: bool,
     /// The folders that are open in the tree.
     pub folders: HashSet<String>,
@@ -138,16 +137,14 @@ impl Studio {
         Studio {
             project: None,
             problem: None,
-            opened: None,
-            camera: None,
+            tabs: Tabs::default(),
+            tab_menu: None,
             pictures: Pictures::new(),
-            is_source: false,
-            line: None,
             is_order_open: false,
             folders: HashSet::new(),
             is_menu_open: false,
-            sidebar: pane(settings.sidebar, SIDEBAR, 200.0, 420.0),
-            panel: pane(settings.panel, PANEL, 240.0, 480.0),
+            sidebar: pane(settings.sidebar, SIDEBAR, 180.0, 420.0),
+            panel: pane(settings.panel, PANEL, 200.0, 480.0),
             is_output_open: false,
             output: output.size,
             width: Cell::new(f32::INFINITY),
@@ -224,6 +221,13 @@ impl Studio {
         self.settings.sidebar = side(self.sidebar);
         self.settings.panel = side(self.panel);
         self.settings.output = Some(Side { is_open: self.wants_output, size: self.output });
+        if self.project.is_some() {
+            let tab = |(at, shown): (usize, &Shown)| OpenTab {
+                path: shown.path().to_owned(),
+                is_shown: at == self.tabs.at(),
+            };
+            self.settings.tabs = self.tabs.all().iter().enumerate().map(tab).collect();
+        }
         let Some(file) = self.settings_file.as_ref().filter(|_| self.settings != self.kept) else {
             return;
         };
@@ -237,17 +241,33 @@ impl Studio {
     pub fn open_project(&mut self, folder: &Path) {
         match Project::open(folder) {
             Ok(project) => {
-                self.camera = None;
-                self.line = None;
                 self.run = None;
                 self.end = None;
                 self.printed.clear();
                 self.is_output_open = false;
-                let first = project.files.first().map(|file| files::open(&project, file));
+                // The last game has its files open again, if they are still there.
+                let was = std::mem::take(&mut self.settings.tabs);
+                let is_last = self.settings.games.first() == Some(&project.folder);
                 self.settings.remember(&project.folder);
-                self.project = Some(project);
+                self.tabs = Tabs::default();
                 self.folders.clear();
-                self.show_opened(first);
+                let mut seen = None;
+                for tab in was.iter().filter(|_| is_last) {
+                    let Some(file) = project.files.iter().find(|file| file.path == tab.path) else {
+                        continue;
+                    };
+                    self.tabs.open(Shown::new(files::open(&project, file)));
+                    self.tabs.keep(&tab.path);
+                    seen = seen.or(tab.is_shown.then_some(&tab.path));
+                }
+                if let Some(path) = seen {
+                    self.tabs.go_to(path);
+                }
+                if let Some(file) = project.files.first().filter(|_| self.tabs.all().is_empty()) {
+                    self.tabs.open(Shown::new(files::open(&project, file)));
+                }
+                self.project = Some(project);
+                self.turn_to_shown();
                 self.problem = None;
                 self.tab = Tab::Details;
                 self.keep_settings();
@@ -353,14 +373,19 @@ impl Studio {
             self.problem = Some(format!("there is no `{}` in the game", place.path));
             return;
         };
+        let was_seen = self.tabs.shown().is_some_and(|shown| shown.path() == file.path);
         self.open_file(&file);
-        self.line = Some(place.line - 1);
-        tx.scroll_center_unless_visible_in_instant(file.path, (place.line - 1).to_string());
+        let Some(shown) = self.tabs.shown_mut() else { return };
+        shown.line = Some(place.line - 1);
+        if !was_seen {
+            shown.forget_scroll();
+        }
+        tx.scroll_center_unless_visible_in_instant(shown.key(), (place.line - 1).to_string());
     }
 
     /// The sound that is open.
     pub fn sound(&self) -> Option<&Sound> {
-        match &self.opened.as_ref()?.content {
+        match &self.opened()?.content {
             Content::Sound(sound) => Some(sound),
             _ => None,
         }
@@ -368,7 +393,7 @@ impl Studio {
 
     /// The same, to play it.
     pub fn sound_mut(&mut self) -> Option<&mut Sound> {
-        match &mut self.opened.as_mut()?.content {
+        match &mut self.tabs.shown_mut()?.opened.content {
             Content::Sound(sound) => Some(sound),
             _ => None,
         }
@@ -418,42 +443,137 @@ impl Studio {
         }
     }
 
-    /// Shows a file.
+    /// The file that is seen, with what was read of it.
+    pub fn opened(&self) -> Option<&Opened> {
+        self.tabs.shown().map(|shown| &shown.opened)
+    }
+
+    /// Where the picture that is seen is looked at from.
+    pub fn camera(&self) -> Option<&Camera> {
+        self.tabs.shown()?.camera.as_ref()
+    }
+
+    pub fn camera_mut(&mut self) -> Option<&mut Camera> {
+        self.tabs.shown_mut()?.camera.as_mut()
+    }
+
+    /// Whether the Markdown that is seen is shown as it was written.
+    pub fn is_source(&self) -> bool {
+        self.tabs.shown().is_some_and(|shown| shown.is_source)
+    }
+
+    pub fn show_source(&mut self, is_source: bool) {
+        if let Some(shown) = self.tabs.shown_mut() {
+            shown.is_source = is_source;
+        }
+    }
+
+    /// Shows a file, in its tab if it has one.
     pub fn open_file(&mut self, file: &File) {
-        let Some(project) = &self.project else { return };
-        if self.opened.as_ref().is_some_and(|opened| opened.file == *file) {
-            self.line = None;
+        if self.opened().is_some_and(|opened| opened.file == *file) {
+            if let Some(shown) = self.tabs.shown_mut() {
+                shown.line = None;
+            }
             return;
         }
-        let opened = files::open(project, file);
-        self.line = None;
-        if !matches!(opened.content, Content::Picture { .. }) {
+        let Some(project) = &self.project else { return };
+        let read = (!self.tabs.all().iter().any(|it| it.path() == file.path))
+            .then(|| Shown::new(files::open(project, file)));
+        self.leave();
+        match read {
+            Some(shown) => self.tabs.open(shown),
+            None => _ = self.tabs.go_to(&file.path),
+        }
+        self.problem = None;
+        self.turn_to_shown();
+    }
+
+    /// Shows a file that is open.
+    pub fn go_to_tab(&mut self, path: &str) {
+        if self.tabs.shown().is_some_and(|shown| shown.path() != path) {
+            self.change_tabs(|tabs| _ = tabs.go_to(path));
+        }
+    }
+
+    /// Goes to the next file that is open, or the one before.
+    pub fn step(&mut self, is_forward: bool) {
+        self.change_tabs(|tabs| tabs.step(is_forward));
+    }
+
+    pub fn close_file(&mut self, path: &str) {
+        self.change_tabs(|tabs| tabs.close(path));
+    }
+
+    /// Closes the file that is seen.
+    pub fn close_shown(&mut self) {
+        if let Some(path) = self.tabs.shown().map(|shown| shown.path().to_owned()) {
+            self.close_file(&path);
+        }
+    }
+
+    pub fn close_others(&mut self, path: &str) {
+        self.close_all_but(Some(path));
+    }
+
+    /// Closes those that are to the right of a file.
+    pub fn close_after(&mut self, path: &str) {
+        let after = self.tabs.all().iter().skip_while(|shown| shown.path() != path).skip(1);
+        let after: Vec<String> = after.map(|shown| shown.path().to_owned()).collect();
+        self.change_tabs(|tabs| after.iter().for_each(|it| tabs.close(it)));
+    }
+
+    pub fn close_all(&mut self) {
+        self.close_all_but(None);
+    }
+
+    fn close_all_but(&mut self, path: Option<&str>) {
+        let all = self.tabs.all().iter().map(|shown| shown.path().to_owned());
+        let others: Vec<String> = all.filter(|it| Some(&**it) != path).collect();
+        self.change_tabs(|tabs| others.iter().for_each(|it| tabs.close(it)));
+    }
+
+    /// Opens the file again that was closed last, if it is still there.
+    pub fn open_closed(&mut self) {
+        while let Some((path, at)) = self.tabs.take_closed() {
+            let is_open = self.tabs.all().iter().any(|shown| shown.path() == path);
+            let Some(project) = self.project.as_ref().filter(|_| !is_open) else { continue };
+            if let Some(file) = project.files.iter().find(|file| file.path == path) {
+                let shown = Shown::new(files::open(project, file));
+                return self.change_tabs(|tabs| tabs.open_again(shown, at));
+            }
+        }
+    }
+
+    /// Changes which files are open or which one is seen.
+    fn change_tabs(&mut self, change: impl FnOnce(&mut Tabs)) {
+        let path = |tabs: &Tabs| tabs.shown().map(|shown| shown.path().to_owned());
+        let before = path(&self.tabs);
+        self.leave();
+        change(&mut self.tabs);
+        if path(&self.tabs) != before {
+            self.problem = None;
+            self.turn_to_shown();
+        }
+    }
+
+    /// Nothing plays behind another page.
+    fn leave(&mut self) {
+        if let Some(sound) = self.sound_mut() {
+            sound.hold();
+        }
+    }
+
+    /// Gets the rest of the window ready for the file that is seen now.
+    fn turn_to_shown(&mut self) {
+        let file = self.opened().map(|opened| opened.file.clone());
+        if self.camera().is_none() {
             self.tab = Tab::Details;
         }
         self.copied = None;
-        self.problem = None;
-        self.camera = None;
-        self.show_opened(Some(opened));
-    }
-
-    /// Shows what was read. A picture that is as large as before is still seen from the same
-    /// place, which is what somebody wants who draws it in another app.
-    fn show_opened(&mut self, opened: Option<Opened>) {
-        self.camera = match &opened {
-            Some(Opened { content: Content::Picture { width, height, .. }, .. }) => Some(
-                self.camera
-                    .take()
-                    .filter(|camera| camera.is_for(*width, *height))
-                    .unwrap_or_else(|| Camera::new(*width, *height)),
-            ),
-            _ => None,
-        };
-        if let Some(Opened { file, .. }) = &opened {
+        if let Some(file) = &file {
             self.folders.extend(folders_of(&file.path).map(str::to_owned));
         }
-        let page = opened.as_ref().map(|opened| opened.file.clone());
-        self.pictures.turn_to(self.project.clone().zip(page));
-        self.opened = opened;
+        self.pictures.turn_to(self.project.clone().zip(file));
     }
 
     /// Opens a folder of the tree, or closes it.
@@ -471,7 +591,7 @@ impl Studio {
             }
             return;
         }
-        let from = self.project.as_ref().zip(self.opened.as_ref());
+        let from = self.project.as_ref().zip(self.opened());
         match from.and_then(|(project, opened)| project.linked(&opened.file, link)).cloned() {
             Some(file) => self.open_file(&file),
             None => self.problem = Some(format!("there is no file at `{link}`")),
@@ -498,16 +618,10 @@ impl Studio {
         if is_same && project.folders == old.folders {
             return;
         }
-        let was = self.opened.take();
-        let now = |was: &Opened| project.files.iter().find(|file| file.path == was.file.path);
-        let opened = match was.as_ref().map(now) {
-            // Nobody has touched it, so it stays as it is, a sound that plays too.
-            Some(Some(file)) if !is_all && was.as_ref().is_some_and(|it| it.file == *file) => was,
-            Some(Some(file)) => Some(files::open(&project, file)),
-            _ => None,
-        };
+        let now = |path: &str| project.files.iter().find(|file| file.path == path).cloned();
+        self.tabs.read_again(is_all, now, |file| files::open(&project, file));
         self.project = Some(project);
-        self.show_opened(opened);
+        self.turn_to_shown();
         self.problem = None;
     }
 
@@ -560,6 +674,13 @@ impl Studio {
     }
 
     /// Opens a file or folder as the system does.
+    /// Opens a file of the game in the app that the system has for it.
+    pub fn open_file_outside(&mut self, path: &str, tx: &mut Tx) {
+        if let Some(path) = self.project.as_ref().map(|project| project.folder.join(path)) {
+            self.open_outside(&path, tx);
+        }
+    }
+
     pub fn open_outside(&mut self, path: &Path, tx: &mut Tx) {
         if let Err(why) = tx.open_path(path) {
             self.problem = Some(format!("can't open `{}`: {why}", path.display()));
@@ -571,7 +692,7 @@ impl Studio {
         let mut panel = self.panel;
         let beside = if self.sidebar.is_open() { self.sidebar.width() } else { 0.0 };
         let has_room = self.width.get() - beside - panel.width() >= LEAST_PAGE;
-        panel.set_open(panel.is_open() && self.opened.is_some() && has_room);
+        panel.set_open(panel.is_open() && self.opened().is_some() && has_room);
         panel
     }
 
@@ -585,7 +706,7 @@ impl Studio {
     pub fn toggle_panel(&mut self) {
         let is_shown = self.shown_panel().is_open();
         self.panel.set_open(!is_shown);
-        if !is_shown && !self.shown_panel().is_open() && self.opened.is_some() {
+        if !is_shown && !self.shown_panel().is_open() && self.opened().is_some() {
             self.sidebar.set_open(false);
         }
     }
@@ -610,14 +731,19 @@ impl Studio {
     pub fn on_key(&mut self, key: &KeyEvent, tx: &mut Tx) -> bool {
         let command = Command::of(key);
         if self.over.is_some() {
-            // The key that opened the palette closes it too.
-            let is_done = command == Some(Command::Find) && self.over == Some(Over::Palette);
+            // The key that opened the palette closes it too, and the one that closes a file.
+            let is_done = command == Some(Command::Find) && self.over == Some(Over::Palette)
+                || command == Some(Command::CloseFile);
             if is_done {
                 self.show_over(None, tx);
             }
             return is_done;
         }
         if let Some(command) = command {
+            // With no file left to close, a Mac closes the window.
+            if command == Command::CloseFile && !command.can(self) {
+                return false;
+            }
             command.run(self, tx);
             return true;
         }
@@ -634,7 +760,7 @@ impl Studio {
             sound.go_to(sound.place() / sound.length().max(f64::MIN_POSITIVE) + step);
             return true;
         }
-        self.camera.as_mut().is_some_and(|camera| preview::on_key(camera, key))
+        self.camera_mut().is_some_and(|camera| preview::on_key(camera, key))
     }
 
     /// Shows the first file whose path ends so, for a picture of the window.
@@ -668,9 +794,24 @@ pub const SCENES: &[Scene] = &[
         studio.show(".png");
         studio.tab = Tab::Colors;
     }),
+    ("tabs", |studio| {
+        for end in ["main.gs", "player.gs", "README.md", "chime.wav"] {
+            studio.show(end);
+            studio.tabs.keep(end);
+        }
+        studio.show("player.gs");
+    }),
+    ("many-tabs", |studio| {
+        let files = studio.project.iter().flat_map(|project| &project.files);
+        for file in files.cloned().collect::<Vec<_>>() {
+            studio.open_file(&file);
+            studio.tabs.keep(&file.path);
+        }
+        studio.show("characters.png");
+    }),
     ("closer", |studio| {
         studio.show(".png");
-        if let Some(camera) = &mut studio.camera {
+        if let Some(camera) = studio.camera_mut() {
             camera.zoom_to(12.0, None);
             camera.move_by([300.0, 800.0]);
         }
@@ -678,7 +819,7 @@ pub const SCENES: &[Scene] = &[
     ("page", |studio| studio.show(".md")),
     ("source", |studio| {
         studio.show(".md");
-        studio.is_source = true;
+        studio.show_source(true);
     }),
     ("shader", |studio| studio.show(".wgsl")),
     ("data", |studio| studio.show(".json")),
@@ -691,7 +832,7 @@ pub const SCENES: &[Scene] = &[
     ("menu", |studio| studio.is_menu_open = true),
     ("welcome", |studio| {
         studio.project = None;
-        studio.opened = None;
+        studio.tabs = Tabs::default();
     }),
     ("palette", |studio| studio.over = Some(Over::Palette)),
     ("finding", |studio| {
@@ -731,7 +872,9 @@ pub const SCENES: &[Scene] = &[
     ("output", |studio| {
         studio.show("main.gs");
         studio.end = Some(End::Failed);
-        studio.line = Some(3);
+        if let Some(shown) = studio.tabs.shown_mut() {
+            shown.line = Some(3);
+        }
         studio.print(&["Loaded 6 sounds", "Loaded the world"], include_str!("report.txt"));
     }),
     ("problems", |studio| {

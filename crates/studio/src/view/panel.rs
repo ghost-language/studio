@@ -1,6 +1,6 @@
 //! The panel: what is known about the file that is open.
 
-use rune::{Color, El, Icon, ScrollSpec, Tx, col, el, icon, row, text};
+use rune::{Color, El, Icon, ScrollSpec, Tx, col, el, row, text};
 use studio_core::wave;
 
 use super::EDGE;
@@ -13,9 +13,8 @@ use crate::theme::*;
 const MOST_COLORS: usize = 256;
 
 pub fn panel(studio: &Studio, look: &Look) -> El {
-    let Some(opened) = &studio.opened else { return el() };
-    let mut tabs =
-        row().key("tabs").role("tablist").w_full().h(49.0).px(7.0).gap(4.0).items_center();
+    let Some(opened) = studio.opened() else { return el() };
+    let mut tabs = look.head().key("panel-tabs").role("tablist");
     tabs = tabs.child(tab(studio, look, Tab::Details, &icons::CODE, "Details"));
     if matches!(opened.content, Content::Picture { .. }) {
         tabs = tabs.child(tab(studio, look, Tab::Colors, &icons::COLORS, "Colours"));
@@ -29,35 +28,20 @@ pub fn panel(studio: &Studio, look: &Look) -> El {
         .w_full()
         .grow(1.0)
         .min_h(0.0)
-        .radius(BLOCK)
-        .fill(look.raised)
-        .border_sides([1.0, 0.0, 0.0, 0.0], look.line)
         .scroll(ScrollSpec::default())
-        .child(inside.w_full().padding(20.0));
+        .child(inside.w_full().px(14.0).py(8.0));
     let card =
         look.card(col().key("panel").w_full().h_full()).padding(1.0).child(tabs).child(sheet);
     row().w_full().h_full().px(EDGE).pb(EDGE).child(card)
 }
 
 fn tab(studio: &Studio, look: &Look, tab: Tab, image: &'static Icon, label: &'static str) -> El {
-    let is_chosen = studio.tab == tab;
-    let color = if is_chosen { look.ink } else { look.muted };
-    let it = row()
+    let is_seen = studio.tab == tab;
+    let color = if is_seen { look.ink } else { look.muted };
+    look.tab(image, text(label).font(BODY).color(color), color, is_seen, tab == Tab::Details)
         .key(label)
-        .role("tab")
         .label(label)
-        .checked(is_chosen)
-        .focusable(true)
-        .h(28.0)
-        .pl(9.0)
-        .pr(11.0)
-        .gap(7.0)
-        .items_center()
-        .radius(7.0)
-        .child(icon(image, 14.0).color(color))
-        .child(text(label).font(BODY).color(color));
-    let it = if is_chosen { look.raise(it, 7.0) } else { it.hover(look.select) };
-    it.on_press(move |studio: &mut Studio| studio.tab = tab)
+        .on_press(move |studio: &mut Studio| studio.tab = tab)
 }
 
 fn details(Opened { file, content }: &Opened, look: &Look) -> El {

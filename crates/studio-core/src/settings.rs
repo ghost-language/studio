@@ -17,6 +17,15 @@ pub struct Side {
     pub size: f32,
 }
 
+/// A file that was open.
+#[derive(Clone, Debug, PartialEq)]
+pub struct OpenTab {
+    /// Its path in the game.
+    pub path: String,
+    /// Whether it was the one that was seen.
+    pub is_shown: bool,
+}
+
 /// Everything that is remembered.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Settings {
@@ -40,6 +49,8 @@ pub struct Settings {
     pub games_folder: Option<PathBuf>,
     /// The games that were open, the last one first.
     pub games: Vec<PathBuf>,
+    /// The files of the last game that were open, in order.
+    pub tabs: Vec<OpenTab>,
 }
 
 impl Settings {
@@ -96,6 +107,10 @@ impl Settings {
                 "lumen" => settings.lumen = Some(value.into()),
                 "games-folder" => settings.games_folder = Some(value.into()),
                 "game" if settings.games.len() < MOST_GAMES => settings.games.push(value.into()),
+                "tab" | "shown-tab" => {
+                    let is_shown = name == "shown-tab";
+                    settings.tabs.push(OpenTab { path: value.to_owned(), is_shown });
+                }
                 _ => {}
             }
         }
@@ -136,6 +151,9 @@ impl Settings {
                 add(name, path);
             }
         }
+        for tab in &self.tabs {
+            add(if tab.is_shown { "shown-tab" } else { "tab" }, &tab.path);
+        }
         text
     }
 }
@@ -159,6 +177,9 @@ mod tests {
             is_starting_empty: true,
             sidebar: Some(Side { is_open: false, size: 256.5 }),
             lumen: Some("/a folder/lumen".into()),
+            tabs: [("main.gs", false), ("a b/hero.png", true)]
+                .map(|(path, is_shown)| OpenTab { path: path.to_owned(), is_shown })
+                .into(),
             ..Settings::default()
         };
         for game in ["/one", "/a game", "/one"] {

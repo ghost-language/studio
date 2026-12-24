@@ -2,7 +2,7 @@
 
 A clean, minimal app for making games with [Lumen](https://github.com/ghost-language/lumen),
 with tools for sprites, maps, sounds and code. This is the plan it is built by, which began
-as `docs/editor.md` in Lumen. §8 says what is built.
+as `docs/editor.md` in Lumen. §9 says what is built.
 
 What was asked for:
 
@@ -43,8 +43,8 @@ runs. These follow from that, and every feature is measured against them:
    Lumen has callbacks, and a map or a sprite is a file that they load.
 4. A file that was changed elsewhere, in VS Code or Aseprite, shows up at once. Nobody has
    to use all of its tools to use one.
-5. One thing is open at a time, with few panels. What is used rarely is in the command
-   palette and not on the screen.
+5. One thing is seen at a time, with few panels. The other files that are open are tabs over
+   the page. What is used rarely is in the command palette and not on the screen.
 
 **Not in it:** 3D, visual scripting, an asset store, accounts, plug-ins, building for
 another platform than the one it runs on.
@@ -92,6 +92,9 @@ Rules that come with it:
   panel on the right has what belongs to the open one. Both can be closed, and what was
   open is remembered.
 - The toolbar goes over the page and the panel, and nothing in it moves when a side opens.
+  Its buttons are icons, with their names in the tooltips.
+- Over the page, the panel and the output is a band with tabs. The one that is seen is one with
+  what is under it. What belongs to the open file, such as its zoom, is at the end of the band.
 - One primary button on a page. Here it is **Play**.
 - Colour means something: red for a mistake, green for advice, and so on. The game's own
   art is the most colourful thing on the screen.
@@ -104,9 +107,9 @@ Rules that come with it:
 
 ```
 ┌──────────────┬────────────────────────────────────────┬───────────────┐
-│ ● my-game  ▯ │  hero.png                 ⟲  ▶ Play  ▯ │ Colours       │
-│ ⌕ Find    ⌘K │ ┌────────────────────────────────────┐ │ ■■■■■■■■      │
-│              │ │                                    │ │               │
+│ ▯ ● Lumen    │         hero.png — my-game             │     ↗ ▭ ▯ ⟲ ▶ │
+│ ⌕ Find    ⌘K │ ╭ hero.png × ╮ main.gs ── − 800% + ⛶ ─╮│╭ Colours ╮────│
+│              │ │                                    │ │ ■■■■■■■■      │
 │ ◇ main.gs    │ │                                    │ │ Animations    │
 │ ◇ player.gs  │ │       what is open, and nothing    │ │ walk    4  ▸  │
 │ ▦ hero.png   │ │               else                 │ │ idle    2  ▸  │
@@ -143,7 +146,7 @@ Later there can also be **the game inside
 the editor**, for who asks for it: Lumen is a library, a `Game` takes any `Painter` and
 any `Stage`, and `Game::restart` starts it afresh. *Untried:* a second `Painter` on Rune's
 device, painting into an `El::effect` slot. A game there has to be stopped if it never
-returns, which Ghost's host API can't do today.
+returns, which Ghost's `Interpreter::stopper()` is for.
 
 ### Sprites
 Pencil, eraser, fill, line, rectangle, select and move, pick a colour; layers; a palette
@@ -222,28 +225,77 @@ nothing to Lumen that is only for the editor.
 |---|---|---|
 | A `Tilemap` that reads our format of a map, and draws only what is seen. Two examples carry one of their own today. | Maps. Useful without an editor. | Phase 3 |
 | Animations by name, from `hero.json`. | Sprites. Useful without an editor. | Phase 2 |
-| Starting again when a file changes, as `lumen --watch`. `Game::restart` is there. | Play. Useful with any editor. | Phase 1 |
-| A painter that draws into somebody else's device, and a way to stop a game that hangs. | The game inside the editor | Phase 5 |
+| Taking a changed file into the game that runs, as `lumen --watch`, and a way for the editor and the game to talk (§8). | Hot reload. Useful with any editor. | Before phase 2 |
+| `lumen:editor`, for panels that a game makes (§8). | Values that are changed while it runs | After hot reload |
+| A painter that draws into somebody else's device. | The game inside the editor | Phase 5 |
 
-## 7. Ideas from Defold
+## 7. What is taken from Defold
 
 [Defold's editor](https://defold.com/manuals/editor/) has a shell much like this one: files on
-the left, the page, properties on the right, the console under it. What it has that we don't,
-from its manual as it was in December 2026. **None of it is decided**: these are to pick from.
+the left, the page, properties on the right, the console under it. This is what it has that we
+didn't, from its manual as it was in December 2026. All of it was agreed to.
 
-| What it does | What it would be here | When |
+| What it does | What it is here | When |
 |---|---|---|
-| [Hot reload](https://defold.com/manuals/hot-reload/): a changed file is run again in the game that runs, which keeps what it has, and `on_reload` is called | Saving a file changes the running game. Ghost would have to run a file again and keep the rest, so *starting again* on a change comes first. | 1, then 5 |
-| A field to type into under the console, which works in the call that is stopped | A line under the output that runs Ghost in the running game: `player.health = 100;` | 5 |
+| Tabs, and little room between things | Tabs over the page, which look and work as in VS Code, and a tighter shell | **Built** |
+| [Hot reload](https://defold.com/manuals/hot-reload/): a changed file is run again in the game that runs, which keeps what it has, and `on_reload` is called | Saving a file changes the running game, see §8 | Before phase 2 |
+| A field to type into under the console, which works in the call that is stopped | A line under the output that runs Ghost in the running game: `player.health = 100;` | With hot reload |
 | [Search in all files](https://defold.com/manuals/editor/), with the results beside the console | The same, as a second tab of the output | 4 |
-| Two pages beside each other, and tabs | Two beside each other, for a map and its code. Tabs go against "one thing is open at a time". | 4 |
+| Two pages beside each other | For a map and its code | 4 |
 | Changed Files: what is new, changed or gone since the last commit, with its difference | A mark on a file in the tree that was changed, and no more than that | 4 |
 | [The tile map](https://defold.com/manuals/tilemap/): Space shows the tiles over the map, Shift picks a tile or a block of them from it, X and Y flip the brush, and Z turns it | The same keys. They are quick, and the map stays large. | 3 |
 | Outline: what is in the open file, with an eye to hide a part | The layers and objects of a map, the layers of a sprite and the functions of a file, in the panel | 2, 3, 4 |
 | New files from templates in the project | New files from a menu on the tree: code, a picture, a map | 2 |
 | Breakpoints, stepping, and what each name holds | Later. Ghost's machine has nothing to stop at yet. | after 5 |
 
-## 8. In which order
+## 8. A game that is changed while it runs
+
+Save a file, and the game that runs has it, with the player where they were. Godot and Defold
+both do this. Then the game can put its own values into the editor's panel, as in Godot, and
+they are changed while it plays. Neither needs the game to be inside the editor.
+
+**What Ghost does today**, tried in December 2026 with `Interpreter::evaluate` in a game that ran:
+
+| What was run again | What happened |
+|---|---|
+| One function or class that was changed | It took effect at once, and every variable kept its value |
+| The whole file | Its variables began again: a new player, and a score of 0 |
+| A class, with instances made before | Those kept the old methods. New ones had the new. |
+| A file that `main.gs` imports | It was not read again |
+
+So a changed file can't just be run again. **What each has to learn:**
+
+1. **Ghost**: `Interpreter::reload(name, text)`. It reads the file and runs only its functions,
+   classes and imports. A class that is there already gets the new methods in place, so its
+   instances have them, and a `let` that has a value keeps it. What is new is made. If the
+   file has a mistake, nothing changes and the report is answered. A function that something has
+   already kept, such as a timer's, stays the old one.
+2. **Lumen**: `lumen --watch` reloads the file that was saved, and a picture or a sound in place.
+   Then it calls `on_reload()` if the game has one. A mistake is reported and the game goes on.
+   If a class has other fields now, it starts the game again and says so.
+3. **Both ways between the editor and the game**, over a channel of its own, because what the
+   game prints is the game's. It carries a line of Ghost to run, and the panels below.
+4. **The editor**: *Reloaded player.gs* in the output, a report there if it can't be, and a
+   line to type into.
+
+**Panels that a game makes.** This much Ghost can already read. The module is a proposal:
+
+```ghost
+import "lumen:editor";
+
+editor.panel("Player", (panel) => {
+    panel.slider("Speed", player.speed, { "min": 0, "max": 400 }, (value) => { player.speed = value; });
+    panel.toggle("Can't be hurt", player.isSafe, (value) => { player.isSafe = value; });
+    panel.button("Back to the start", () => { player.restart(); });
+});
+```
+
+It is a tab in the panel on the right while the game runs, and is drawn by the editor, in our
+look. The function is called again some times a second, so that the panel shows what is true.
+Without the editor, `editor.panel` does nothing, so that it can stay in a game that is given
+to others. What is found by trying is written back into the code by hand at first.
+
+## 9. In which order
 
 Each phase ends with something that is useful on its own, and with a check.
 
@@ -260,7 +312,9 @@ Phases 0 and 1 are built. It opens a game, shows its files as a tree or by type,
 code, sets its Markdown as pages, zooms its pictures and plays its sounds. It makes a new game,
 runs one and shows what it prints, and a report leads to its line. One palette finds files,
 commands and games. What is set, and which games were open, is kept in the system's folder.
-Left of phase 1 is starting again when a file changes, which Lumen has to learn (§6).
+The files that are open are tabs, which are there again next time.
+Next is a game that is changed while it runs (§8), once Ghost and Lumen can do their part.
+It also ends what was left of phase 1, which was starting again when a file changes.
 Lumen's cut-down JetBrains Mono stands in for the whole one until the code editor needs it.
 
 Sprites come before maps because a map needs tiles, and code comes late because everybody

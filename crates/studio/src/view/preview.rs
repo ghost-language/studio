@@ -43,7 +43,7 @@ pub fn picture(pixels: &Pixels, camera: &Camera, look: &Look) -> El {
 }
 
 fn drag(studio: &mut Studio, drag: &mut Drag, _: &mut Tx) {
-    let Some(camera) = &mut studio.camera else { return };
+    let Some(camera) = studio.camera_mut() else { return };
     match drag.phase {
         Phase::Down => camera.hold(),
         Phase::Up => {
@@ -57,7 +57,7 @@ fn drag(studio: &mut Studio, drag: &mut Drag, _: &mut Tx) {
 /// A wheel draws it larger or smaller, as in other editors, and so do two fingers that go up or
 /// down on a trackpad. With Shift both move it.
 fn wheel(studio: &mut Studio, wheel: WheelEvent, _: &mut Tx) -> bool {
-    let Some(camera) = &mut studio.camera else { return false };
+    let Some(camera) = studio.camera_mut() else { return false };
     let at = [wheel.x, wheel.y];
     if wheel.mods.shift {
         camera.move_by([wheel.dx, wheel.dy]);
@@ -71,7 +71,7 @@ fn wheel(studio: &mut Studio, wheel: WheelEvent, _: &mut Tx) -> bool {
 }
 
 fn magnify(studio: &mut Studio, pinch: MagnifyEvent, _: &mut Tx) -> bool {
-    let Some(camera) = &mut studio.camera else { return false };
+    let Some(camera) = studio.camera_mut() else { return false };
     let at = [pinch.x, pinch.y];
     match pinch.ticks {
         Some(notches) => camera.turn(notches, at),
@@ -106,7 +106,7 @@ pub fn on_key(camera: &mut Camera, key: &KeyEvent) -> bool {
 pub fn controls(camera: &Camera, is_narrow: bool, look: &Look) -> El {
     let act = |act: fn(&mut Camera)| {
         move |studio: &mut Studio, _: &mut Tx| {
-            if let Some(camera) = &mut studio.camera {
+            if let Some(camera) = studio.camera_mut() {
                 act(camera);
             }
         }
@@ -119,8 +119,8 @@ pub fn controls(camera: &Camera, is_narrow: bool, look: &Look) -> El {
         .role("button")
         .label("Actual size")
         .help("Actual size")
-        .h(28.0)
-        .min_w(52.0)
+        .h(24.0)
+        .min_w(46.0)
         .px(6.0)
         .center()
         .radius(CONTROL)
@@ -135,12 +135,11 @@ pub fn controls(camera: &Camera, is_narrow: bool, look: &Look) -> El {
     if camera.is_fitting() {
         fit = fit.fill(look.select);
     }
-    let bar = row()
+    row()
         .key("controls")
         .items_center()
         .child(keyed(further, "-"))
         .children((!is_narrow).then(|| keyed(actual, "1")))
         .child(keyed(closer, "+"))
-        .child(keyed(fit, "0"));
-    look.raise(bar, CONTROL)
+        .child(keyed(fit, "0"))
 }

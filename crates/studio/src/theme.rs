@@ -41,9 +41,14 @@ pub fn code_of(size: f32) -> TextStyle {
     TextStyle { size, ..CODE }.lh((size * CODE.line_height / CODE.size).round())
 }
 
-pub const CARD: f32 = 12.0;
-pub const BLOCK: f32 = 10.0;
-pub const CONTROL: f32 = 8.0;
+/// How tall the band with the tabs is.
+pub const HEAD: f32 = 35.0;
+/// How round the corners of the tab are that is seen.
+pub const ROUND: f32 = 6.0;
+
+pub const CARD: f32 = 10.0;
+pub const BLOCK: f32 = 9.0;
+pub const CONTROL: f32 = 7.0;
 
 /// A colour for what is written, and the one behind it.
 #[derive(Clone, Copy)]

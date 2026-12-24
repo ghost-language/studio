@@ -28,6 +28,9 @@ it, and where it is can be chosen there.
 | ⌘O | Open a game |
 | ⇧⌘R | Read the game's folder again |
 | ⌘, | Settings |
+| ⌘W | Close the file |
+| ⇧⌘T | Open what was closed |
+| ⌃Tab and ⌃⇧Tab | Go to the next file that is open, or the one before |
 | ⌘B | Show or hide the files |
 | ⌘I | Show or hide what is known about the file |
 | ⌘J | Show or hide what the game prints |
@@ -38,6 +41,10 @@ it, and where it is can be chosen there.
 | ⌘0, or 0 | Let it fit |
 | ⌘1, or 1 | Draw it as large as it is |
 | Arrows | Move it |
+
+Every file that is open has a tab. One that is only looked at makes way for the next: double-click
+the file or its tab to keep it. Drag a tab to put it elsewhere, click it with the middle button to
+close it, and right-click it for more. The files of the last game are open again next time.
 
 What is changed in another app is read when you come back to this one.
 

@@ -1,6 +1,6 @@
 //! The small things that the window is made of, as Lumen's error window has them.
 
-use rune::{Align, Color, El, Icon, Shadow, TextStyle, Tx, col, el, icon, row, text};
+use rune::{Align, Color, El, Icon, Shadow, Shape, TextStyle, Tx, col, el, icon, row, text};
 use rune_kit::{IconButton, IconButtonVariant};
 
 use crate::commands::Command;
@@ -16,6 +16,67 @@ impl Look {
     /// A page or a panel: a card on the shell.
     pub fn card(&self, it: El) -> El {
         it.radius(CARD).fill(self.page).border(1.0, self.line).clip_rounded(CARD)
+    }
+
+    /// What is over a page, a panel or the output: a darker band with tabs in it.
+    pub fn head(&self) -> El {
+        row()
+            .w_full()
+            .h(HEAD)
+            .items_center()
+            .fill(self.shell)
+            .border_sides([0.0, 0.0, 1.0, 0.0], self.line)
+    }
+
+    /// A tab. The one that is seen is one with what is under it: the line of the band goes up its
+    /// sides and over it. It has no side of its own where the band begins.
+    pub fn tab(
+        &self,
+        image: &'static Icon,
+        name: El,
+        color: Color,
+        is_seen: bool,
+        is_first: bool,
+    ) -> El {
+        let it = row()
+            .role("tab")
+            .a11y_selected(is_seen)
+            .focusable(true)
+            .h(HEAD)
+            .pl(11.0)
+            .pr(13.0)
+            .gap(7.0)
+            .items_center();
+        let it = if is_seen {
+            let from = if is_first { 0.0 } else { ROUND };
+            let middle = el().fill(self.page).pin(Some(from), Some(0.0), Some(ROUND), Some(0.0));
+            let left = self.tab_side(false).pin(Some(-ROUND), Some(0.0), None, Some(0.0));
+            let right = self.tab_side(true).pin(None, Some(0.0), Some(-ROUND), Some(0.0));
+            it.child(middle).children((!is_first).then_some(left)).child(right)
+        } else {
+            it.hover(self.hover)
+        };
+        it.child(icon(image, 14.0).color(color).a11y_hidden()).child(name)
+    }
+
+    /// A side of the tab that is seen. It bends outwards into the line under the band, and
+    /// inwards into the edge over it.
+    fn tab_side(&self, is_right: bool) -> El {
+        const STEPS: usize = 12;
+        // From the line under the band to the edge over it, for the left side.
+        let (foot, top) = (HEAD - 0.5, -0.5);
+        let turn = |at: usize| (at as f32 / STEPS as f32 * std::f32::consts::FRAC_PI_2).sin_cos();
+        let out = (0..=STEPS).map(turn).map(|(sin, cos)| [ROUND * sin, foot - ROUND * (1.0 - cos)]);
+        let back = (0..=STEPS)
+            .map(turn)
+            .map(|(sin, cos)| [ROUND * (2.0 - cos), top + ROUND * (1.0 - sin)]);
+        let wide = 2.0 * ROUND;
+        let side = |[x, y]: [f32; 2]| [if is_right { wide - x } else { x }, y];
+        let line: Vec<[f32; 2]> = out.chain(back).map(side).collect();
+        let mut inside = line.clone();
+        inside.extend([[wide, top], [wide, HEAD], [0.0, HEAD]].map(side));
+        let shape = Shape::new().fill(inside, self.page).stroke(line, 1.0, self.line);
+        el().w(wide).shape(shape).a11y_hidden()
     }
 
     /// The small box with an icon before a title.
@@ -150,7 +211,7 @@ impl Look {
         row()
             .key(name.to_owned())
             .w_full()
-            .min_h(32.0)
+            .min_h(28.0)
             .gap(16.0)
             .items_center()
             .child(text(name).font(BODY).color(self.muted))
