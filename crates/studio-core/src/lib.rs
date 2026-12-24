@@ -18,6 +18,6 @@ pub use new_game::{Start, new_game, why_not};
 pub use page::{Pictured, pictures_in_tables};
 pub use picture::{Picture, palette};
 pub use project::{File, Kind, Project};
-pub use run::{End, Run, find_lumen, home, shown};
-pub use settings::{OpenTab, Settings, Side};
+pub use run::{End, Player, Run, home, shown};
+pub use settings::{Letters, OpenTab, Settings, Side};
 pub use tree::{Row, folders_of};

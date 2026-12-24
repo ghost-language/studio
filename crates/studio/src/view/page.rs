@@ -132,7 +132,7 @@ fn body(studio: &Studio, shown: &Shown, look: &Look, cx: &Cx<Studio>) -> El {
                 .on_scroll_offset(shown.hears_scroll())
                 .on_mount_any(shown.goes_back())
         }
-        Content::Text { lines, .. } => code(lines, shown.line, studio.code_size(), look)
+        Content::Text { lines, .. } => code(lines, shown.line, look)
             .key(shown.key())
             .on_scroll_offset(shown.hears_scroll())
             .on_mount_any(shown.goes_back()),
@@ -153,8 +153,8 @@ fn body(studio: &Studio, shown: &Shown, look: &Look, cx: &Cx<Studio>) -> El {
 }
 
 /// The lines of a text, with their numbers.
-fn code(lines: &Rc<Vec<Line>>, marked: Option<usize>, size: f32, look: &Look) -> El {
-    let font = code_of(size);
+fn code(lines: &Rc<Vec<Line>>, marked: Option<usize>, look: &Look) -> El {
+    let font = look.code;
     let digits = lines.len().to_string().len().max(2);
     let (rows, look) = (Rc::clone(lines), Look::of(look.is_dark));
     let content = col().key("lines").w_full().py(8.0).growth(GrowthSpec::default()).virtual_rows(

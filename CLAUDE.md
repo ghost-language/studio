@@ -36,7 +36,8 @@ what it has to look like.
   and `view/tabs.rs` draws it.
 - `commands.rs` has everything that can be done from anywhere, once. The keys, menus, tooltips,
   the palette and the settings' page of keys are made from it.
-- `studio_core::run` runs a game as a process of its own, and `studio_core::print` reads what
+- Lumen is a crate that the app is built with. `studio_core::run` runs a game as a process of its own: the
+  app itself, started again with `--play`, which `main.rs` hands to `lumen::cli`, and `studio_core::print` reads what
   it prints: lines, and Ghost's reports. It asks for the colours of a terminal and takes the
   drawing apart. If Ghost draws them another way (`render/drawn.rs` there), look here.
   `view/report.rs` draws one, and `report.txt` and `problems.txt` are real ones, for pictures and
@@ -54,6 +55,9 @@ what it has to look like.
 - `theme.rs` has every colour, letter size and radius, taken from Lumen's error window. It
   makes the `Kit` that Rune's widgets read. Nothing else names a colour,
   but for the picture of a new game.
+- `fonts.rs` has the three fonts that can be chosen. The one of the interface and the one of code are
+  the two that Rune's window knows (`Family::Sans` and `Family::Mono`); the output's is named. Code is
+  drawn with `look.code` and what is printed with `look.output`, never with `CODE`.
 - `icons.rs` has the icons, which are Lucide's with lines 1.75 thick. `sun` is the logo and
   is used for nothing else.
 
@@ -61,7 +65,8 @@ what it has to look like.
 
 - The folder is the project. The editor adds no file to a game that the game couldn't have had
   without it.
-- Rune is pinned to the commit that Lumen pins. Change both together.
+- Rune and Ghost are pinned to the commits that Lumen pins, and Lumen to one of its own. Change them
+  together, or two of them are compiled into one program.
 - `unsafe` is forbidden. Add no dependency without asking.
 - Affect UI is an inspiration and a paid kit: use none of its source, icons or logo. Don't
   improvise Wisp, Ghost's mascot.

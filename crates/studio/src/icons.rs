@@ -12,7 +12,9 @@ macro_rules! icons {
 icons! {
     AGAIN = "rotate-cw";
     BACK = "rotate-ccw";
+    CHECK = "check";
     CHEVRON_DOWN = "chevron-down";
+    CHEVRON_LEFT = "chevron-left";
     CHEVRON_RIGHT = "chevron-right";
     CLEAR = "eraser";
     CLOSE = "x";
@@ -26,6 +28,7 @@ icons! {
     EYE = "eye";
     FILE = "file";
     FIT = "maximize";
+    FONT = "type";
     FOLDER = "folder";
     FOLDER_OPEN = "folder-open";
     GAME = "gamepad-2";
@@ -57,5 +60,4 @@ icons! {
     STOP = "square";
     UP = "arrow-up";
     UP_DOWN = "chevrons-up-down";
-    WARNING = "circle-alert";
 }

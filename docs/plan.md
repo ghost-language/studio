@@ -95,7 +95,7 @@ Rules that come with it:
   Its buttons are icons, with their names in the tooltips.
 - Over the page, the panel and the output is a band with tabs. The one that is seen is one with
   what is under it. What belongs to the open file, such as its zoom, is at the end of the band.
-- One primary button on a page. Here it is **Play**.
+- What is done most stands out by its ink alone: **Play** is solid and bright, with no box around it.
 - Colour means something: red for a mistake, green for advice, and so on. The game's own
   art is the most colourful thing on the screen.
 - Everything can be reached with the keyboard, focus is visible, and light and dark follow
@@ -186,22 +186,23 @@ says. An error opens the file at its line. Completion and going to a definition 
 ```
 the app               windows, panels, the Kit, input           → Rune
   └ studio-core       documents, tools, undo, commands, files   → std, ghost-lang
-lumen                 runs and draws the game: a process of its own, then a crate
+  └ lumen             runs and draws the game, in a process of its own
 ```
 
 **One app called Lumen.** Somebody installs one thing. Opening it gives the editor, and
 `lumen` on a terminal does what it does today.
 
-- *Two programs in one app* is what is proposed: the editor, and beside it the same small
-  `lumen` as now, which the editor plays games with. `lumen build` copies the program it is
-  into the game it makes, so with everything in one program every game would carry the editor.
-- `lumen edit <folder>` opens the editor there. `lumen <folder>` goes on running a game.
-- The editor uses the `lumen` that it came with, so it is never missing. The settings then have
-  no place for it, and the notice that it can't be found goes.
-- **The code stays in this repository for now**, and the app looks for `lumen` where it is
-  installed. Shipping the two as one app will need them built together. The proposal for then
-  is Lumen's repository, with the engine, `studio-core` and the app as three crates of one
-  workspace: one version, one commit of Rune, one release.
+- **Lumen is a part of the editor.** It is a crate that the app is built with, at a fixed commit.
+  To play a game the app starts itself once more with `--play <folder>`, and is Lumen then. So
+  Lumen is never missing, and a game still has a process of its own.
+- The settings can name another `lumen` to run games with, for whoever works on it.
+- *Still to be decided: what a shipped game is made of.* `lumen build` copies the program it is
+  into the game, so with everything in one program every game would carry the editor. The small
+  `lumen` has to come along for that, as a second program in the app or as something to fetch.
+  It is also what `lumen` on a terminal would be.
+- **The code stays in this repository for now**, and moves to Lumen's later, with the engine,
+  `studio-core` and the app as three crates of one workspace: one version, one commit of Rune,
+  one release. Until then a new Lumen comes in here by its commit in `Cargo.toml`.
 
 - **`studio-core` has no interface**, so that all of it is tested without one: a list of
   strokes in, a file out.

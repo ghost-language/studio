@@ -207,7 +207,7 @@ impl Command {
             return;
         }
         match self {
-            Play => studio.play(tx),
+            Play => studio.play(),
             Stop => studio.stop(),
             New => studio.show_over(Some(Over::NewGame), tx),
             Open => studio.ask_for_project(tx),

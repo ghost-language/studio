@@ -26,6 +26,15 @@ pub enum End {
     Stopped,
 }
 
+/// What runs games: a program, and what it is told before the folder of the game.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Player {
+    /// The program.
+    pub program: PathBuf,
+    /// What says to the editor that it is to play a game, as Lumen is a part of it.
+    pub flag: Option<&'static str>,
+}
+
 /// A game that runs. It ends when this is dropped.
 pub struct Run {
     child: Child,
@@ -43,12 +52,12 @@ struct Heard {
 impl Run {
     /// Starts a game. `wake` is called from another thread when there is something to read.
     pub fn start(
-        lumen: &Path,
+        player: &Player,
         folder: &Path,
         wake: impl Fn() + Clone + Send + 'static,
     ) -> Result<Run, String> {
-        let mut command = Command::new(lumen);
-        command.arg(folder).current_dir(folder);
+        let mut command = Command::new(&player.program);
+        command.args(player.flag).arg(folder).current_dir(folder);
         command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
         // Its reports are drawn as they are for a terminal, which `print.rs` takes apart.
         command.env("FORCE_COLOR", "1").env_remove("NO_COLOR").env("TERM", "xterm-256color");
@@ -59,8 +68,8 @@ impl Run {
             const CREATE_NO_WINDOW: u32 = 0x0800_0000;
             command.creation_flags(CREATE_NO_WINDOW);
         }
-        let mut child =
-            command.spawn().map_err(|why| format!("can't start `{}`: {why}", lumen.display()))?;
+        let name = player.program.display();
+        let mut child = command.spawn().map_err(|why| format!("can't start `{name}`: {why}"))?;
         let heard = Arc::new(Mutex::new(Heard::default()));
         let (out, err) = (child.stdout.take(), child.stderr.take());
         if let Some(out) = out {
@@ -186,18 +195,6 @@ pub fn home() -> Option<PathBuf> {
     folder("HOME").or_else(|| folder("USERPROFILE"))
 }
 
-/// Where Lumen is: where its installer puts it, or where a terminal would find it, or where
-/// Homebrew puts it, which an app that is started with a click isn't told.
-pub fn find_lumen() -> Option<PathBuf> {
-    let name = format!("lumen{}", std::env::consts::EXE_SUFFIX);
-    let var = |name| std::env::var_os(name).filter(|value| !value.is_empty());
-    let own = var("LUMEN_HOME").map(PathBuf::from).or_else(|| Some(home()?.join(".lumen")));
-    let mut folders: Vec<PathBuf> = own.map(|own| own.join("bin")).into_iter().collect();
-    folders.extend(var("PATH").iter().flat_map(std::env::split_paths));
-    folders.extend(["/opt/homebrew/bin", "/usr/local/bin"].map(PathBuf::from));
-    folders.into_iter().map(|folder| folder.join(&name)).find(|lumen| lumen.is_file())
-}
-
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
@@ -218,7 +215,8 @@ mod tests {
         }
 
         fn run(&self) -> Run {
-            Run::start(&self.0.join("lumen"), &self.0, || {}).unwrap()
+            let player = Player { program: self.0.join("lumen"), flag: None };
+            Run::start(&player, &self.0, || {}).unwrap()
         }
     }
 
@@ -276,8 +274,8 @@ mod tests {
 
     #[test]
     fn says_why_it_cannot_start() {
-        let missing = Path::new("/there/is/no/lumen");
-        let why = Run::start(missing, &std::env::temp_dir(), || {}).err().unwrap();
+        let missing = Player { program: "/there/is/no/lumen".into(), flag: None };
+        let why = Run::start(&missing, &std::env::temp_dir(), || {}).err().unwrap();
         assert!(why.starts_with("can't start `/there/is/no/lumen`: "), "{why}");
     }
 }

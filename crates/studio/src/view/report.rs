@@ -9,12 +9,9 @@ use crate::icons;
 use crate::studio::Studio;
 use crate::theme::*;
 
-/// How wide a letter of code is.
-const LETTER: f32 = 0.6 * CODE.size;
-/// How tall a row of marks is, and one that has only the lines down from the values.
-const MARKS: f32 = 25.0;
+/// How tall a row of marks is that has only the lines down from the values.
 const STEMS: f32 = 6.0;
-/// How tall what a value was is, and how far its words are in.
+/// How tall what a value was is at least, and how far its words are in.
 const LABEL: f32 = 20.0;
 const PAD: f32 = 6.0;
 
@@ -57,7 +54,7 @@ pub fn code(line: &Painted, base: Color, look: &Look) -> El {
         Span::new(range.start, range.end).color(color(*paint, base, look))
     };
     text(line.words.clone())
-        .font(CODE)
+        .font(look.output)
         .color(base)
         .spans(line.parts.iter().map(part).collect::<Vec<Span>>())
 }
@@ -147,7 +144,7 @@ fn part(part: &Part, look: &Look) -> El {
             .children(calls.iter().enumerate().map(|(at, it)| {
                 let widest = calls.iter().map(|it| it.words.words.chars().count()).max();
                 // The places stand under each other, unless a name is very long.
-                let wide = widest.unwrap_or(0).min(40) as f32 * LETTER;
+                let wide = widest.unwrap_or(0).min(40) as f32 * look.letter();
                 call(it, wide, look).key(at.to_string())
             })),
         Part::File(file) => row()
@@ -158,15 +155,15 @@ fn part(part: &Part, look: &Look) -> El {
         Part::Mistake { place, at, words, more } => {
             let dot = el().size(6.0, 6.0).radius(3.0).fill(look.red.ink).mt(7.0).a11y_hidden();
             let at = match place {
-                Some(place) => link(place, at.clone(), CODE, look),
-                None => text(at.clone()).font(CODE).color(look.muted),
+                Some(place) => link(place, at.clone(), look.output, look),
+                None => text(at.clone()).font(look.output).color(look.muted),
             };
             let mut said =
                 col().grow(1.0).w(0.0).child(sentence(words, BODY, look.ink, look).w_full());
             if !more.words.is_empty() {
                 said = said.child(sentence(more, SMALL, look.muted, look).w_full());
             }
-            let at = row().min_w(5.0 * LETTER).child(at);
+            let at = row().min_w(5.0 * look.letter()).child(at);
             row().w_full().gap(10.0).items_start().child(dot).child(at).child(said)
         }
         Part::Words(words) => sentence(words, BODY, look.soft, look).w_full(),
@@ -179,15 +176,15 @@ fn code_block(place: Option<&Place>, rows: &[CodeRow], look: &Look) -> El {
         CodeRow::Line { number, .. } => Some(number.to_string().len()),
         _ => None,
     });
-    let before = numbers.max().unwrap_or(1) as f32 * LETTER;
+    let before = numbers.max().unwrap_or(1) as f32 * look.letter();
     let mut lines = col().grow(1.0).py(7.0);
     for (at, it) in rows.iter().enumerate() {
         let line = row().w_full().pl(12.0).pr(14.0).gap(14.0);
         let (number, words, line) = match it {
             CodeRow::Line { number, is_culprit, code: words } => {
                 let color = if *is_culprit { look.red.ink } else { look.faint };
-                let number = text(number.to_string()).font(CODE).color(color);
-                let line = line.h(CODE.line_height);
+                let number = text(number.to_string()).font(look.output).color(color);
+                let line = line.h(look.output.line_height);
                 let line = if *is_culprit { line.fill(look.red.back.alpha(0.55)) } else { line };
                 // What is marked is in a box, which the marks under it say the places of.
                 let boxes = match rows.get(at + 1) {
@@ -201,9 +198,11 @@ fn code_block(place: Option<&Place>, rows: &[CodeRow], look: &Look) -> El {
                 let (tall, marks) = marks(words, look);
                 (el(), marks, line.h(tall))
             }
-            CodeRow::Gap => {
-                (text("⋮").font(CODE).color(look.faint), el(), line.h(CODE.line_height))
-            }
+            CodeRow::Gap => (
+                text("⋮").font(look.output).color(look.faint),
+                el(),
+                line.h(look.output.line_height),
+            ),
         };
         let number = row().w(before).justify_end().child(number.a11y_hidden());
         lines = lines.child(line.key(at.to_string()).child(number).child(words));
@@ -229,6 +228,7 @@ fn code_block(place: Option<&Place>, rows: &[CodeRow], look: &Look) -> El {
 /// The boxes around what a row of marks is under.
 fn boxes(marks: &Painted, look: &Look) -> Vec<El> {
     let mut boxes = Vec::new();
+    let letter_wide = look.letter();
     let mut letters = marks.words.char_indices().enumerate().peekable();
     let is_under = |letter: char| ['~', '─', '┬'].contains(&letter);
     while let Some((at, (byte, letter))) = letters.next() {
@@ -241,8 +241,8 @@ fn boxes(marks: &Painted, look: &Look) -> Vec<El> {
         }
         let tint = tint(paint_at(marks, byte), look);
         boxes.push(
-            el().absolute(at as f32 * LETTER - 2.0, 1.0)
-                .size(wide as f32 * LETTER + 4.0, CODE.line_height - 2.0)
+            el().absolute(at as f32 * letter_wide - 2.0, 1.0)
+                .size(wide as f32 * letter_wide + 4.0, look.output.line_height - 2.0)
                 .radius(4.0)
                 .fill(tint.back)
                 .border(1.0, tint.ink.alpha(0.55))
@@ -257,12 +257,14 @@ fn boxes(marks: &Painted, look: &Look) -> Vec<El> {
 fn marks(line: &Painted, look: &Look) -> (f32, El) {
     let has_labels = line.words.contains(['╰', '╯']);
     let has_stems = line.words.contains(['│', '┬']);
+    let label_tall = look.output.line_height.max(LABEL);
+    let letter_wide = look.letter();
     let tall = match (has_labels, has_stems) {
-        (true, _) => MARKS,
+        (true, _) => label_tall + 5.0,
         (false, true) => STEMS,
         (false, false) => 2.0,
     };
-    let low = tall - LABEL / 2.0;
+    let low = tall - label_tall / 2.0;
     let mut shape = Shape::new();
     let mut labels = Vec::new();
     let mut letters = line.words.char_indices().enumerate().peekable();
@@ -271,8 +273,8 @@ fn marks(line: &Painted, look: &Look) -> (f32, El) {
         let paint = paint_at(line, byte);
         let Tint { ink, back } = tint(paint, look);
         let edge = ink.alpha(0.55);
-        let left = at as f32 * LETTER;
-        let middle = left + LETTER / 2.0;
+        let left = at as f32 * letter_wide;
+        let middle = left + letter_wide / 2.0;
         match letter {
             ' ' | '~' | '─' => {}
             '│' | '┬' => shape = shape.stroke([[middle, 0.0], [middle, tall]], 1.0, edge),
@@ -285,7 +287,7 @@ fn marks(line: &Painted, look: &Look) -> (f32, El) {
                     let turn = step as f32 / 8.0 * std::f32::consts::FRAC_PI_2;
                     [middle + side * round * (1.0 - turn.cos()), low - round + round * turn.sin()]
                 }));
-                points.push([middle + side * (LETTER * 1.5 - 1.0), low]);
+                points.push([middle + side * (letter_wide * 1.5 - 1.0), low]);
                 shape = shape.stroke(points, 1.0, edge);
             }
             _ => {
@@ -300,12 +302,12 @@ fn marks(line: &Painted, look: &Look) -> (f32, El) {
                     (end, last) = (byte + letter.len_utf8(), at);
                     letters.next();
                 }
-                wide = wide.max((last + 4) as f32 * LETTER);
+                wide = wide.max((last + 4) as f32 * letter_wide);
                 let words = line.words[byte..end].trim_end();
                 let (kind, value) = words.split_once("  ").unwrap_or((words, ""));
                 let mut label = row()
-                    .absolute(left - 1.0, low - LABEL / 2.0)
-                    .h(LABEL)
+                    .absolute(left - 1.0, low - label_tall / 2.0)
+                    .h(label_tall)
                     .px(PAD)
                     .gap(PAD)
                     .items_center()
@@ -314,7 +316,7 @@ fn marks(line: &Painted, look: &Look) -> (f32, El) {
                     .border(1.0, edge)
                     .child(text(kind).font(SMALL).color(ink).selectable(true));
                 if !value.is_empty() {
-                    let value = text(value.trim_start()).font(CODE).color(look.ink);
+                    let value = text(value.trim_start()).font(look.output).color(look.ink);
                     label = label.child(value.selectable(true));
                 }
                 labels.push(label);
@@ -345,21 +347,20 @@ fn advice(word: &str, words: &Painted, fix: Option<&str>, look: &Look) -> El {
         let copy = look.icon_button("copy-fix", &icons::COPY, "Copy this code", move |_, tx| {
             tx.copy(copied.clone());
         });
-        said =
-            said.child(
-                row()
-                    .w_full()
-                    .min_h(34.0)
-                    .pl(12.0)
-                    .pr(3.0)
-                    .radius(CONTROL)
-                    .fill(look.green.back)
-                    .items_center()
-                    .child(row().grow(1.0).w(0.0).scroll_x().child(
-                        text(fix.to_owned()).font(CODE).color(look.green.ink).selectable(true),
-                    ))
-                    .child(copy),
-            );
+        said = said.child(
+            row()
+                .w_full()
+                .min_h(34.0)
+                .pl(12.0)
+                .pr(3.0)
+                .radius(CONTROL)
+                .fill(look.green.back)
+                .items_center()
+                .child(row().grow(1.0).w(0.0).scroll_x().child(
+                    text(fix.to_owned()).font(look.output).color(look.green.ink).selectable(true),
+                ))
+                .child(copy),
+        );
     }
     row().w_full().gap(10.0).items_start().child(bulb).child(said)
 }

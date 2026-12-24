@@ -5,7 +5,7 @@
 //! before it.
 
 use rune::{Cx, El, Tx, el, row};
-use rune_kit::{Button, ButtonVariant};
+use rune_kit::{IconButton, IconButtonVariant};
 
 use super::EDGE;
 use crate::commands::Command;
@@ -18,8 +18,6 @@ use crate::theme::*;
 pub const TALL: f32 = 38.0;
 /// The button for the sidebar.
 const BUTTON: f32 = 26.0;
-/// How wide the button that plays is, and the one beside it.
-const PLAY: f32 = 32.0;
 /// How much of the window its name can have. One that is less wide than the other has none.
 const NAME: f32 = 0.36;
 const NARROW: f32 = 720.0;
@@ -65,37 +63,31 @@ pub fn toolbar(studio: &Studio, look: &Look) -> El {
     if studio.project.is_none() {
         return bar;
     }
-    // It is there only while a game runs. What is beside it doesn't move for it.
-    let again = if studio.is_running() {
+    // It is there only while a game runs, and comes first so that nothing moves for it.
+    let again = studio.is_running().then(|| {
         let play = |studio: &mut Studio, tx: &mut Tx| Command::Play.run(studio, tx);
         look.icon_button("play-again", &icons::AGAIN, Command::Play.name(studio), play)
             .help_keys(Command::Play.keys())
-    } else {
-        el()
-    };
-    bar.child(look.command_button("open-outside", Command::OpenOutside, studio))
+    });
+    bar.children(again)
+        .child(play(studio, look))
+        .child(el().w(6.0))
+        .child(look.command_button("open-outside", Command::OpenOutside, studio))
         .child(look.command_button("toggle-output", Command::Output, studio))
         .child(look.command_button("toggle-panel", Command::Details, studio))
-        .child(row().w(PLAY).center().child(again))
-        .child(play(studio, look))
 }
 
-/// The button that runs the game, and stops it.
+/// The button that runs the game, and stops it. It has nothing around it, as the logo has not: it
+/// is solid and as bright as what is written, and the others are neither.
 fn play(studio: &Studio, look: &Look) -> El {
-    let (command, variant) = if studio.is_running() {
-        (Command::Stop, ButtonVariant::Neutral)
-    } else {
-        (Command::Play, ButtonVariant::Contrast)
-    };
+    let command = if studio.is_running() { Command::Stop } else { Command::Play };
     let name = command.name(studio);
-    Button::new("")
-        .icon(command.icon())
-        .variant(variant)
+    IconButton::new(command.icon())
+        .variant(IconButtonVariant::Ghost)
+        .label(name)
+        .help(name)
         .on_press(move |studio: &mut Studio, tx: &mut Tx| command.run(studio, tx))
         .build(&look.kit)
         .key("play")
-        .label(name)
-        .help(name)
-        .w(PLAY)
         .help_keys(command.keys())
 }

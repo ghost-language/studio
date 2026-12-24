@@ -26,6 +26,19 @@ pub struct OpenTab {
     pub is_shown: bool,
 }
 
+/// How letters are, where somebody has said so.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Letters {
+    /// The name of the font.
+    pub family: Option<String>,
+    /// How large they are, in points.
+    pub size: Option<f32>,
+    /// How heavy they are: 400 is regular and 700 bold.
+    pub weight: Option<f32>,
+    /// How tall a line is, for each point of the size.
+    pub line: Option<f32>,
+}
+
 /// Everything that is remembered.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Settings {
@@ -33,8 +46,12 @@ pub struct Settings {
     pub is_dark: Option<bool>,
     /// Whether files are listed by type.
     pub is_by_type: bool,
-    /// How large the letters of code are, if somebody has said so.
-    pub code_size: Option<f32>,
+    /// The letters of the interface, of which only the font can be another.
+    pub interface_letters: Letters,
+    /// The letters of code.
+    pub code_letters: Letters,
+    /// The letters of what a game prints.
+    pub output_letters: Letters,
     /// Whether it starts without the last game.
     pub is_starting_empty: bool,
     /// The files.
@@ -43,7 +60,7 @@ pub struct Settings {
     pub panel: Option<Side>,
     /// What a game prints.
     pub output: Option<Side>,
-    /// Lumen, if it isn't to be looked for.
+    /// Another Lumen than the one that is a part of the editor, for whoever works on it.
     pub lumen: Option<PathBuf>,
     /// The folder that new games are made in.
     pub games_folder: Option<PathBuf>,
@@ -97,9 +114,6 @@ impl Settings {
             match name {
                 "theme" => settings.is_dark = Some(value == "dark"),
                 "list" => settings.is_by_type = value == "types",
-                "code-size" => {
-                    settings.code_size = value.parse().ok().filter(|it: &f32| it.is_finite());
-                }
                 "start" => settings.is_starting_empty = value == "empty",
                 "sidebar" => settings.sidebar = side(value),
                 "panel" => settings.panel = side(value),
@@ -111,10 +125,28 @@ impl Settings {
                     let is_shown = name == "shown-tab";
                     settings.tabs.push(OpenTab { path: value.to_owned(), is_shown });
                 }
-                _ => {}
+                _ => settings.read_letters(name, value),
             }
         }
         settings
+    }
+
+    /// Reads a line such as `code-font Menlo` or `output-size 13`.
+    fn read_letters(&mut self, name: &str, value: &str) {
+        let letters = match name.split_once('-') {
+            Some(("interface", what)) => Some((&mut self.interface_letters, what)),
+            Some(("code", what)) => Some((&mut self.code_letters, what)),
+            Some(("output", what)) => Some((&mut self.output_letters, what)),
+            _ => None,
+        };
+        let number = || value.parse().ok().filter(|it: &f32| it.is_finite());
+        match letters {
+            Some((letters, "font")) => letters.family = Some(value.to_owned()),
+            Some((letters, "size")) => letters.size = number(),
+            Some((letters, "weight")) => letters.weight = number(),
+            Some((letters, "line")) => letters.line = number(),
+            _ => {}
+        }
     }
 
     fn text(&self) -> String {
@@ -131,8 +163,21 @@ impl Settings {
         if self.is_by_type {
             add("list", "types");
         }
-        if let Some(size) = self.code_size {
-            add("code-size", &size.to_string());
+        for (name, letters) in [
+            ("interface", &self.interface_letters),
+            ("code", &self.code_letters),
+            ("output", &self.output_letters),
+        ] {
+            if let Some(family) = &letters.family {
+                add(&format!("{name}-font"), family);
+            }
+            let numbers =
+                [("size", letters.size), ("weight", letters.weight), ("line", letters.line)];
+            for (what, number) in numbers {
+                if let Some(number) = number {
+                    add(&format!("{name}-{what}"), &number.to_string());
+                }
+            }
         }
         if self.is_starting_empty {
             add("start", "empty");
@@ -173,7 +218,13 @@ mod tests {
         let mut settings = Settings {
             is_dark: Some(false),
             is_by_type: true,
-            code_size: Some(13.5),
+            code_letters: Letters {
+                family: Some("A Font".to_owned()),
+                size: Some(13.5),
+                weight: Some(300.0),
+                line: Some(1.5),
+            },
+            output_letters: Letters { size: Some(11.0), ..Letters::default() },
             is_starting_empty: true,
             sidebar: Some(Side { is_open: false, size: 256.5 }),
             lumen: Some("/a folder/lumen".into()),

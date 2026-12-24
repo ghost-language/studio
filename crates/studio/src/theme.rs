@@ -3,8 +3,10 @@
 //! Everything that is drawn takes its colours from here, and so do the widgets of Rune's
 //! kit, which read them from `Look::kit`.
 
+use std::cell::RefCell;
 use std::rc::Rc;
 
+use rune::text::measure;
 use rune::{Color, Pixels, Shadow, TextStyle};
 use rune_kit::syntax::{Syntax, SyntaxTheme};
 use rune_kit::{
@@ -26,26 +28,22 @@ pub const BODY: TextStyle = TextStyle::new(13.0, 400.0).lh(20.0);
 pub const BUTTON: TextStyle = TextStyle::new(12.5, 500.0).lh(18.0);
 pub const SMALL: TextStyle = TextStyle::new(12.0, 400.0).lh(16.0);
 pub const HEADING: TextStyle = TextStyle::new(12.0, 500.0).lh(16.0);
-/// The name of a page, under its picture.
+/// What a page of the settings is called, and a part of one.
+pub const PAGE: TextStyle = TextStyle::new(15.0, 600.0).lh(20.0);
+pub const PART: TextStyle = TextStyle::new(13.0, 600.0).lh(20.0);
+/// The name of the app, under its picture.
 pub const HERO: TextStyle = TextStyle::new(20.0, 600.0).lh(26.0);
 /// What sort of failure it is.
 pub const BADGE: TextStyle = TextStyle::new(10.5, 600.0).lh(16.0);
 pub const KEY: TextStyle = TextStyle::new(11.0, 400.0).lh(18.0);
 pub const CODE: TextStyle = TextStyle::new(12.0, 400.0).mono().lh(20.0);
 
-/// How round things are, by what they are.
-/// The least and the most that code can be made, and how tall a line of it is.
-pub const CODE_SIZES: [f32; 2] = [10.0, 20.0];
-
-pub fn code_of(size: f32) -> TextStyle {
-    TextStyle { size, ..CODE }.lh((size * CODE.line_height / CODE.size).round())
-}
-
 /// How tall the band with the tabs is.
 pub const HEAD: f32 = 35.0;
 /// How round the corners of the tab are that is seen.
 pub const ROUND: f32 = 6.0;
 
+/// How round things are, by what they are.
 pub const CARD: f32 = 10.0;
 pub const BLOCK: f32 = 9.0;
 pub const CONTROL: f32 = 7.0;
@@ -63,6 +61,7 @@ pub const GREY: Solid = [0x9a9aa2, 0x74747c];
 pub const ORANGE: Solid = [0xffb04a, 0xf08a1c];
 pub const GREEN: Solid = [0x5fd183, 0x2fa75a];
 pub const BLUE: Solid = [0x5aa9ff, 0x2379ea];
+pub const RED: Solid = [0xff7d73, 0xe5483d];
 pub const PURPLE: Solid = [0xb98bf7, 0x8a55dd];
 
 /// Every colour there is, dark or light.
@@ -99,6 +98,9 @@ pub struct Look {
     /// What is behind a picture, so that what is see-through is seen to be, and neither a
     /// light picture nor a dark one is lost on it. It is repeated.
     pub checks: Pixels,
+    /// The letters of code, and of what a game prints.
+    pub code: TextStyle,
+    pub output: TextStyle,
     /// The same for the widgets of Rune's kit.
     pub kit: Kit,
 }
@@ -111,13 +113,30 @@ fn checks(is_dark: bool) -> Pixels {
 }
 
 thread_local! {
-    static LOOKS: [Rc<Look>; 2] = [false, true].map(|is_dark| Rc::new(Look::new(is_dark)));
+    static LOOKS: RefCell<[Rc<Look>; 2]> =
+        RefCell::new([false, true].map(|is_dark| Rc::new(Look::new(is_dark))));
 }
 
 impl Look {
-    /// The look in the dark or in the light. Each is made once.
+    /// The look in the dark or in the light, with the letters that it had last.
     pub fn of(is_dark: bool) -> Rc<Look> {
-        LOOKS.with(|looks| Rc::clone(&looks[usize::from(is_dark)]))
+        LOOKS.with_borrow(|looks| Rc::clone(&looks[usize::from(is_dark)]))
+    }
+
+    /// The same with these letters. It is made only when they have changed.
+    pub fn with(is_dark: bool, code: TextStyle, output: TextStyle) -> Rc<Look> {
+        LOOKS.with_borrow_mut(|looks| {
+            let look = &mut looks[usize::from(is_dark)];
+            if (look.code, look.output) != (code, output) {
+                *look = Rc::new(Look { code, output, ..Look::new(is_dark) });
+            }
+            Rc::clone(look)
+        })
+    }
+
+    /// How wide a letter is of what a game prints. They all are as wide.
+    pub fn letter(&self) -> f32 {
+        measure("0000000000", &[], self.output, None).0 / 10.0
     }
 
     fn new(is_dark: bool) -> Look {
@@ -153,6 +172,8 @@ impl Look {
             cyan: tint([0x76d1ec, 0x203138], [0x0e7490, 0xe1f4fa]),
             syntax: SyntaxTheme::neutral(is_dark),
             checks: checks(is_dark),
+            code: CODE,
+            output: CODE,
             kit: Kit::neutral(is_dark),
         };
         look.kit = look.make_kit();

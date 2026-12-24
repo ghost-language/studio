@@ -15,8 +15,10 @@ use studio_core::{End, Settings, Side};
 use crate::camera::Camera;
 use crate::commands::Command;
 use crate::files::Content;
+use crate::fonts::{self, Use};
 use crate::studio::{Over, Studio, Tab};
 use crate::tabs::Shown;
+use crate::theme::Look;
 use crate::view;
 #[cfg(unix)]
 use crate::view::output;
@@ -414,7 +416,7 @@ fn the_play_button_stops_a_game_and_stays_where_it_is() {
 }
 
 #[test]
-fn says_where_lumen_can_be_chosen_when_it_cannot_be_started() {
+fn another_lumen_can_be_used_and_the_one_in_here_again() {
     let game = Game::new("without");
     let settings = Settings { lumen: Some(game.0.join("nowhere")), ..Settings::default() };
     let mut window = window_with(settings, None, Some(&game));
@@ -423,7 +425,7 @@ fn says_where_lumen_can_be_chosen_when_it_cannot_be_started() {
     assert!(window.find("problem").is_some());
     type_key(&mut window, Key::Command(','));
     press(&mut window, &Page::Playing.key());
-    press(&mut window, "Look for it");
+    press(&mut window, "Use the one in here");
     assert!(window.state.settings.lumen.is_none());
 }
 
@@ -432,22 +434,84 @@ fn the_settings_are_found_and_changed() {
     let game = Game::new("settings");
     let mut window = window_with(Settings::default(), None, Some(&game));
     type_key(&mut window, Key::Command(','));
-    for page in Page::ALL {
+    for page in Page::GROUPS.concat() {
         press(&mut window, &page.key());
+        assert_eq!(window.state.page, page);
+    }
+    // It goes back the way it came, and forward again.
+    for (key, page) in
+        [("back", Page::Keyboard), ("back", Page::Playing), ("forward", Page::Keyboard)]
+    {
+        press(&mut window, key);
         assert_eq!(window.state.page, page);
     }
     // What isn't on a page takes it out of the list, and the first that is left is shown.
     press(&mut window, "typed");
-    for letter in "letters".chars() {
+    for letter in "theme".chars() {
         type_key(&mut window, Key::Text(letter.to_string()));
     }
     assert_eq!(window.state.page, Page::Appearance);
     assert!(window.find(&Page::General.key()).is_none());
-    let size = window.state.code_size();
-    press(&mut window, "larger");
-    assert_eq!(window.state.code_size(), size + 1.0);
     press(&mut window, "Dark");
     assert_eq!(window.state.settings.is_dark, Some(true));
+}
+
+#[test]
+fn code_and_output_have_letters_of_their_own() {
+    let game = Game::new("letters");
+    let mut window = window_with(Settings::default(), None, Some(&game));
+    type_key(&mut window, Key::Command(','));
+    press(&mut window, &Page::Fonts.key());
+    let sizes = |window: &Runtime<Studio>| {
+        [Use::Code, Use::Output].map(|it| it.style(&window.state.settings).size)
+    };
+    assert_eq!(sizes(&window), [12.0, 12.0]);
+    press(&mut window, "more Code Size");
+    press(&mut window, "more Code Size");
+    // The output is further down.
+    let (x, y) = window.find("more Code Size").unwrap();
+    window.wheel(x, y, -400.0);
+    settle(&mut window);
+    press(&mut window, "less Output Size");
+    assert_eq!(sizes(&window), [14.0, 11.0]);
+    window.wheel(x, y, 400.0);
+    settle(&mut window);
+    press(&mut window, "more Code Line height");
+    assert_eq!(Use::Code.line(&window.state.settings), 1.8);
+    // A line of code is as tall as was said, and a letter as wide.
+    let look = Look::of(window.state.was_dark.get());
+    assert_eq!((look.code.line_height, look.output.size), (25.0, 11.0));
+    assert!((look.letter() - 6.6).abs() < 0.01, "{}", look.letter());
+    // The font that is used until another is chosen comes first, and going back leaves it.
+    window.wheel(x, y, -400.0);
+    settle(&mut window);
+    press(&mut window, "choose Output");
+    assert_eq!(window.state.page, Page::Font(Use::Output));
+    // What is typed there looks for a font at once.
+    for (key, sought) in [(Key::Text("x".to_owned()), "x"), (Key::Backspace, "")] {
+        type_key(&mut window, key);
+        assert_eq!(window.state.sought.text, sought);
+    }
+    press(&mut window, "font standard");
+    assert_eq!(window.state.settings.output_letters.family, None);
+    press(&mut window, "back");
+    assert_eq!(window.state.page, Page::Fonts);
+}
+
+#[test]
+fn a_font_is_used_with_what_stands_in_for_it() {
+    let mut settings = Settings::default();
+    let (inter, mono) = ("Inter".to_owned(), "JetBrains Mono".to_owned());
+    assert_eq!(fonts::families(&settings), (inter, mono));
+    settings.code_letters.family = Some("Menlo".to_owned());
+    assert_eq!(fonts::families(&settings).1, "\"Menlo\", JetBrains Mono");
+    // What is printed is as code is, unless it has a font of its own.
+    assert_eq!(Use::Output.family(&settings), "Menlo");
+    settings.output_letters.family = Some("Monaco".to_owned());
+    assert_eq!(Use::Output.family(&settings), "Monaco");
+    // What makes no sense in the file is brought to what can be read.
+    settings.code_letters.size = Some(900.0);
+    assert_eq!(Use::Code.style(&settings).size, 20.0);
 }
 
 /// The files that are open, with the one that is seen in brackets.
@@ -624,7 +688,7 @@ fn the_toolbar_stays_where_it_is_when_a_side_closes_or_opens() {
     let game = Game::new("still");
     let mut window = preview(&game);
     let keys =
-        ["toggle-sidebar", "window-name", "open-outside", "toggle-output", "toggle-panel", "play"];
+        ["toggle-sidebar", "window-name", "play", "open-outside", "toggle-output", "toggle-panel"];
     let places = |window: &Runtime<Studio>| keys.map(|key| window.find(key).unwrap());
     let before = places(&window);
     let sides = |window: &Runtime<Studio>| {

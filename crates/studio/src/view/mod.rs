@@ -18,6 +18,7 @@ use rune::{Color, Cx, El, col, el};
 use rune_kit::shell::{PaneMotion, SplitView};
 use rune_kit::{Kit, Palette};
 
+use crate::fonts::Use;
 use crate::studio::{Over, Studio};
 use crate::theme::Look;
 
@@ -29,7 +30,9 @@ pub fn window(studio: &Studio, cx: &mut Cx<Studio>) -> El {
     // A click doesn't leave the keys with what was clicked: space plays the sound that is open,
     // not the file that was pressed to open it.
     cx.keyboard_focus_only();
-    let look = Look::of(studio.settings.is_dark.unwrap_or_else(|| cx.system_dark()));
+    let [code, output] = [Use::Code, Use::Output].map(|it| it.style(&studio.settings));
+    let is_dark = studio.settings.is_dark.unwrap_or_else(|| cx.system_dark());
+    let look = Look::with(is_dark, code, output);
     studio.was_dark.set(look.is_dark);
     studio.width.set(cx.window_width());
     studio.height.set(cx.window_height());

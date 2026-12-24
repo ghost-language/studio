@@ -90,7 +90,7 @@ fn lines(studio: &Studio, look: &Look) -> El {
     let look = Look::of(look.is_dark);
     let rows = col().key("printed").w_full().growth(GrowthSpec::default()).virtual_rows(
         studio.printed.len(),
-        CODE.line_height,
+        look.output.line_height,
         |studio: &Studio, at| Cow::Owned(name(studio.printed.get(at).map_or(0, |it| it.0))),
         move |studio: &Studio, at| match studio.printed.get(at) {
             Some((_, Item::Line(said))) => line(said, &look),
@@ -124,9 +124,9 @@ fn line(said: &Said, look: &Look) -> El {
         let link = Span::new(place.words.start, place.words.end)
             .color(look.blue.ink)
             .underline(look.blue.ink);
-        inside = text(words.clone()).font(CODE).color(look.muted).spans(vec![link]);
+        inside = text(words.clone()).font(look.output).color(look.muted).spans(vec![link]);
     }
-    let inside = inside.wrap().w_full().min_h(CODE.line_height);
+    let inside = inside.wrap().w_full().min_h(look.output.line_height);
     let Some(place) = place else {
         return it.child(col().grow(1.0).w(0.0).child(inside.selectable(true)));
     };

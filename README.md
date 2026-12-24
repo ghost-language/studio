@@ -1,8 +1,8 @@
 # Lumen's editor
 
 An app for making games with [Lumen](https://github.com/ghost-language/lumen), in Rust on
-[Rune](https://github.com/anomalyco/rune). It was called Studio, and is to become the app that
-Lumen itself is: one install with the editor and the `lumen` command in it.
+[Rune](https://github.com/anomalyco/rune). It was called Studio. Lumen is a part of it, so there is
+nothing else to install to play a game.
 
 It opens a game's folder and shows its code, pages, pictures, sounds and data. It makes a new
 game, runs one, and shows what it prints: a mistake is drawn as Ghost draws it, and leads to its
@@ -16,8 +16,9 @@ cargo run -- path/to/a/game
 A game is any folder with a `main.gs` in it. Without one, it opens the last. The first build
 takes some minutes, and later ones only as long as what has changed.
 
-Games run with the `lumen` that is installed. If it isn't found, the settings say how to get
-it, and where it is can be chosen there.
+A game runs in a window and a process of its own, so one that crashes or never ends takes nothing
+of the editor with it. Whoever works on Lumen can have games run with another one: that is chosen
+in the settings.
 
 | Keys | |
 |---|---|
@@ -45,6 +46,9 @@ it, and where it is can be chosen there.
 Every file that is open has a tab. One that is only looked at makes way for the next: double-click
 the file or its tab to keep it. Drag a tab to put it elsewhere, click it with the middle button to
 close it, and right-click it for more. The files of the last game are open again next time.
+
+The interface, the code and the output each have a font of their own in the settings, and the last two
+a weight, a size and a line height.
 
 What is changed in another app is read when you come back to this one.
 

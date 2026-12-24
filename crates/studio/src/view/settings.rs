@@ -1,29 +1,42 @@
 //! The settings: a page for each thing, and beside them the list of the pages, as the system's
-//! own settings have them. Each page begins with what it is about, and has its rows in groups.
+//! own settings have them.
 
+use std::borrow::Cow;
 use std::ops::Range;
 use std::path::Path;
+use std::rc::Rc;
 
-use rune::{Color, El, Icon, ScrollSpec, Span, Tx, col, el, icon, row, text};
+use rune::{
+    Color, El, GrowthSpec, Icon, ScrollSpec, Span, TextEdit, TextStyle, Tx, col, el, icon, row,
+    text,
+};
 use rune_kit::syntax::Syntax;
-use rune_kit::{Button, ButtonVariant, Dialog, SegmentedControl, Switch, TextInput};
-use studio_core::shown;
+use rune_kit::{
+    Button, ButtonVariant, Dialog, SegmentedControl, Select, SelectOption, Switch, TextInput,
+};
+use studio_core::{Letters, shown};
 
 use crate::commands::Command;
 use crate::files;
+use crate::fonts::{self, LINES, SIZES, Use};
 use crate::icons;
 use crate::parts::line;
 use crate::studio::Studio;
 use crate::theme::*;
 
-/// Where Lumen is got, what it is made of, and where somebody can say what is wrong with it.
-const GET: &str = "https://github.com/ghost-language/lumen#install";
+/// What it is made of, and where somebody can say what is wrong with it.
 const SOURCE: &str = "https://github.com/ghost-language/lumen";
 const ISSUES: &str = "https://github.com/ghost-language/lumen/issues";
 const GHOST: &str = "https://github.com/ghost-language/ghost";
 
-const SIZE: [f32; 2] = [760.0, 560.0];
-const SIDE: f32 = 206.0;
+const SIZE: [f32; 2] = [780.0, 580.0];
+const SIDE: f32 = 210.0;
+/// How tall the row with the name of the page is.
+const HEADER: f32 = 52.0;
+/// How far everything on a page is from its edges.
+const MARGIN: f32 = 24.0;
+/// How far the words in a row are from the edges of its group.
+const INSET: f32 = 14.0;
 
 /// A page of the settings.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -31,19 +44,30 @@ pub enum Page {
     #[default]
     General,
     Appearance,
+    Fonts,
+    /// The fonts to choose from. It isn't in the list, as it belongs to the page before.
+    Font(Use),
     Playing,
     Keyboard,
     About,
 }
 
 impl Page {
-    pub const ALL: [Page; 5] =
-        [Page::General, Page::Appearance, Page::Playing, Page::Keyboard, Page::About];
+    /// Those in the list, by what belongs together.
+    pub const GROUPS: [&[Page]; 3] = [
+        &[Page::General, Page::Appearance, Page::Fonts],
+        &[Page::Playing, Page::Keyboard],
+        &[Page::About],
+    ];
 
     pub fn name(self) -> &'static str {
         match self {
             Page::General => "General",
             Page::Appearance => "Appearance",
+            Page::Fonts => "Fonts",
+            Page::Font(Use::Interface) => "Font of the interface",
+            Page::Font(Use::Code) => "Font of code",
+            Page::Font(Use::Output) => "Font of the output",
             Page::Playing => "Playing",
             Page::Keyboard => "Keyboard",
             Page::About => "About",
@@ -55,21 +79,19 @@ impl Page {
         format!("page {}", self.name())
     }
 
-    fn about(self) -> &'static str {
-        match self {
-            Page::General => "How Lumen starts, and where your games are.",
-            Page::Appearance => "Light or dark, how files are listed, and how large code is.",
-            Page::Playing => "What happens when you press Play.",
-            Page::Keyboard => "Everything that has a key of its own.",
-            Page::About => "A 2D game engine for games written in Ghost.",
-        }
+    /// The one in the list that it belongs to.
+    fn entry(self) -> Page {
+        if let Page::Font(_) = self { Page::Fonts } else { self }
     }
 
     /// What can be found on it, besides its name.
     fn words(self) -> &'static str {
         match self {
             Page::General => "start last game open folder new games",
-            Page::Appearance => "theme system light dark files tree type code size letters font",
+            Page::Appearance => "theme system light dark files tree type",
+            Page::Fonts | Page::Font(_) => {
+                "letters size weight line height typography interface code editor output terminal"
+            }
             Page::Playing => "lumen run output prints choose engine",
             Page::Keyboard => "keys shortcuts commands",
             Page::About => "version source ghost problem report issue",
@@ -80,6 +102,7 @@ impl Page {
         match self {
             Page::General => (&icons::GENERAL, GREY),
             Page::Appearance => (&icons::CONTRAST, BLUE),
+            Page::Fonts | Page::Font(_) => (&icons::FONT, RED),
             Page::Playing => (&icons::PLAY, GREEN),
             Page::Keyboard => (&icons::KEYBOARD, PURPLE),
             Page::About => (&icons::LOGO, ORANGE),
@@ -93,68 +116,91 @@ impl Page {
     }
 }
 
-/// The pages that fit what is typed.
-fn found(studio: &Studio) -> Vec<Page> {
-    Page::ALL.into_iter().filter(|it| it.fits(&studio.typed.text)).collect()
+/// The pages that fit what is typed, by what belongs together.
+fn found(studio: &Studio) -> Vec<Vec<Page>> {
+    let fit = |pages: &&[Page]| -> Vec<Page> {
+        pages.iter().copied().filter(|it| it.fits(&studio.typed.text)).collect()
+    };
+    Page::GROUPS.iter().map(fit).filter(|pages| !pages.is_empty()).collect()
 }
 
 pub fn settings(studio: &Studio, look: &Look, layer: &mut Vec<El>) {
-    let found = found(studio);
-    // The page stays, unless what is looked for is on another.
-    let page = match found.first() {
-        Some(first) if !found.contains(&studio.page) => *first,
-        _ => studio.page,
-    };
-    let close = look
-        .icon_button("close-settings", &icons::CLOSE, "Close", |studio, tx| {
-            studio.show_over(None, tx);
-        })
-        .pin(None, Some(10.0), Some(10.0), None);
-    let (image, colors) = page.tile();
-    let title = if page == Page::About { "Lumen" } else { page.name() };
-    let sheet = col().key(page.name()).w_full().h_full().scroll(ScrollSpec::default()).child(
-        col()
-            .w_full()
-            .px(26.0)
-            .pt(28.0)
-            .pb(26.0)
-            .gap(20.0)
-            .child(look.hero(image, colors, title, page.about()))
-            .children(match page {
+    let page = studio.page;
+    // What a page has over it lies over the window of the settings too.
+    let mut over = Vec::new();
+    let inside = match page {
+        Page::Font(it) => fonts_of(it, studio, look),
+        _ => {
+            let parts = match page {
                 Page::General => general(studio, look),
                 Page::Appearance => appearance(studio, look),
+                Page::Fonts | Page::Font(_) => letters(studio, look, &mut over),
                 Page::Playing => playing(studio, look),
                 Page::Keyboard => keyboard(look),
                 Page::About => about(look),
-            }),
-    );
+            };
+            let parts = col().w_full().px(MARGIN).pt(4.0).pb(MARGIN).gap(22.0).children(parts);
+            col().w_full().h_full().scroll(ScrollSpec::default()).child(parts)
+        }
+    };
+    let sheet = col()
+        .grow(1.0)
+        .w(0.0)
+        .h_full()
+        .child(header(studio, look))
+        .child(el().key(page.name()).w_full().grow(1.0).min_h(0.0).child(inside));
     Dialog::new("settings-page", "Settings")
         .open(true)
         .header(false)
         .width(SIZE[0])
         .height(SIZE[1])
         .on_close_tx(|studio: &mut Studio, tx| studio.show_over(None, tx))
-        .child(
-            row()
-                .w_full()
-                .h_full()
-                .child(sidebar(studio, &found, page, look))
-                .child(el().grow(1.0).w(0.0).h_full().child(sheet).child(close)),
-        )
+        .child(row().w_full().h_full().child(sidebar(studio, look)).child(sheet))
         .build(&look.kit, layer);
+    layer.append(&mut over);
 }
 
-fn sidebar(studio: &Studio, found: &[Page], page: Page, look: &Look) -> El {
+/// The name of the page, with what goes back to the one before.
+fn header(studio: &Studio, look: &Look) -> El {
+    let turn = |key, image, label: &str, is_back: bool, can: bool| {
+        look.icon_button(key, image, label, move |studio, _| studio.turn(is_back)).disabled(!can)
+    };
+    let back = turn("back", &icons::CHEVRON_LEFT, "Back", true, !studio.pages_before.is_empty());
+    let on =
+        turn("forward", &icons::CHEVRON_RIGHT, "Forward", false, !studio.pages_after.is_empty());
+    let between = el().w(1.0).h(14.0).fill(look.line).a11y_hidden();
+    let pill = row().h(28.0).items_center().child(back).child(between).child(on);
+    let close = look.icon_button("close-settings", &icons::CLOSE, "Close", |studio, tx| {
+        studio.show_over(None, tx);
+    });
+    row()
+        .key("settings-header")
+        .w_full()
+        .h(HEADER)
+        .pl(MARGIN - 6.0)
+        .pr(12.0)
+        .gap(12.0)
+        .items_center()
+        .child(look.raise(pill, CONTROL))
+        .child(text(studio.page.name()).font(PAGE).color(look.ink))
+        .child(el().grow(1.0))
+        .child(close)
+}
+
+fn sidebar(studio: &Studio, look: &Look) -> El {
     let search = TextInput::new(&studio.typed)
         .label("Search the settings")
         .placeholder("Search")
         .leading_icon(&icons::SEARCH)
         .width(None)
         .on_edit(|studio: &mut Studio| &mut studio.typed)
+        // The page stays, unless what is looked for is on another.
         .on_change(|studio: &mut Studio, _| {
-            let found = self::found(studio);
-            if !found.contains(&studio.page) {
-                studio.page = found.first().copied().unwrap_or(studio.page);
+            let found = self::found(studio).concat();
+            if !found.contains(&studio.page.entry())
+                && let Some(first) = found.first()
+            {
+                studio.page = *first;
             }
         })
         .build(&look.kit)
@@ -162,25 +208,28 @@ fn sidebar(studio: &Studio, found: &[Page], page: Page, look: &Look) -> El {
     let entry = |it: &Page| {
         let it = *it;
         let (image, colors) = it.tile();
+        let is_open = it == studio.page.entry();
         let entry = row()
             .key(it.key())
             .role("tab")
             .label(it.name())
-            .checked(it == page)
+            .checked(is_open)
             .focusable(true)
             .w_full()
-            .h(34.0)
+            .h(32.0)
             .px(7.0)
             .gap(9.0)
             .radius(CONTROL)
             .items_center()
             .child(look.solid(image, colors, 20.0))
             .child(text(it.name()).font(BODY).color(look.ink));
-        let entry = if it == page { entry.fill(look.select) } else { entry.hover(look.hover) };
-        entry.on_press(move |studio: &mut Studio| studio.page = it)
+        let entry = if is_open { entry.fill(look.select) } else { entry.hover(look.hover) };
+        entry.on_press(move |studio: &mut Studio| studio.turn_to(it))
     };
-    let mut list = col().key("pages").role("tablist").w_full().gap(2.0).pt(12.0);
-    list = list.children(found.iter().map(entry));
+    let found = found(studio);
+    let group = |pages: &Vec<Page>| col().w_full().gap(2.0).children(pages.iter().map(entry));
+    let mut list = col().key("pages").role("tablist").w_full().gap(14.0).pt(12.0);
+    list = list.children(found.iter().map(group));
     if found.is_empty() {
         list = list.child(text("Nothing is called that").font(SMALL).color(look.faint).px(7.0));
     }
@@ -206,7 +255,7 @@ fn setting(name: &str, more: &str, look: &Look, it: El) -> El {
         .key(name.to_owned())
         .w_full()
         .min_h(44.0)
-        .px(14.0)
+        .px(INSET)
         .py(9.0)
         .gap(16.0)
         .items_center()
@@ -216,8 +265,8 @@ fn setting(name: &str, more: &str, look: &Look, it: El) -> El {
 
 /// Some rows under a name.
 fn part(name: &str, look: &Look, it: El) -> El {
-    let name = text(name).font(HEADING).color(look.muted).px(14.0);
-    col().w_full().gap(7.0).child(name).child(it)
+    let name = text(name).font(PART).color(look.ink).px(2.0);
+    col().w_full().gap(8.0).child(name).child(it)
 }
 
 fn switch(name: &str, is_on: bool, look: &Look, act: impl Fn(&mut Studio) + 'static) -> El {
@@ -295,37 +344,249 @@ fn appearance(studio: &Studio, look: &Look) -> Vec<El> {
                 studio.keep_settings();
             })
             .build(&look.kit);
-    let size = studio.code_size();
-    let step = |key, image, label: &str, by: f32| {
-        look.icon_button(key, image, label, move |studio, _| {
-            let size = (studio.code_size() + by).clamp(CODE_SIZES[0], CODE_SIZES[1]);
-            studio.settings.code_size = Some(size);
-            studio.keep_settings();
-        })
-        .disabled(!(CODE_SIZES[0]..=CODE_SIZES[1]).contains(&(size + by)))
-    };
-    let steps = row()
-        .gap(4.0)
-        .items_center()
-        .child(step("smaller", &icons::MINUS, "Smaller", -1.0))
-        .child(row().w(26.0).center().child(text(size.to_string()).font(BODY).color(look.ink)))
-        .child(step("larger", &icons::PLUS, "Larger", 1.0));
-    let words = "let door = new Door(12, \"north\");";
-    let code = row().w_full().px(14.0).py(12.0).child(sample(words, size, look));
     vec![
         part("Theme", look, look.group([themes])),
         part("Files", look, look.group([setting("List files by", "", look, list)])),
-        part("Code", look, look.group([setting("Size of the letters", "", look, steps), code])),
     ]
 }
 
+/// How letters are: those of the interface, of code and of what a game prints.
+fn letters(studio: &Studio, look: &Look, over: &mut Vec<El>) -> Vec<El> {
+    let mut parts: Vec<El> = Use::ALL
+        .into_iter()
+        .map(|it| {
+            let mut rows = vec![font(it, studio, look)];
+            if it != Use::Interface {
+                rows.push(measures(it, studio, look, over));
+            }
+            rows.push(row().w_full().padding(INSET).child(sample(it, look)));
+            part(it.name(), look, look.group(rows))
+        })
+        .collect();
+    if Use::ALL.iter().any(|it| *it.letters(&studio.settings) != Letters::default()) {
+        let name = "Put all of them back";
+        let back = button(name, ButtonVariant::Neutral, look, |studio, tx| {
+            for it in Use::ALL {
+                studio.change_letters(it, |letters| *letters = Letters::default(), tx);
+            }
+        });
+        parts.push(row().w_full().justify_end().child(back));
+    }
+    parts
+}
+
+/// The name of a font, written in it.
+fn in_itself(family: &str) -> TextStyle {
+    TextStyle { family: fonts::named(family, FAMILIES.0), ..BODY }
+}
+
+fn font(it: Use, studio: &Studio, look: &Look) -> El {
+    let family = it.family(&studio.settings);
+    let is_as_code = it == Use::Output && it.letters(&studio.settings).family.is_none();
+    let name = if is_as_code { "The same as the code" } else { family };
+    let name = text(name).font(in_itself(family)).color(look.muted).truncate();
+    let choose = button("Choose…", ButtonVariant::Neutral, look, move |studio, _| {
+        studio.sought = TextEdit::new("");
+        studio.turn_to(Page::Font(it));
+    })
+    .key(format!("choose {}", it.name()));
+    setting("Font", "", look, row().gap(12.0).items_center().child(name).child(choose))
+}
+
+/// The weight, the size and the height of a line, beside each other.
+fn measures(it: Use, studio: &Studio, look: &Look, over: &mut Vec<El>) -> El {
+    let settings = &studio.settings;
+    let letters = it.letters(settings);
+    let weights = fonts::weights(it.family(settings));
+    let options = weights
+        .iter()
+        .map(|weight| SelectOption::new(weight.to_string(), fonts::weight_name(*weight)));
+    let weight = letters.weight.map_or(400, |weight| weight as u16);
+    let at = usize::from(it == Use::Output);
+    let weight = Select::options(format!("weight {}", it.name()), options)
+        .label("Weight")
+        .current(Some(&weight.to_string()))
+        .current_label(Some(fonts::weight_name(weight)))
+        .disabled(weights.len() < 2)
+        .open_state(&studio.weights[at], move |studio: &mut Studio| &mut studio.weights[at])
+        .on_choose(move |studio: &mut Studio, weight, tx| {
+            let weight = weight.parse().ok();
+            studio.change_letters(it, |letters| letters.weight = weight, tx);
+        })
+        .build(&look.kit, over);
+    let size = it.style(settings).size;
+    let size = steps(it, "Size", size, format!("{size} pt"), 1.0, SIZES, look, |letters, size| {
+        letters.size = Some(size);
+    });
+    let tall = (it.line(settings) * 10.0).round() / 10.0;
+    let line =
+        steps(it, "Line height", tall, tall.to_string(), 0.1, LINES, look, |letters, line| {
+            letters.line = Some((line * 10.0).round() / 10.0);
+        });
+    let field = |name: &'static str, inside: El| {
+        let name = text(name).font(SMALL).color(look.muted);
+        let inside = row().h(28.0).items_center().child(inside);
+        col().grow(1.0).w(0.0).px(INSET).py(9.0).gap(3.0).child(name).child(inside)
+    };
+    let between = || el().w(1.0).h_full().fill(look.line).a11y_hidden();
+    row()
+        .key(format!("measures {}", it.name()))
+        .w_full()
+        .h(68.0)
+        .child(field("Weight", weight.ml(-8.0)))
+        .child(between())
+        .child(field("Size", size))
+        .child(between())
+        .child(field("Line height", line))
+}
+
+/// A number with what makes it less and more.
+#[expect(clippy::too_many_arguments, reason = "each says one thing about the number")]
+fn steps(
+    it: Use,
+    name: &str,
+    value: f32,
+    words: String,
+    by: f32,
+    [least, most]: [f32; 2],
+    look: &Look,
+    change: impl Fn(&mut Letters, f32) + Copy + 'static,
+) -> El {
+    let step = |is_more: bool| {
+        let to = if is_more { value + by } else { value - by };
+        let (image, word) = if is_more { (&icons::PLUS, "More") } else { (&icons::MINUS, "Less") };
+        let label = format!("{word}: {}", name.to_lowercase());
+        look.icon_button("step", image, &label, move |studio, tx| {
+            studio.change_letters(it, |letters| change(letters, to), tx);
+        })
+        .key(format!("{} {} {name}", word.to_lowercase(), it.name()))
+        // A tenth isn't quite one, once it is added a few times.
+        .disabled(to < least - 0.01 || to > most + 0.01)
+    };
+    row()
+        .ml(-6.0)
+        .gap(4.0)
+        .items_center()
+        .child(step(false))
+        .child(row().w(38.0).center().child(text(words).font(BODY).color(look.ink)))
+        .child(step(true))
+}
+
+/// Some lines as they look with the letters that were chosen.
+fn sample(it: Use, look: &Look) -> El {
+    let block = col().key(format!("sample {}", it.name())).w_full().px(INSET).py(12.0);
+    let block = block.radius(CONTROL).fill(look.page).border(1.0, look.line);
+    match it {
+        Use::Interface => {
+            let words = "Six wizards quickly jumped over the old stone wall. 0123456789";
+            block.child(text(words).font(BODY).color(look.ink))
+        }
+        Use::Code => {
+            let lines = [
+                "// It opens with the key that is in the cellar.",
+                "let door = new Door(12, \"north\");",
+                "if (key != null) { door.open(key); }",
+            ];
+            block.children(lines.map(|words| code(words, look)))
+        }
+        Use::Output => {
+            let lines = [("Loaded 6 sounds", look.prose), ("Loaded the world", look.prose)];
+            block.children(lines.map(|(words, color)| text(words).font(look.output).color(color)))
+        }
+    }
+}
+
 /// A line of code as it is shown on a page.
-fn sample(words: &str, size: f32, look: &Look) -> El {
+fn code(words: &str, look: &Look) -> El {
     let color = |(range, kind): (Range<usize>, Syntax)| {
         Span::new(range.start, range.end).color(look.syntax.color(kind))
     };
     let parts = files::parts(words, "it.gs").into_iter().map(color).collect::<Vec<Span>>();
-    text(words).key("sample").font(code_of(size)).color(look.ink).spans(parts)
+    text(words).font(look.code).color(look.ink).spans(parts)
+}
+
+/// The fonts to choose from, each written in itself. The one that comes first is what is used
+/// until another is chosen.
+fn fonts_of(it: Use, studio: &Studio, look: &Look) -> El {
+    const ROW: f32 = 38.0;
+    let search = TextInput::new(&studio.sought)
+        .label("Search the fonts")
+        .placeholder("Search")
+        .leading_icon(&icons::SEARCH)
+        .width(None)
+        .on_edit(|studio: &mut Studio| &mut studio.sought)
+        .build(&look.kit)
+        .key("sought")
+        // Only now is it there, and what was pressed to come here is not.
+        .on_mount_any(|tx| tx.focus("sought", false));
+    let found = fonts::found(it, &studio.sought.text);
+    let has_standard = studio.sought.text.trim().is_empty();
+    let mut names: Vec<Option<&'static str>> = Vec::new();
+    names.extend(has_standard.then_some(None));
+    names.extend(found.into_iter().map(Some));
+    let more = match it {
+        Use::Interface => "The fonts that are installed on this computer.",
+        _ => "The fonts on this computer whose letters are all as wide, so that code lines up.",
+    };
+    let page = col().w_full().h_full().px(MARGIN).pt(4.0).gap(10.0);
+    let page = page.child(search).child(text(more).font(SMALL).color(look.muted).px(2.0));
+    if names.is_empty() {
+        let none = text("No font is called that").font(BODY).color(look.faint);
+        return page.child(row().w_full().h(80.0).center().child(none));
+    }
+    let look = Look::of(look.is_dark);
+    let names: Rc<[Option<&'static str>]> = names.into();
+    let keys = Rc::clone(&names);
+    let rows = col().key("fonts").w_full().pb(MARGIN).growth(GrowthSpec::default()).virtual_rows(
+        names.len(),
+        ROW,
+        move |_: &Studio, at| Cow::Owned(format!("font {}", keys[at].unwrap_or("standard"))),
+        move |studio: &Studio, at| family(it, names[at], at, studio, &look).h(ROW),
+    );
+    page.child(col().w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(rows))
+}
+
+/// A font to choose, or what is used without one.
+fn family(it: Use, name: Option<&'static str>, at: usize, studio: &Studio, look: &Look) -> El {
+    /// How many are written in themselves. Only so many names can be known at once.
+    const MOST: usize = 400;
+    let is_chosen = it.letters(&studio.settings).family.as_deref() == name;
+    let font = match name {
+        Some(name) if at < MOST => in_itself(name),
+        _ => BODY,
+    };
+    let check = icon(&icons::CHECK, 14.0).color(look.blue.ink).a11y_hidden();
+    let mut row = row()
+        .role("radio")
+        .label(name.unwrap_or(it.standard()))
+        .checked(is_chosen)
+        .focusable(true)
+        .w_full()
+        .px(10.0)
+        .gap(9.0)
+        .radius(CONTROL)
+        .items_center()
+        .hover(look.hover)
+        .child(row().w(14.0).children(is_chosen.then_some(check)))
+        .child(text(name.unwrap_or(it.standard())).font(font).color(look.ink).truncate())
+        .child(el().grow(1.0));
+    if name.is_some() && it != Use::Interface {
+        // The letters that are easily taken for each other.
+        row = row.child(text("0O 1lI {} != =>").font(font).color(look.muted));
+    }
+    row.on_press(move |studio: &mut Studio, tx: &mut Tx| {
+        let has = |weight: &f32| {
+            name.is_some_and(|name| fonts::weights(name).contains(&(*weight as u16)))
+        };
+        studio.change_letters(
+            it,
+            |letters| {
+                letters.family = name.map(str::to_owned);
+                letters.weight = letters.weight.filter(has);
+            },
+            tx,
+        );
+    })
 }
 
 /// One of the themes, as a small picture of the window.
@@ -386,52 +647,40 @@ fn window([wide, tall]: [f32; 2], look: &Look) -> El {
 }
 
 fn playing(studio: &Studio, look: &Look) -> Vec<El> {
-    let mut parts = Vec::new();
-    if studio.lumen.is_none() {
-        let get = button("Get Lumen", ButtonVariant::Contrast, look, |studio, tx| {
-            studio.follow(GET, tx);
-        });
-        let words = "Lumen runs the game. Install it and play again, or choose where it is.";
-        let words = text(words).font(BODY).color(look.amber.ink).wrap();
-        parts.push(
-            row()
-                .key("no-lumen")
-                .role("alert")
-                .w_full()
-                .px(14.0)
-                .py(12.0)
-                .gap(12.0)
-                .radius(BLOCK)
-                .fill(look.amber.back)
-                .items_center()
-                .child(icon(&icons::WARNING, 16.0).color(look.amber.ink).a11y_hidden())
-                .child(col().grow(1.0).w(0.0).child(words.w_full()))
-                .child(get),
-        );
-    }
-    let mut buttons = Vec::new();
-    if studio.settings.lumen.is_some() {
-        buttons.push(button("Look for it", ButtonVariant::Neutral, look, |studio, _| {
-            studio.choose_lumen(None);
-        }));
-    }
-    buttons.push(button("Choose…", ButtonVariant::Neutral, look, Studio::ask_for_lumen));
-    parts.push(look.group([place("Run games with", studio.lumen.as_deref(), look, buttons)]));
+    let choose = || {
+        button("Choose…", ButtonVariant::Neutral, look, Studio::ask_for_lumen).key("choose-lumen")
+    };
+    let version = text(lumen::engine::VERSION).font(BODY).color(look.muted);
+    let is_part = "It is a part of this app, so there is nothing else to install.";
+    let other = match &studio.settings.lumen {
+        Some(lumen) => {
+            let back = button("Use the one in here", ButtonVariant::Neutral, look, |studio, _| {
+                studio.choose_lumen(None);
+            });
+            place("Games are run with another Lumen", Some(lumen), look, vec![back, choose()])
+        }
+        None => {
+            let more = "For whoever works on Lumen itself.";
+            setting("Run games with another Lumen", more, look, choose())
+        }
+    };
     let opens = "Show what a game prints";
     let output = switch(opens, studio.wants_output, look, |studio| {
         studio.wants_output = !studio.wants_output;
     });
     let more = "The output opens by itself. It always does for an error.";
-    parts.push(look.group([setting(opens, more, look, output)]));
-    parts
+    vec![
+        part("Output", look, look.group([setting(opens, more, look, output)])),
+        part("Lumen", look, look.group([setting("Version", is_part, look, version), other])),
+    ]
 }
 
 fn keyboard(look: &Look) -> Vec<El> {
     use Command::*;
     let groups: [(&str, &[Command]); 3] = [
         ("Game", &[Play, Stop, New, Open, ReadAgain]),
+        ("Files", &[NextFile, LastFile, CloseFile, OpenClosed, Source]),
         ("Window", &[Find, Files, Details, Output, Settings]),
-        ("Page", &[Source]),
     ];
     let group = |(name, commands): (&str, &[Command])| {
         let entry = |command: &Command| {
@@ -473,7 +722,9 @@ fn keyboard(look: &Look) -> Vec<El> {
 }
 
 fn about(look: &Look) -> Vec<El> {
-    let version = text(env!("CARGO_PKG_VERSION")).font(BODY).color(look.muted).selectable(true);
+    let version = |name, version: &str| {
+        setting(name, "", look, text(version).font(BODY).color(look.muted).selectable(true))
+    };
     let link = |name: &'static str, url: &'static str| {
         let arrow = icon(&icons::OPEN_OUTSIDE, 14.0).color(look.faint).a11y_hidden();
         setting(name, "", look, arrow)
@@ -483,8 +734,13 @@ fn about(look: &Look) -> Vec<El> {
             .hover(look.hover)
             .on_press(move |studio: &mut Studio, tx: &mut Tx| studio.follow(url, tx))
     };
+    let words = "A 2D game engine for games written in Ghost.";
     vec![
-        look.group([setting("Version", "", look, version)]),
+        look.hero(&icons::LOGO, ORANGE, "Lumen", words),
+        look.group([
+            version("Editor", env!("CARGO_PKG_VERSION")),
+            version("Engine", lumen::engine::VERSION),
+        ]),
         look.group([
             link("Source code", SOURCE),
             link("Ghost, the language", GHOST),

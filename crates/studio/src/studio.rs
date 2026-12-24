@@ -6,20 +6,21 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use rune::{ColorScheme, FileDialogOptions, Key, KeyEvent, PointerPress, TextEdit, Tx, Waker};
+use rune_kit::SelectState;
 use rune_kit::shell::PaneState;
 use studio_core::print::{Output, Place, Said, place_in};
 use studio_core::{
-    End, File, OpenTab, Project, Run, Settings, Side, Start, find_lumen, folders_of, home,
+    End, File, Letters, OpenTab, Player, Project, Run, Settings, Side, Start, folders_of, home,
     new_game, why_not,
 };
 
 use crate::camera::Camera;
 use crate::commands::Command;
 use crate::files::{self, Content, Opened};
+use crate::fonts::{self, Use};
 use crate::pictures::Pictures;
 use crate::sound::Sound;
 use crate::tabs::{Shown, Tabs};
-use crate::theme::{CODE, CODE_SIZES};
 use crate::view::settings::Page;
 use crate::view::{EDGE, output, preview};
 
@@ -86,8 +87,6 @@ pub struct Studio {
     /// What a new game is to start with, and why it can't be made.
     pub start: Start,
     pub no_game: Option<String>,
-    /// Where Lumen was when it was looked for last.
-    pub lumen: Option<PathBuf>,
     /// The game that runs, what it printed, and how the last one ended.
     run: Option<Run>,
     pub printed: Output,
@@ -101,6 +100,13 @@ pub struct Studio {
     pub settings: Settings,
     /// The page of the settings that was open last.
     pub page: Page,
+    /// The pages of the settings that were open before it, and those that were gone back from.
+    pub pages_before: Vec<Page>,
+    pub pages_after: Vec<Page>,
+    /// What is typed to find a font.
+    pub sought: TextEdit,
+    /// Whether the weights of the letters of code are shown, and of what is printed.
+    pub weights: [SelectState; 2],
     /// Where they are kept, and what is there.
     settings_file: Option<PathBuf>,
     kept: Settings,
@@ -157,7 +163,6 @@ impl Studio {
             chosen: 0,
             start: Start::Player,
             no_game: None,
-            lumen: None,
             run: None,
             printed: Output::default(),
             end: None,
@@ -167,6 +172,10 @@ impl Studio {
             kept: settings.clone(),
             settings,
             page: Page::General,
+            pages_before: Vec::new(),
+            pages_after: Vec::new(),
+            sought: TextEdit::new(""),
+            weights: [SelectState::new(); 2],
             settings_file,
             is_dressed: false,
             was_moving: false,
@@ -185,6 +194,12 @@ impl Studio {
             self.is_dressed = true;
             if self.settings.is_dark.is_some() {
                 self.dress(tx);
+            }
+            if [Use::Interface, Use::Code]
+                .iter()
+                .any(|it| it.letters(&self.settings).family.is_some())
+            {
+                self.use_fonts(tx);
             }
         }
         // The output has been drawn with the report in it by now. It is read from its start,
@@ -282,16 +297,14 @@ impl Studio {
     }
 
     /// Runs the game in a window of its own. One that runs already starts again.
-    pub fn play(&mut self, tx: &mut Tx) {
+    pub fn play(&mut self) {
         let Some(folder) = self.project.as_ref().map(|project| project.folder.clone()) else {
             return;
         };
         self.problem = None;
-        self.lumen = self.settings.lumen.clone().or_else(find_lumen);
-        let Some(lumen) = &self.lumen else {
-            // That is where it says how to get it, and where it can be chosen.
-            self.page = Page::Playing;
-            return self.show_over(Some(Over::Settings), tx);
+        let player = match self.player() {
+            Ok(player) => player,
+            Err(why) => return self.problem = Some(why),
         };
         // The one before ends first, so that there is never a second window.
         self.run = None;
@@ -304,10 +317,19 @@ impl Studio {
                 waker();
             }
         };
-        match Run::start(lumen, &folder, wake) {
+        match Run::start(&player, &folder, wake) {
             Ok(run) => self.run = Some(run),
             Err(why) => self.problem = Some(why),
         }
+    }
+
+    /// What runs games: this program, which Lumen is a part of, or another Lumen.
+    fn player(&self) -> Result<Player, String> {
+        if let Some(lumen) = &self.settings.lumen {
+            return Ok(Player { program: lumen.clone(), flag: None });
+        }
+        let program = std::env::current_exe().map_err(|why| format!("can't find Lumen: {why}"))?;
+        Ok(Player { program, flag: Some(PLAY) })
     }
 
     pub fn stop(&mut self) {
@@ -405,19 +427,48 @@ impl Studio {
         self.typed = TextEdit::new("");
         self.chosen = 0;
         self.no_game = None;
+        self.pages_before.clear();
+        self.pages_after.clear();
         match over {
             Some(Over::Palette | Over::NewGame) => tx.focus_when_shown("typed", false),
             Some(Over::Settings) => {
-                self.lumen = self.settings.lumen.clone().or_else(find_lumen);
                 tx.focus_when_shown(self.page.key(), false);
             }
             None => {}
         }
     }
 
-    /// How large the letters of code are.
-    pub fn code_size(&self) -> f32 {
-        self.settings.code_size.unwrap_or(CODE.size).clamp(CODE_SIZES[0], CODE_SIZES[1])
+    /// Turns to a page of the settings.
+    pub fn turn_to(&mut self, page: Page) {
+        if page != self.page {
+            self.pages_before.push(std::mem::replace(&mut self.page, page));
+            self.pages_after.clear();
+        }
+    }
+
+    /// Goes back to the page of the settings before, or forward again.
+    pub fn turn(&mut self, is_back: bool) {
+        let (from, to) = if is_back {
+            (&mut self.pages_before, &mut self.pages_after)
+        } else {
+            (&mut self.pages_after, &mut self.pages_before)
+        };
+        if let Some(page) = from.pop() {
+            to.push(std::mem::replace(&mut self.page, page));
+        }
+    }
+
+    /// Changes how some letters are.
+    pub fn change_letters(&mut self, it: Use, change: impl Fn(&mut Letters), tx: &mut Tx) {
+        change(it.letters_mut(&mut self.settings));
+        self.use_fonts(tx);
+        self.keep_settings();
+    }
+
+    /// Gives the window the fonts that were chosen.
+    fn use_fonts(&self, tx: &mut Tx) {
+        let (interface, code) = fonts::families(&self.settings);
+        tx.set_font_families(interface, code);
     }
 
     /// The folder that a new game is made in.
@@ -656,7 +707,7 @@ impl Studio {
     pub fn ask_for_lumen(&mut self, tx: &mut Tx) {
         let options = FileDialogOptions {
             title: "Choose Lumen".to_owned(),
-            directory: self.lumen.as_ref().and_then(|it| it.parent()).map(PathBuf::from),
+            directory: self.settings.lumen.as_ref().and_then(|it| it.parent()).map(PathBuf::from),
             ..FileDialogOptions::default()
         };
         tx.open_file(options, |studio: &mut Studio, answer, _| match answer {
@@ -666,10 +717,9 @@ impl Studio {
         });
     }
 
-    /// Takes the Lumen that is to run games, or looks for it.
+    /// Takes another Lumen to run games with, or the one that is a part of this program again.
     pub fn choose_lumen(&mut self, lumen: Option<PathBuf>) {
         self.settings.lumen = lumen;
-        self.lumen = self.settings.lumen.clone().or_else(find_lumen);
         self.keep_settings();
     }
 
@@ -783,6 +833,9 @@ impl Studio {
     }
 }
 
+/// What this program is told when it is to be Lumen, and run a game.
+pub const PLAY: &str = "--play";
+
 /// A name, and what is done to show it.
 type Scene = (&'static str, fn(&mut Studio));
 
@@ -845,15 +898,34 @@ pub const SCENES: &[Scene] = &[
         studio.typed = TextEdit::new("Lamp and Moth");
     }),
     ("settings", |studio| {
-        studio.lumen = Some("/home/somebody/.lumen/bin/lumen".into());
         studio.over = Some(Over::Settings);
     }),
     ("appearance", |studio| {
         studio.over = Some(Over::Settings);
         studio.page = Page::Appearance;
     }),
+    ("fonts", |studio| {
+        studio.over = Some(Over::Settings);
+        studio.turn_to(Page::Fonts);
+    }),
+    ("font", |studio| {
+        studio.over = Some(Over::Settings);
+        studio.turn_to(Page::Fonts);
+        studio.turn_to(Page::Font(Use::Code));
+    }),
+    ("letters", |studio| {
+        studio.settings.interface_letters.family = Some("DejaVu Sans".to_owned());
+        studio.settings.code_letters = Letters {
+            family: Some("DejaVu Sans Mono".to_owned()),
+            size: Some(14.0),
+            ..Letters::default()
+        };
+        studio.settings.output_letters =
+            Letters { family: Some("FreeMono".to_owned()), size: Some(15.0), ..Letters::default() };
+        studio.show("main.gs");
+        studio.print(&["Loaded 6 sounds", "Loaded the world"], include_str!("report.txt"));
+    }),
     ("playing", |studio| {
-        studio.lumen = Some("/home/somebody/.lumen/bin/lumen".into());
         studio.over = Some(Over::Settings);
         studio.page = Page::Playing;
     }),
@@ -864,10 +936,6 @@ pub const SCENES: &[Scene] = &[
     ("about", |studio| {
         studio.over = Some(Over::Settings);
         studio.page = Page::About;
-    }),
-    ("no-lumen", |studio| {
-        studio.over = Some(Over::Settings);
-        studio.page = Page::Playing;
     }),
     ("output", |studio| {
         studio.show("main.gs");

@@ -1,4 +1,4 @@
-//! The editor of Lumen, an app for making games: `studio <folder>`.
+//! The editor of Lumen, an app for making games: `studio <folder>`. Lumen itself is a part of it.
 
 // A program with a window has no terminal beside it on Windows.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
@@ -6,6 +6,7 @@
 mod camera;
 mod commands;
 mod files;
+mod fonts;
 mod icons;
 mod parts;
 mod pictures;
@@ -21,6 +22,12 @@ use rune::{App, AppSpec, Chrome};
 use studio::Studio;
 
 fn main() {
+    // To play a game, the editor starts itself once more, and is Lumen then. The game has a
+    // process of its own, so one that crashes or never ends takes nothing of the editor with it.
+    let mut arguments = std::env::args_os().skip(1);
+    if arguments.next().is_some_and(|it| it == studio::PLAY) {
+        std::process::exit(lumen::cli::run(arguments.collect()));
+    }
     let spec = AppSpec {
         min_size: Some((640.0, 420.0)),
         fonts: theme::FONTS,
