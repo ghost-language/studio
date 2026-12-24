@@ -7,10 +7,10 @@ use rune::{
     Color, Cursor, Cx, Drag, El, ImageFilter, LineCap, Phase, PointerButton, PointerEvent,
     ScrollSpec, Shape, Tx, col, el, icon, row, text,
 };
-use rune_kit::SegmentedControl;
-use studio_core::map::{Flag, MOST_CORNERS, Ready, Terrain, TileSet, TileShape};
+use studio_core::map::{Flag, MOST_CORNERS, Ready, TileSet, TileShape};
 use studio_core::sprite::{Area, Rgba};
 
+use super::auto;
 use super::field::field;
 use super::map::grip;
 use super::map::{act_button, values};
@@ -26,10 +26,10 @@ use crate::parts::line;
 use crate::saving::Work;
 use crate::studio::Studio;
 use crate::theme::*;
-use crate::tiles::{By, Mark, Marking, TilesEditor};
+use crate::tiles::{Mark, Marking, TilesEditor, block_of};
 
-const WIDE: f32 = 204.0;
 const PAD: f32 = 10.0;
+const WIDE: f32 = auto::INNER + 2.0 * PAD + 1.0;
 /// From when on tiles have lines between them.
 const GRID_FROM: f32 = 7.0;
 
@@ -65,20 +65,34 @@ pub fn page(
 }
 
 fn options(studio: &Studio, look: &Look) -> El {
-    let marks = Mark::ALL.map(|it| it.1);
-    let at = Mark::ALL.iter().position(|it| it.0 == studio.map_art.mark);
-    let marks = SegmentedControl::new(&marks, at)
+    // Each is as wide as its name, so that all of them fit beside the buttons.
+    let mark = |(mark, name, key): &(Mark, &'static str, char)| {
+        let (mark, is_it) = (*mark, *mark == studio.map_art.mark);
+        let it = row()
+            .key(format!("mark {name}"))
+            .role("tab")
+            .label(*name)
+            .a11y_selected(is_it)
+            .help(*name)
+            .help_keys([key.to_string()])
+            .h(24.0)
+            .px(8.0)
+            .items_center()
+            .radius(6.0)
+            .child(text(*name).font(SMALL).color(if is_it { look.ink } else { look.muted }))
+            .on_press(move |studio: &mut Studio| studio.map_art.mark = mark);
+        if is_it { look.raise(it, 6.0) } else { it.hover(look.hover) }
+    };
+    let marks = row()
         .key("marks")
-        .label("What a press on a tile says")
-        .fit()
-        .on_pick(|studio: &mut Studio, at, _| {
-            studio.map_art.mark = Mark::ALL[at].0;
-            studio.art.typing = None;
-        })
-        .build(&look.kit);
-    let draw = look.icon_button("draw-tiles", &icons::PENCIL, "Draw on the tiles", |studio, _| {
-        studio.draw_tiles();
-    });
+        .role("tablist")
+        .label("What is said of the tiles")
+        .gap(2.0)
+        .children(Mark::ALL.iter().map(mark));
+    let draw =
+        look.icon_button("draw-tiles", &icons::PENCIL, "Draw on the tileset", |studio, _| {
+            studio.draw_tiles();
+        });
     let right = row()
         .key("options-right")
         .items_center()
@@ -107,7 +121,7 @@ fn options(studio: &Studio, look: &Look) -> El {
         .child(right)
 }
 
-fn part(look: &Look, name: &str) -> El {
+pub fn part(look: &Look, name: &str) -> El {
     col()
         .key(name.to_owned())
         .w_full()
@@ -119,7 +133,7 @@ fn part(look: &Look, name: &str) -> El {
         .child(line(name, HEADING, look.muted).pl(2.0))
 }
 
-fn words(look: &Look, words: impl Into<String>) -> El {
+pub fn words(look: &Look, words: impl Into<String>) -> El {
     text(words.into()).font(SMALL).color(look.muted).wrap().px(2.0)
 }
 
@@ -128,7 +142,8 @@ fn side(studio: &Studio, editor: &TilesEditor, look: &Look) -> El {
     let mark = match studio.map_art.mark {
         Mark::Solid => collision(studio, editor, look),
         Mark::Flags => flags(studio, editor, look),
-        Mark::Terrain => terrains(studio, editor, look),
+        Mark::Terrain => auto::terrains(studio, editor, look),
+        Mark::Depth => depth(studio, editor, look),
         Mark::Moving => moving(studio, editor, look),
         Mark::Values => of_tile(studio, editor, look),
     };
@@ -162,7 +177,7 @@ fn sizes(studio: &Studio, set: &TileSet, look: &Look) -> El {
             .child(text(name).font(SMALL).color(look.soft).pl(2.0).grow(1.0))
             .child(field)
     };
-    part(look, "The tiles")
+    part(look, "Tile size")
         .child(side("tile-width", "Width", set.tile[0], 1, |set, to| set.tile[0] = to))
         .child(side("tile-height", "Height", set.tile[1], 1, |set, to| set.tile[1] = to))
         .child(side("tile-margin", "Around them", set.margin, 0, |set, to| set.margin = to))
@@ -170,16 +185,16 @@ fn sizes(studio: &Studio, set: &TileSet, look: &Look) -> El {
 }
 
 /// Something with a name and a colour that tiles are marked with.
-struct Named<'a> {
-    kind: &'static str,
-    at: usize,
-    name: &'a str,
-    color: Rgba,
-    count: usize,
-    is_taken: bool,
+pub struct Named<'a> {
+    pub kind: &'static str,
+    pub at: usize,
+    pub name: &'a str,
+    pub color: Rgba,
+    pub count: usize,
+    pub is_taken: bool,
 }
 
-fn named(
+pub fn named(
     studio: &Studio,
     look: &Look,
     it: &Named,
@@ -236,7 +251,7 @@ fn named(
 }
 
 /// What adds another of them, whose name can be typed at once. `add` answers which one it is.
-fn adds(
+pub fn adds(
     look: &Look,
     kind: &'static str,
     name: &'static str,
@@ -319,7 +334,7 @@ fn collision(studio: &Studio, editor: &TilesEditor, look: &Look) -> El {
             .role("radio")
             .label(it.title())
             .help(it.title())
-            .checked(is_it)
+            .a11y_selected(is_it)
             .size(30.0, 30.0)
             .center()
             .radius(6.0)
@@ -479,46 +494,38 @@ fn pull(studio: &mut Studio, drag: &mut Drag, zoom: f32, is_other: bool) {
     });
 }
 
-fn terrains(studio: &Studio, editor: &TilesEditor, look: &Look) -> El {
-    let set = editor.document.set();
-    let entry = |(at, it): (usize, &Terrain)| {
-        let (kind, is_taken) = ("terrain", editor.terrain == at);
-        let it =
-            Named { kind, at, name: &it.name, color: it.color, count: it.tiles.len(), is_taken };
-        named(
-            studio,
-            look,
-            &it,
-            |it, at| it.terrain = at,
-            |set, at, name| set.terrains[at].name = name,
-            |it, at| it.document.delete_terrain(at),
-        )
+/// What stands, and where its foot is.
+fn depth(studio: &Studio, editor: &TilesEditor, look: &Look) -> El {
+    let part = part(look, "Depth")
+        .child(words(look, "Drag over all of something that stands, such as a tree or a house. Whoever is in front of its foot covers it, and whoever is behind is covered."))
+        .child(words(look, "In a game: map.drawSorted([{ y: hero.y, draw: drawHero }])"));
+    let (set, columns) = (editor.document.set(), editor.grid()[0]);
+    let Some((all, over)) = editor.chosen.and_then(|it| set.standing_with(it, columns)) else {
+        return part;
     };
-    let names = By::ALL.map(|it| it.1);
-    let at = By::ALL.iter().position(|it| it.0 == studio.map_art.by);
-    let by = SegmentedControl::new(&names, at)
-        .key("by-side")
-        .label("How tiles are marked")
-        .on_pick(|studio: &mut Studio, at, _| studio.map_art.by = By::ALL[at].0)
-        .build(&look.kit);
-    let how = match studio.map_art.by {
-        By::Block => {
-            "Drag over a whole block, such as 3 × 3 tiles with a border: which sides go on is seen from where each is."
-        }
-        By::Hole => {
-            "Drag over 2 × 2 tiles with something else in their middle. They are the inner corners."
-        }
-        By::Side => "Press the parts of a tile where it goes on. The middle says that it is one.",
+    let foot = Number {
+        key: "tile-foot",
+        name: "Foot, over the bottom",
+        value: over,
+        range: [-256, 256],
+        wide: 76.0,
+        unit: "px",
     };
-    part(look, "Terrains")
-        .child(words(look, "Tiles that find their own edges, such as water or a path."))
-        .child(col().w_full().gap(1.0).children(set.terrains.iter().enumerate().map(entry)))
-        .child(adds(look, "terrain", "New terrain", |it| {
-            it.terrain = it.document.add_terrain();
-            (it.terrain, it.document.set().terrains[it.terrain].name.clone())
-        }))
-        .child(by.w_full())
-        .child(words(look, how))
+    let foot = number(studio, look, foot, move |studio, value| {
+        studio.change_tiles(|it, _, _| {
+            let Some(chosen) = it.chosen else { return };
+            it.document.edit("Foot", |set| set.set_foot(chosen, columns, value));
+        });
+    });
+    let count = if all.len() == 1 { "1 tile".to_owned() } else { format!("{} tiles", all.len()) };
+    part.child(
+        row()
+            .w_full()
+            .items_center()
+            .child(text("Foot over the bottom").font(SMALL).color(look.soft).pl(2.0).grow(1.0))
+            .child(foot),
+    )
+    .child(words(look, format!("{count} that stand together.")))
 }
 
 /// How large a tile is shown in the column.
@@ -730,7 +737,8 @@ fn canvas(
             })
         }
         Mark::Flags => flagged(marks, editor, zoom, &place),
-        Mark::Terrain => sides(marks, editor, &place),
+        Mark::Terrain => footprint(sides(marks, editor, &place), studio, editor, &place),
+        Mark::Depth => standing(marks, editor, zoom, &place, look),
         Mark::Moving => {
             let taken = editor.together(art.together);
             for (first, it) in &set.moving {
@@ -760,13 +768,18 @@ fn canvas(
     {
         marks = ring(marks, place(it));
     }
-    if let Some(Marking::Block { from, .. } | Marking::Moving { from, .. }) = editor.marking
+    if let Some(
+        Marking::Block { from, .. } | Marking::Moving { from, .. } | Marking::Depth { from, .. },
+    ) = editor.marking
         && let Some(at) = editor.hover
     {
-        let block = Area::between(from, editor.place(at));
+        let to = editor.place(at);
+        let is_auto = matches!(editor.marking, Some(Marking::Block { .. }));
+        let block = if is_auto { block_of(art.layout, from, to) } else { Area::between(from, to) };
+        let block = block.and(Area::new(0, 0, columns, rows));
         let [one, other] = [[block.x, block.y], [block.right() - 1, block.bottom() - 1]];
         let area = editor.area(editor.tile(one)).with(editor.area(editor.tile(other)));
-        if matches!(editor.marking, Some(Marking::Block { .. })) {
+        if !matches!(editor.marking, Some(Marking::Moving { .. })) {
             marks = ring(marks, on(camera, area));
         }
     } else if let Some(tile) = editor.hovered() {
@@ -783,7 +796,7 @@ fn canvas(
     let stage = el()
         .key("stage")
         .role("image")
-        .label("The tiles")
+        .label("The tileset")
         .w_full()
         .h_full()
         .fill(look.block)
@@ -841,6 +854,78 @@ fn flagged(
                 .rounded_rect(dot(0.0), size / 2.0, srgb(it.color));
             *at += size + 2.0;
         }
+    }
+    shape
+}
+
+/// Shows where a layout would go from the tile under the pointer, before it is pressed.
+fn footprint(
+    mut shape: Shape,
+    studio: &Studio,
+    editor: &TilesEditor,
+    place: &impl Fn(u32) -> [f32; 4],
+) -> Shape {
+    let layout = studio.map_art.layout;
+    let set = editor.document.set();
+    if let Some(it) = set.terrains.get(editor.terrain).and_then(|it| it.maker) {
+        shape = around(shape, editor, block_at(editor, it, [2, 3]), place);
+    }
+    let (Some(tile), Some(size), None) = (editor.hovered(), layout.size(), editor.marking) else {
+        return shape;
+    };
+    let block = block_at(editor, tile, size);
+    let color = set.terrains.get(editor.terrain).map_or([35, 121, 234, 255], |it| it.color);
+    for [x, y] in block.pixels() {
+        if let Some(sides) = layout.sides([x - block.x, y - block.y]) {
+            shape = auto::sketch(shape, place(editor.tile([x, y])), sides, srgb(color), 1.0);
+        }
+    }
+    around(shape, editor, block, place)
+}
+
+/// So many tiles from one on, as far as there are any.
+fn block_at(editor: &TilesEditor, tile: u32, [w, h]: [i32; 2]) -> Area {
+    let [columns, rows] = editor.grid();
+    let (tile, wide) = (tile as i32, columns.max(1));
+    Area::new(tile % wide, tile / wide, w, h).and(Area::new(0, 0, columns, rows))
+}
+
+fn around(
+    shape: Shape,
+    editor: &TilesEditor,
+    block: Area,
+    place: &impl Fn(u32) -> [f32; 4],
+) -> Shape {
+    if block.is_empty() {
+        return shape;
+    }
+    let [x, y, ..] = place(editor.tile([block.x, block.y]));
+    let [right, bottom, w, h] = place(editor.tile([block.right() - 1, block.bottom() - 1]));
+    ring(shape, [x, y, right + w - x, bottom + h - y])
+}
+
+/// Marks what stands, with a line where its foot is.
+fn standing(
+    mut shape: Shape,
+    editor: &TilesEditor,
+    zoom: f32,
+    place: &impl Fn(u32) -> [f32; 4],
+    look: &Look,
+) -> Shape {
+    let set = editor.document.set();
+    let taken = editor.chosen.and_then(|it| set.standing_with(it, editor.grid()[0]));
+    let taken = taken.map(|it| it.0).unwrap_or_default();
+    for it in set.depth.keys() {
+        let alpha = if taken.contains(it) { 0.38 } else { 0.22 };
+        shape = shape.rect(place(*it), look.purple.ink.alpha(alpha));
+    }
+    // The lines are over all of them.
+    for (tile, foot) in &set.depth {
+        let [x, y, w, h] = place(*tile);
+        let y = y + h + *foot as f32 * zoom;
+        shape = shape
+            .rect([x, y - 2.0, w, 4.0], Color::BLACK.alpha(0.55))
+            .rect([x, y - 1.0, w, 2.0], Color::WHITE);
     }
     shape
 }

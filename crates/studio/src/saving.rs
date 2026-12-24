@@ -175,6 +175,7 @@ impl Studio {
             let written = write_file(&place, text.as_bytes());
             written.map_err(|why| format!("can't write `{path}`: {why}"))
         };
+        let mut makes_in = None;
         let written = match &mut shown.opened.content {
             Content::Sprite(editor) => {
                 editor.document.settle();
@@ -191,6 +192,7 @@ impl Studio {
             Content::Tiles(editor) => {
                 editor.document.settle();
                 let written = put(editor.document.set().write());
+                makes_in = editor.makes_in.take();
                 written.map(|()| editor.document.set_saved(true)).map(|()| path.to_owned())
             }
             _ => return false,
@@ -211,7 +213,11 @@ impl Studio {
                     self.forget_aside(path);
                 }
                 self.catch_up();
-                true
+                // Tiles that are marked and not in the picture would be holes in a map.
+                let picture = makes_in.filter(|it| {
+                    self.tabs.all().iter().any(|tab| tab.path() == it && tab.is_changed())
+                });
+                picture.is_none_or(|it| self.save(&it))
             }
             Err(why) => {
                 self.art.note = Some(format!("It isn't saved: {why}"));
@@ -472,9 +478,11 @@ fn go_on_with(content: &mut Content, kept: &[u8]) -> bool {
     match content {
         Content::Sprite(editor) => {
             let Ok(file) = SpriteFile::read(kept) else { return false };
-            let is_picture = editor.is_picture;
+            // It still is that file, which the maps and sheets with its picture go by.
+            let (is_picture, place) = (editor.is_picture, editor.place.take());
             **editor = Editor::of_file(file);
-            editor.is_picture = is_picture;
+            (editor.is_picture, editor.place) = (is_picture, place);
+            editor.look_for_tiles();
             editor.document.set_unsaved();
         }
         Content::Map(editor) => {

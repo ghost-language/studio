@@ -4,11 +4,11 @@ A map is made of three files, all of which can be read by a person:
 
 ```
 island.png      the tiles, drawn beside each other
-island.tiles    what is known of them: what is in the way, flags, terrains, animations, values
+island.tiles    what is known of them: what is in the way, flags, auto tiles, animations, depth, values
 island.map      layers of tiles, and objects
 ```
 
-⇧⌘M makes a map, from a picture or from tiles that are there already. *New tiles…* in the palette
+⇧⌘M makes a map, from a picture or from tiles that are there already. *New tileset…* in the palette
 (⌘K) makes an empty picture for tiles and what goes with it. A map that was made with Tiled opens too,
 and one press makes ours of it; the old file stays as it is. It is Ctrl in place of ⌘ on Windows and
 Linux.
@@ -34,11 +34,40 @@ goes back. A map shows what is drawn at once, before it is saved.
 |---|---|---|
 | 1 | Collision | Choose what part of a tile is in the way and press the tiles. Pull the corners of the large picture for any other shape, of up to 16 corners. *Only from above* makes a platform. |
 | 2 | Flags | What a tile is, in names of your own: water, a ladder, something that hurts. A tile can have several. |
-| 3 | Terrains | Grass, water or a path, whose edges are drawn by themselves. Drag over a block of tiles with a border, over the inner corners as a *hole*, or press single sides. |
+| 3 | Auto tiles | Grass, water or a path, whose edges are drawn by themselves. Choose how its tiles are laid out in the picture and press the first of them. More on this below. |
 | 4 | Animations | Drag over the tiles that one shows one after the other. A press chooses one, for how long each is seen. |
-| 5 | Values | Anything else, as a name and a value |
+| 5 | Depth | Drag over all of a tree or a house, and it stands: whoever is in front of its foot covers it, and whoever is behind it is covered. A press chooses one, to say how far its foot is over the bottom. |
+| 6 | Values | Anything else, as a name and a value |
 
 The right button takes away. So does pressing a shape, a flag or a side that is there already.
+
+### Auto tiles
+
+What a tile looks like depends on which of the eight tiles around it are of the same terrain. That
+makes 47 shapes. They don't all have to be drawn, and it doesn't matter who laid them out:
+
+| Layout | |
+|---|---|
+| 5 × 3 | A border around a middle, and the four inner corners on its right |
+| 3 × 3, Corners | The same in two places. The corners are the ones around an island in the water. |
+| 4 × 4 | A border around a middle, and single rows and columns beside it |
+| 12 × 4 | All 47, as in Godot's template |
+| 7 × 7 | All 47, where each goes on in the one beside it |
+| RPG Maker | 2 × 3 tiles, whose quarters make up all the others |
+| Middle | Drag over any number of tiles that are all in the middle |
+| By hand | Press the parts of a tile where it goes on |
+
+The layout is shown under the pointer before it is pressed, and the right button takes it away.
+
+- **Make the other 34** draws the shapes that are missing from those that are there: a border, its
+  middle and the inner corners are enough. They go under everything else in the picture, where they can
+  be drawn on and undone, and are saved with the tiles. After drawing on the first ones, *Make them
+  again* does so in the same places. Where a border is so wide that nothing would be left of a path of
+  one tile, it is moved outwards there.
+- **Try it** is a small map to draw on, which shows at once how the edges come together.
+- **Chance** is for two or more tiles of one shape. The tile with a 5 comes up five times as often as
+  one with a 1, such as plain grass and grass with a flower.
+- **Goes on into** has a terrain without an edge towards another, as a path at its bridge.
 
 ## The map
 
@@ -73,11 +102,12 @@ function update(dt) {
 }
 
 function draw() {
-    island.drawBelow("Above");
-    drawHero();
-    island.drawAbove("Ground");
+    island.drawSorted([{ y: hero.y + 6, draw: drawHero }]);
 }
 ```
+
+`drawSorted` draws the map and what is given to it from the back to the front: `y` is where somebody's
+feet are, and *Depth* says it of the tiles. `drawBelow` and `drawAbove` draw some of the layers only.
 
 `move` stops at what is in the way and slides along it, up and down slopes too. Save the map or its
 tiles while the game runs, and the game has it at once. Lumen's README has the rest under *Tilemap*,
@@ -97,13 +127,16 @@ and `examples/10_maps` is a small one.
   "flags": [{ "name": "water", "color": "#2379ea", "tiles": [5, 8] }],
   "animations": [{ "tile": 5, "frames": [5, 6, 7, 6], "time": 260 }],
   "terrains": [{ "name": "Path", "color": "#c79a62", "tiles": { "12": "e se s" } }],
+  "depth": { "32": 16, "42": 0 },
   "values": { "46": { "says": "Welcome" } }
 }
 ```
 
 Tiles count from 0, from left to right and from the top down. A solid tile without a shape is in the
 way as a whole, and a shape is its corners in pixels of the tile. A terrain says for each tile on which
-sides it goes on. `margin` and `spacing` are there if the picture has room around its tiles or between
+sides it goes on, and has `often`, `joins`, `made` and `maker` if they are needed: how often tiles come
+up, the terrains it goes on into, the tiles that were made for it, and the first of RPG Maker's. `depth`
+is how many pixels the foot of a tile is below its own bottom, which can be less than 0. `margin` and `spacing` are there if the picture has room around its tiles or between
 them.
 
 In a `.map` each layer has a `name`, whether it is `visible` and `locked`, and an `opacity`. One with

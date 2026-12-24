@@ -1266,6 +1266,8 @@ fn what_is_not_saved_is_there_again_the_next_time() {
     let mut window = sprite(&game);
     assert_eq!((color_at(&window, [0, 0]), window.state.is_changed()), (BLACK, true));
     assert!(window.find("bar").is_some());
+    let place = window.state.sprite().unwrap().place.clone();
+    assert!(place.is_some_and(|it| it.ends_with("hero.png")), "a map has to know whose it is");
     press(&mut window, "Go back to the file");
     assert_eq!(color_at(&window, [0, 0]), [255, 0, 0, 255]);
     assert!(!window.state.is_changed() && window.find("bar").is_none());

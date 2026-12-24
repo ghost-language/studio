@@ -1,6 +1,6 @@
 //! Makes maps and marks tiles in a window.
 
-use studio_core::map::{Collision, Content as Tiles, Map, MapTool, MapValue, TileSet};
+use studio_core::map::{Collision, Content as Tiles, Layout, Map, MapTool, MapValue, TileSet};
 use studio_core::sprite::Area;
 
 use super::*;
@@ -50,7 +50,7 @@ fn place(window: &Runtime<Studio>, at: [f32; 2]) -> (f32, f32) {
 }
 
 fn name_of_canvas(window: &Runtime<Studio>) -> &'static str {
-    if window.state.sprite().is_some() { "The sprite" } else { "The tiles" }
+    if window.state.sprite().is_some() { "The sprite" } else { "The tileset" }
 }
 
 fn pull(window: &mut Runtime<Studio>, from: [f32; 2], to: [f32; 2]) {
@@ -76,7 +76,7 @@ fn tiles(window: &mut Runtime<Studio>, from: [i32; 2], to: [i32; 2]) {
 
 /// Takes a block of tiles from the sheet under the map.
 fn take(window: &mut Runtime<Studio>, from: [i32; 2], to: [i32; 2]) {
-    let [x, y, ..] = window.find_by_role("image", "The tiles").unwrap().rect;
+    let [x, y, ..] = window.find_by_role("image", "The tileset").unwrap().rect;
     let zoom = window.state.map_art.zoom;
     let middle = |it: [i32; 2]| {
         let [across, down] = it.map(|it| (it as f32 * 16.0 + 8.0) * zoom);
@@ -219,13 +219,14 @@ fn what_is_known_of_tiles_is_marked_and_the_map_has_it() {
     open(&mut window, "resources/land.tiles");
     type_key(&mut window, Key::Text("3".to_owned()));
     assert_eq!(window.state.map_art.mark, Mark::Terrain);
+    press(&mut window, "layout Corners");
     tiles(&mut window, [0, 0], [1, 1]);
     type_key(&mut window, Key::Text("4".to_owned()));
     tiles(&mut window, [2, 0], [3, 0]);
     // One press chooses what moves, and any of its pictures will do.
     tiles(&mut window, [3, 0], [3, 0]);
     assert_eq!(window.state.tiles().unwrap().chosen, Some(2));
-    type_key(&mut window, Key::Text("5".to_owned()));
+    type_key(&mut window, Key::Text("6".to_owned()));
     tiles(&mut window, [0, 1], [0, 1]);
     press(&mut window, "add-value");
     type_key(&mut window, Key::Command('s'));
@@ -430,7 +431,7 @@ fn inner_corners_and_tiles_that_move_together_are_marked_at_once() {
     let mut window = with_map(&game);
     press(&mut window, "open-tiles");
     type_key(&mut window, Key::Text("3".to_owned()));
-    window.update(|studio, _| studio.map_art.by = crate::tiles::By::Hole);
+    window.update(|studio, _| studio.map_art.layout = Layout::Corners);
     tiles(&mut window, [0, 0], [1, 1]);
     type_key(&mut window, Key::Text("4".to_owned()));
     window.update(|studio, _| studio.map_art.together = [2, 2]);
@@ -441,4 +442,97 @@ fn inner_corners_and_tiles_that_move_together_are_marked_at_once() {
     assert_eq!(set.terrains[0].tiles[&0].name(), "n ne e s sw w nw");
     assert_eq!(set.moving.len(), 4);
     assert_eq!(set.moving[&5].frames, [5, 7]);
+}
+
+#[test]
+fn a_tree_is_said_to_stand() {
+    let game = game("map-depth");
+    let mut window = with_map(&game);
+    press(&mut window, "open-tiles");
+    type_key(&mut window, Key::Text("5".to_owned()));
+    assert_eq!(window.state.map_art.mark, Mark::Depth);
+    tiles(&mut window, [1, 0], [2, 1]);
+    let depth = |window: &Runtime<Studio>| -> Vec<(u32, i32)> {
+        let set = window.state.tiles().unwrap().document.set();
+        set.depth.iter().map(|it| (*it.0, *it.1)).collect()
+    };
+    assert_eq!(depth(&window), [(1, 16), (2, 16), (5, 0), (6, 0)]);
+    // A press only chooses it, and its foot is moved for all of it.
+    tiles(&mut window, [2, 0], [2, 0]);
+    assert_eq!(depth(&window).len(), 4);
+    press(&mut window, "tile-foot");
+    window.update(|studio, _| {
+        studio.change_tiles(|it, _, _| it.document.edit("Foot", |set| set.set_foot(2, 4, 3)));
+    });
+    assert_eq!(depth(&window), [(1, 13), (2, 13), (5, -3), (6, -3)]);
+    type_key(&mut window, Key::Command('s'));
+    assert_eq!(set(&game).depth[&5], -3);
+}
+
+/// Goes down the column to the button that makes the tiles that are missing.
+fn make(window: &mut Runtime<Studio>) {
+    let (x, y) = window.find("trial").unwrap();
+    window.wheel(x, y, -2_000.0);
+    settle(window);
+    press(window, "make-tiles");
+}
+
+fn press_layout(window: &mut Runtime<Studio>, key: &str) {
+    let (x, _) = window.find("make-tiles").unwrap();
+    window.wheel(x, 400.0, 2_000.0);
+    settle(window);
+    press(window, key);
+}
+
+#[test]
+fn the_missing_tiles_are_drawn_into_the_picture() {
+    let game = game("map-auto");
+    let color = |[x, y]: [i32; 2]| [(x * 2) as u8, (y * 5) as u8, 40, 255];
+    let picture = studio_core::sprite::Image::from_fn(96, 48, color);
+    fs::write(game.0.join("resources/pond.png"), studio_core::sprite::png(&picture).unwrap())
+        .unwrap();
+    let text = TileSet::new("pond.png", [16, 16]).write();
+    fs::write(game.0.join("resources/pond.tiles"), text).unwrap();
+    let mut window = window_of(&game);
+    open(&mut window, "resources/pond.tiles");
+    type_key(&mut window, Key::Text("3".to_owned()));
+    press(&mut window, "layout 3 × 3");
+    tiles(&mut window, [0, 0], [0, 0]);
+    let tiles_now = |window: &Runtime<Studio>| window.state.tiles().unwrap().document.set().clone();
+    assert_eq!(tiles_now(&window).terrains[0].tiles.len(), 9, "one press marks all of it");
+    make(&mut window);
+    assert_eq!(window.state.art.note.as_deref(), Some("Mark the four inner corners too."));
+
+    press_layout(&mut window, "layout Corners");
+    tiles(&mut window, [3, 0], [3, 0]);
+    make(&mut window);
+    assert_eq!(window.state.art.note, None);
+    assert_eq!(opened(&window), "resources/pond.tiles");
+    let set = tiles_now(&window);
+    assert_eq!((set.terrains[0].tiles.len(), set.terrains[0].made.len()), (47, 34));
+    // Everything behind the last tile, which was full, so that rows are added.
+    assert_eq!(window.state.tiles().unwrap().grid(), [6, 9]);
+
+    // The picture is changed where it can be undone, and saved with what is known of it.
+    let picture = |window: &Runtime<Studio>| {
+        let mut all = window.state.tabs.all().iter();
+        all.find(|it| it.path().ends_with("pond.png")).unwrap().is_changed()
+    };
+    assert!(picture(&window));
+    type_key(&mut window, Key::Command('s'));
+    assert!(!picture(&window) && !window.state.is_changed());
+    let bytes = fs::read(game.0.join("resources/pond.png")).unwrap();
+    let saved = studio_core::sprite::from_png(&bytes).unwrap();
+    assert_eq!([saved.width(), saved.height()], [96, 144]);
+    assert_eq!(saved.get([20, 20]), color([20, 20]));
+    assert!(!saved.part(Area::new(0, 48, 96, 80)).is_clear());
+
+    // Made again, they stay where they are.
+    make(&mut window);
+    assert_eq!(tiles_now(&window), set);
+
+    // Trying it out changes nothing.
+    make(&mut window);
+    press(&mut window, "trial");
+    assert_eq!(tiles_now(&window), set);
 }

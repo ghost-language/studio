@@ -1,7 +1,7 @@
 //! What somebody does to the tiles of a sheet, and how it is undone.
 
 use super::history::History;
-use super::patch::{Sides, patch};
+use super::patch::{Layout, Sides};
 use super::tiles::{Flag, Moving, Terrain, TileSet};
 use crate::sprite::{Area, Rgba};
 
@@ -128,7 +128,7 @@ impl TileDocument {
         let name = (1..).map(|at| format!("Terrain {at}")).find(|it| !has(it));
         let (name, color) = (name.unwrap_or_default(), COLORS[count % COLORS.len()]);
         self.edit("New terrain", |set| {
-            set.terrains.push(Terrain { name, color, tiles: Default::default() });
+            set.terrains.push(Terrain::new(&name, color));
         });
         count
     }
@@ -158,35 +158,84 @@ impl TileDocument {
     pub fn delete_terrain(&mut self, at: usize) {
         self.edit("Delete terrain", |set| {
             if at < set.terrains.len() {
-                set.terrains.remove(at);
+                let gone = set.terrains.remove(at).name;
+                set.terrains.iter_mut().for_each(|it| it.joins.retain(|it| *it != gone));
             }
         });
     }
 }
 
 impl TileSet {
-    /// Has a block of tiles be a terrain's, by how such blocks mostly are, or no more.
-    pub fn set_block(&mut self, terrain: usize, block: Area, columns: i32, is_away: bool) {
-        for at in block.pixels() {
-            let sides = patch([block.w, block.h], [at[0] - block.x, at[1] - block.y]);
-            self.set_sides(terrain, (at[1] * columns + at[0]) as u32, (!is_away).then_some(sides));
+    /// Gives a terrain another name.
+    pub fn rename_terrain(&mut self, at: usize, name: String) {
+        let Some(it) = self.terrains.get_mut(at) else { return };
+        let was = std::mem::replace(&mut it.name, name.clone());
+        for it in self.terrains.iter_mut().flat_map(|it| &mut it.joins).filter(|it| **it == was) {
+            it.clone_from(&name);
         }
     }
 
-    /// The same for a block that has something else in its middle, such as an island: the corner
-    /// that is towards the middle doesn't go on.
-    pub fn set_hole(&mut self, terrain: usize, block: Area, columns: i32, is_away: bool) {
-        let to = |at: i32, size: i32| match at {
-            _ if size < 2 => 0,
-            0 => 1,
-            _ if at == size - 1 => -1,
-            _ => 0,
-        };
+    /// Has the tiles of a block be a terrain's, by how they are placed there, or no more. What
+    /// isn't in a picture with so many tiles is left out.
+    pub fn set_layout(
+        &mut self,
+        terrain: usize,
+        layout: Layout,
+        block: Area,
+        [columns, rows]: [i32; 2],
+        is_away: bool,
+    ) {
+        for [x, y] in block.and(Area::new(0, 0, columns, rows)).pixels() {
+            let tile = (y * columns + x) as u32;
+            if is_away {
+                self.set_sides(terrain, tile, None);
+            } else if let Some(sides) = layout.sides([x - block.x, y - block.y]) {
+                self.set_sides(terrain, tile, Some(sides));
+            }
+        }
+    }
+
+    /// Has the tiles of a block stand on the bottom of it, or lie flat again.
+    pub fn set_standing(&mut self, block: Area, columns: i32, is_away: bool) {
         for [x, y] in block.pixels() {
-            let inwards = [to(x - block.x, block.w), to(y - block.y, block.h)];
-            let sides = Sides::ALL.with(inwards, false);
-            let sides = if inwards.contains(&0) { Sides::ALL } else { sides };
-            self.set_sides(terrain, (y * columns + x) as u32, (!is_away).then_some(sides));
+            let tile = (y * columns + x) as u32;
+            if is_away {
+                self.depth.remove(&tile);
+            } else {
+                self.depth.insert(tile, (block.bottom() - 1 - y) * self.tile[1]);
+            }
+        }
+    }
+
+    /// The tiles that stand together with one, which are those beside it with the same foot, and
+    /// how far that is over the bottom of the lowest.
+    pub fn standing_with(&self, tile: u32, columns: i32) -> Option<(Vec<u32>, i32)> {
+        let columns = columns.max(1);
+        let foot =
+            |tile: u32| Some((tile as i32 / columns + 1) * self.tile[1] + self.depth.get(&tile)?);
+        let wanted = foot(tile)?;
+        let (mut all, mut next) = (Vec::new(), vec![tile]);
+        while let Some(it) = next.pop() {
+            if all.contains(&it) || foot(it) != Some(wanted) {
+                continue;
+            }
+            all.push(it);
+            let (x, wide) = (it as i32 % columns, columns as u32);
+            next.extend((x > 0).then(|| it - 1));
+            next.extend((x + 1 < columns).then_some(it + 1));
+            next.extend(it.checked_sub(wide));
+            next.push(it + wide);
+        }
+        all.sort_unstable();
+        let last = all.last().map_or(0, |it| *it as i32 / columns);
+        Some((all, (last + 1) * self.tile[1] - wanted))
+    }
+
+    /// Has the foot of what a tile is a part of be so far over the bottom of it.
+    pub fn set_foot(&mut self, tile: u32, columns: i32, over: i32) {
+        let Some((all, was)) = self.standing_with(tile, columns) else { return };
+        for it in all {
+            self.depth.entry(it).and_modify(|it| *it += was - over);
         }
     }
 
@@ -198,10 +247,13 @@ impl TileSet {
         }
         match sides {
             Some(sides) => {
-                self.terrains.iter_mut().for_each(|it| _ = it.tiles.remove(&tile));
+                for (_, it) in self.terrains.iter_mut().enumerate().filter(|it| it.0 != terrain) {
+                    it.remove(tile);
+                }
+                self.terrains[terrain].made.remove(&tile);
                 self.terrains[terrain].tiles.insert(tile, sides);
             }
-            None => _ = self.terrains[terrain].tiles.remove(&tile),
+            None => self.terrains[terrain].remove(tile),
         }
     }
 
@@ -249,7 +301,7 @@ mod tests {
         let mut it = document();
         it.add_terrain();
         let mut set = it.set().clone();
-        set.set_hole(0, Area::new(2, 1, 2, 2), 8, false);
+        set.set_layout(0, Layout::Corners, Area::new(2, 1, 2, 2), [8, 4], false);
         let missing = |tile: u32, to| !set.terrains[0].tiles[&tile].has(to);
         assert!(missing(10, [1, 1]) && missing(11, [-1, 1]));
         assert!(missing(18, [1, -1]) && missing(19, [-1, -1]));
@@ -265,6 +317,21 @@ mod tests {
         assert_eq!(set.moving.len(), 4);
         set.set_moving_together([1, 1], [2, 2], [2, 2], 8);
         assert!(set.moving.is_empty(), "one picture doesn't move");
+    }
+
+    #[test]
+    fn a_tree_stands_on_its_trunk() {
+        let mut set = TileSet::new("a.png", [16, 16]);
+        set.set_standing(Area::new(2, 0, 2, 3), 8, false);
+        set.set_standing(Area::new(5, 2, 1, 1), 8, false);
+        assert_eq!([set.depth[&2], set.depth[&11], set.depth[&18]], [32, 16, 0]);
+        set.set_foot(3, 8, 5);
+        assert_eq!([set.depth[&2], set.depth[&11], set.depth[&18]], [27, 11, -5]);
+        assert_eq!(set.standing_with(10, 8), Some((vec![2, 3, 10, 11, 18, 19], 5)));
+        assert_eq!(set.depth[&21], 0, "the other one stays");
+        set.set_standing(Area::new(2, 0, 2, 3), 8, true);
+        assert_eq!(set.depth.len(), 1);
+        assert_eq!(set.standing_with(2, 8), None);
     }
 
     #[test]
@@ -301,15 +368,23 @@ mod tests {
         let mut it = document();
         let (path, wall) = (it.add_terrain(), it.add_terrain());
         assert_eq!(it.set().terrains[wall].name, "Terrain 2");
-        it.edit("Terrain", |set| set.set_block(path, Area::new(1, 0, 3, 3), 8, false));
+        it.edit("Terrain", |set| {
+            set.set_layout(path, Layout::Border, Area::new(1, 0, 3, 3), [8, 4], false)
+        });
         assert_eq!(it.set().terrains[path].tiles[&1].name(), "e se s");
         assert_eq!(it.set().terrain_of(10), Some((path, Sides::ALL)));
         it.edit("Terrain", |set| set.set_sides(wall, 10, Some(Sides::default())));
         assert_eq!(it.set().terrain_of(10), Some((wall, Sides::default())));
         assert_eq!(it.set().terrains[path].tiles.len(), 8);
-        it.edit("Terrain", |set| set.set_block(path, Area::new(1, 0, 3, 3), 8, true));
+        it.edit("Terrain", |set| {
+            set.set_layout(path, Layout::Border, Area::new(1, 0, 3, 3), [8, 4], true)
+        });
         assert!(it.set().terrains[path].tiles.is_empty());
+        it.edit("Joins", |set| set.terrains[wall].joins.push("Terrain 1".to_owned()));
+        it.edit("Rename", |set| set.rename_terrain(path, "Path".to_owned()));
+        assert_eq!(it.set().terrains[wall].joins, ["Path"]);
         it.delete_terrain(path);
+        assert!(it.set().terrains[0].joins.is_empty());
         assert_eq!(it.set().terrains.len(), 1);
     }
 

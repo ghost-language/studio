@@ -116,7 +116,14 @@ impl Studio {
         let lent: Lent = lent.collect();
         match self.tabs.shown_mut().map(|it| &mut it.opened.content) {
             Some(Content::Map(editor)) => editor.borrow_pictures(&lent),
-            Some(Content::Tiles(editor)) => editor.borrow_picture(&lent),
+            Some(Content::Tiles(editor)) => {
+                editor.borrow_picture(&lent);
+                let size = editor.picture.as_ref().ok().map(|it| it.0);
+                let camera = self.tabs.shown_mut().and_then(|it| it.camera.as_mut());
+                if let (Some([wide, tall]), Some(camera)) = (size, camera) {
+                    camera.resize(wide as u32, tall as u32);
+                }
+            }
             _ => {}
         }
     }
@@ -181,6 +188,46 @@ impl Studio {
             camera.zoom_to((256.0 / side).floor().max(1.0), None);
             let middle = [area.x as f32 + area.w as f32 / 2.0, area.y as f32 + area.h as f32 / 2.0];
             camera.look_at(middle);
+        }
+    }
+
+    /// Makes the tiles that a terrain is without from quarters of the others. They are drawn into
+    /// the picture, which stays open beside this and can be undone there.
+    pub fn make_auto_tiles(&mut self) {
+        self.art.note = None;
+        let path = self.shown_path().to_owned();
+        let Some(editor) = self.tiles() else { return };
+        let set = editor.document.set();
+        let made = match set.make_missing(editor.terrain, &editor.image) {
+            Ok(it) => it,
+            Err(why) => return self.art.note = Some(why),
+        };
+        let folder = self.opened().map(|it| it.file.folder().to_owned()).unwrap_or_default();
+        let Some(picture) = path_in(&folder, &set.picture) else { return };
+        let columns = editor.grid()[0];
+        let places: Vec<_> = made.tiles.iter().map(|it| set.place(it.0, columns)).collect();
+        let maker = self.project.as_ref().and_then(|it| made_by(&it.folder, &picture));
+        let drawn_on = maker.unwrap_or(picture);
+        if !self.open_beside(&drawn_on) {
+            return;
+        }
+        let drawn = self.change_sprite(|editor, _| {
+            if editor.sprite().frames.len() > 1 {
+                return Err(format!("`{drawn_on}` has frames, and can't be made higher."));
+            }
+            editor.document.paint_in(made.height, &places, &made.tiles)
+        });
+        // Back to where it was asked for, which shows the picture as it is now.
+        self.go_to_tab(&path);
+        match drawn {
+            Some(Ok(())) => {
+                self.change_tiles(|editor, _, _| {
+                    editor.makes_in = Some(drawn_on);
+                    editor.document.edit("Auto tiles", |set| set.take_made(&made));
+                });
+            }
+            Some(Err(why)) => self.art.note = Some(why),
+            None => self.art.note = Some(format!("`{drawn_on}` can't be drawn on.")),
         }
     }
 

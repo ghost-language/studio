@@ -378,6 +378,31 @@ impl Document {
         self.remember(name, before)
     }
 
+    /// Lays pictures on the layer that is drawn on, each over what is at its place, after making
+    /// the sprite as high as it has to be for them.
+    pub fn paint_in<T>(
+        &mut self,
+        height: i32,
+        places: &[Area],
+        images: &[(T, Image)],
+    ) -> Result<(), String> {
+        self.finish();
+        let (layer, frame) = (self.free_layer()?, self.frame());
+        self.edit("Auto tiles", |sprite| {
+            let area = sprite.area();
+            let area = Area::new(0, 0, area.w, area.h.max(height));
+            sprite.crop(area);
+            let none = Cel { at: [0, 0], image: Image::new(0, 0), opacity: 255 };
+            let mut cel = sprite.cel(layer, frame).map_or(none, |it| (**it).clone()).over(area);
+            for (place, (_, image)) in places.iter().zip(images) {
+                let to = place.moved([-cel.at[0], -cel.at[1]]);
+                cel.image.change(to, |[x, y], _| image.get([x - to.x, y - to.y]));
+            }
+            sprite.put(layer, frame, cel);
+        });
+        Ok(())
+    }
+
     /// Ends what isn't done yet, as it is.
     pub fn settle(&mut self) {
         self.finish();

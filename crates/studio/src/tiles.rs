@@ -5,8 +5,10 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use rune::Pixels;
-use studio_core::map::{Sides, TileDocument, TileSet, TileShape};
-use studio_core::sprite::{Area, from_png};
+use studio_core::map::{
+    Cell, Layout, Map, Sheet, Sides, TileDocument, TileSet, TileShape, draw, fit,
+};
+use studio_core::sprite::{Area, Image, from_png};
 
 use crate::art::Art;
 use crate::camera::Camera;
@@ -27,35 +29,77 @@ pub enum Mark {
     Terrain,
     /// Which tiles it shows one after the other.
     Moving,
+    /// Which tiles stand, and where their foot is.
+    Depth,
     /// What else is to be known of it.
     Values,
 }
 
 impl Mark {
     /// Every one, with what it is called and the key that takes it.
-    pub const ALL: [(Mark, &'static str, char); 5] = [
+    pub const ALL: [(Mark, &'static str, char); 6] = [
         (Mark::Solid, "Collision", '1'),
         (Mark::Flags, "Flags", '2'),
-        (Mark::Terrain, "Terrains", '3'),
+        (Mark::Terrain, "Auto tiles", '3'),
         (Mark::Moving, "Animations", '4'),
-        (Mark::Values, "Values", '5'),
+        (Mark::Depth, "Depth", '5'),
+        (Mark::Values, "Values", '6'),
     ];
 }
 
-/// How tiles are marked with a terrain.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum By {
-    /// A block with a border around it.
-    Block,
-    /// A block with something else in its middle, which has the inner corners.
-    Hole,
-    /// One side of a tile after the other.
-    Side,
+/// How many places there are to try a terrain, across and down.
+pub const TRIAL: [i32; 2] = [13, 9];
+
+/// What is drawn there at first, which has most of the shapes.
+const BEGIN: [&str; 9] = [
+    ".............",
+    ".#####....#..",
+    ".######..###.",
+    ".##.###...#..",
+    ".##.####.....",
+    ".########.#..",
+    "....#####.##.",
+    ".##......###.",
+    ".............",
+];
+
+/// Where a terrain is tried out, and its shapes, as they were drawn last.
+pub struct Trial {
+    /// The places that are of the terrain.
+    is_on: Vec<bool>,
+    /// Whether the pointer draws there, or erases.
+    pub brush: Option<bool>,
+    pub seen: Option<Pixels>,
+    pub chart: Option<Pixels>,
 }
 
-impl By {
-    pub const ALL: [(By, &'static str); 3] =
-        [(By::Block, "Block"), (By::Hole, "Hole"), (By::Side, "Sides")];
+impl Trial {
+    fn new() -> Trial {
+        let is_on = BEGIN.iter().flat_map(|it| it.bytes()).map(|it| it == b'#').collect();
+        Trial { is_on, brush: None, seen: None, chart: None }
+    }
+
+    fn at([x, y]: [i32; 2]) -> Option<usize> {
+        let is_there = (0..TRIAL[0]).contains(&x) && (0..TRIAL[1]).contains(&y);
+        is_there.then_some((y * TRIAL[0] + x) as usize)
+    }
+
+    pub fn begin(&mut self, at: [i32; 2], is_away: bool) {
+        self.brush = Trial::at(at).map(|it| !is_away && !self.is_on[it]);
+        self.go_over(at);
+    }
+
+    pub fn go_over(&mut self, at: [i32; 2]) {
+        if let Some((is_on, at)) = self.brush.zip(Trial::at(at)) {
+            self.is_on[at] = is_on;
+        }
+    }
+}
+
+/// Every shape, and where it is in the picture that has them all: 12 beside each other.
+pub fn chart() -> impl Iterator<Item = ([i32; 2], Sides)> {
+    let places = Area::new(0, 0, 12, 4).pixels();
+    places.filter_map(|at| Some((at, Layout::Blob.sides(at)?)))
 }
 
 /// What the pointer is in the middle of.
@@ -69,6 +113,8 @@ pub enum Marking {
     Block { from: [i32; 2], is_away: bool },
     /// Single sides do.
     Sides { is_away: bool },
+    /// A block stands on its bottom, or lies flat again.
+    Depth { from: [i32; 2], is_away: bool },
     /// Tiles are gone over that one shows after the other.
     Moving { from: [i32; 2], is_away: bool },
 }
@@ -80,6 +126,11 @@ pub struct TilesEditor {
     folder: PathBuf,
     /// The picture as large as it is, or why there is none.
     pub picture: Result<([i32; 2], Pixels), String>,
+    /// The same to be read from.
+    pub image: Image,
+    pub trial: Trial,
+    /// The picture that tiles were made in, which is saved with this.
+    pub makes_in: Option<String>,
     /// Whether that is one that isn't saved yet.
     is_lent: bool,
     /// Where the pointer is, in pixels of the picture.
@@ -128,6 +179,9 @@ impl TilesEditor {
             document: TileDocument::new(set),
             folder,
             picture: Err(String::new()),
+            image: Image::new(0, 0),
+            trial: Trial::new(),
+            makes_in: None,
             is_lent: false,
             hover: None,
             marking: None,
@@ -151,10 +205,49 @@ impl TilesEditor {
         let read = |bytes: Vec<u8>| {
             from_png(&bytes).map_err(|why| format!("Its picture `{name}` can't be read: {why}."))
         };
-        self.picture = bytes.and_then(read).map(|it| {
-            let (wide, tall) = (it.width(), it.height());
-            ([wide, tall], Pixels::from_rgba(wide as u32, tall as u32, it.bytes()))
-        });
+        match bytes.and_then(read) {
+            Ok(it) => self.take_picture(it),
+            Err(why) => self.picture = Err(why),
+        }
+    }
+
+    fn take_picture(&mut self, image: Image) {
+        let (wide, tall) = (image.width(), image.height());
+        let pixels = Pixels::from_rgba(wide as u32, tall as u32, image.bytes());
+        self.picture = Ok(([wide, tall], pixels));
+        self.image = image;
+        self.try_out();
+    }
+
+    /// Draws what is tried out, and the shapes that there are, as the terrain is now.
+    pub fn try_out(&mut self) {
+        let set = self.document.set();
+        (self.trial.seen, self.trial.chart) = (None, None);
+        let Some(terrain) = set.terrains.get(self.terrain) else { return };
+        let Some(first) = terrain.tiles.keys().next() else { return };
+        let sheet = Sheet { set: set.clone(), picture: self.image.clone() };
+        let path = "trial";
+        let mut map = Map::new(TRIAL, set.tile);
+        let mut layer = map.tile_layer(path, path);
+        let places = map.area().pixels().zip(&self.trial.is_on).filter(|it| *it.1);
+        places.for_each(|(at, _)| _ = layer.set(at, Cell::new(*first)));
+        fit(&mut layer, set, map.area(), map.area());
+        map.layers = vec![layer];
+
+        let mut chart = Map::new([12, 4], set.tile);
+        let mut layer = chart.tile_layer(path, path);
+        for (at, sides) in self::chart() {
+            if let Some(tile) = terrain.with_shape(sides) {
+                layer.set(at, Cell::new(tile));
+            }
+        }
+        chart.layers = vec![layer];
+        let sheets = [(path.to_owned(), Ok(sheet))].into_iter().collect();
+        let drawn = |map: &Map| {
+            let (size, bytes) = draw(map, &sheets, map.area(), 1, 0);
+            Some(Pixels::from_rgba(size[0] as u32, size[1] as u32, bytes))
+        };
+        (self.trial.seen, self.trial.chart) = (drawn(&map), drawn(&chart));
     }
 
     /// Shows its picture as it is drawn on now, though that isn't saved.
@@ -162,9 +255,8 @@ impl TilesEditor {
         let place = fs::canonicalize(self.folder.join(&self.document.set().picture)).ok();
         match place.and_then(|it| lent.get(&it)) {
             Some(it) => {
-                let (wide, tall) = (it.width(), it.height());
-                let pixels = Pixels::from_rgba(wide as u32, tall as u32, it.bytes());
-                (self.picture, self.is_lent) = (Ok(([wide, tall], pixels)), true);
+                self.take_picture(it.clone());
+                self.is_lent = true;
             }
             None if self.is_lent => {
                 self.is_lent = false;
@@ -253,11 +345,12 @@ impl TilesEditor {
                 Some(Marking::Flag(!is_other && !has_it))
             }
             Mark::Terrain => {
+                self.chosen = Some(tile);
                 if self.document.set().terrains.is_empty() {
                     self.terrain = self.document.add_terrain();
                 }
                 self.document.begin("Terrain");
-                Some(if tools.by == By::Side {
+                Some(if tools.layout == Layout::Sides {
                     // Pressing a side that is on takes it away, as one does with the others.
                     let of = self.document.set().terrain_of(tile).filter(|it| it.0 == self.terrain);
                     let to = self.side(at);
@@ -266,6 +359,12 @@ impl TilesEditor {
                 } else {
                     Marking::Block { from: place, is_away: is_other }
                 })
+            }
+            Mark::Depth => {
+                // A press on what stands already chooses it, and one that goes on is for more.
+                self.chosen = Some(tile);
+                self.document.begin("Depth");
+                Some(Marking::Depth { from: place, is_away: is_other })
             }
             Mark::Moving => {
                 self.document.begin("Animation");
@@ -305,13 +404,34 @@ impl TilesEditor {
                 });
             }
             Some(Marking::Block { from, is_away }) => {
-                let block = Area::between(from, place);
-                let is_hole = tools.by == By::Hole;
+                let (layout, block) = (tools.layout, block_of(tools.layout, from, place));
+                let grid = self.grid();
                 self.document.change_anew(|set| {
-                    if is_hole {
-                        set.set_hole(terrain, block, columns, is_away);
-                    } else {
-                        set.set_block(terrain, block, columns, is_away);
+                    if layout == Layout::Maker {
+                        let first = (block.y * grid[0] + block.x) as u32;
+                        set.terrains[terrain].maker = (!is_away).then_some(first);
+                        return;
+                    }
+                    if layout != Layout::Middle && !is_away {
+                        set.terrains[terrain].maker = None;
+                    }
+                    set.set_layout(terrain, layout, block, grid, is_away);
+                });
+            }
+            Some(Marking::Depth { from, is_away }) => {
+                let block = Area::between(from, place);
+                self.document.change_anew(|set| {
+                    let is_one = block.w * block.h == 1;
+                    let stands = set.depth.contains_key(&tile);
+                    if is_away && is_one {
+                        // All of a tree lies flat again, wherever it is pressed.
+                        for it in
+                            set.standing_with(tile, columns).map(|it| it.0).unwrap_or_default()
+                        {
+                            set.depth.remove(&it);
+                        }
+                    } else if is_away || !(is_one && stands) {
+                        set.set_standing(block, columns, is_away);
                     }
                 });
             }
@@ -382,6 +502,15 @@ impl TilesEditor {
     }
 }
 
+/// Which tiles a layout is put on, when one goes from one of them to another.
+pub fn block_of(layout: Layout, from: [i32; 2], to: [i32; 2]) -> Area {
+    match layout.size() {
+        // One can drag over it from any corner, or only press the first.
+        Some([w, h]) => Area::new(from[0].min(to[0]), from[1].min(to[1]), w, h),
+        None => Area::between(from, to),
+    }
+}
+
 impl Studio {
     /// The file of a sheet that is seen.
     pub fn tiles(&self) -> Option<&TilesEditor> {
@@ -398,9 +527,13 @@ impl Studio {
     ) -> Option<T> {
         let shown = self.tabs.shown_mut()?;
         let Content::Tiles(editor) = &mut shown.opened.content else { return None };
+        let before = (editor.document.revision(), editor.terrain, editor.trial.is_on.clone());
         let answer = act(editor, &mut self.map_art, &mut self.art);
         editor.terrain = editor.terrain.min(editor.document.set().terrains.len().max(1) - 1);
         editor.flag = editor.flag.min(editor.document.set().flags.len().max(1) - 1);
+        if before != (editor.document.revision(), editor.terrain, editor.trial.is_on.clone()) {
+            editor.try_out();
+        }
         shown.is_kept |= editor.document.is_changed();
         Some(answer)
     }

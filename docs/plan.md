@@ -174,15 +174,15 @@ terrains, and objects: points and boxes with a name and values, for where a play
 or a door leads.
 
 Built, with a page for the tiles of a sheet: what part of each is in the way, with corners that
-are pulled, platforms, flags with names, terrains, animations and values. The sheet itself is drawn in
+are pulled, platforms, flags with names, auto tiles, animations, depth and values. The sheet itself is drawn in
 the editor for sprites, which keeps to its tiles and shows how one repeats.
 [maps.md](maps.md) has all of it.
 
 It takes from Godot that a property is painted over many tiles, collision shapes for each tile and
-platforms that hold only from above; from Tiled its terrains and objects with values; from Picotron and
+platforms that hold only from above, tiles that come up by chance and that a map is drawn in the order
+of what stands on it; from Tiled its terrains and objects with values; from Picotron and
 PICO-8 flags without a meaning of their own, and that a tile is drawn, marked and put on the map
-without leaving the app. Not there yet, as games ask for them: tiles that are picked by chance with
-weights, layers that move at another speed or are tinted, polygons and links between objects, brushes
+without leaving the app. Not there yet, as games ask for them: layers that move at another speed or are tinted, polygons and links between objects, brushes
 that are kept, and drawing only the tiles with a flag.
 
 **Saves a format of our own**, as JSON, which `new Tilemap(path)` of Lumen reads. It was designed by

@@ -160,11 +160,11 @@ pub fn new_sprite(studio: &Studio, look: &Look, layer: &mut Vec<El>, is_tiles: b
             make(studio, tx, is_tiles);
         }));
     let hero = if is_tiles {
-        look.hero(&icons::TILES, GREEN, "New tiles", "A picture to draw on, for maps.")
+        look.hero(&icons::TILES, GREEN, "New tileset", "A picture to draw on, for maps.")
     } else {
         look.hero(&icons::PENCIL, PURPLE, "New sprite", "With layers, frames and animations.")
     };
-    Dialog::new("new-sprite", if is_tiles { "New tiles" } else { "New sprite" })
+    Dialog::new("new-sprite", if is_tiles { "New tileset" } else { "New sprite" })
         .open(true)
         .header(false)
         .fit()

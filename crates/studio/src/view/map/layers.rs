@@ -55,7 +55,7 @@ pub fn layers(studio: &Studio, editor: &MapEditor, look: &Look, layer: &mut Vec<
 fn head(studio: &Studio, look: &Look, layer: &mut Vec<El>) -> El {
     let trigger = look.icon_button("new-layer", &icons::PLUS, "New layer", |_, _| {});
     let menu = popup_menu(studio, "new-layer", MapPopup::NewLayer, trigger).min_width(210.0);
-    let menu = tile_items(studio, menu.group_label("Tiles from"), |studio, path| {
+    let menu = tile_items(studio, menu.group_label("Tileset"), |studio, path| {
         studio.add_layer(Some(path));
     });
     let menu = menu.separator().item(act_item(studio, MapAct::Objects));

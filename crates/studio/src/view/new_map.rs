@@ -76,7 +76,7 @@ pub fn new_map(studio: &Studio, look: &Look, layer: &mut Vec<El>) {
     let fields = look.group([
         entry("Name").child(el().grow(1.0).w(0.0).child(input)),
         entry("In").child(row().grow(1.0).w(0.0).child(line(folder, BODY, look.muted))),
-        entry("Tiles").child(menu.build(&look.kit, layer)),
+        entry("Tileset").child(menu.build(&look.kit, layer)),
         entry("Map size").child(side(0, false)).child(times()).child(side(1, false)),
         entry("Tile size").child(side(0, true)).child(times()).child(side(1, true)),
     ]);

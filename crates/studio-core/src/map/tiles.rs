@@ -17,7 +17,7 @@ use crate::sprite::{Area, Lattice, Rgba, color, hex};
 pub const TILES_ENDING: &str = "tiles";
 
 const VERSION: i64 = 1;
-const KNOWN: [&str; 13] = [
+const KNOWN: [&str; 14] = [
     "version",
     "picture",
     "width",
@@ -30,6 +30,7 @@ const KNOWN: [&str; 13] = [
     "flags",
     "animations",
     "terrains",
+    "depth",
     "values",
 ];
 
@@ -51,6 +52,52 @@ pub struct Terrain {
     pub color: Rgba,
     /// Its tiles, and on which sides each goes on.
     pub tiles: BTreeMap<u32, Sides>,
+    /// Those that come up more often than once where several fit.
+    pub often: BTreeMap<u32, u32>,
+    /// The names of others that it goes on into, such as a path into a bridge.
+    pub joins: Vec<String>,
+    /// Those that were made from quarters of the others.
+    pub made: BTreeSet<u32>,
+    /// The first of RPG Maker's tiles, if it was made from such.
+    pub maker: Option<u32>,
+}
+
+impl Terrain {
+    /// One without tiles.
+    pub fn new(name: &str, color: Rgba) -> Terrain {
+        Terrain {
+            name: name.to_owned(),
+            color,
+            tiles: BTreeMap::new(),
+            often: BTreeMap::new(),
+            joins: Vec::new(),
+            made: BTreeSet::new(),
+            maker: None,
+        }
+    }
+
+    /// How often a tile comes up, beside others that fit as well.
+    pub fn often(&self, tile: u32) -> u32 {
+        self.often.get(&tile).copied().unwrap_or(1)
+    }
+
+    /// The tiles that have the same shape as one of them, and that one.
+    pub fn like(&self, tile: u32) -> Vec<u32> {
+        let Some(sides) = self.tiles.get(&tile).map(|it| it.plain()) else { return Vec::new() };
+        self.tiles.iter().filter(|it| it.1.plain() == sides).map(|it| *it.0).collect()
+    }
+
+    /// The tile that shows a shape, if there is such a one.
+    pub fn with_shape(&self, sides: Sides) -> Option<u32> {
+        self.tiles.iter().find(|it| it.1.plain() == sides).map(|it| *it.0)
+    }
+
+    /// Forgets a tile.
+    pub fn remove(&mut self, tile: u32) {
+        self.tiles.remove(&tile);
+        self.often.remove(&tile);
+        self.made.remove(&tile);
+    }
 }
 
 /// Something that tiles are or aren't, such as `ladder` or `water`, which a game asks for.
@@ -87,6 +134,9 @@ pub struct TileSet {
     pub moving: BTreeMap<u32, Moving>,
     /// Those that find their own edges.
     pub terrains: Vec<Terrain>,
+    /// Those that stand, such as the ones of a tree, and how far under the bottom of each the foot
+    /// of what it is a part of is. A game draws them in the order of their feet.
+    pub depth: BTreeMap<u32, i32>,
     /// What else is to be known of a tile.
     pub values: BTreeMap<u32, Vec<(String, MapValue)>>,
     /// What this version doesn't know of it, which stays in the file.
@@ -107,6 +157,7 @@ impl TileSet {
             flags: Vec::new(),
             moving: BTreeMap::new(),
             terrains: Vec::new(),
+            depth: BTreeMap::new(),
             values: BTreeMap::new(),
             rest: Vec::new(),
         }
@@ -193,13 +244,28 @@ impl TileSet {
             let terrains = self.terrains.iter().map(|it| {
                 let tiles =
                     it.tiles.iter().map(|(tile, sides)| entry(&tile.to_string(), sides.name()));
-                Value::from(vec![
+                let mut all = vec![
                     entry("name", it.name.as_str()),
                     entry("color", hex(it.color)),
                     entry("tiles", tiles.collect::<Vec<_>>()),
-                ])
+                ];
+                if !it.often.is_empty() {
+                    all.push(entry("often", by_tile(&it.often)));
+                }
+                if !it.joins.is_empty() {
+                    let names = it.joins.iter().map(|it| Value::from(it.as_str()));
+                    all.push(entry("joins", names.collect::<Vec<_>>()));
+                }
+                if !it.made.is_empty() {
+                    all.push(entry("made", numbers(it.made.iter())));
+                }
+                all.extend(it.maker.map(|it| entry("maker", it)));
+                Value::from(all)
             });
             all.push(entry("terrains", terrains.collect::<Vec<_>>()));
+        }
+        if !self.depth.is_empty() {
+            all.push(entry("depth", by_tile(&self.depth)));
         }
         if !self.values.is_empty() {
             let values = self.values.iter().map(|(tile, values)| {
@@ -248,14 +314,24 @@ impl TileSet {
             }
         }
         for it in list(&from, "terrains") {
-            let tiles = named(it.get("tiles")).into_iter();
-            set.terrains.push(Terrain {
-                name: word(it, "name").unwrap_or("Terrain").to_owned(),
-                color: word(it, "color").and_then(color).unwrap_or([128, 128, 128, 255]),
-                tiles: tiles
-                    .map(|(tile, it)| (tile, Sides::named(it.as_str().unwrap_or_default())))
-                    .collect(),
-            });
+            let color = word(it, "color").and_then(color).unwrap_or([128, 128, 128, 255]);
+            let mut terrain = Terrain::new(word(it, "name").unwrap_or("Terrain"), color);
+            let sides = |it: &Value| Sides::named(it.as_str().unwrap_or_default());
+            terrain.tiles =
+                named(it.get("tiles")).into_iter().map(|(tile, it)| (tile, sides(&it))).collect();
+            let often = |it: Value| it.as_i64().map(|it| it.clamp(1, 1000) as u32);
+            let all = named(it.get("often")).into_iter();
+            terrain.often = all.filter_map(|(tile, it)| Some((tile, often(it)?))).collect();
+            let names = list(it, "joins").iter().filter_map(Value::as_str);
+            terrain.joins = names.map(str::to_owned).collect();
+            terrain.made = tiles(list(it, "made")).collect();
+            terrain.maker = it.get("maker").and_then(tile_of);
+            set.terrains.push(terrain);
+        }
+        for (tile, it) in named(from.get("depth")) {
+            if let Some(foot) = it.as_i64().and_then(|it| i32::try_from(it).ok()) {
+                set.depth.insert(tile, foot);
+            }
         }
         for (tile, it) in named(from.get("values")) {
             let values = it.as_object().unwrap_or_default().iter();
@@ -269,6 +345,10 @@ impl TileSet {
 
 fn numbers<'a>(of: impl Iterator<Item = &'a u32>) -> Vec<Value> {
     of.map(|it| Value::from(*it)).collect()
+}
+
+fn by_tile<T: Copy + Into<Value>>(of: &BTreeMap<u32, T>) -> Vec<(String, Value)> {
+    of.iter().map(|(tile, it)| entry(&tile.to_string(), *it)).collect()
 }
 
 fn tile_of(value: &Value) -> Option<u32> {
@@ -294,14 +374,20 @@ mod tests {
         set.flags.push(Flag { name: "wet".to_owned(), color: [35, 121, 234, 255], tiles: wet });
         set.moving.insert(7, Moving { frames: vec![7, 8], time: 150 });
         set.values.insert(3, vec![("kind".to_owned(), MapValue::Text("wall".to_owned()))]);
-        let tiles = [(20, Sides::ALL), (21, Sides::named("n ne e"))].into_iter().collect();
-        let color = [47, 167, 90, 255];
-        set.terrains.push(Terrain { name: "path".to_owned(), color, tiles });
+        let mut path = Terrain::new("path", [47, 167, 90, 255]);
+        path.tiles.extend([(20, Sides::ALL), (21, Sides::named("n ne e"))]);
+        path.often.insert(20, 5);
+        path.joins.push("bridge".to_owned());
+        path.made.insert(21);
+        path.maker = Some(2);
+        set.terrains.push(path);
+        set.depth.extend([(3, 16), (4, -2)]);
         let text = set.write();
         assert_eq!(TileSet::read(&text).unwrap(), set);
         assert!(text.contains("\"solid\": [3, 4, 9],\n"), "{text}");
         assert!(text.contains("\"shapes\": { \"4\": \"0,8 16,8 16,16\" },\n"), "{text}");
         assert!(text.contains("\"21\": \"n ne e\""), "{text}");
+        assert!(text.contains("\"depth\": { \"3\": 16, \"4\": -2 },\n"), "{text}");
         let more = text.replacen("\"solid\"", "\"weather\": 1, \"solid\"", 1);
         assert!(TileSet::read(&more).unwrap().write().contains("\"weather\": 1"));
         assert_eq!(

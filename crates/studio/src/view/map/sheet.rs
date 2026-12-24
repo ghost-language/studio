@@ -35,7 +35,7 @@ pub fn sheet(
 ) -> El {
     let body = match editor.sheet() {
         Some((path, Ok(sheet))) => tiles(studio, editor, path, sheet, look),
-        Some((_, Err(why))) => empty("The tiles can't be shown", why, look),
+        Some((_, Err(why))) => empty("The tileset can't be shown", why, look),
         None if editor.map().layers.is_empty() => empty(
             "No layer yet",
             "Add one for tiles or for objects with the plus above them.",
@@ -115,10 +115,10 @@ fn head(studio: &Studio, editor: &MapEditor, look: &Look, layer: &mut Vec<El>) -
             .child(divider(look))
             .child(close);
     }
-    left = left.child(text("Tiles").font(HEADING).color(look.muted).pl(4.0).pr(2.0));
+    left = left.child(text("Tileset").font(HEADING).color(look.muted).pl(4.0).pr(2.0));
     if let Some((path, sheet)) = editor.sheet() {
         let name = path.rsplit_once('/').map_or(path, |it| it.1);
-        let trigger = drop_down(look, name, "Where the layer has its tiles from").key("sheet");
+        let trigger = drop_down(look, name, "The tileset of the layer").key("sheet");
         let menu = popup_menu(studio, "sheet-menu", MapPopup::Sheet, trigger).min_width(200.0);
         let menu = tile_items(studio, menu, Studio::change_sheet);
         left = left.child(menu.build(&look.kit, layer));
@@ -218,7 +218,7 @@ fn tiles(studio: &Studio, editor: &MapEditor, path: &str, sheet: &Sheet, look: &
     let mut picture =
         el().key(format!("sheet {path}"))
             .role("image")
-            .label("The tiles")
+            .label("The tileset")
             .size(wide, tall)
             .fill(look.block)
             .cursor(Cursor::Crosshair)
@@ -294,7 +294,7 @@ fn tiles(studio: &Studio, editor: &MapEditor, path: &str, sheet: &Sheet, look: &
     let none = (columns[0] == 0 || columns[1] == 0).then(|| {
         row().gap(6.0).items_center().child(icon(&icons::HELP, 12.0).color(look.red.ink)).child(
             line(
-                "The picture is smaller than a tile. Edit the tiles to say how large they are.",
+                "The picture is smaller than a tile. Edit the tileset to say how large they are.",
                 SMALL,
                 look.muted,
             ),

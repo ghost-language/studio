@@ -67,7 +67,7 @@ pub const ALL: &[Row] = &[
     (MapAct::Solid, "Show what is in the way", &icons::SOLID, shift('s')),
     (MapAct::Moving, "Play the tiles that move", &icons::PLAY, None),
     (MapAct::Tiles, "Show or hide what is under the map", &icons::SIDE_BOTTOM, named("Tab")),
-    (MapAct::OpenTiles, "Edit the tiles", &icons::EDIT_TILES, None),
+    (MapAct::OpenTiles, "Edit the tileset", &icons::EDIT_TILES, None),
     (MapAct::Size, "Map size…", &icons::CROP, key('c')),
     (MapAct::Export, "Export as PNG…", &icons::PICTURE, None),
 ];

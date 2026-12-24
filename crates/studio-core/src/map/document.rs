@@ -941,7 +941,7 @@ impl Map {
 #[cfg(test)]
 mod tests {
     use super::super::draw::Sheet;
-    use super::super::patch::patch;
+    use super::super::patch::Layout;
     use super::super::tiles::Terrain;
     use super::*;
     use crate::sprite::Image;
@@ -949,9 +949,8 @@ mod tests {
     /// A sheet of 10 by 10 tiles, with a terrain in the block at its top left.
     fn sheets() -> Sheets {
         let mut set = TileSet::new("a.png", [8, 8]);
-        let block = Area::new(0, 0, 4, 4).pixels();
-        let tiles = block.map(|[x, y]| ((y * 10 + x) as u32, patch([4, 4], [x, y]))).collect();
-        set.terrains.push(Terrain { name: "path".to_owned(), color: [0; 4], tiles });
+        set.terrains.push(Terrain::new("path", [0; 4]));
+        set.set_layout(0, Layout::Lines, Area::new(0, 0, 4, 4), [10, 10], false);
         let sheet = Sheet { set, picture: Image::new(80, 80) };
         [("a.tiles".to_owned(), Ok(sheet))].into_iter().collect()
     }

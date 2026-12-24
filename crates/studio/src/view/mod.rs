@@ -1,5 +1,6 @@
 //! What is in the window.
 
+mod auto;
 mod document;
 mod field;
 mod game;

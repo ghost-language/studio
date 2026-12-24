@@ -9,8 +9,8 @@ use std::time::{Duration, Instant, SystemTime};
 
 use rune::{Pixels, PointerPress, Tx};
 use studio_core::map::{
-    Cell, MAP_ENDING, Map, MapDocument, MapLayer, MapTools, Press, Sheet, Sheets, TILES_ENDING,
-    TileSet, TileShape, draw, from_tiled, name_of, path_from, path_in,
+    Cell, Layout, MAP_ENDING, Map, MapDocument, MapLayer, MapTools, Press, Sheet, Sheets,
+    TILES_ENDING, TileSet, TileShape, draw, from_tiled, name_of, path_from, path_in,
 };
 use studio_core::sprite::{Area, Image, png};
 use studio_core::{File, write_file};
@@ -21,7 +21,7 @@ use crate::files::Content;
 use crate::saving::{Upkeep, Work, file_at, why_no_name};
 use crate::sheets::Lent;
 use crate::studio::Studio;
-use crate::tiles::{By, Mark};
+use crate::tiles::Mark;
 
 /// How often tiles that move are looked at.
 const MOVING: Duration = Duration::from_millis(50);
@@ -79,7 +79,7 @@ pub struct MapArt {
     /// What a press on a tile says, in the file of a sheet.
     pub mark: Mark,
     /// How tiles are marked with a terrain.
-    pub by: By,
+    pub layout: Layout,
     /// How many tiles move together, across and down.
     pub together: [i32; 2],
 }
@@ -100,7 +100,7 @@ impl Default for MapArt {
             asking: None,
             new: NewMap { size: [40, 30], tile: [16, 16], tiles: None },
             mark: Mark::Solid,
-            by: By::Block,
+            layout: Layout::Full,
             together: [1, 1],
         }
     }

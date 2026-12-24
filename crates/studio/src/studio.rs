@@ -1024,6 +1024,7 @@ impl Studio {
             let set = editor.document.set();
             editor.chosen = match mark {
                 crate::tiles::Mark::Moving => set.moving.keys().next().copied(),
+                crate::tiles::Mark::Depth => set.depth.keys().next().copied(),
                 _ => set.shapes.keys().next().copied(),
             };
             tools.shape = editor.chosen.and_then(|it| set.shape(it)).unwrap_or_default();
@@ -1183,6 +1184,11 @@ pub const SCENES: &[Scene] = &[
     ("tiles-shape", |studio| studio.show_marks(crate::tiles::Mark::Solid)),
     ("tiles-flags", |studio| studio.show_marks(crate::tiles::Mark::Flags)),
     ("tiles-terrains", |studio| studio.show_marks(crate::tiles::Mark::Terrain)),
+    ("tiles-made", |studio| {
+        studio.show_marks(crate::tiles::Mark::Terrain);
+        studio.make_auto_tiles();
+    }),
+    ("tiles-depth", |studio| studio.show_marks(crate::tiles::Mark::Depth)),
     ("tiles-moving", |studio| studio.show_marks(crate::tiles::Mark::Moving)),
     ("sprite-animation", |studio| {
         studio.sample_sprite(3);

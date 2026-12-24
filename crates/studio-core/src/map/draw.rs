@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use super::model::{Cell, Map};
+use super::model::{Cell, Map, MapLayer};
 use super::tiles::TileSet;
 use crate::sprite::{Area, Image, from_png};
 
@@ -69,28 +69,53 @@ pub fn draw(
     let [tw, th] = map.tile;
     let size = [area.w * tw / step, area.h * th / step].map(|it| it.max(1));
     let mut out = vec![0_u8; (size[0] * size[1] * 4) as usize];
-    for layer in map.layers.iter().filter(|it| it.is_visible && it.opacity > 0) {
-        let sheet = layer.tiles().and_then(|it| sheets.get(it)?.as_ref().ok());
-        let Some(sheet) = sheet else { continue };
+    let seen = |it: &&MapLayer| it.is_visible && it.opacity > 0;
+    let sheet = |it: &MapLayer| sheets.get(it.tiles()?)?.as_ref().ok();
+    let layers: Vec<_> =
+        map.layers.iter().filter(seen).filter_map(|it| Some((it, sheet(it)?))).collect();
+    // What stands comes from the back to the front, over what lies flat, and under the layers
+    // that are over the last one with something standing. A game does the same.
+    let stands = |it: &(&MapLayer, &Sheet)| {
+        let foot = |at| it.1.set.depth.contains_key(&it.0.cell(at).tile()?).then_some(());
+        !it.1.set.depth.is_empty() && map.area().pixels().any(|at| foot(at).is_some())
+    };
+    let among = layers.iter().rposition(stands).map_or(0, |it| it + 1);
+    let mut standing = Vec::new();
+    let mut draw = |layer: &MapLayer, sheet: &Sheet, [x, y]: [i32; 2], tile: u32| {
+        let Some(place) = sheet.place(sheet.set.shown(tile, milliseconds)) else { return };
         let [w, h] = sheet.set.tile;
-        // A tile that is larger than its place stands on the bottom of it, and goes over those
-        // above and to the right.
-        let (more_across, more_down) = ((w - 1) / tw, (h - 1) / th);
-        for y in area.y..area.bottom() + more_down {
-            for x in area.x - more_across..area.right() {
-                let cell = layer.cell([x, y]);
-                let Some(tile) = cell.tile() else { continue };
-                let Some(place) = sheet.place(sheet.set.shown(tile, milliseconds)) else {
-                    continue;
-                };
-                let corner = [(x - area.x) * tw, (y - area.y + 1) * th - h];
-                let turn = cell.turn();
-                put(&mut out, size, corner, step, [w, h], layer.opacity, |at| {
-                    let [x, y] = turn.source(at, [w, h]);
-                    sheet.picture.get([place.x + x, place.y + y])
-                });
+        let corner = [(x - area.x) * tw, (y - area.y + 1) * th - h];
+        let turn = layer.cell([x, y]).turn();
+        put(&mut out, size, corner, step, [w, h], layer.opacity, |at| {
+            let [x, y] = turn.source(at, [w, h]);
+            sheet.picture.get([place.x + x, place.y + y])
+        });
+    };
+    for (at, (layer, sheet)) in layers.iter().enumerate() {
+        if at == among {
+            standing.sort_by_key(|it: &(i32, usize, _, _)| it.0);
+            for (_, layer, at, tile) in standing.drain(..) {
+                let (layer, sheet) = layers[layer];
+                draw(layer, sheet, at, tile);
             }
         }
+        // A tile that is larger than its place stands on the bottom of it, and goes over those
+        // above and to the right.
+        let more = [0, 1].map(|side| (sheet.set.tile[side] - 1) / map.tile[side]);
+        for y in area.y..area.bottom() + more[1] {
+            for x in area.x - more[0]..area.right() {
+                let Some(tile) = layer.cell([x, y]).tile() else { continue };
+                match sheet.set.depth.get(&tile).filter(|_| at < among) {
+                    Some(foot) => standing.push(((y + 1) * th + foot, at, [x, y], tile)),
+                    None => draw(layer, sheet, [x, y], tile),
+                }
+            }
+        }
+    }
+    standing.sort_by_key(|it| it.0);
+    for (_, layer, at, tile) in standing {
+        let (layer, sheet) = layers[layer];
+        draw(layer, sheet, at, tile);
     }
     (size, out)
 }
@@ -245,5 +270,28 @@ mod tests {
         assert_eq!(all, [[0, 0, 0], [1, 2, 0], [5, 6, 0]]);
         // Wherever somebody looks, and also where only a part of it is.
         assert_eq!(reds(draw(&map, &sheets(), Area::new(1, 1, 1, 1), 1, 0)), [[2]]);
+    }
+
+    #[test]
+    fn what_stands_is_drawn_from_the_back() {
+        // A crown on the upper layer is behind the trunk that stands further down on the lower.
+        let mut sheets = sheets();
+        let Ok(sheet) = sheets.values_mut().next().unwrap() else { unreachable!() };
+        sheet.set.depth.extend([(0, 0), (1, 2)]);
+        let path = sheets.keys().next().unwrap().clone();
+        let mut map = Map::new([1, 2], [2, 2]);
+        let (mut low, mut high) = (map.tile_layer("a", &path), map.tile_layer("b", &path));
+        low.set([0, 0], Cell::new(1));
+        high.set([0, 0], Cell::new(0));
+        map.layers = vec![low, high];
+        let drawn = |map: &Map, sheets: &Sheets| draw(map, sheets, map.area(), 1, 0).1;
+        let seen = drawn(&map, &sheets);
+        map.layers.swap(0, 1);
+        assert_eq!(drawn(&map, &sheets), seen, "the order of the layers doesn't matter");
+        let Ok(sheet) = sheets.values_mut().next().unwrap() else { unreachable!() };
+        sheet.set.depth.clear();
+        assert_eq!(drawn(&map, &sheets), seen);
+        map.layers.swap(0, 1);
+        assert_ne!(drawn(&map, &sheets), seen);
     }
 }
