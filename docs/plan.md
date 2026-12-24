@@ -173,8 +173,20 @@ Tiles from a sheet, several layers, stamp, erase, fill, rectangle, automatic edg
 terrains, and objects: points and boxes with a name and values, for where a player starts
 or a door leads.
 
-**Saves a format of our own**, as JSON, which a game reads with `json.decode()` and draws
-with a short loop. It is designed at the start of phase 3, by these rules:
+Built, with a page for the tiles of a sheet: what part of each is in the way, with corners that
+are pulled, platforms, flags with names, terrains, animations and values. The sheet itself is drawn in
+the editor for sprites, which keeps to its tiles and shows how one repeats.
+[maps.md](maps.md) has all of it.
+
+It takes from Godot that a property is painted over many tiles, collision shapes for each tile and
+platforms that hold only from above; from Tiled its terrains and objects with values; from Picotron and
+PICO-8 flags without a meaning of their own, and that a tile is drawn, marked and put on the map
+without leaving the app. Not there yet, as games ask for them: tiles that are picked by chance with
+weights, layers that move at another speed or are tinted, polygons and links between objects, brushes
+that are kept, and drawing only the tiles with a flag.
+
+**Saves a format of our own**, as JSON, which `new Tilemap(path)` of Lumen reads. It was designed by
+these rules:
 
 - A person can read it, and a change to a map is a small change to its file.
 - It has only what the editor makes and a game uses: which sheet, how large a tile is,
@@ -236,8 +248,8 @@ nothing to Lumen that is only for the editor.
 
 | What | For | When |
 |---|---|---|
-| A `Tilemap` that reads our format of a map, and draws only what is seen. Two examples carry one of their own today. | Maps. Useful without an editor. | Phase 3 |
-| Reading a `.sprite`: its sheet, and its animations by name and with their speeds. Until then a game reads the PNG that is written beside it. | Sprites | Next |
+| A `Tilemap` that reads our format of a map, and draws only what is seen, and moves a box among what is in its way. | Maps. Useful without an editor. | **Built** |
+| Reading a `.sprite`: its sheet, and its animations by name and with their speeds. Until then a game reads the PNG that is written beside it. | Sprites | **Built** |
 | Taking a changed file into the game that runs, as `lumen --watch`, and a way for the editor and the game to talk (§8). | Hot reload. Useful with any editor. | **Built** |
 | `lumen:editor`, for panels that a game makes (§8). | Values that are changed while it runs | **Built** |
 | A painter that draws into somebody else's device. | The game inside the editor | Phase 5 |
@@ -337,7 +349,7 @@ The files that are open are tabs, which are there again next time.
 A game is changed while it runs, by saving a file or in the panel (§8).
 
 The editor for sprites is built as well. Phase 2 is done when the hero of a new example was drawn in
-it, which nobody has done yet. Phase 3 is next.
+it, which nobody has done yet. The editor for maps is built too.
 Lumen's cut-down JetBrains Mono stands in for the whole one until the code editor needs it.
 
 Sprites come before maps because a map needs tiles, and code comes late because everybody

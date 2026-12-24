@@ -64,6 +64,8 @@ pub enum Act {
     Mirror,
     MirrorDown,
     Tiles,
+    InTile,
+    MarkTiles,
     Size,
     Scale,
     Crop,
@@ -240,6 +242,8 @@ pub const ALL: &[Row] = &[
     (Act::Mirror, "Mirror from left to right", &icons::MIRROR, shift('m')),
     (Act::MirrorDown, "Mirror from top to bottom", &icons::MIRROR_DOWN, None),
     (Act::Tiles, "Repeat it as a tile", &icons::TILES, shift('t')),
+    (Act::InTile, "Stay in the tile that is drawn in", &icons::IN_TILE, shift('i')),
+    (Act::MarkTiles, "Collision, flags and more of its tiles", &icons::EDIT_TILES, None),
     (Act::Size, "Canvas size…", &icons::CROP, key('c')),
     (Act::Scale, "Sprite size…", &icons::FIT, None),
     (Act::Crop, "Crop to the selection", &icons::CROP, None),
@@ -339,6 +343,8 @@ impl Act {
             Act::Unlink => sprite.is_shared(document.layer(), document.frame()),
             Act::MergeDown => document.layer() > 0,
             Act::DeleteLayer => sprite.layers.len() > 1,
+            Act::InTile => editor.sheet.is_some(),
+            Act::MarkTiles => editor.is_picture || editor.file.exports.is_some(),
             _ => true,
         }
     }
@@ -350,6 +356,7 @@ impl Act {
         }
         match self {
             Act::ExportSheet => return studio.export_sheet(tx),
+            Act::MarkTiles => return studio.mark_picture(),
             Act::ExportGif => return studio.export_gif(tx),
             _ => {}
         }
@@ -480,7 +487,9 @@ impl Act {
             Act::ToStart => document.go_to_frame(0),
             Act::ToEnd => document.go_to_frame(document.sprite().frames.len() - 1),
             Act::Onion => art.onion = if art.onion.is_some() { None } else { Some([1, 1]) },
+            Act::Preview if editor.sheet.is_some() => art.is_tile_open = !art.is_tile_open,
             Act::Preview => art.is_preview_open = !art.is_preview_open,
+            Act::InTile => art.tools.is_in_tile = !art.tools.is_in_tile,
             Act::Timeline => art.is_timeline_open = !art.is_timeline_open,
             Act::Grid => art.has_grid = !art.has_grid,
             Act::Mirror => {
@@ -526,7 +535,7 @@ impl Act {
                 }
                 document.edit("Palette", |sprite| sprite.palette = colors);
             }
-            Act::ExportSheet | Act::ExportGif => {}
+            Act::ExportSheet | Act::ExportGif | Act::MarkTiles => {}
         }
         Ok(())
     }

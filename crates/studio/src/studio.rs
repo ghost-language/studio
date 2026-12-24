@@ -60,6 +60,7 @@ pub enum Over {
     Palette,
     NewGame,
     NewSprite,
+    NewTiles,
     NewMap,
     Settings,
 }
@@ -598,9 +599,9 @@ impl Studio {
         self.pages_before.clear();
         self.pages_after.clear();
         match over {
-            Some(Over::Palette | Over::NewGame | Over::NewSprite | Over::NewMap) => {
-                tx.focus_when_shown("typed", false)
-            }
+            Some(
+                Over::Palette | Over::NewGame | Over::NewSprite | Over::NewTiles | Over::NewMap,
+            ) => tx.focus_when_shown("typed", false),
             Some(Over::Settings) => {
                 tx.focus_when_shown(self.page.key(), false);
             }
@@ -809,6 +810,7 @@ impl Studio {
             self.folders.extend(folders_of(&file.path).map(str::to_owned));
         }
         self.pictures.turn_to(self.project.clone().zip(file));
+        self.lend_pictures();
     }
 
     /// Opens a folder of the tree, or closes it.
@@ -1015,6 +1017,31 @@ impl Studio {
     }
 
     /// Shows the first file whose path ends so, for a picture of the window.
+    /// The page of a sheet, with its first tile that has a shape of its own or that moves.
+    fn show_marks(&mut self, mark: crate::tiles::Mark) {
+        self.show(".tiles");
+        self.change_tiles(|editor, tools, _| {
+            let set = editor.document.set();
+            editor.chosen = match mark {
+                crate::tiles::Mark::Moving => set.moving.keys().next().copied(),
+                _ => set.shapes.keys().next().copied(),
+            };
+            tools.shape = editor.chosen.and_then(|it| set.shape(it)).unwrap_or_default();
+            tools.mark = mark;
+        });
+    }
+
+    /// The picture of a sheet, at a tile that moves.
+    fn show_sheet(&mut self) {
+        self.show_marks(crate::tiles::Mark::Moving);
+        self.draw_tiles();
+        self.art.tools.again.tiles_across = true;
+        self.art.tools.again.tiles_down = true;
+        if let Some((_, _, camera)) = self.at_work() {
+            camera.zoom_to(12.0, None);
+        }
+    }
+
     fn show(&mut self, end: &str) {
         let files = self.project.iter().flat_map(|project| &project.files);
         if let Some(file) = files.into_iter().find(|file| file.path.ends_with(end)).cloned() {
@@ -1148,6 +1175,15 @@ pub const SCENES: &[Scene] = &[
         studio.over = Some(Over::NewMap);
     }),
     ("tiles", |studio| studio.show(".tiles")),
+    ("sheet", |studio| studio.show_sheet()),
+    ("new-tiles", |studio| {
+        studio.over = Some(Over::NewTiles);
+        studio.typed = TextEdit::new("town");
+    }),
+    ("tiles-shape", |studio| studio.show_marks(crate::tiles::Mark::Solid)),
+    ("tiles-flags", |studio| studio.show_marks(crate::tiles::Mark::Flags)),
+    ("tiles-terrains", |studio| studio.show_marks(crate::tiles::Mark::Terrain)),
+    ("tiles-moving", |studio| studio.show_marks(crate::tiles::Mark::Moving)),
     ("sprite-animation", |studio| {
         studio.sample_sprite(3);
         studio.art.timeline = 260.0;

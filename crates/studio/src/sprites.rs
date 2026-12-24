@@ -81,7 +81,8 @@ impl Studio {
         if let Some(soon) = soon {
             tx.wake_after(soon);
         }
-        has_ants || editor.document.revision() != before || editor.preview.is_some()
+        let has_moved = std::mem::take(&mut editor.has_moved);
+        has_ants || has_moved || editor.document.revision() != before || editor.preview.is_some()
     }
 
     // The palette.

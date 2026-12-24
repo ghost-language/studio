@@ -9,6 +9,7 @@ mod model;
 mod patch;
 mod paths;
 mod set;
+mod shape;
 mod text;
 mod tiled;
 mod tiles;
@@ -23,5 +24,6 @@ pub use model::{
 pub use patch::{Sides, patch};
 pub use paths::{path_from, path_in};
 pub use set::TileDocument;
+pub use shape::{Blocker, MOST_CORNERS, Ready, TileShape};
 pub use tiled::{from_tiled, is_tiled, name_of};
-pub use tiles::{Moving, TILES_ENDING, Terrain, TileSet};
+pub use tiles::{Flag, Moving, TILES_ENDING, Terrain, TileSet};

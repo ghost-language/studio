@@ -15,7 +15,7 @@ use crate::maps::{MapEditor, MapPopup};
 use crate::parts::line;
 use crate::studio::Studio;
 use crate::theme::*;
-use crate::view::marks::{Seen, grid, over};
+use crate::view::marks::{Seen, blocker, grid, over};
 use crate::view::sprite::{divider, drop_down, srgb};
 
 /// How tall the band with the buttons is.
@@ -226,11 +226,11 @@ fn tiles(studio: &Studio, editor: &MapEditor, path: &str, sheet: &Sheet, look: &
                 el().absolute(0.0, 0.0).size(wide, tall).pixels(it).image_filter(filter)
             }));
     if art.shows_solid {
-        let color = look.red.ink.alpha(0.38);
         let marks = set.solid.iter().fold(Shape::new(), |shape, tile| {
-            let it = set.place(*tile, columns[0]);
-            let [x, y, w, h] = [it.x, it.y, it.w, it.h].map(|it| it as f32 * zoom);
-            shape.rect([x, y, w, h], color)
+            let place = set.place(*tile, columns[0]);
+            let Some(it) = set.shape(*tile) else { return shape };
+            let on = |[x, y]: [i32; 2]| [place.x + x, place.y + y].map(|it| it as f32 * zoom);
+            blocker(shape, it.outline(set.tile).into_iter().map(on).collect(), it.is_platform, look)
         });
         picture = picture.child(over(marks));
     }

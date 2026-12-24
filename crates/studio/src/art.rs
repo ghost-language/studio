@@ -1,6 +1,7 @@
 //! The sprite that is open, and how somebody has set the tools to draw on it.
 
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use rune::{Drag, Mods, Pixels, PointerPress, TextEdit};
@@ -12,6 +13,7 @@ use studio_core::sprite::{
 
 use crate::camera::Camera;
 use crate::saving::{Upkeep, Work};
+use crate::sheets::OnSheet;
 
 /// A picture with more colours than this was not drawn with a palette.
 const MOST_COLORS: usize = 256;
@@ -83,6 +85,8 @@ pub struct Art {
     pub said: Option<String>,
     /// How large a new sprite is to be.
     pub new_size: [i32; 2],
+    /// How large new tiles are to be, and how many across and down.
+    pub new_tiles: [[i32; 2]; 2],
     pub popup: Option<Popup>,
     pub asking: Option<Asking>,
     /// The name or code that is being typed, by its key, and what is typed.
@@ -97,6 +101,8 @@ pub struct Art {
     /// How many frames are seen through, before and after.
     pub onion: Option<[usize; 2]>,
     pub is_preview_open: bool,
+    /// The same for the tile that is drawn in.
+    pub is_tile_open: bool,
     pub is_timeline_open: bool,
     /// How tall it is.
     pub timeline: f32,
@@ -124,6 +130,7 @@ impl Default for Art {
             note: None,
             said: None,
             new_size: [32, 32],
+            new_tiles: [[16, 16], [8, 8]],
             popup: None,
             asking: None,
             typing: None,
@@ -133,6 +140,7 @@ impl Default for Art {
             has_grid: true,
             onion: None,
             is_preview_open: false,
+            is_tile_open: true,
             is_timeline_open: true,
             timeline: 168.0,
             sight: [[0, 64], [0, 32]],
@@ -253,6 +261,12 @@ pub struct Editor {
     pub preview: Option<(Play, Pixels)>,
     preview_of: (u64, usize),
     pub upkeep: Upkeep,
+    /// Whether a tile that moves is another one than when that was asked last.
+    pub has_moved: bool,
+    /// Where its file is.
+    pub place: Option<PathBuf>,
+    /// What is known of its tiles, if it is a sheet of them.
+    pub sheet: Option<OnSheet>,
 }
 
 impl Work for Editor {
@@ -286,8 +300,11 @@ impl Editor {
     pub fn of_picture(image: Image) -> Editor {
         let mut sprite = Sprite::from_image(image);
         let colors = palette::of_image(&sprite.flatten(0, sprite.area()));
-        let is_drawn = (1..=MOST_COLORS).contains(&colors.len());
-        sprite.palette = if is_drawn { colors } else { palette::preset(0) };
+        let first = palette::preset(0);
+        // What was only begun to be drawn with a palette keeps all of it.
+        let is_begun = colors.iter().all(|it| first.contains(it));
+        let is_drawn = (1..=MOST_COLORS).contains(&colors.len()) && !is_begun;
+        sprite.palette = if is_drawn { colors } else { first };
         Editor { is_picture: true, ..Editor::of_file(SpriteFile::new(sprite)) }
     }
 
@@ -308,9 +325,19 @@ impl Editor {
             preview: None,
             preview_of: (0, 0),
             upkeep: Upkeep::default(),
+            has_moved: false,
+            place: None,
+            sheet: None,
         };
         editor.refresh(&Art::default());
         editor
+    }
+
+    /// The same, in a file at a place.
+    pub fn at(mut self, place: &Path) -> Editor {
+        self.place = Some(place.to_owned());
+        self.look_for_tiles();
+        self
     }
 
     pub fn sprite(&self) -> &Sprite {
@@ -321,6 +348,11 @@ impl Editor {
     pub fn pixel(&self) -> Option<[i32; 2]> {
         let at = self.hover?.map(|it| it.floor() as i32);
         self.sprite().area().has(at).then_some(at)
+    }
+
+    /// Whether the small window in the corner is open: with what plays, or with a tile.
+    pub fn has_small(&self, art: &Art) -> bool {
+        if self.sheet.is_some() { art.is_tile_open } else { art.is_preview_open }
     }
 
     /// The colours that are in the picture, or in the palette.
@@ -399,7 +431,8 @@ impl Editor {
     }
 
     fn show_preview(&mut self, art: &Art) {
-        if !art.is_preview_open {
+        // The tiles of a sheet are seen there without a picture of their own.
+        if !art.is_preview_open || self.sheet.is_some() {
             self.preview = None;
             return;
         }
@@ -449,6 +482,12 @@ impl Editor {
             && self.document.sprite().frames.len() > 1
         {
             wait(play.go_on(self.document.sprite()));
+        }
+        let wide = self.document.sprite().area().w;
+        if let Some(sheet) = self.sheet.as_mut().filter(|_| art.is_tile_open) {
+            let (is_new, next) = sheet.go_on(wide);
+            self.has_moved |= is_new;
+            next.into_iter().for_each(&mut wait);
         }
         if self.document.tick(&art.tools) {
             wait(Duration::from_millis(33));

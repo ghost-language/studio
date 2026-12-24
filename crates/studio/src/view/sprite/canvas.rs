@@ -7,7 +7,7 @@ use rune::{
     Color, Cursor, Cx, Drag, El, ImageFilter, LineCap, Phase, Pixels, PointerButton, PointerEvent,
     Shape, Tx, col, el, row,
 };
-use studio_core::sprite::{Area, Brush, Grip, Mask, Rgba, Tip, Tool};
+use studio_core::sprite::{Area, Brush, Grip, Lattice, Mask, Rgba, Tip, Tool};
 
 use super::srgb;
 use crate::act::Act;
@@ -73,7 +73,10 @@ pub fn canvas(
         .on_magnify(preview::magnify);
     // The tiles around it are the same picture.
     let again = &art.tools.again;
-    let [wide, tall] = [again.tiles_across, again.tiles_down].map(|it| if it { 1 } else { 0 });
+    // In a sheet each tile goes on by itself, which is seen in the corner.
+    let by_tile = editor.document.lattice().filter(|_| art.tools.is_in_tile);
+    let [wide, tall] = [again.tiles_across, again.tiles_down]
+        .map(|it| if it && by_tile.is_none() { 1 } else { 0 });
     for (x, y) in (-tall..=tall).flat_map(|y| (-wide..=wide).map(move |x| (x, y))) {
         if (x, y) != (0, 0) {
             let at = [left + x as f32 * across, top + y as f32 * down];
@@ -89,7 +92,13 @@ pub fn canvas(
     if art.has_grid && zoom >= GRID_FROM {
         stage = stage.child(over(grid(seen, whole, zoom >= 16.0)));
     }
+    if let Some(lattice) = editor.document.lattice().filter(|_| art.has_grid) {
+        stage = stage.child(over(tiles(seen, lattice, whole)));
+    }
     let mut marks = Shape::new();
+    if let Some((sheet, _)) = editor.sheet.as_ref().zip(by_tile) {
+        marks = home(marks, sheet.set.lattice().area(sheet.tile), seen, look);
+    }
     if let Some(mask) = editor.document.chosen() {
         marks = ants(marks, mask, seen, art.ants);
     }
@@ -99,13 +108,15 @@ pub fn canvas(
         marks = brush(marks, studio, editor, seen);
     }
     stage = stage.child(over(marks));
-    stage = stage.children(axis(studio, seen, whole, true, look));
-    stage = stage.children(axis(studio, seen, whole, false, look));
+    if by_tile.is_none() {
+        stage = stage.children(axis(studio, seen, whole, true, look));
+        stage = stage.children(axis(studio, seen, whole, false, look));
+    }
     el().key(format!("canvas {}", studio.shown_path()))
         .w_full()
         .h_full()
         .child(stage)
-        .children(small(editor, look))
+        .children(small(editor, look).or_else(|| small_tile(studio, editor, look)))
 }
 
 fn cursor(studio: &Studio, editor: &Editor, camera: &Camera) -> Cursor {
@@ -193,6 +204,12 @@ fn drag(studio: &mut Studio, drag: &mut Drag, tx: &mut Tx) {
         Phase::Down => {
             if editor.play.is_some() {
                 editor.play_or_stop();
+            }
+            let whole = editor.sprite().area();
+            if let Some(sheet) = &mut editor.sheet
+                && let Some(tile) = sheet.set.lattice().at(touch.pixel(), whole)
+            {
+                sheet.tile = tile;
             }
             if let Err(why) = editor.document.press(&art.tools, touch) {
                 art.note = Some(why);
@@ -346,6 +363,84 @@ fn axis(studio: &Studio, seen: Seen, whole: Area, is_across: bool, look: &Look) 
     )
 }
 
+/// The lines between the tiles of a sheet.
+fn tiles(seen: Seen, lattice: Lattice, whole: Area) -> Shape {
+    let part = seen.part(whole);
+    let count = lattice.count([whole.w, whole.h]);
+    let step = lattice.step();
+    if part.is_empty() || step.iter().any(|it| *it as f32 * seen.zoom[0] < 5.0) {
+        return Shape::new();
+    }
+    let within = |side: usize, from: i32, to: i32| {
+        let at = |pixel: i32| (pixel - lattice.margin).div_euclid(step[side]);
+        at(from).max(0)..(at(to) + 1).min(count[side])
+    };
+    let (across, down) = (within(0, part.x, part.right()), within(1, part.y, part.bottom()));
+    let mut shape = Shape::new();
+    for (x, y) in down.flat_map(|y| across.clone().map(move |x| (x, y))) {
+        let corners = corners_of(lattice.area([x, y]), seen);
+        for (wide, color) in [(1.5, Color::BLACK.alpha(0.35)), (0.75, Color::WHITE.alpha(0.5))] {
+            shape = shape.stroke_with(corners.clone(), true, wide, LineCap::Butt, color);
+        }
+    }
+    shape
+}
+
+fn corners_of(area: Area, seen: Seen) -> Vec<[f32; 2]> {
+    let (right, bottom) = (area.right(), area.bottom());
+    let corners = [[area.x, area.y], [right, area.y], [right, bottom], [area.x, bottom]];
+    corners.map(|it| seen.pixel(it)).to_vec()
+}
+
+/// The tile that drawing stays in.
+fn home(shape: Shape, area: Area, seen: Seen, look: &Look) -> Shape {
+    let corners = corners_of(area, seen);
+    shape
+        .stroke_with(corners.clone(), true, 3.5, LineCap::Square, Color::WHITE.alpha(0.85))
+        .stroke_with(corners, true, 2.0, LineCap::Square, look.blue.ink)
+}
+
+/// The tile that is drawn in, in the corner: beside itself if it is repeated, and moving.
+fn small_tile(studio: &Studio, editor: &Editor, look: &Look) -> Option<El> {
+    let sheet = editor.sheet.as_ref().filter(|_| studio.art.is_tile_open)?;
+    let whole = editor.sprite().area();
+    let tile = sheet.shown(whole.w);
+    let columns = sheet.set.grid([whole.w, whole.h])[0];
+    let area = sheet.set.place(tile, columns);
+    let again = &studio.art.tools.again;
+    let times = [again.tiles_across, again.tiles_down].map(|it| if it { 3 } else { 1 });
+    let most = (area.w * times[0]).max(area.h * times[1]).max(1) as f32;
+    let zoom = PREVIEW / most;
+    let zoom = if zoom >= 1.0 { zoom.floor() } else { zoom };
+    let [across, down] = [area.w, area.h].map(|it| it as f32 * zoom);
+    let one = |x: i32, y: i32| {
+        let picture = el()
+            .absolute(-area.x as f32 * zoom, -area.y as f32 * zoom)
+            .size(whole.w as f32 * zoom, whole.h as f32 * zoom)
+            .pixels(&editor.pixels)
+            .image_filter(ImageFilter::Nearest);
+        el().absolute(x as f32 * across, y as f32 * down)
+            .size(across, down)
+            .clip_rounded(0.0)
+            .child(picture)
+    };
+    let size = [across * times[0] as f32, down * times[1] as f32];
+    let all = (0..times[1]).flat_map(|y| (0..times[0]).map(move |x| (x, y)));
+    let ground = el()
+        .absolute(0.0, 0.0)
+        .size(size[0], size[1])
+        .pixels_tile(&look.checks, [16.0, 16.0])
+        .image_filter(ImageFilter::Nearest);
+    let shown = el()
+        .size(size[0], size[1])
+        .radius(5.0)
+        .clip_rounded(5.0)
+        .child(ground)
+        .children(all.map(|(x, y)| one(x, y)));
+    let name = format!("Tile {}", sheet.number(whole.w));
+    Some(in_corner(&name, shown, look))
+}
+
 /// The small window in the corner, which plays what is worked on.
 fn small(editor: &Editor, look: &Look) -> Option<El> {
     let (_, pixels) = editor.preview.as_ref()?;
@@ -361,12 +456,16 @@ fn small(editor: &Editor, look: &Look) -> Option<El> {
         .clip_rounded(5.0)
         .child(layer().pixels_tile(&look.checks, [16.0, 16.0]).image_filter(ImageFilter::Nearest))
         .child(layer().pixels(pixels).image_filter(filter));
+    Some(in_corner("Preview", shown, look))
+}
+
+fn in_corner(name: &str, shown: El, look: &Look) -> El {
     let close = look.icon_button("close-small", &icons::CLOSE, "Hide the preview", |studio, tx| {
         Act::Preview.run(studio, tx);
     });
-    let name = rune::text("Preview").font(HEADING).color(look.muted);
+    let name = rune::text(name.to_owned()).font(HEADING).color(look.muted);
     let head = row().w_full().h(26.0).pl(6.0).items_center().child(name);
     let head = head.child(el().grow(1.0)).child(close);
     let card = col().key("small").padding(5.0).child(head).child(shown);
-    Some(look.raise(card, CARD).pin(None, Some(10.0), Some(10.0), None))
+    look.raise(card, CARD).pin(None, Some(10.0), Some(10.0), None)
 }

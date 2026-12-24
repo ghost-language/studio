@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use rune::Pixels;
-use studio_core::map::{Sides, TileDocument, TileSet};
+use studio_core::map::{Sides, TileDocument, TileSet, TileShape};
 use studio_core::sprite::{Area, from_png};
 
 use crate::art::Art;
@@ -13,13 +13,16 @@ use crate::camera::Camera;
 use crate::files::Content;
 use crate::maps::MapArt;
 use crate::saving::{Upkeep, Work};
+use crate::sheets::Lent;
 use crate::studio::Studio;
 
 /// What a press on a tile says of it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mark {
-    /// That it is in the way.
+    /// Which part of it is in the way.
     Solid,
+    /// What else it is, such as water.
+    Flags,
     /// That it is of a terrain, and on which sides that goes on.
     Terrain,
     /// Which tiles it shows one after the other.
@@ -30,19 +33,22 @@ pub enum Mark {
 
 impl Mark {
     /// Every one, with what it is called and the key that takes it.
-    pub const ALL: [(Mark, &'static str, char); 4] = [
-        (Mark::Solid, "In the way", '1'),
-        (Mark::Terrain, "Terrains", '2'),
-        (Mark::Moving, "Animations", '3'),
-        (Mark::Values, "Values", '4'),
+    pub const ALL: [(Mark, &'static str, char); 5] = [
+        (Mark::Solid, "Collision", '1'),
+        (Mark::Flags, "Flags", '2'),
+        (Mark::Terrain, "Terrains", '3'),
+        (Mark::Moving, "Animations", '4'),
+        (Mark::Values, "Values", '5'),
     ];
 }
 
 /// What the pointer is in the middle of.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Marking {
-    /// Tiles are said to be in the way, or not to be.
+    /// Tiles get the shape of the brush, or are no more in the way.
     Solid(bool),
+    /// Tiles get a flag, or lose it.
+    Flag(bool),
     /// A block becomes a terrain, or no more.
     Block { from: [i32; 2], is_away: bool },
     /// Single sides do.
@@ -58,12 +64,16 @@ pub struct TilesEditor {
     folder: PathBuf,
     /// The picture as large as it is, or why there is none.
     pub picture: Result<([i32; 2], Pixels), String>,
+    /// Whether that is one that isn't saved yet.
+    is_lent: bool,
     /// Where the pointer is, in pixels of the picture.
     pub hover: Option<[f32; 2]>,
     pub marking: Option<Marking>,
     /// The terrain that tiles are marked with.
     pub terrain: usize,
-    /// The tile whose values are seen, or its animation.
+    /// The flag that they are.
+    pub flag: usize,
+    /// The tile whose shape, values or animation is seen.
     pub chosen: Option<u32>,
     /// When it was opened, from which its tiles move.
     pub since: Instant,
@@ -102,9 +112,11 @@ impl TilesEditor {
             document: TileDocument::new(set),
             folder,
             picture: Err(String::new()),
+            is_lent: false,
             hover: None,
             marking: None,
             terrain: 0,
+            flag: 0,
             chosen: None,
             since: Instant::now(),
             upkeep: Upkeep::default(),
@@ -127,6 +139,23 @@ impl TilesEditor {
             let (wide, tall) = (it.width(), it.height());
             ([wide, tall], Pixels::from_rgba(wide as u32, tall as u32, it.bytes()))
         });
+    }
+
+    /// Shows its picture as it is drawn on now, though that isn't saved.
+    pub fn borrow_picture(&mut self, lent: &Lent) {
+        let place = fs::canonicalize(self.folder.join(&self.document.set().picture)).ok();
+        match place.and_then(|it| lent.get(&it)) {
+            Some(it) => {
+                let (wide, tall) = (it.width(), it.height());
+                let pixels = Pixels::from_rgba(wide as u32, tall as u32, it.bytes());
+                (self.picture, self.is_lent) = (Ok(([wide, tall], pixels)), true);
+            }
+            None if self.is_lent => {
+                self.is_lent = false;
+                self.read_picture();
+            }
+            None => {}
+        }
     }
 
     pub fn camera(&self) -> Camera {
@@ -188,9 +217,24 @@ impl TilesEditor {
         let (place, tile) = (self.place(at), self.tile(self.place(at)));
         self.marking = match tools.mark {
             Mark::Solid => {
-                self.document.begin("In the way");
-                let is_solid = self.document.set().solid.contains(&tile);
-                Some(Marking::Solid(!is_other && !is_solid))
+                self.chosen = Some(tile);
+                self.document.begin("Collision");
+                // What has the shape already loses it, as one does with the others.
+                let is_it = self.document.set().shape(tile).as_ref() == Some(&tools.shape);
+                Some(Marking::Solid(!is_other && !is_it))
+            }
+            Mark::Flags => {
+                if self.document.set().flags.is_empty() {
+                    self.flag = self.document.add_flag();
+                }
+                self.document.begin("Flag");
+                let has_it = self
+                    .document
+                    .set()
+                    .flags
+                    .get(self.flag)
+                    .is_some_and(|it| it.tiles.contains(&tile));
+                Some(Marking::Flag(!is_other && !has_it))
             }
             Mark::Terrain => {
                 if self.document.set().terrains.is_empty() {
@@ -217,21 +261,29 @@ impl TilesEditor {
                 None
             }
         };
-        self.go_over(at);
+        self.go_over(tools, at);
     }
 
     /// The pointer goes over tiles while the button is down.
-    pub fn go_over(&mut self, at: [f32; 2]) {
+    pub fn go_over(&mut self, tools: &MapArt, at: [f32; 2]) {
         let (place, columns, terrain) = (self.place(at), self.grid()[0], self.terrain);
         let (tile, side) = (self.tile(place), self.side(at));
         match self.marking {
-            Some(Marking::Solid(is_solid)) => self.document.change(|set| {
-                if is_solid {
-                    set.solid.insert(tile);
-                } else {
-                    set.solid.remove(&tile);
-                }
-            }),
+            Some(Marking::Solid(is_solid)) => {
+                self.chosen = Some(tile);
+                self.document.change(|set| set.set_shape(tile, is_solid.then_some(&tools.shape)));
+            }
+            Some(Marking::Flag(has_it)) => {
+                let flag = self.flag;
+                self.document.change(|set| {
+                    let Some(it) = set.flags.get_mut(flag) else { return };
+                    if has_it {
+                        it.tiles.insert(tile);
+                    } else {
+                        it.tiles.remove(&tile);
+                    }
+                });
+            }
             Some(Marking::Block { from, is_away }) => {
                 let block = Area::between(from, place);
                 self.document.change_anew(|set| set.set_block(terrain, block, columns, is_away));
@@ -263,6 +315,11 @@ impl TilesEditor {
         }
     }
 
+    /// Whether the tile that is seen has the shape of the brush. It then changes with it.
+    pub fn is_shaped(&self, shape: &TileShape) -> bool {
+        self.chosen.and_then(|it| self.document.set().shape(it)).as_ref() == Some(shape)
+    }
+
     /// The button is lifted, or what was begun is let go of.
     pub fn release(&mut self, is_kept: bool) {
         self.marking = None;
@@ -288,6 +345,7 @@ impl Studio {
         let Content::Tiles(editor) = &mut shown.opened.content else { return None };
         let answer = act(editor, &mut self.map_art, &mut self.art);
         editor.terrain = editor.terrain.min(editor.document.set().terrains.len().max(1) - 1);
+        editor.flag = editor.flag.min(editor.document.set().flags.len().max(1) - 1);
         shown.is_kept |= editor.document.is_changed();
         Some(answer)
     }

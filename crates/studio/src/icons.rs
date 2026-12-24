@@ -85,6 +85,7 @@ icons! {
     PAGE = "book-open";
     PASTE = "clipboard-paste";
     PAUSE = "pause";
+    IN_TILE = "frame";
     PENCIL = "pencil";
     PICKER = "pipette";
     PICTURE = "image";

@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use super::model::{Cell, Collision, Content, Map};
+use super::model::{Cell, Map};
 use super::tiles::TileSet;
 use crate::sprite::{Area, Image, from_png};
 
@@ -53,30 +53,6 @@ impl Sheet {
     /// Where a tile is in the picture, if there is such a one.
     pub fn place(&self, tile: u32) -> Option<Area> {
         (tile < self.count()).then(|| self.set.place(tile, self.grid()[0]))
-    }
-}
-
-impl Map {
-    /// Whether something is in the way at a place, just as a game sees it.
-    pub fn is_solid(&self, sheets: &Sheets, at: [i32; 2]) -> bool {
-        if !self.area().has(at) {
-            return true;
-        }
-        let mut is_solid = false;
-        for layer in &self.layers {
-            let Content::Tiles { tiles, collision, .. } = &layer.content else { continue };
-            let Some(tile) = layer.cell(at).tile() else { continue };
-            match collision {
-                Collision::Open => return false,
-                Collision::All => is_solid = true,
-                Collision::Tiles => {
-                    let sheet = sheets.get(tiles).and_then(|it| it.as_ref().ok());
-                    is_solid |= sheet.is_some_and(|it| it.set.solid.contains(&tile));
-                }
-                Collision::Nothing => {}
-            }
-        }
-        is_solid
     }
 }
 
@@ -167,7 +143,7 @@ pub fn tile_image(sheet: &Sheet, cell: Cell) -> Option<Image> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::model::Turn;
+    use super::super::model::{Collision, Content, Turn};
     use super::super::tiles::Moving;
     use super::*;
 
@@ -196,8 +172,8 @@ mod tests {
         map.layers[0].set([1, 0], Cell::new(1));
         map.layers[0].set([2, 0], Cell::new(1));
         map.layers[1].set([2, 0], Cell::new(0));
-        let is_solid = [-1, 0, 1, 2, 3].map(|x| map.is_solid(&sheets, [x, 0]));
-        assert_eq!(is_solid, [true, false, true, false, true]);
+        let is_solid = [-1, 0, 1, 2, 3].map(|x| !map.blockers(&sheets, [x, 0]).is_empty());
+        assert_eq!(is_solid, [false, false, true, false, false]);
     }
 
     #[test]

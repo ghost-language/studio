@@ -16,6 +16,7 @@ mod maps;
 mod parts;
 mod pictures;
 mod saving;
+mod sheets;
 mod sound;
 mod sprites;
 mod studio;

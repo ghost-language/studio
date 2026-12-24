@@ -117,7 +117,11 @@ fn status(studio: &Studio, editor: &MapEditor, look: &Look) -> El {
             left = left.child(word(format!("{}, {}", at[0], at[1])).min_w(48.0));
             let tile = document.at_layer().map(|it| it.cell(at)).and_then(|it| it.tile());
             left = left.children(tile.map(|it| word(format!("Tile {it}"))));
-            if map.is_solid(&editor.sheets, at) {
+            let flags = map.flags(&editor.sheets, at);
+            if !flags.is_empty() {
+                left = left.child(word(flags.join(", ")));
+            }
+            if !map.blockers(&editor.sheets, at).is_empty() {
                 left = left.child(
                     row()
                         .gap(4.0)
@@ -249,7 +253,7 @@ fn is_for_objects(tool: MapTool) -> bool {
 }
 
 /// A square to pull something by.
-fn grip(shape: Shape, [x, y]: [f32; 2]) -> Shape {
+pub fn grip(shape: Shape, [x, y]: [f32; 2]) -> Shape {
     let square = |size: f32| [x - size / 2.0, y - size / 2.0, size, size];
     shape.rounded_rect(square(9.0), 2.5, rune::Color::BLACK.alpha(0.6)).rounded_rect(
         square(7.0),

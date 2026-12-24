@@ -92,7 +92,12 @@ pub fn options(studio: &Studio, editor: &Editor, look: &Look, layer: &mut Vec<El
         Tool::Fill => vec![divider(look), flood(studio, look)],
         Tool::Gradient => vec![divider(look), gradient(studio, look)],
         Tool::Wand => vec![joins(studio, look), divider(look), flood(studio, look)],
+        Tool::Select if editor.sheet.is_some() => vec![by_tile(studio, look), joins(studio, look)],
         _ if tool.selects() => vec![joins(studio, look)],
+        Tool::Move if editor.sheet.is_some() && tools.is_in_tile => {
+            let words = "Drag to move what is in the tile.";
+            vec![text(words).font(SMALL).color(look.muted).pl(4.0)]
+        }
         Tool::Move => vec![
             toggle(
                 look,
@@ -135,8 +140,20 @@ pub fn options(studio: &Studio, editor: &Editor, look: &Look, layer: &mut Vec<El
         .child(divider(look))
         .child(act_button(studio, look, "mirror", Act::Mirror, again.across.is_some()))
         .child(act_button(studio, look, "mirror-y", Act::MirrorDown, again.down.is_some()))
+        .children(
+            editor
+                .sheet
+                .as_ref()
+                .map(|_| act_button(studio, look, "in-tile", Act::InTile, tools.is_in_tile)),
+        )
         .child(act_button(studio, look, "tiles", Act::Tiles, again.tiles_across))
         .child(act_button(studio, look, "grid", Act::Grid, art.has_grid))
+        .children(
+            editor
+                .sheet
+                .as_ref()
+                .map(|_| act_button(studio, look, "mark-tiles", Act::MarkTiles, false)),
+        )
         .child(more_menu(studio, editor, look, layer));
     row()
         .key("options")
@@ -150,6 +167,14 @@ pub fn options(studio: &Studio, editor: &Editor, look: &Look, layer: &mut Vec<El
         .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
         .child(left)
         .child(right)
+}
+
+/// Whether whole tiles are chosen.
+fn by_tile(studio: &Studio, look: &Look) -> El {
+    let is_on = studio.art.tools.is_by_tile;
+    toggle(look, "by-tile", &icons::GRID, "Select and move whole tiles", is_on, |studio, _| {
+        studio.art.tools.is_by_tile = !studio.art.tools.is_by_tile;
+    })
 }
 
 fn named(look: &Look, name: &str, it: El) -> El {
@@ -467,7 +492,7 @@ fn more_menu(studio: &Studio, editor: &Editor, look: &Look, layer: &mut Vec<El>)
         &[Act::Adjust, Act::Replace, Act::Outline, Act::Colors],
         &[Act::ChooseAll, Act::Invert, Act::Grow, Act::Shrink, Act::Border, Act::ToBrush],
         &[Act::Onion, Act::Preview, Act::Timeline],
-        &[Act::Split],
+        &[Act::Split, Act::MarkTiles],
         &[Act::ExportSheet, Act::ExportGif],
     ];
     for (at, group) in groups.into_iter().enumerate() {
@@ -477,7 +502,7 @@ fn more_menu(studio: &Studio, editor: &Editor, look: &Look, layer: &mut Vec<El>)
         for act in group {
             let mut item = act_item(studio, *act);
             if *act == Act::Preview {
-                item = item.checked(editor.preview.is_some());
+                item = item.checked(editor.has_small(&studio.art));
             }
             menu = menu.item(item);
         }

@@ -65,6 +65,11 @@ a blend mode and an opacity, and can be hidden, locked or in a group.
 ⇧M mirrors whatever is drawn, ⇧T repeats the sprite as a tile while you draw, ⇧G hides the lines between
 the pixels, and C changes the size of the canvas.
 
+## Tiles
+
+A picture with a `.tiles` beside it is a sheet of tiles, and what is drawn keeps to them.
+[maps.md](maps.md) says how.
+
 ## Saving
 
 ⌘S. A PNG stays a PNG for as long as it is one picture. Once it has layers or frames, it is kept as a
@@ -75,6 +80,15 @@ With several frames, the PNG has all of them in equal cells, as a game reads the
 
 ```ghost
 let hero = new Spritesheet("resources/hero.png", 32, 32);
+```
+
+A game can also load the `.sprite` itself, which knows its animations by name:
+
+```ghost
+import { Sprite } from "lumen:image";
+
+let cat = new Sprite("resources/cat.sprite");
+cat.play("walk");
 ```
 
 What isn't saved is put aside every few seconds, and is there again after the app was closed or has

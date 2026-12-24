@@ -384,7 +384,7 @@ impl Studio {
         } else if let Content::Sprite(editor) = &mut opened.content
             && editor.is_picture
         {
-            editor.upkeep.bar = made_by(&project.folder, file).map(Bar::MadeBy);
+            editor.upkeep.bar = made_by(&project.folder, &file.path).map(Bar::MadeBy);
         }
         Some(Shown::new(opened))
     }
@@ -494,8 +494,9 @@ fn go_on_with(content: &mut Content, kept: &[u8]) -> bool {
 }
 
 /// The sprite beside a picture that writes it.
-fn made_by(folder: &Path, file: &File) -> Option<String> {
-    let path = format!("{}.{ENDING}", file.path.rsplit_once('.')?.0);
+pub fn made_by(folder: &Path, picture: &str) -> Option<String> {
+    let path = format!("{}.{ENDING}", picture.rsplit_once('.')?.0);
+    let name = picture.rsplit_once('/').map_or(picture, |it| it.1);
     let sprite = SpriteFile::read(&fs::read(folder.join(&path)).ok()?).ok()?;
-    (sprite.exports.as_deref() == Some(file.name())).then_some(path)
+    (sprite.exports.as_deref() == Some(name)).then_some(path)
 }

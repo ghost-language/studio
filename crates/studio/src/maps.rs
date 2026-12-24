@@ -10,7 +10,7 @@ use std::time::{Duration, Instant, SystemTime};
 use rune::{Pixels, PointerPress, Tx};
 use studio_core::map::{
     Cell, MAP_ENDING, Map, MapDocument, MapLayer, MapTools, Press, Sheet, Sheets, TILES_ENDING,
-    TileSet, draw, from_tiled, name_of, path_from, path_in,
+    TileSet, TileShape, draw, from_tiled, name_of, path_from, path_in,
 };
 use studio_core::sprite::{Area, Image, png};
 use studio_core::{File, write_file};
@@ -19,6 +19,7 @@ use crate::art::Art;
 use crate::camera::Camera;
 use crate::files::Content;
 use crate::saving::{Upkeep, Work, file_at, why_no_name};
+use crate::sheets::Lent;
 use crate::studio::Studio;
 use crate::tiles::Mark;
 
@@ -62,6 +63,8 @@ pub struct MapArt {
     /// Whether tiles have lines between them, what is in the way is marked, and tiles move.
     pub has_grid: bool,
     pub shows_solid: bool,
+    /// The part of a tile that is said to be in the way.
+    pub shape: TileShape,
     pub is_moving: bool,
     pub is_tiles_open: bool,
     /// How tall the tiles are under the map, and how large they are drawn.
@@ -85,6 +88,7 @@ impl Default for MapArt {
             tools: MapTools::default(),
             has_grid: true,
             shows_solid: false,
+            shape: TileShape::default(),
             is_moving: true,
             is_tiles_open: true,
             tall: 218.0,
@@ -135,6 +139,8 @@ pub struct MapEditor {
     pub pictures: BTreeMap<String, Pixels>,
     /// Counts up when a sheet was read again.
     read: u64,
+    /// Those whose pictures are seen as they are drawn on, and not as they are saved.
+    lent: Vec<String>,
     /// Where the pointer is, in pixels of the map.
     pub hover: Option<[f32; 2]>,
     /// When it was opened, from which its tiles move.
@@ -185,6 +191,7 @@ impl MapEditor {
             stamps: BTreeMap::new(),
             pictures: BTreeMap::new(),
             read: 0,
+            lent: Vec::new(),
             hover: None,
             since: Instant::now(),
             drawn: RefCell::default(),
@@ -231,6 +238,27 @@ impl MapEditor {
             self.read += 1;
         }
         self.read != before
+    }
+
+    /// Shows pictures as they are drawn on now, though they aren't saved.
+    pub fn borrow_pictures(&mut self, lent: &Lent) {
+        for path in std::mem::take(&mut self.lent) {
+            // It is read again, as it can have become what it was before.
+            self.stamps.remove(&path);
+        }
+        self.read_sheets();
+        for (path, sheet) in &mut self.sheets {
+            let Ok(sheet) = sheet else { continue };
+            let place = self.folder.join(path).with_file_name(&sheet.set.picture);
+            let Some(image) = fs::canonicalize(place).ok().and_then(|it| lent.get(&it)) else {
+                continue;
+            };
+            let (wide, tall) = (image.width() as u32, image.height() as u32);
+            self.pictures.insert(path.clone(), Pixels::from_rgba(wide, tall, image.bytes()));
+            sheet.picture = image.clone();
+            self.lent.push(path.clone());
+            self.read += 1;
+        }
     }
 
     /// The sheet of the layer that is worked on, and its path.
@@ -438,21 +466,6 @@ impl Studio {
             // Whoever goes there comes back to the map.
             self.tabs.keep(&kept);
             self.open_file(&file);
-        }
-    }
-
-    /// Opens the sheet of the picture that is seen, which is made if there is none.
-    pub fn mark_picture(&mut self) {
-        let path = self.shown_path().to_owned();
-        let tile = self.map_art.new.tile;
-        match self.sheet_for(&path, tile) {
-            Ok(made) => {
-                let files = self.project.iter().flat_map(|it| &it.files);
-                if let Some(file) = files.into_iter().find(|it| it.path == made).cloned() {
-                    self.open_file(&file);
-                }
-            }
-            Err(why) => self.problem = Some(why),
         }
     }
 

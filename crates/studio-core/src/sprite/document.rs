@@ -6,6 +6,7 @@ use std::rc::Rc;
 use super::draw::{self, Brush, Tip};
 use super::float::{Float, Grip, Held, Place};
 use super::image::{Area, CLEAR, Image, Join, Mask, Rgba};
+use super::lattice::Lattice;
 use super::model::{Begin, Cel, Id, Sprite};
 use super::stroke::{Chance, Ink, Paint, Stroke, blank};
 use super::tools::{Tool, Tools};
@@ -98,6 +99,8 @@ enum Busy {
     Choose(Choose),
     /// Cels that are moved, and where each was.
     Cels([f32; 2], Vec<(usize, usize, [i32; 2])>),
+    /// What is in a tile, which is moved in it, and the cel as it was.
+    Tile([f32; 2], Area, Cel),
     /// A piece that is pulled.
     Pull(Grip, [f32; 2], Place),
     /// A colour that is looked for.
@@ -145,6 +148,8 @@ pub struct Document {
     changed: Area,
     /// Counts up with each change that can be seen.
     revision: u64,
+    /// Where its tiles are, if it is a sheet of them.
+    lattice: Option<Lattice>,
 }
 
 impl Document {
@@ -165,7 +170,25 @@ impl Document {
             last_at: None,
             changed,
             revision: 1,
+            lattice: None,
         }
+    }
+
+    /// Where its tiles are, if it is a sheet of them.
+    pub fn lattice(&self) -> Option<Lattice> {
+        self.lattice
+    }
+
+    /// Says where its tiles are, or that it has none.
+    pub fn set_lattice(&mut self, lattice: Option<Lattice>) {
+        self.lattice = lattice;
+    }
+
+    /// The part that drawing stays in which begins at a pixel: a tile, or everything.
+    pub fn home(&self, tools: &Tools, at: [i32; 2]) -> Area {
+        let whole = self.now.sprite.area();
+        let lattice = self.lattice.filter(|_| tools.is_in_tile);
+        lattice.and_then(|it| Some(it.area(it.at(at, whole)?))).unwrap_or(whole)
     }
 
     /// The sprite as it is seen.
@@ -666,7 +689,8 @@ impl Document {
         let cel = self.now.sprite.cel(layer, self.now.frame);
         let cel = cel.map_or_else(blank, |it| (**it).clone());
         let area = self.now.sprite.area();
-        let stroke = Stroke::new(&cel, area, self.now.chosen.clone(), paint, tools.opacity);
+        let stroke = Stroke::new(&cel, area, self.now.chosen.clone(), paint, tools.opacity)
+            .within(self.home(tools, touch.pixel()));
         // What is poured goes where it goes, and isn't mirrored.
         let is_repeated = tools.tool.has_brush();
         Ok(if is_repeated { stroke.again(tools.again) } else { stroke })
@@ -727,6 +751,15 @@ impl Document {
                     self.go_to_layer(layer);
                 }
                 self.free_layer()?;
+                // Nobody moves a whole sheet, so it is the tile that moves.
+                let home = self.home(tools, at);
+                if home != self.now.sprite.area() {
+                    let cel = self.now.sprite.cel(self.layer(), self.now.frame);
+                    let cel = cel.map_or_else(blank, |it| (**it).clone());
+                    let cel = cel.over(self.now.sprite.area());
+                    self.busy = Some((before, Busy::Tile(touch.at, home, cel)));
+                    return Ok(());
+                }
                 let places = self.scope().into_iter();
                 let cels = places.filter_map(|(layer, frame)| {
                     Some((layer, frame, self.now.sprite.cel(layer, frame)?.at))
@@ -865,9 +898,37 @@ impl Document {
                 }
                 self.touch_all();
             }
+            Busy::Tile(from, home, before) => {
+                let by = [0, 1].map(|side| (touch.at[side] - from[side]).round() as i32);
+                let again = tools.again;
+                let mut cel = before.clone();
+                for [x, y] in home.pixels() {
+                    let mut at = [x - by[0], y - by[1]];
+                    if again.tiles_across {
+                        at[0] = home.x + (at[0] - home.x).rem_euclid(home.w);
+                    }
+                    if again.tiles_down {
+                        at[1] = home.y + (at[1] - home.y).rem_euclid(home.h);
+                    }
+                    let color = if home.has(at) { before.get(at) } else { CLEAR };
+                    cel.image.set([x - cel.at[0], y - cel.at[1]], color);
+                }
+                let (layer, frame, home) = (self.layer(), self.now.frame, *home);
+                self.now.sprite.put(layer, frame, cel);
+                self.touch(home);
+            }
             Busy::Pull(grip, from, start) => {
                 if let Some(float) = &mut self.now.float {
                     float.place = start.pulled(*grip, *from, touch.at, touch.held);
+                    if let Some(lattice) = self.lattice.filter(|_| tools.is_by_tile)
+                        && *grip == Grip::Inside
+                        && float.place.angle == 0.0
+                    {
+                        let Place { middle, size, .. } = float.place;
+                        let corner = [0, 1].map(|it| middle[it] - size[it].abs() / 2.0);
+                        let by = lattice.to_tile(corner);
+                        float.place.middle = [middle[0] + by[0], middle[1] + by[1]];
+                    }
                 }
                 self.lay();
             }
@@ -1012,7 +1073,8 @@ impl Document {
             Busy::Choose(choose) => {
                 name = "Selection";
                 // A click without a drag chooses nothing.
-                let is_click = choose.path.len() < 2;
+                let is_tile = tools.is_some_and(|it| self.by_tile(it).is_some());
+                let is_click = choose.path.len() < 2 && !is_tile;
                 if is_click && choose.join == Join::Replace {
                     self.now.chosen = None;
                 }
@@ -1024,7 +1086,7 @@ impl Document {
                     Grip::Turn => "Turn",
                 };
             }
-            Busy::Cels(..) | Busy::Pick => {}
+            Busy::Cels(..) | Busy::Tile(..) | Busy::Pick => {}
         }
         self.remember(name, before);
     }
@@ -1097,7 +1159,7 @@ impl Document {
 
     fn flood(&self, tools: &Tools, at: [i32; 2]) -> Mask {
         let (sprite, frame) = (&self.now.sprite, self.now.frame);
-        let area = sprite.area();
+        let area = self.home(tools, at);
         // It stops at the edge of what is chosen, unless that is what is being changed.
         let is_choosing = tools.tool == Tool::Wand;
         let chosen = self.now.chosen.as_ref().filter(|_| !is_choosing);
@@ -1106,7 +1168,7 @@ impl Document {
         }
         let mask = if tools.is_all_layers {
             let image = sprite.flatten(frame, area);
-            tools.flood.from(at, area, |at| image.get(at))
+            tools.flood.from(at, area, |[x, y]| image.get([x - area.x, y - area.y]))
         } else {
             let cel = sprite.cel(self.layer(), frame);
             tools.flood.from(at, area, |at| cel.map_or(CLEAR, |it| it.get(at)))
@@ -1170,9 +1232,17 @@ impl Document {
         all.joined(&tools.flood.from(at, area, |at| stroke.before(at)), Join::Both)
     }
 
+    /// Where the tiles are, if whole ones are chosen.
+    fn by_tile(&self, tools: &Tools) -> Option<Lattice> {
+        self.lattice.filter(|_| tools.is_by_tile && tools.tool == Tool::Select)
+    }
+
     fn choose_shape(&mut self, choose: &Choose, tools: &Tools, touch: Touch) {
         let whole = self.now.sprite.area();
-        let area = shaped(choose.from, choose.to, keys_after(choose, touch.held));
+        let area = match self.by_tile(tools) {
+            Some(it) => it.block(choose.from, choose.to, whole),
+            None => shaped(choose.from, choose.to, keys_after(choose, touch.held)),
+        };
         let pixels: HashSet<[i32; 2]> = match choose.tool {
             Tool::SelectEllipse => draw::filled(&draw::ellipse(area)).into_iter().collect(),
             Tool::Lasso => draw::polygon(&choose.path).into_iter().collect(),
@@ -1398,6 +1468,7 @@ pub fn change_cel(
 
 #[cfg(test)]
 mod tests {
+    use super::super::stroke::Again;
     use super::*;
 
     const RED: Rgba = [255, 0, 0, 255];
@@ -1810,5 +1881,59 @@ mod tests {
         it.choose(None);
         drag(&mut it, &Tools { brush, ..tools(Tool::Pencil) }, &[[3, 1]]);
         assert_eq!(drawn(&it), ["#o..", "..#o"]);
+    }
+
+    /// Two tiles of three pixels beside each other.
+    fn sheet(rows: &[&str]) -> Document {
+        let mut it = document(rows);
+        it.set_lattice(Some(Lattice::new([3, 3])));
+        it
+    }
+
+    #[test]
+    fn what_is_drawn_stays_in_its_tile() {
+        let mut it = sheet(&["......", "......", "......"]);
+        drag(&mut it, &tools(Tool::Pencil), &[[1, 1], [5, 1]]);
+        assert_eq!(drawn(&it), ["......", ".##...", "......"]);
+        drag(&mut it, &tools(Tool::Fill), &[[4, 0]]);
+        assert_eq!(drawn(&it), ["...###", ".#####", "...###"]);
+        let free = Tools { is_in_tile: false, ..tools(Tool::Eraser) };
+        drag(&mut it, &free, &[[0, 1], [5, 1]]);
+        assert_eq!(drawn(&it), ["...###", "......", "...###"]);
+    }
+
+    #[test]
+    fn a_tile_is_mirrored_and_goes_around_in_itself() {
+        let mut it = sheet(&["......", "......", "......"]);
+        let mut tools = tools(Tool::Pencil);
+        tools.again.tiles_across = true;
+        drag(&mut it, &tools, &[[5, 0], [6, 0]]);
+        assert_eq!(drawn(&it), ["...#.#", "......", "......"]);
+        tools.again = Again { across: Some(5), ..Again::default() };
+        drag(&mut it, &tools, &[[0, 2]]);
+        assert_eq!(drawn(&it), ["...#.#", "......", "#.#..."]);
+    }
+
+    #[test]
+    fn what_is_in_a_tile_is_moved_in_it() {
+        let mut it = sheet(&["#..o..", ".#....", "......"]);
+        let mut tools = tools(Tool::Move);
+        drag(&mut it, &tools, &[[1, 1], [2, 2]]);
+        assert_eq!(drawn(&it), ["...o..", ".#....", "..#..."]);
+        it.undo();
+        tools.again.tiles_across = true;
+        drag(&mut it, &tools, &[[1, 1], [0, 1]]);
+        assert_eq!(drawn(&it), ["..#o..", "#.....", "......"]);
+    }
+
+    #[test]
+    fn whole_tiles_are_chosen_and_moved() {
+        let mut it = sheet(&["#.....", ".#....", "......"]);
+        let tools = tools(Tool::Select);
+        drag(&mut it, &tools, &[[1, 1]]);
+        assert_eq!(chosen(&it), ["###...", "###...", "###..."]);
+        drag(&mut it, &tools, &[[1, 1], [3, 1]]);
+        assert_eq!(drawn(&it), ["...#..", "....#.", "......"]);
+        assert_eq!(chosen(&it), ["...###", "...###", "...###"]);
     }
 }

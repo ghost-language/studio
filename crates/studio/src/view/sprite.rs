@@ -172,6 +172,13 @@ fn status(studio: &Studio, editor: &Editor, look: &Look) -> El {
                 );
             }
         }
+        if let Some(sheet) = &editor.sheet
+            && let Some(at) = editor.pixel()
+            && let Some(tile) = sheet.set.lattice().at(at, sprite.area())
+        {
+            let columns = sheet.set.grid([sprite.area().w, sprite.area().h])[0];
+            left = left.child(word(format!("Tile {}", tile[1] * columns + tile[0])));
+        }
         if let Some(area) = document.shape().or(document.chosen().map(|it| it.area())) {
             left = left.child(
                 row()

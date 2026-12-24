@@ -43,10 +43,14 @@ fn with_map(game: &Game) -> Runtime<Studio> {
 
 /// Where something is in the window, in pixels of what is on the canvas.
 fn place(window: &Runtime<Studio>, at: [f32; 2]) -> (f32, f32) {
-    let name = if window.state.map().is_some() { "The map" } else { "The tiles" };
+    let name = if window.state.map().is_some() { "The map" } else { name_of_canvas(window) };
     let [x, y, ..] = window.find_by_role("image", name).unwrap().rect;
     let ([left, top, ..], zoom) = (camera(window).place(), camera(window).zoom());
     (x + left + at[0] * zoom, y + top + at[1] * zoom)
+}
+
+fn name_of_canvas(window: &Runtime<Studio>) -> &'static str {
+    if window.state.sprite().is_some() { "The sprite" } else { "The tiles" }
 }
 
 fn pull(window: &mut Runtime<Studio>, from: [f32; 2], to: [f32; 2]) {
@@ -199,7 +203,7 @@ fn what_is_known_of_tiles_is_marked_and_the_map_has_it() {
     tiles(&mut window, [5, 5], [5, 5]);
     let is_solid = |window: &Runtime<Studio>| {
         let editor = window.state.map().unwrap();
-        editor.map().is_solid(&editor.sheets, [5, 5])
+        !editor.map().blockers(&editor.sheets, [5, 5]).is_empty()
     };
     assert!(!is_solid(&window));
 
@@ -213,12 +217,12 @@ fn what_is_known_of_tiles_is_marked_and_the_map_has_it() {
 
     // A terrain from a block, and what it is drawn with on the map.
     open(&mut window, "resources/land.tiles");
-    type_key(&mut window, Key::Text("2".to_owned()));
+    type_key(&mut window, Key::Text("3".to_owned()));
     assert_eq!(window.state.map_art.mark, Mark::Terrain);
     tiles(&mut window, [0, 0], [1, 1]);
-    type_key(&mut window, Key::Text("3".to_owned()));
-    tiles(&mut window, [2, 0], [3, 0]);
     type_key(&mut window, Key::Text("4".to_owned()));
+    tiles(&mut window, [2, 0], [3, 0]);
+    type_key(&mut window, Key::Text("5".to_owned()));
     tiles(&mut window, [0, 1], [0, 1]);
     press(&mut window, "add-value");
     type_key(&mut window, Key::Command('s'));
@@ -323,4 +327,96 @@ fn everything_in_the_list_can_be_done_to_a_map() {
             });
         }
     }
+}
+
+#[test]
+fn shapes_and_flags_are_given_to_tiles() {
+    let game = game("map-shapes");
+    let mut window = with_map(&game);
+    press(&mut window, "open-tiles");
+    press(&mut window, "ready Bottom");
+    tiles(&mut window, [2, 0], [3, 0]);
+    let set_now = |window: &Runtime<Studio>| window.state.tiles().unwrap().document.set().clone();
+    let corners = |window: &Runtime<Studio>| set_now(window).shape(3).unwrap().corners;
+    assert_eq!(corners(&window), [[0, 8], [16, 8], [16, 16], [0, 16]]);
+
+    // A corner of the last one is pulled, and only that tile changes with it.
+    let [x, y, wide, _] = window.find_by_role("image", "The part that is in the way").unwrap().rect;
+    let (x, y, zoom) = (x + 8.0, y + 8.0, (wide - 16.0) / 16.0);
+    pull_at(&mut window, (x, y + 8.0 * zoom), (x + 4.0 * zoom, y + 4.0 * zoom));
+    assert_eq!(corners(&window)[0], [4, 4]);
+    assert_eq!(set_now(&window).shape(2).unwrap().corners[0], [0, 8]);
+    pull_at(&mut window, (x + 16.0 * zoom, y + 12.0 * zoom), (x + 12.0 * zoom, y + 12.0 * zoom));
+    assert_eq!(corners(&window).len(), 5, "a place between two makes another");
+    press(&mut window, "platform");
+    assert!(set_now(&window).shape(3).unwrap().is_platform);
+    type_key(&mut window, Key::Command('z'));
+    type_key(&mut window, Key::Command('z'));
+    assert_eq!(corners(&window).len(), 4);
+
+    type_key(&mut window, Key::Text("2".to_owned()));
+    tiles(&mut window, [0, 1], [1, 1]);
+    press(&mut window, "add-flag");
+    tiles(&mut window, [1, 1], [1, 1]);
+    type_key(&mut window, Key::Command('s'));
+    let set = set(&game);
+    let flags: Vec<Vec<u32>> =
+        set.flags.iter().map(|it| it.tiles.iter().copied().collect()).collect();
+    assert_eq!(flags, [vec![4, 5], vec![5]]);
+}
+
+#[test]
+fn tiles_are_drawn_and_the_map_shows_it_at_once() {
+    let game = game("map-draw");
+    let mut window = with_map(&game);
+    take(&mut window, [1, 0], [1, 0]);
+    tiles(&mut window, [2, 2], [2, 2]);
+    let color = |window: &Runtime<Studio>| {
+        let editor = window.state.map().unwrap();
+        editor.sheet().unwrap().1.as_ref().unwrap().picture.get([18, 2])
+    };
+    let before = color(&window);
+
+    // From the map to what is known of its tiles, and from there to drawing one of them.
+    press(&mut window, "open-tiles");
+    tiles(&mut window, [1, 0], [1, 0]);
+    press(&mut window, "draw-tiles");
+    assert_eq!(opened(&window), "resources/land.png");
+    assert_eq!(window.state.sprite().unwrap().sheet.as_ref().unwrap().tile, [1, 0]);
+    window.update(|studio, _| studio.art.tools.front = [250, 10, 20, 255]);
+    pull(&mut window, [18.5, 2.5], [40.5, 2.5]);
+    let picture =
+        |window: &Runtime<Studio>, at| window.state.sprite().unwrap().document.color_at(at, true);
+    assert_eq!(picture(&window, [31, 2]), [250, 10, 20, 255]);
+    assert_ne!(picture(&window, [33, 2]), [250, 10, 20, 255], "it stays in its tile");
+
+    // The map shows it though it isn't saved, and as it was once it is taken back.
+    open(&mut window, "resources/town.map");
+    assert_eq!(color(&window), [250, 10, 20, 255]);
+    open(&mut window, "resources/land.png");
+    type_key(&mut window, Key::Command('z'));
+    open(&mut window, "resources/town.map");
+    assert_eq!(color(&window), before);
+
+    open(&mut window, "resources/land.png");
+    press(&mut window, "mark-tiles");
+    assert_eq!(opened(&window), "resources/land.tiles");
+    assert_eq!(window.state.tiles().unwrap().chosen, Some(1));
+}
+
+#[test]
+fn a_sheet_is_made_to_be_drawn_on() {
+    let game = game("map-sheet");
+    let mut window = window_of(&game);
+    window.update(|studio, tx| Command::NewTiles.run(studio, tx));
+    settle(&mut window);
+    window.update(|studio, _| studio.art.new_tiles = [[8, 8], [4, 3]]);
+    letters(&mut window, "cave");
+    press(&mut window, "Make it");
+    assert_eq!(opened(&window), "resources/cave.png");
+    let editor = window.state.sprite().unwrap();
+    assert_eq!(editor.sprite().area(), Area::new(0, 0, 32, 24));
+    assert_eq!(editor.document.lattice().unwrap().tile, [8, 8]);
+    let text = fs::read_to_string(game.0.join("resources/cave.tiles")).unwrap();
+    assert_eq!(TileSet::read(&text).unwrap().picture, "cave.png");
 }

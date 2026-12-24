@@ -22,6 +22,8 @@ pub enum Command {
     Save,
     New,
     NewSprite,
+    /// Makes a picture for tiles, and what is known of them.
+    NewTiles,
     Open,
     Find,
     CloseFile,
@@ -53,13 +55,14 @@ use Command::*;
 
 impl Command {
     /// Every one of the app itself, in the order they are listed.
-    const OWN: [Command; 24] = [
+    const OWN: [Command; 25] = [
         Play,
         Stop,
         Save,
         Keep,
         New,
         NewSprite,
+        NewTiles,
         NewMap,
         FromTiled,
         MarkTiles,
@@ -95,6 +98,7 @@ impl Command {
             Keep => "Keep the changes in the code",
             Save => "Save",
             NewSprite => "New sprite…",
+            NewTiles => "New tiles…",
             NewMap => "New map…",
             FromTiled | MarkTiles => self.title(),
             Sprite(act) => act.title(),
@@ -140,6 +144,7 @@ impl Command {
             Keep => "Keep the changes in the code",
             Save => "Save",
             NewSprite => "New sprite",
+            NewTiles => "New tiles",
             NewMap => "New map",
             FromTiled => "Make a map of the one from Tiled",
             MarkTiles => "Use the picture for tiles",
@@ -158,6 +163,7 @@ impl Command {
             Stop => &icons::STOP,
             Save | Keep => &icons::SAVE,
             NewSprite => &icons::PENCIL,
+            NewTiles => &icons::TILES,
             NewMap | FromTiled => &icons::MAP,
             MarkTiles => &icons::EDIT_TILES,
             Sprite(act) => act.icon(),
@@ -206,7 +212,7 @@ impl Command {
             NewMap => return Some(('m', true)),
             // Its keys are in the list of what can be done to one.
             Sprite(_) | Map(_) | ShowFolder | OpenOutside | Theme => return None,
-            FromTiled | MarkTiles => return None,
+            FromTiled | MarkTiles | NewTiles => return None,
         };
         Some((key, false))
     }
@@ -257,7 +263,9 @@ impl Command {
     /// Whether it does anything now.
     pub fn can(self, studio: &Studio) -> bool {
         match self {
-            Play | ReadAgain | ShowFolder | NewSprite | NewMap => studio.project.is_some(),
+            Play | ReadAgain | ShowFolder | NewSprite | NewTiles | NewMap => {
+                studio.project.is_some()
+            }
             FromTiled => studio.is_tiled(),
             MarkTiles => studio.opened().is_some_and(|it| it.file.is_png()),
             Stop => studio.is_running(),
@@ -288,6 +296,7 @@ impl Command {
             Save => studio.save_shown(),
             Keep => studio.keep(None),
             NewSprite => studio.show_over(Some(Over::NewSprite), tx),
+            NewTiles => studio.show_over(Some(Over::NewTiles), tx),
             NewMap => studio.show_over(Some(Over::NewMap), tx),
             FromTiled => studio.take_from_tiled(),
             MarkTiles => studio.mark_picture(),

@@ -6,6 +6,7 @@ use std::rc::Rc;
 use rune_json::Value;
 
 use super::model::{Cell, Content, MAP_ENDING, Map, MapLayer, MapObject, MapValue, Turn};
+use super::shape::{MOST_CORNERS, TileShape};
 use super::text::{is, list, whole, word};
 use super::tiles::{Moving, TILES_ENDING, TileSet};
 
@@ -86,8 +87,8 @@ fn set_of(from: &Value, folder: &str) -> Result<(String, TileSet), String> {
     set.spacing = whole(from, "spacing", 0..=1024).unwrap_or(0);
     for it in list(from, "tiles") {
         let Some(tile) = whole(it, "id", 0..=i32::MAX).map(|it| it as u32) else { continue };
-        if it.get("objectgroup").is_some_and(|it| !list(it, "objects").is_empty()) {
-            set.solid.insert(tile);
+        if let Some(first) = it.get("objectgroup").and_then(|it| list(it, "objects").first()) {
+            set.set_shape(tile, Some(&shape_of(first, set.tile)));
         }
         let frame = |it: &Value| whole(it, "tileid", 0..=i32::MAX).map(|it| it as u32);
         let frames: Vec<u32> = list(it, "animation").iter().filter_map(frame).collect();
@@ -101,6 +102,29 @@ fn set_of(from: &Value, folder: &str) -> Result<(String, TileSet), String> {
         }
     }
     Ok((picture, set))
+}
+
+/// What is in the way of a tile, of which ours have a single part.
+fn shape_of(from: &Value, tile: [i32; 2]) -> TileShape {
+    let number = |of: &Value, name: &str| of.get(name).and_then(Value::as_f64).unwrap_or(0.0);
+    let [x, y] = ["x", "y"].map(|it| number(from, it));
+    let [w, h] = ["width", "height"].map(|it| number(from, it));
+    let mut corners: Vec<[f64; 2]> = vec![[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
+    let polygon = list(from, "polygon");
+    if polygon.len() > 2 {
+        corners = polygon.iter().map(|it| [x + number(it, "x"), y + number(it, "y")]).collect();
+    } else if w <= 0.0 || h <= 0.0 {
+        return TileShape::default();
+    }
+    let on_it = |it: [f64; 2]| [0, 1].map(|side| (it[side].round() as i32).clamp(0, tile[side]));
+    let mut shape = TileShape {
+        corners: corners.into_iter().map(on_it).take(MOST_CORNERS).collect(),
+        is_platform: false,
+    };
+    if shape.corners == TileShape::default().outline(tile) {
+        shape.corners.clear();
+    }
+    shape
 }
 
 fn values(from: &Value) -> Vec<(String, MapValue)> {
@@ -219,6 +243,9 @@ mod tests {
         "tilesets": [
             { "firstgid": 1, "image": "../art/town.png", "tilewidth": 16, "tileheight": 16,
               "tiles": [
+                { "id": 5, "objectgroup": { "objects": [{ "x": 0, "y": 8, "width": 16, "height": 8.2 }] } },
+                { "id": 6, "objectgroup": { "objects": [{ "x": 0, "y": 16,
+                  "polygon": [{ "x": 0, "y": 0 }, { "x": 16, "y": -16 }, { "x": 16, "y": 0 }] }] } },
                 { "id": 2, "objectgroup": { "objects": [{ "x": 0 }] } },
                 { "id": 4, "animation": [{ "tileid": 4, "duration": 90 }, { "tileid": 5, "duration": 90 }],
                   "properties": [{ "name": "wet", "type": "bool", "value": true }] } ] },
@@ -255,6 +282,8 @@ mod tests {
         assert_eq!((door.at, &*door.kind, door.values.len()), ([16, 0], "door", 1));
         assert_eq!(map.layers[2].objects()[1].area(), crate::sprite::Area::new(10, 7, 5, 3));
         assert_eq!(sets[0].1.picture, "town.png");
+        assert_eq!(sets[0].1.shapes[&5], [[0, 8], [16, 8], [16, 16], [0, 16]]);
+        assert_eq!(sets[0].1.shapes[&6], [[0, 16], [16, 0], [16, 16]]);
         assert!(sets[0].1.solid.contains(&2) && sets[0].1.moving.contains_key(&4));
         assert_eq!(sets[1].1.margin, 1);
         assert_eq!(name_of("maps.old/town.json"), "maps.old/town.map");

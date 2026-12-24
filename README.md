@@ -7,7 +7,8 @@ nothing else to install to play a game.
 It opens a game's folder and shows its code, pages, pictures, sounds and data. It makes a new
 game, runs one, and shows what it prints: a mistake is drawn as Ghost draws it, and leads to its
 line. While a game runs, it can be changed, and what was changed kept in its code. It has an editor
-for sprites with layers, frames and animations. Code and sounds are edited in other apps for now. [docs/plan.md](docs/plan.md) says what it is to become and in
+for sprites with layers, frames and animations, and one for maps and their tiles. Code and sounds are
+edited in other apps for now. [docs/plan.md](docs/plan.md) says what it is to become and in
 which order.
 
 ```bash
@@ -29,6 +30,7 @@ in the settings.
 | ⌘S | Save the sprite, or keep what was changed in the running game in its code |
 | ⌘N | Make a new game |
 | ⇧⌘N | Make a new sprite |
+| ⇧⌘M | Make a new map |
 | ⌘O | Open a game |
 | ⇧⌘R | Read the game's folder again |
 | ⌘, | Settings |
@@ -75,6 +77,12 @@ gradients, selections, layers with blend modes, frames, onion skin and animation
 
 A `.sprite` is a ZIP. Unpack it, or name it `.zip`, and there is a JSON, a PNG for each drawing and a
 finished sheet. Whenever it is saved it can write a PNG beside it, which is what the game loads.
+
+## Maps
+
+A map has layers of tiles and objects. Tiles are drawn in the editor for sprites, and a page of their
+own says which part of each is in the way, what it is, and how it moves. `new Tilemap("town.map")` has
+all of that in a game. [docs/maps.md](docs/maps.md) has the tools, the keys and the format.
 
 ## Using it
 

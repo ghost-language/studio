@@ -81,6 +81,8 @@ pub struct Stroke {
     base: Cel,
     /// The sprite.
     area: Area,
+    /// The part that it stays in, such as a tile.
+    home: Area,
     mask: Option<Mask>,
     paint: Paint,
     opacity: u8,
@@ -102,6 +104,7 @@ impl Stroke {
         Stroke {
             base: cel.over(area),
             area,
+            home: area,
             mask,
             paint,
             opacity,
@@ -119,6 +122,11 @@ impl Stroke {
         Stroke { again, ..self }
     }
 
+    /// Has it stay in a part of the sprite. It is mirrored and goes around in there.
+    pub fn within(self, home: Area) -> Stroke {
+        Stroke { home: home.and(self.area), ..self }
+    }
+
     /// Has a line of single pixels without corners.
     pub fn perfect(self, is_perfect: bool) -> Stroke {
         Stroke { is_perfect, ..self }
@@ -126,20 +134,24 @@ impl Stroke {
 
     /// The pixels that one of them stands for, as it is mirrored and tiled.
     fn all_of(&self, [x, y]: [i32; 2]) -> impl Iterator<Item = [i32; 2]> + use<> {
-        let (area, again) = (self.area, self.again);
-        let across = [Some(x), again.across.map(|it| it - x)];
-        let down = [Some(y), again.down.map(|it| it - y)];
+        let (home, again) = (self.home, self.again);
+        // A part is mirrored in its middle, wherever the line is for all of it.
+        let is_part = home != self.area;
+        let across = again.across.map(|it| if is_part { 2 * home.x + home.w - 1 } else { it });
+        let down = again.down.map(|it| if is_part { 2 * home.y + home.h - 1 } else { it });
+        let across = [Some(x), across.map(|it| it - x)];
+        let down = [Some(y), down.map(|it| it - y)];
         let all = across
             .into_iter()
             .flatten()
             .flat_map(move |x| down.into_iter().flatten().map(move |y| [x, y]));
         all.map(move |[x, y]| {
             [
-                if again.tiles_across { x.rem_euclid(area.w) } else { x },
-                if again.tiles_down { y.rem_euclid(area.h) } else { y },
+                if again.tiles_across { home.x + (x - home.x).rem_euclid(home.w) } else { x },
+                if again.tiles_down { home.y + (y - home.y).rem_euclid(home.h) } else { y },
             ]
         })
-        .filter(move |at| area.has(*at))
+        .filter(move |at| home.has(*at))
     }
 
     /// Covers a pixel once more.
@@ -265,7 +277,7 @@ impl Stroke {
                 }
             }
             Paint::Blur => {
-                let near = Area::new(at[0], at[1], 1, 1).grown(1).and(self.area);
+                let near = Area::new(at[0], at[1], 1, 1).grown(1).and(self.home);
                 let mean = mean(near.pixels().map(|it| self.base.get(it)));
                 // As paint over it, so that how strong it is can be chosen.
                 let part = |at: usize| {
@@ -282,7 +294,7 @@ impl Stroke {
                 let mut chance = Chance::new((at[1] as u64) << 32 | at[0] as u64);
                 let by = [chance.below(5) as i32 - 2, chance.below(5) as i32 - 2];
                 let near = [at[0] + by[0], at[1] + by[1]];
-                if self.area.has(near) { self.base.get(near) } else { was }
+                if self.home.has(near) { self.base.get(near) } else { was }
             }
         }
     }

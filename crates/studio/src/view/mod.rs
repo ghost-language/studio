@@ -94,7 +94,8 @@ pub fn window(studio: &Studio, cx: &mut Cx<Studio>) -> El {
         Some(Over::Palette) => palette::palette(studio, &look, &mut layer),
         Some(Over::NewGame) => new_game::new_game(studio, &look, &mut layer),
         Some(Over::NewMap) => new_map::new_map(studio, &look, &mut layer),
-        Some(Over::NewSprite) => new_sprite::new_sprite(studio, &look, &mut layer),
+        Some(Over::NewSprite) => new_sprite::new_sprite(studio, &look, &mut layer, false),
+        Some(Over::NewTiles) => new_sprite::new_sprite(studio, &look, &mut layer, true),
         Some(Over::Settings) => settings::settings(studio, &look, &mut layer),
         None => {}
     }

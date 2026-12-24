@@ -161,6 +161,10 @@ pub struct Tools {
     pub join: Join,
     /// Where strokes are repeated.
     pub again: Again,
+    /// Whether what is drawn stays in the tile where it began, in a sheet of tiles.
+    pub is_in_tile: bool,
+    /// Whether whole tiles are chosen and moved there.
+    pub is_by_tile: bool,
     /// Whether slanted edges stay whole when something is turned.
     pub is_smooth: bool,
     /// Whether the layer that is clicked on is moved.
@@ -191,6 +195,8 @@ impl Default for Tools {
             spray: [8, 12],
             join: Join::Replace,
             again: Again::default(),
+            is_in_tile: true,
+            is_by_tile: true,
             is_smooth: true,
             is_auto: false,
         }

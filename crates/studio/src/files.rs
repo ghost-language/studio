@@ -82,6 +82,7 @@ impl Content {
         match self {
             Content::Map(editor) => _ = editor.read_sheets(),
             Content::Tiles(editor) => editor.read_picture(),
+            Content::Sprite(editor) => editor.look_for_tiles(),
             _ => {}
         }
     }
@@ -104,11 +105,11 @@ fn read(path: &Path, file: &File) -> Result<Content, String> {
     match file.kind {
         Kind::Picture if file.is_sprite() => {
             let file = SpriteFile::read(&bytes(MOST_PICTURE)?).map_err(why)?;
-            Ok(Content::Sprite(Box::new(Editor::of_file(file))))
+            Ok(Content::Sprite(Box::new(Editor::of_file(file).at(path))))
         }
         Kind::Picture if file.is_png() => {
             let image = sprite::from_png(&bytes(MOST_PICTURE)?).map_err(why)?;
-            Ok(Content::Sprite(Box::new(Editor::of_picture(image))))
+            Ok(Content::Sprite(Box::new(Editor::of_picture(image).at(path))))
         }
         Kind::Picture => {
             let picture =

@@ -2,6 +2,7 @@
 
 use rune::{El, Key, KeyEvent, Tx, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, Dialog, TextInput};
+use studio_core::map::TILES_ENDING;
 use studio_core::sprite::{ENDING, MOST_SIDE};
 
 use super::sprite::{Number, number};
@@ -22,21 +23,24 @@ fn button(
     Button::new(name).variant(variant).on_press(act).build(&look.kit).key(name)
 }
 
-pub fn new_sprite(studio: &Studio, look: &Look, layer: &mut Vec<El>) {
+/// Asks for a sprite, or for a sheet of tiles.
+pub fn new_sprite(studio: &Studio, look: &Look, layer: &mut Vec<El>, is_tiles: bool) {
+    let example = if is_tiles { "ground" } else { "hero" };
     let input = TextInput::new(&studio.typed)
         .label("Name")
-        .placeholder("hero")
+        .placeholder(example)
         .invalid(studio.no_game.is_some())
         .width(None)
         .on_edit(|studio: &mut Studio| &mut studio.typed)
-        .on_change(|studio: &mut Studio, _| {
+        .on_change(move |studio: &mut Studio, _| {
             let is_typed = !studio.typed.text.trim().is_empty();
-            studio.no_game = studio.why_no_sprite().filter(|_| is_typed);
+            studio.no_game = if is_tiles { studio.why_no_tiles() } else { studio.why_no_sprite() }
+                .filter(|_| is_typed);
         })
-        .on_key_preview(|studio: &mut Studio, key: &KeyEvent, tx: &mut Tx| {
+        .on_key_preview(move |studio: &mut Studio, key: &KeyEvent, tx: &mut Tx| {
             let is_enter = key.key == Key::Enter;
             if is_enter {
-                studio.make_sprite(tx);
+                make(studio, tx, is_tiles);
             }
             is_enter
         })
@@ -64,13 +68,36 @@ pub fn new_sprite(studio: &Studio, look: &Look, layer: &mut Vec<El>) {
         };
         number(studio, look, it, move |studio, value| studio.art.new_size[part] = value)
     };
-    let fields = look.group([
+    let of_tiles = |what: usize, part: usize| {
+        let it = Number {
+            key: [["tile-wide", "tile-tall"], ["tiles-across", "tiles-down"]][what][part],
+            name: [["Width of a tile", "Height of a tile"], ["Columns", "Rows"]][what][part],
+            value: studio.art.new_tiles[what][part],
+            range: [1, [256, 64][what]],
+            wide: 78.0,
+            unit: ["px", ""][what],
+        };
+        number(studio, look, it, move |studio, value| studio.art.new_tiles[what][part] = value)
+    };
+    let times = || text("×").font(BODY).color(look.muted);
+    let mut fields = vec![
         entry("Name").child(el().grow(1.0).w(0.0).child(input)),
         entry("In").child(row().grow(1.0).w(0.0).child(line(folder, BODY, look.muted))),
-        entry("Size").child(side(0)).child(text("×").font(BODY).color(look.muted)).child(side(1)),
-    ]);
+    ];
+    if is_tiles {
+        let [tile, count] = studio.art.new_tiles;
+        let size = format!("{} × {} px", tile[0] * count[0], tile[1] * count[1]);
+        let size = text(size).font(SMALL).color(look.faint);
+        fields.push(entry("Tile").child(of_tiles(0, 0)).child(times()).child(of_tiles(0, 1)));
+        let count = entry("Count").child(of_tiles(1, 0)).child(times()).child(of_tiles(1, 1));
+        fields.push(count.child(el().grow(1.0)).child(size));
+    } else {
+        fields.push(entry("Size").child(side(0)).child(times()).child(side(1)));
+    }
+    let fields = look.group(fields);
+    let now = if is_tiles { studio.art.new_tiles[0] } else { studio.art.new_size };
     let size = |side: i32| {
-        let is_it = studio.art.new_size == [side, side];
+        let is_it = now == [side, side];
         let name = format!("{side} × {side}");
         // The square is as large as the sprite is beside the others.
         let square = 6.0 + side as f32 * 0.4;
@@ -91,7 +118,10 @@ pub fn new_sprite(studio: &Studio, look: &Look, layer: &mut Vec<El>) {
                     .child(el().size(square, square).radius(2.0).border(1.5, color)),
             )
             .child(text(name).font(SMALL).color(if is_it { look.ink } else { look.muted }))
-            .on_press(move |studio: &mut Studio| studio.art.new_size = [side, side]);
+            .on_press(move |studio: &mut Studio| {
+                let art = &mut studio.art;
+                *(if is_tiles { &mut art.new_tiles[0] } else { &mut art.new_size }) = [side, side];
+            });
         if is_it { look.raise(it, CONTROL) } else { it.hover(look.hover) }
     };
     let sizes = row()
@@ -105,8 +135,13 @@ pub fn new_sprite(studio: &Studio, look: &Look, layer: &mut Vec<El>) {
         Some(why) => (why.clone(), look.red.ink),
         None => {
             let name = studio.typed.text.trim();
-            let name = if name.is_empty() { "hero" } else { name };
-            (format!("{name}.{ENDING}, and {name}.png for the game"), look.muted)
+            let name = if name.is_empty() { example } else { name };
+            let words = if is_tiles {
+                format!("{name}.png to draw on, and {name}.{TILES_ENDING}")
+            } else {
+                format!("{name}.{ENDING}, and {name}.png for the game")
+            };
+            (words, look.muted)
         }
     };
     let mut said = line(&words, SMALL, color).key("no-game");
@@ -121,10 +156,15 @@ pub fn new_sprite(studio: &Studio, look: &Look, layer: &mut Vec<El>) {
         .child(button("Cancel", ButtonVariant::Neutral, look, |studio, tx| {
             studio.show_over(None, tx);
         }))
-        .child(button("Make it", ButtonVariant::Contrast, look, Studio::make_sprite));
-    let hero =
-        look.hero(&icons::PENCIL, PURPLE, "New sprite", "With layers, frames and animations.");
-    Dialog::new("new-sprite", "New sprite")
+        .child(button("Make it", ButtonVariant::Contrast, look, move |studio, tx| {
+            make(studio, tx, is_tiles);
+        }));
+    let hero = if is_tiles {
+        look.hero(&icons::TILES, GREEN, "New tiles", "A picture to draw on, for maps.")
+    } else {
+        look.hero(&icons::PENCIL, PURPLE, "New sprite", "With layers, frames and animations.")
+    };
+    Dialog::new("new-sprite", if is_tiles { "New tiles" } else { "New sprite" })
         .open(true)
         .header(false)
         .fit()
@@ -143,6 +183,10 @@ pub fn new_sprite(studio: &Studio, look: &Look, layer: &mut Vec<El>) {
                 .child(foot),
         )
         .build(&look.kit, layer);
+}
+
+fn make(studio: &mut Studio, tx: &mut Tx, is_tiles: bool) {
+    if is_tiles { studio.make_tiles(tx) } else { studio.make_sprite(tx) }
 }
 
 /// Asks what is to become of the changes in files that are to be closed.

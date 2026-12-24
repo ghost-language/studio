@@ -2,10 +2,10 @@
 
 use super::history::History;
 use super::patch::{Sides, patch};
-use super::tiles::{Moving, Terrain, TileSet};
+use super::tiles::{Flag, Moving, Terrain, TileSet};
 use crate::sprite::{Area, Rgba};
 
-/// What terrains are marked with, one after the other.
+/// What terrains and flags are marked with, one after the other.
 const COLORS: [Rgba; 8] = [
     [35, 121, 234, 255],
     [47, 167, 90, 255],
@@ -133,6 +133,27 @@ impl TileDocument {
         count
     }
 
+    /// Adds a flag that no tile has yet. Answers its place.
+    pub fn add_flag(&mut self) -> usize {
+        let count = self.now.flags.len();
+        let has = |name: &String| self.now.flags.iter().any(|it| it.name == *name);
+        let name = (1..).map(|at| format!("flag{at}")).find(|it| !has(it)).unwrap_or_default();
+        let color = COLORS[count % COLORS.len()];
+        self.edit("New flag", |set| {
+            set.flags.push(Flag { name, color, tiles: Default::default() });
+        });
+        count
+    }
+
+    /// Takes a flag away from all tiles.
+    pub fn delete_flag(&mut self, at: usize) {
+        self.edit("Delete flag", |set| {
+            if at < set.flags.len() {
+                set.flags.remove(at);
+            }
+        });
+    }
+
     /// Forgets a terrain. Its tiles stay.
     pub fn delete_terrain(&mut self, at: usize) {
         self.edit("Delete terrain", |set| {
@@ -231,6 +252,20 @@ mod tests {
         assert!(it.set().terrains[path].tiles.is_empty());
         it.delete_terrain(path);
         assert_eq!(it.set().terrains.len(), 1);
+    }
+
+    #[test]
+    fn flags_are_made_and_taken_away() {
+        let mut it = document();
+        assert_eq!([it.add_flag(), it.add_flag()], [0, 1]);
+        it.edit("Flag", |set| _ = set.flags[1].tiles.insert(3));
+        assert_eq!(it.set().flags_of(3).collect::<Vec<_>>(), ["flag2"]);
+        it.delete_flag(0);
+        assert_eq!(it.add_flag(), 1);
+        assert_eq!(it.set().flags[1].name, "flag1");
+        it.go(true);
+        it.go(true);
+        assert_eq!(it.set().flags.len(), 2);
     }
 
     #[test]

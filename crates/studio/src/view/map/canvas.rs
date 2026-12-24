@@ -12,7 +12,7 @@ use crate::camera::Camera;
 use crate::maps::{AtMap, MapEditor, Part, press_at};
 use crate::studio::Studio;
 use crate::theme::*;
-use crate::view::marks::{Seen, ants, grid, over, seen_line};
+use crate::view::marks::{Seen, ants, blocker, grid, over, seen_line};
 use crate::view::preview;
 
 /// From when on tiles have lines between them, and are marked if they are in the way.
@@ -199,16 +199,22 @@ fn drag(studio: &mut Studio, drag: &mut Drag, tx: &mut Tx) {
     });
 }
 
-/// Marks what is in the way.
+/// Marks what is in the way, by its shape.
 fn solid(editor: &MapEditor, seen: Seen, look: &Look) -> Shape {
     let map = editor.map();
     let part = seen.part(map.area());
     let color = look.red.ink.alpha(0.38);
+    let [tw, th] = map.tile.map(|it| it as f32);
+    let on = |[x, y]: [f32; 2]| seen.at([x / tw, y / th]);
     let mut shape = Shape::new();
     for y in part.y..part.bottom() {
+        // Whole tiles beside each other are a single one.
         let mut from = part.x;
         for x in part.x..=part.right() {
-            if x < part.right() && map.is_solid(&editor.sheets, [x, y]) {
+            let all = if x < part.right() { map.blockers(&editor.sheets, [x, y]) } else { vec![] };
+            let whole = [[x, y], [x + 1, y], [x + 1, y + 1], [x, y + 1]]
+                .map(|[x, y]| [x as f32 * tw, y as f32 * th]);
+            if all.iter().any(|it| !it.is_platform && it.corners == whole) {
                 continue;
             }
             if from < x {
@@ -217,6 +223,10 @@ fn solid(editor: &MapEditor, seen: Seen, look: &Look) -> Shape {
                 shape = shape.rect([left, top, wide, seen.zoom[1]], color);
             }
             from = x + 1;
+            for it in all {
+                let corners = it.corners.into_iter().map(on).collect();
+                shape = blocker(shape, corners, it.is_platform, look);
+            }
         }
     }
     shape

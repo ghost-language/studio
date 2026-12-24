@@ -3,6 +3,8 @@
 use rune::{Color, El, LineCap, Shape, el};
 use studio_core::sprite::{Area, Mask};
 
+use crate::theme::Look;
+
 /// How long the parts are of the line around what is chosen.
 const ANT: f32 = 4.0;
 /// A line around more edges than this is drawn without parts.
@@ -85,6 +87,28 @@ pub fn ants(mut shape: Shape, mask: &Mask, seen: Seen, step: u8) -> Shape {
         }
     }
     shape
+}
+
+/// Something that is in the way. What only holds from above has a line at its upper side.
+pub fn blocker(shape: Shape, corners: Vec<[f32; 2]>, is_platform: bool, look: &Look) -> Shape {
+    let red = look.red.ink;
+    if !is_platform {
+        return shape.fill(corners, red.alpha(0.42));
+    }
+    let top = corners.iter().map(|it| it[1]).fold(f32::INFINITY, f32::min);
+    let bottom = corners.iter().map(|it| it[1]).fold(f32::NEG_INFINITY, f32::max);
+    let middle = (top + bottom) / 2.0;
+    let next = corners.iter().cycle().skip(1);
+    let sides: Vec<_> = corners.iter().copied().zip(next.copied()).collect();
+    let shape = shape.fill(corners, red.alpha(0.16));
+    // Its upper sides are those that begin and end above the middle, or are slanted.
+    sides.into_iter().fold(shape, |shape, (from, to)| {
+        let is_wall = (from[0] - to[0]).abs() < 0.01;
+        if is_wall || (from[1] + to[1]) / 2.0 > middle {
+            return shape;
+        }
+        shape.segment(from, to, 2.0, LineCap::Butt, red)
+    })
 }
 
 /// A line that is seen on every ground.
