@@ -1,0 +1,30 @@
+[workspace]
+members = ["crates/studio", "crates/studio-core"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+repository = "https://github.com/ghost-language/studio"
+
+# Pinned to the same commit as Lumen, or two copies of Rune are compiled into one program
+# once Lumen is in here too.
+[workspace.dependencies]
+rune = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75", features = ["native-file-dialog"] }
+rune-codecs = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75" }
+rune-jpeg = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75" }
+rune-kit = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75", default-features = false, features = ["menu", "shell-layout"] }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[profile.release]
+lto = "thin"
+strip = "symbols"
+
+# Decoding and drawing are too slow to work with otherwise.
+[profile.dev.package."*"]
+opt-level = 2

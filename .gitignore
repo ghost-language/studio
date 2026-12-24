@@ -1,8 +1,2 @@
-# Built and packaged games. `lumen build . -o dist/studio` keeps the binary
-# here; note that ignoring a bare `studio` would also ignore the studio/ source
-# folder, so builds go in dist/.
-dist/
-*.lumen
-
+target/
 .DS_Store
-__pycache__/

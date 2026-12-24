@@ -1,0 +1,219 @@
+# Studio: the plan
+
+A clean, minimal app for making games with [Lumen](https://github.com/ghost-language/lumen),
+with tools for sprites, maps, sounds and code. This is the plan it is built by, which began
+as `docs/editor.md` in Lumen. §7 says what is built.
+
+What was asked for:
+
+- **An app for making games**, as Unity, Unreal and Godot have, with tools for what comes
+  up in every game: sprites, maps, sounds, and perhaps code.
+- **Clean and minimal.** Lumen is inspired by LÖVE and its simplicity, and the editor has
+  to be as simple to use.
+- **The look and feel of Lumen's error window**, which is inspired by Affect UI.
+
+*Facts* below were read in the code in December 2026. *Untried* marks what nobody has run.
+
+## What was decided
+
+In December 2026:
+
+1. **Rust on Rune.**
+2. **This repository and its name.** It starts afresh: the Ghost version of Studio is in the
+   history, and neither its code nor its design is carried over.
+3. **A format of our own for maps**, around what our games need. Tiled's JSON is an
+   inspiration for it, not something to stay compatible with.
+4. **Lumen's logo**, shared.
+5. **Godot and Picotron are the inspiration for the tools**, Picotron most of all for
+   sprites, sounds and maps. **Affect UI is the one for the shell and the look.**
+
+## 1. What it is, and what it is not
+
+**The folder is the project.** A game stays a folder with a `main.gs`, which `lumen .`
+runs. These follow from that, and every feature is measured against them:
+
+1. The editor opens any folder with a `main.gs`. There is no import and no project file.
+2. It writes files that a game could have had without it: `.png`, `.wav`, `.json`, `.gs`.
+   Deleting the editor, or anything it keeps for itself, never breaks a game.
+3. It adds no scene tree, components or inspector that a game has to be written for.
+   Lumen has callbacks, and a map or a sprite is a file that they load.
+4. A file that was changed elsewhere, in VS Code or Aseprite, shows up at once. Nobody has
+   to use all of its tools to use one.
+5. One thing is open at a time, with few panels. What is used rarely is in the command
+   palette and not on the screen.
+
+**Not in it:** 3D, visual scripting, an asset store, accounts, plug-ins, building for
+another platform than the one it runs on.
+
+## 2. What it is built with
+
+Rust, on [Rune](https://github.com/anomalyco/rune)'s interface library, with Lumen as a
+crate once a game runs inside the app. Facts about Rune, at the commit that `Cargo.toml`
+pins, which is the one Lumen does:
+
+- `rune-kit-core` has a code editor with folding, several carets and highlighting that can
+  be replaced; a timeline; zooming and panning; a tree; tables; menus; a colour picker; a
+  shell of panels; sortable lists; a find bar; a recorder for shortcuts. All of it takes
+  its colours, type and radii from one `Kit`, so it can have our look.
+- `rune-el` opens and saves with the system's dialogs, and takes dropped files.
+  `rune-fs-watch` watches a folder.
+- `El::effect` leaves a slot in the window that another renderer paints through a
+  `Compositor`, on the same `Device`. `examples/gpu-compute` does it.
+- Every app can run without a window, to PNG or to a tree of its elements, so an agent can
+  look at its own work.
+
+**The way out if Rune fails us** is to keep it to one side: documents, tools, undo and file
+formats are in `studio-core`, which knows of no interface at all.
+
+`ghost-language/vscode` stays. The code editor in here is for small changes.
+
+## 3. How it looks and feels
+
+The error window is the reference. Run a game that fails, or see
+`docs/error-window.png` and `docs/error-window-light.png` in Lumen.
+Its code is the specification, all of it in Lumen's repository:
+
+| What | Where |
+|---|---|
+| Colours of both themes, type sizes, radii | `src/report/pen.rs`: `DARK`, `LIGHT`, the `Style`s |
+| Icons: [Lucide](https://lucide.dev/icons/), with lines 1.75 thick on their grid of 24 | `src/report/icons.rs` and `resources/icons/`. Keep its licence beside them. |
+| Sidebar, page, panel, drawer, and at which widths they change | `src/report/shell.rs` |
+| Fonts: Inter, and JetBrains Mono for code | `resources/`. Those are cut down to few letters: the editor needs the whole fonts. Inter is whole here, and JetBrains Mono is not yet. |
+
+Rules that come with it:
+
+- **One `Look`** is made from those values (`crates/studio/src/theme.rs`), with the `Kit` that
+  Rune's widgets read, and nothing else names a colour.
+- A dark shell, with a rounded page on it. The sidebar on the left has the files, and the
+  panel on the right has what belongs to the open one. Both can be closed, and what was
+  open is remembered.
+- One primary button on a page. Here it is **Play**.
+- Colour means something: red for a mistake, green for advice, and so on. The game's own
+  art is the most colourful thing on the screen.
+- Everything can be reached with the keyboard, focus is visible, and light and dark follow
+  the system until somebody chooses.
+- Affect UI is a paid kit. It is an inspiration: use none of its source, icons or logo.
+- **Lumen's logo is Lucide's `sun`**, on its own and in the colour of the text beside it, so
+  nothing else uses that icon. Wisp, Ghost's mascot, is always drawn the same everywhere, so
+  don't improvise one.
+
+```
+┌──────────────┬────────────────────────────────────────┬───────────────┐
+│ ● my-game  ▯ │  hero.png                 ⟲  ▶ Play  ▯ │ Colours       │
+│ ⌕ Find    ⌘K │ ┌────────────────────────────────────┐ │ ■■■■■■■■      │
+│              │ │                                    │ │               │
+│ ◇ main.gs    │ │                                    │ │ Animations    │
+│ ◇ player.gs  │ │       what is open, and nothing    │ │ walk    4  ▸  │
+│ ▦ hero.png   │ │               else                 │ │ idle    2  ▸  │
+│ ▤ level.json │ │                                    │ │               │
+│ ∿ jump.wav   │ │                                    │ │ Layers        │
+│              │ └────────────────────────────────────┘ │               │
+│ ◐ Running    │  ✎ ◻ ◍ ╱ ▭ ⬚                    800 %  │               │
+└──────────────┴────────────────────────────────────────┴───────────────┘
+```
+
+## 4. The parts
+
+**Every editor** opens from the file it is for, saves to it, has undo without a practical
+limit, and shows a change from elsewhere (asking first if both sides changed).
+
+**Where the ideas come from.** Picotron's editors open straight onto the thing itself, with
+the tools around it and hardly a dialog, and keep the sheet beside the map. Godot has what
+grows with a game: terrains that find their own edges, animations with names, and a panel
+for what is chosen. Take how they work, never how they look: that is §3.
+
+### Play
+Runs the game that is open and shows what it prints. **Start with a process of its own**,
+`lumen <folder>`, in its own window: a game that never ends or that crashes can't take
+unsaved work with it. Its errors already have a window with *Restart* (`R`), which reads
+every file again.
+
+Later, **the game inside the editor**: Lumen is a library, a `Game` takes any `Painter` and
+any `Stage`, and `Game::restart` starts it afresh. *Untried:* a second `Painter` on Rune's
+device, painting into an `El::effect` slot. A game there has to be stopped if it never
+returns, which Ghost's host API can't do today.
+
+### Sprites
+Pencil, eraser, fill, line, rectangle, select and move, pick a colour; layers; a palette
+taken from the picture; frames with onion skin, and a preview that plays. Saves one `.png`
+in a grid of equal cells, which is what `new Spritesheet(path, width, height)` reads.
+
+A PNG can't hold layers or the names and speeds of animations. Those go in `hero.json`
+beside `hero.png`, and without it the picture still opens, as one layer. Lumen would have
+to learn to read the names (§6).
+
+### Maps
+Tiles from a sheet, several layers, stamp, erase, fill, rectangle, automatic edges between
+terrains, and objects: points and boxes with a name and values, for where a player starts
+or a door leads.
+
+**Saves a format of our own**, as JSON, which a game reads with `json.decode()` and draws
+with a short loop. It is designed at the start of phase 3, by these rules:
+
+- A person can read it, and a change to a map is a small change to its file.
+- It has only what the editor makes and a game uses: which sheet, how large a tile is,
+  layers as rows of tiles, and objects.
+- It says which version of the format it is, and what a newer one added survives being saved.
+
+### Sounds
+A generator for jumps, coins, hits and lasers in the manner of sfxr, with a button for a
+random one and a few sliders; and a view of any `.wav` to cut, fade and loop. Saves `.wav`.
+The sliders of a generated one go in a chunk of that file, which players skip, so that it
+can be opened again. Music is out of it for now.
+
+### Code
+Rune's code editor with Ghost's own scanner for colours and its parser for mistakes while
+typing (`ghost_lang::scanner`, `parser`, `render::Parts`), so it says what the error window
+says. An error opens the file at its line. Completion and going to a definition can wait.
+
+## 5. How it is put together
+
+```
+studio (the app)      windows, panels, the Kit, input           → Rune
+  └ studio-core       documents, tools, undo, commands, files   → std, ghost-lang
+lumen                 runs and draws the game: a process of its own, then a crate
+```
+
+- **`studio-core` has no interface**, so that all of it is tested without one: a list of
+  strokes in, a file out.
+- **Undo keeps what changed**, such as a rectangle of pixels before and after.
+- **Everything is a `Command`** with a name, a shortcut and whether it can be used now. The
+  palette, the menus and the tooltips are made from that one list.
+- **Saving can't lose work:** write beside the file, then rename, as Lumen's
+  `filesystem.write` does. Unsaved work is also kept aside for after a crash.
+- What the editor keeps for itself, such as open tabs, goes in the system's folder for
+  settings, never in the game's.
+- `unsafe` is forbidden, and dependencies are few and each used from one place, as in
+  Lumen. Pin **the same commit of Rune** as Lumen, or two of them are compiled in.
+- Messages follow Ghost's rules: lower-case, "can't", code in backticks.
+
+## 6. What Lumen may have to add
+
+Lumen is worked on in its own session. Ask for these there when a phase needs them, and add
+nothing to Lumen that is only for the editor.
+
+| What | For | When |
+|---|---|---|
+| A `Tilemap` that reads our format of a map, and draws only what is seen. Two examples carry one of their own today. | Maps. Useful without an editor. | Phase 3 |
+| Animations by name, from `hero.json`. | Sprites. Useful without an editor. | Phase 2 |
+| Starting again when a file changes, as `lumen --watch`. `Game::restart` is there. | Play. Useful with any editor. | Phase 1 |
+| A painter that draws into somebody else's device, and a way to stop a game that hangs. | The game inside the editor | Phase 5 |
+
+## 7. In which order
+
+Each phase ends with something that is useful on its own, and with a check.
+
+| Phase | What | Done when |
+|---|---|---|
+| **0. Try it** | A window on Rune with our `Kit`: sidebar, page, panel, both themes, and a field, a list and a menu in it. | Beside the error window it looks like the same app. It builds on macOS, Windows and Linux, and starts quickly. |
+| **1. A home for a game** | Open a folder, the files, the palette, new game, Play with its output, pictures and sounds shown, settings. | A game made in VS Code is nicer to run from here than from a terminal. |
+| **2. Sprites** | The sprite editor | The hero of a new example was drawn in it, and is in the game without a line changed. |
+| **3. Maps** | The map editor | The map of `60_rpg` is one of ours, is changed, is saved, and works in the game. |
+| **4. Sounds and code** | The generator, the wave view, the code editor | A small game is made from an empty folder without leaving the app. |
+| **5. Together** | The game inside the editor, and what the first games showed was missing | |
+
+Phase 0 is built: it opens a game, finds and shows its files, and zooms and moves its pictures.
+Lumen's cut-down JetBrains Mono stands in for the whole one until the code editor needs it.
+
+Sprites come before maps because a map needs tiles, and code comes late because everybody
+has an editor for it already.

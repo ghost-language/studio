@@ -1,0 +1,18 @@
+[package]
+name = "studio"
+description = "An app for making games with Lumen."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+rune.workspace = true
+rune-codecs.workspace = true
+rune-jpeg.workspace = true
+rune-kit.workspace = true
+studio-core = { path = "../studio-core" }
+
+[lints]
+workspace = true
