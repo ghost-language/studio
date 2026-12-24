@@ -11,7 +11,7 @@ use studio_core::sprite::{
 };
 
 use crate::camera::Camera;
-use crate::saving::{Aside, Bar};
+use crate::saving::{Upkeep, Work};
 
 /// A picture with more colours than this was not drawn with a palette.
 const MOST_COLORS: usize = 256;
@@ -180,6 +180,8 @@ impl Art {
     pub fn begin_typing(&mut self, key: &str, words: &str) {
         self.typing = Some(key.to_owned());
         self.words = TextEdit::new(words);
+        // What is typed takes the place of it.
+        self.words.set_selection(0, words.len());
     }
 
     /// Asks how an animation is called and played.
@@ -250,9 +252,33 @@ pub struct Editor {
     /// What the small window shows, which always plays.
     pub preview: Option<(Play, Pixels)>,
     preview_of: (u64, usize),
-    /// What is said over it, and what is known of the changes that aren't saved.
-    pub bar: Option<Bar>,
-    pub aside: Aside,
+    pub upkeep: Upkeep,
+}
+
+impl Work for Editor {
+    fn is_changed(&self) -> bool {
+        self.document.is_changed()
+    }
+
+    fn revision(&self) -> u64 {
+        self.document.revision()
+    }
+
+    fn is_busy(&self) -> bool {
+        self.document.is_busy()
+    }
+
+    fn bytes(&self) -> Result<Vec<u8>, String> {
+        self.file().write()
+    }
+
+    fn upkeep(&self) -> &Upkeep {
+        &self.upkeep
+    }
+
+    fn upkeep_mut(&mut self) -> &mut Upkeep {
+        &mut self.upkeep
+    }
 }
 
 impl Editor {
@@ -281,8 +307,7 @@ impl Editor {
             play: None,
             preview: None,
             preview_of: (0, 0),
-            bar: None,
-            aside: Aside::default(),
+            upkeep: Upkeep::default(),
         };
         editor.refresh(&Art::default());
         editor

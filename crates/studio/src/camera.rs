@@ -151,6 +151,13 @@ impl Camera {
         }
     }
 
+    /// Brings a place on what it looks at into the middle.
+    pub fn look_at(&mut self, at: [f32; 2]) {
+        let zoom = self.zoom();
+        let away = [0, 1].map(|side| (self.size[side] / 2.0 - at[side]) * zoom);
+        self.move_from(away, [0.0; 2]);
+    }
+
     /// Moves it.
     pub fn move_by(&mut self, by: [f32; 2]) {
         self.move_from(self.away, by);

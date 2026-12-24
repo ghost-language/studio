@@ -7,6 +7,8 @@ mod draw;
 mod history;
 mod model;
 mod patch;
+mod paths;
+mod set;
 mod text;
 mod tiled;
 mod tiles;
@@ -19,5 +21,7 @@ pub use model::{
     Turn,
 };
 pub use patch::{Sides, patch};
+pub use paths::{path_from, path_in};
+pub use set::TileDocument;
 pub use tiled::{from_tiled, is_tiled, name_of};
 pub use tiles::{Moving, TILES_ENDING, Terrain, TileSet};

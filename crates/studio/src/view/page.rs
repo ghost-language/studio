@@ -11,7 +11,7 @@ use rune_kit::{Button, ButtonVariant};
 
 use super::sidebar::{icon_of, name_of};
 use super::toolbar::TALL;
-use super::{EDGE, document, preview, sound, sprite, tabs};
+use super::{EDGE, document, map, preview, sound, sprite, tabs, tiles};
 use crate::commands::Command;
 use crate::files::{Content, Line};
 use crate::icons;
@@ -132,10 +132,26 @@ fn body(studio: &Studio, shown: &Shown, look: &Look, cx: &Cx<Studio>, layer: &mu
                 .on_scroll_offset(shown.hears_scroll())
                 .on_mount_any(shown.goes_back())
         }
-        Content::Text { lines, .. } => code(lines, shown.line, look)
-            .key(shown.key())
-            .on_scroll_offset(shown.hears_scroll())
-            .on_mount_any(shown.goes_back()),
+        Content::Text { lines, is_tiled, .. } => {
+            let code = code(lines, shown.line, look)
+                .key(shown.key())
+                .on_scroll_offset(shown.hears_scroll())
+                .on_mount_any(shown.goes_back());
+            if *is_tiled {
+                col()
+                    .w_full()
+                    .h_full()
+                    .child(sprite::offer(
+                        "This map was made with Tiled. Lumen can make one of its own of it.",
+                        Command::FromTiled,
+                        "Make it",
+                        look,
+                    ))
+                    .child(col().w_full().grow(1.0).min_h(0.0).child(code))
+            } else {
+                code
+            }
+        }
         Content::Picture { pixels, .. } => match &shown.camera {
             Some(camera) => {
                 let picture = preview::picture(pixels, camera, look);
@@ -145,6 +161,14 @@ fn body(studio: &Studio, shown: &Shown, look: &Look, cx: &Cx<Studio>, layer: &mu
         },
         Content::Sprite(editor) => match &shown.camera {
             Some(camera) => sprite::page(studio, editor, camera, look, cx, layer),
+            None => el(),
+        },
+        Content::Map(editor) => match &shown.camera {
+            Some(camera) => map::page(studio, editor, camera, look, cx, layer),
+            None => el(),
+        },
+        Content::Tiles(editor) => match &shown.camera {
+            Some(camera) => tiles::page(studio, editor, camera, look, cx),
             None => el(),
         },
         Content::Sound(sound) => sound::page(sound, look, cx).key(opened.file.path.clone()),

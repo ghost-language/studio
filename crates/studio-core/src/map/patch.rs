@@ -46,6 +46,11 @@ impl Sides {
         Sides(bits.fold(0, |all, (at, _)| all | 1 << at))
     }
 
+    /// On how many sides it goes on.
+    pub fn count(self) -> u32 {
+        self.0.count_ones()
+    }
+
     /// Whether it goes on to a side, which is -1, 0 or 1 across and down.
     pub fn has(self, to: [i32; 2]) -> bool {
         SIDES.iter().position(|it| it.1 == to).is_some_and(|at| self.0 >> at & 1 == 1)

@@ -1,4 +1,4 @@
-//! How sprites are kept: when they are saved, when they were changed elsewhere, and what is put
+//! How what is made here is kept: when it is saved, when it was changed elsewhere, and what is put
 //! aside so that nothing is lost when the app ends by itself.
 
 use std::fs;
@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use rune::Tx;
+use studio_core::map::{Map, MapDocument, TileDocument, TileSet};
 use studio_core::sprite::{ENDING, Sprite, SpriteFile, png};
 use studio_core::{File, Kind, write_file};
 
@@ -17,7 +18,29 @@ use crate::tabs::Shown;
 /// How long something is only in the window before it is put aside.
 const SOON: Duration = Duration::from_secs(4);
 
-/// What is said over a sprite, with what can be done about it.
+/// Something that is worked on: a sprite, a map or what is known of a sheet's tiles.
+pub trait Work {
+    /// Whether something was done since it was saved.
+    fn is_changed(&self) -> bool;
+    /// Counts up with each change.
+    fn revision(&self) -> u64;
+    /// Whether the pointer is in the middle of something.
+    fn is_busy(&self) -> bool;
+    /// Its whole file, as it is now.
+    fn bytes(&self) -> Result<Vec<u8>, String>;
+    /// What is said over it, and what is known of the changes that aren't saved.
+    fn upkeep(&self) -> &Upkeep;
+    fn upkeep_mut(&mut self) -> &mut Upkeep;
+}
+
+/// What the app keeps of something that is worked on.
+#[derive(Debug, Default)]
+pub struct Upkeep {
+    pub bar: Option<Bar>,
+    pub aside: Aside,
+}
+
+/// What is said over it, with what can be done about it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Bar {
     /// It has changes from last time that were never saved.
@@ -40,6 +63,27 @@ pub struct Aside {
     is_there: bool,
 }
 
+impl Content {
+    /// It as something that is worked on, if it is.
+    pub fn work(&self) -> Option<&dyn Work> {
+        match self {
+            Content::Sprite(it) => Some(&**it),
+            Content::Map(it) => Some(&**it),
+            Content::Tiles(it) => Some(&**it),
+            _ => None,
+        }
+    }
+
+    pub fn work_mut(&mut self) -> Option<&mut dyn Work> {
+        match self {
+            Content::Sprite(it) => Some(&mut **it),
+            Content::Map(it) => Some(&mut **it),
+            Content::Tiles(it) => Some(&mut **it),
+            _ => None,
+        }
+    }
+}
+
 /// A name in a folder that nothing has yet: `hero.sprite`, or `hero-2.sprite`.
 fn free_name(folder: &Path, stem: &str) -> String {
     let name = |at: u32| match at {
@@ -56,8 +100,18 @@ fn export_of(file: &SpriteFile) -> Option<&str> {
     (is_ours && name.to_ascii_lowercase().ends_with(".png")).then_some(name)
 }
 
+/// Why nothing can have a name, wherever it is.
+pub fn why_no_name(name: &str) -> Option<String> {
+    if name.is_empty() {
+        return Some("It needs a name.".to_owned());
+    }
+    let is_odd =
+        name.starts_with('.') || name.contains(['/', '\\', ':', '*', '?', '"', '<', '>', '|']);
+    is_odd.then(|| "A name can't have a sign such as `/` in it.".to_owned())
+}
+
 /// What a file is after it was written.
-fn file_at(folder: &Path, path: &str) -> File {
+pub fn file_at(folder: &Path, path: &str) -> File {
     let about = fs::metadata(folder.join(path)).ok();
     File {
         path: path.to_owned(),
@@ -95,30 +149,56 @@ fn write(folder: &Path, path: &str, editor: &mut Editor) -> Result<String, Strin
 }
 
 impl Studio {
-    /// Whether the sprite that is seen has changes that aren't saved.
-    pub fn is_changed(&self) -> bool {
-        self.sprite().is_some_and(|it| it.document.is_changed())
+    /// What is worked on now, whatever it is.
+    pub fn work(&self) -> Option<&dyn Work> {
+        self.opened()?.content.work()
     }
 
-    /// Saves the sprite that is seen.
+    /// Whether what is seen has changes that aren't saved.
+    pub fn is_changed(&self) -> bool {
+        self.work().is_some_and(Work::is_changed)
+    }
+
+    /// Saves what is seen.
     pub fn save_shown(&mut self) {
         let path = self.shown_path().to_owned();
         self.save(&path);
     }
 
-    /// Saves a sprite that is open. Answers whether it is saved now.
+    /// Saves something that is open. Answers whether it is saved now.
     pub fn save(&mut self, path: &str) -> bool {
         let Some(folder) = self.project.as_ref().map(|it| it.folder.clone()) else { return false };
         let art = &self.art;
         let Some(shown) = self.tabs.find_mut(path) else { return false };
-        let Content::Sprite(editor) = &mut shown.opened.content else { return false };
-        editor.document.settle();
-        match write(&folder, path, editor) {
+        let place = folder.join(path);
+        let put = |text: String| {
+            let written = write_file(&place, text.as_bytes());
+            written.map_err(|why| format!("can't write `{path}`: {why}"))
+        };
+        let written = match &mut shown.opened.content {
+            Content::Sprite(editor) => {
+                editor.document.settle();
+                write(&folder, path, editor).inspect(|_| {
+                    editor.document.set_saved();
+                    editor.refresh(art);
+                })
+            }
+            Content::Map(editor) => {
+                editor.document.settle();
+                let written = put(editor.document.map().write());
+                written.map(|()| editor.document.set_saved(true)).map(|()| path.to_owned())
+            }
+            Content::Tiles(editor) => {
+                editor.document.settle();
+                let written = put(editor.document.set().write());
+                written.map(|()| editor.document.set_saved(true)).map(|()| path.to_owned())
+            }
+            _ => return false,
+        };
+        match written {
             Ok(now) => {
-                editor.document.set_saved();
-                editor.bar = None;
-                editor.refresh(art);
-                let gone = std::mem::take(&mut editor.aside);
+                let upkeep = shown.opened.content.work_mut().map(Work::upkeep_mut);
+                let gone = upkeep.map(std::mem::take).unwrap_or_default().aside;
                 shown.opened.file = file_at(&folder, &now);
                 self.art.note = None;
                 self.art.said = (now != path).then(|| {
@@ -142,7 +222,7 @@ impl Studio {
 
     // What was changed elsewhere.
 
-    /// Reads the sprite that is seen again, and lets go of what was done to it.
+    /// Reads what is seen again, and lets go of what was done to it.
     pub fn use_theirs(&mut self) {
         let path = self.shown_path().to_owned();
         self.forget_aside(&path);
@@ -155,16 +235,19 @@ impl Studio {
         self.turn_to_shown();
     }
 
-    /// Goes on with the sprite as it is here.
+    /// Goes on with it as it is here.
     pub fn keep_mine(&mut self) {
-        if let Some(editor) = self.sprite_mut() {
-            editor.bar = None;
+        let work = self.tabs.shown_mut().and_then(|it| it.opened.content.work_mut());
+        if let Some(work) = work {
+            work.upkeep_mut().bar = None;
         }
     }
 
     /// Opens the sprite that writes the picture that is seen.
     pub fn open_maker(&mut self) {
-        let Some(Bar::MadeBy(path)) = self.sprite().and_then(|it| it.bar.clone()) else { return };
+        let Some(Bar::MadeBy(path)) = self.work().and_then(|it| it.upkeep().bar.clone()) else {
+            return;
+        };
         let files = self.project.iter().flat_map(|it| &it.files);
         if let Some(file) = files.into_iter().find(|it| it.path == path).cloned() {
             self.open_file(&file);
@@ -222,7 +305,12 @@ impl Studio {
             (sum ^ u64::from(it)).wrapping_mul(0x0100_0000_01b3)
         });
         let name = whole.file_stem()?.to_string_lossy().into_owned();
-        Some(folder.join(format!("{name}-{sum:016x}.{ENDING}")))
+        // A picture has layers as soon as somebody has drawn some.
+        let ending = match Kind::of(path) {
+            Kind::Picture => ENDING,
+            _ => path.rsplit_once('.')?.1,
+        };
+        Some(folder.join(format!("{name}-{sum:016x}.{ending}")))
     }
 
     fn forget_aside(&self, path: &str) {
@@ -232,23 +320,24 @@ impl Studio {
         }
     }
 
-    /// Puts the changes of the sprite that is seen aside, some time after they were made.
+    /// Puts the changes of what is seen aside, some time after they were made.
     pub fn look_after(&mut self, tx: &mut Tx) {
         let path = self.shown_path().to_owned();
-        let Some(editor) = self.sprite_mut() else { return };
-        if !editor.document.is_changed() {
+        let work = self.tabs.shown_mut().and_then(|it| it.opened.content.work_mut());
+        let Some(work) = work else { return };
+        if !work.is_changed() {
             // It is again as it was saved.
-            if std::mem::take(&mut editor.aside).is_there {
+            if std::mem::take(&mut work.upkeep_mut().aside).is_there {
                 self.forget_aside(&path);
             }
             return;
         }
-        if editor.aside.revision == editor.document.revision() {
+        if work.upkeep().aside.revision == work.revision() {
             return;
         }
         let now = Instant::now();
-        let due = *editor.aside.due.get_or_insert(now + SOON);
-        if now < due || editor.document.is_busy() {
+        let due = *work.upkeep_mut().aside.due.get_or_insert(now + SOON);
+        if now < due || work.is_busy() {
             return tx
                 .wake_after(due.saturating_duration_since(now).max(Duration::from_millis(200)));
         }
@@ -264,41 +353,38 @@ impl Studio {
 
     fn put_aside(&mut self, path: &str) {
         let Some(place) = self.aside_of(path) else { return };
-        let Some(Content::Sprite(editor)) =
-            self.tabs.find_mut(path).map(|it| &mut it.opened.content)
-        else {
-            return;
-        };
-        let revision = editor.document.revision();
-        let written = editor.file().write().and_then(|bytes| {
+        let shown = self.tabs.find_mut(path);
+        let Some(work) = shown.and_then(|it| it.opened.content.work_mut()) else { return };
+        let written = work.bytes().and_then(|bytes| {
             let made = place.parent().map_or(Ok(()), fs::create_dir_all);
             made.and_then(|()| write_file(&place, &bytes)).map_err(|why| why.to_string())
         });
-        editor.aside = Aside { revision, due: None, is_there: written.is_ok() };
+        let revision = work.revision();
+        work.upkeep_mut().aside = Aside { revision, due: None, is_there: written.is_ok() };
     }
 
     /// Opens a file, with what was done to it and never saved.
     pub fn read_file(&self, file: &File) -> Option<Shown> {
         let project = self.project.as_ref()?;
         let mut opened = files::open(project, file);
-        if let Content::Sprite(editor) = &mut opened.content {
-            let aside = self.aside_of(&file.path);
-            let is_older = || {
-                let when = fs::metadata(aside.as_ref()?).ok()?.modified().ok()?;
-                Some(when < file.changed?)
-            };
-            let kept = aside.as_ref().and_then(|it| fs::read(it).ok());
-            if let Some(kept) = kept.and_then(|it| SpriteFile::read(&it).ok()) {
-                let mut found = Editor::of_file(kept);
-                found.is_picture = editor.is_picture;
-                found.document.set_unsaved();
-                found.bar = Some(if is_older() == Some(true) { Bar::Clash } else { Bar::Found });
-                found.aside.is_there = true;
-                found.aside.revision = found.document.revision();
-                **editor = found;
-            } else if editor.is_picture {
-                editor.bar = made_by(&project.folder, file).map(Bar::MadeBy);
-            }
+        let aside = self.aside_of(&file.path);
+        let kept = aside.as_ref().filter(|_| opened.content.work().is_some());
+        let kept = kept.and_then(|it| fs::read(it).ok());
+        let is_older = || {
+            let when = fs::metadata(aside.as_ref()?).ok()?.modified().ok()?;
+            Some(when < file.changed?)
+        };
+        if kept.is_some_and(|it| go_on_with(&mut opened.content, &it))
+            && let Some(work) = opened.content.work_mut()
+        {
+            let revision = work.revision();
+            let bar = if is_older() == Some(true) { Bar::Clash } else { Bar::Found };
+            let aside = Aside { revision, due: None, is_there: true };
+            *work.upkeep_mut() = Upkeep { bar: Some(bar), aside };
+        } else if let Content::Sprite(editor) = &mut opened.content
+            && editor.is_picture
+        {
+            editor.upkeep.bar = made_by(&project.folder, file).map(Bar::MadeBy);
         }
         Some(Shown::new(opened))
     }
@@ -328,11 +414,8 @@ impl Studio {
     pub fn why_no_sprite(&self) -> Option<String> {
         let name = self.typed.text.trim();
         let project = self.project.as_ref()?;
-        if name.is_empty() {
-            return Some("It needs a name.".to_owned());
-        }
-        if name.starts_with('.') || name.contains(['/', '\\', ':', '*', '?', '"', '<', '>', '|']) {
-            return Some("A name can't have a sign such as `/` in it.".to_owned());
+        if let Some(why) = why_no_name(name) {
+            return Some(why);
         }
         let folder = project.folder.join(self.sprites_folder());
         let is_there = |ending: &str| folder.join(format!("{name}.{ending}")).exists();
@@ -381,6 +464,33 @@ impl Studio {
             editor.document.set_unsaved();
         });
     }
+}
+
+/// Puts what was put aside in the place of what was read. Says whether that can be read.
+fn go_on_with(content: &mut Content, kept: &[u8]) -> bool {
+    let text = || std::str::from_utf8(kept).ok();
+    match content {
+        Content::Sprite(editor) => {
+            let Ok(file) = SpriteFile::read(kept) else { return false };
+            let is_picture = editor.is_picture;
+            **editor = Editor::of_file(file);
+            editor.is_picture = is_picture;
+            editor.document.set_unsaved();
+        }
+        Content::Map(editor) => {
+            let Some(map) = text().and_then(|it| Map::read(it).ok()) else { return false };
+            editor.document = MapDocument::new(map);
+            editor.document.set_saved(false);
+            editor.read_sheets();
+        }
+        Content::Tiles(editor) => {
+            let Some(set) = text().and_then(|it| TileSet::read(it).ok()) else { return false };
+            editor.document = TileDocument::new(set);
+            editor.document.set_saved(false);
+        }
+        _ => return false,
+    }
+    true
 }
 
 /// The sprite beside a picture that writes it.

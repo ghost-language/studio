@@ -11,6 +11,8 @@ mod files;
 mod fonts;
 mod icons;
 mod live;
+mod map_act;
+mod maps;
 mod parts;
 mod pictures;
 mod saving;
@@ -21,6 +23,7 @@ mod tabs;
 #[cfg(test)]
 mod tests;
 mod theme;
+mod tiles;
 mod view;
 
 use rune::{App, AppSpec, Chrome};

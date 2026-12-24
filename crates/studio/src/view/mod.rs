@@ -1,8 +1,12 @@
 //! What is in the window.
 
 mod document;
+mod field;
 mod game;
+mod map;
+mod marks;
 mod new_game;
+mod new_map;
 mod new_sprite;
 pub mod output;
 mod page;
@@ -15,6 +19,7 @@ mod sidebar;
 mod sound;
 mod sprite;
 mod tabs;
+mod tiles;
 mod toolbar;
 
 use rune::{Color, Cx, El, Key, KeyEvent, col, el};
@@ -88,6 +93,7 @@ pub fn window(studio: &Studio, cx: &mut Cx<Studio>) -> El {
     match studio.over {
         Some(Over::Palette) => palette::palette(studio, &look, &mut layer),
         Some(Over::NewGame) => new_game::new_game(studio, &look, &mut layer),
+        Some(Over::NewMap) => new_map::new_map(studio, &look, &mut layer),
         Some(Over::NewSprite) => new_sprite::new_sprite(studio, &look, &mut layer),
         Some(Over::Settings) => settings::settings(studio, &look, &mut layer),
         None => {}

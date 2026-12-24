@@ -1,0 +1,326 @@
+//! Makes maps and marks tiles in a window.
+
+use studio_core::map::{Collision, Content as Tiles, Map, MapTool, MapValue, TileSet};
+use studio_core::sprite::Area;
+
+use super::*;
+use crate::map_act::{self, MapAct};
+use crate::tiles::Mark;
+
+/// A game with a sheet of eight tiles, four beside each other.
+fn game(name: &str) -> Game {
+    let game = Game::new(name);
+    let pixel = |x: u32, y: u32| [(x / 16 * 60) as u8, (y / 16 * 200) as u8, 90, 255];
+    let pixels: Vec<u8> = (0..32).flat_map(|y| (0..64).flat_map(move |x| pixel(x, y))).collect();
+    let picture = png::encode_rgba8(64, 32, &pixels).unwrap();
+    fs::write(game.0.join("resources/land.png"), picture).unwrap();
+    fs::remove_file(game.0.join("resources/hero.png")).unwrap();
+    game
+}
+
+fn window_of(game: &Game) -> Runtime<Studio> {
+    let settings = game.0.join(".settings/settings");
+    let mut window = window_with(Settings::default(), Some(settings), Some(game));
+    window.frame(1.0 / 60.0);
+    window
+}
+
+fn letters(window: &mut Runtime<Studio>, words: &str) {
+    words.chars().for_each(|it| type_key(window, Key::Text(it.to_string())));
+}
+
+/// Makes a map of 10 by 8 tiles through the dialog.
+fn with_map(game: &Game) -> Runtime<Studio> {
+    let mut window = window_of(game);
+    window.update(|studio, tx| Command::NewMap.run(studio, tx));
+    settle(&mut window);
+    window.update(|studio, _| studio.map_art.new.size = [10, 8]);
+    letters(&mut window, "town");
+    press(&mut window, "Make it");
+    assert_eq!(opened(&window), "resources/town.map");
+    window
+}
+
+/// Where something is in the window, in pixels of what is on the canvas.
+fn place(window: &Runtime<Studio>, at: [f32; 2]) -> (f32, f32) {
+    let name = if window.state.map().is_some() { "The map" } else { "The tiles" };
+    let [x, y, ..] = window.find_by_role("image", name).unwrap().rect;
+    let ([left, top, ..], zoom) = (camera(window).place(), camera(window).zoom());
+    (x + left + at[0] * zoom, y + top + at[1] * zoom)
+}
+
+fn pull(window: &mut Runtime<Studio>, from: [f32; 2], to: [f32; 2]) {
+    let (from, to) = (place(window, from), place(window, to));
+    pull_at(window, from, to);
+}
+
+fn pull_at(window: &mut Runtime<Studio>, (x, y): (f32, f32), (to_x, to_y): (f32, f32)) {
+    window.pointer_down(x, y);
+    settle(window);
+    window.pointer_move((x + to_x) / 2.0, (y + to_y) / 2.0);
+    window.pointer_move(to_x, to_y);
+    settle(window);
+    window.pointer_up(to_x, to_y);
+    settle(window);
+}
+
+/// Pulls from the middle of one tile to that of another.
+fn tiles(window: &mut Runtime<Studio>, from: [i32; 2], to: [i32; 2]) {
+    let middle = |it: [i32; 2]| it.map(|it| it as f32 * 16.0 + 8.0);
+    pull(window, middle(from), middle(to));
+}
+
+/// Takes a block of tiles from the sheet under the map.
+fn take(window: &mut Runtime<Studio>, from: [i32; 2], to: [i32; 2]) {
+    let [x, y, ..] = window.find_by_role("image", "The tiles").unwrap().rect;
+    let zoom = window.state.map_art.zoom;
+    let middle = |it: [i32; 2]| {
+        let [across, down] = it.map(|it| (it as f32 * 16.0 + 8.0) * zoom);
+        (x + across, y + down)
+    };
+    pull_at(window, middle(from), middle(to));
+}
+
+fn map(game: &Game) -> Map {
+    Map::read(&fs::read_to_string(game.0.join("resources/town.map")).unwrap()).unwrap()
+}
+
+fn set(game: &Game) -> TileSet {
+    TileSet::read(&fs::read_to_string(game.0.join("resources/land.tiles")).unwrap()).unwrap()
+}
+
+fn open(window: &mut Runtime<Studio>, path: &str) {
+    window.update(|studio, _| {
+        let files = studio.project.iter().flat_map(|it| &it.files);
+        let file = files.into_iter().find(|it| it.path == path).cloned().unwrap();
+        studio.open_file(&file);
+    });
+    settle(window);
+}
+
+#[test]
+fn a_map_is_made_and_drawn_on() {
+    let game = game("map");
+    let mut window = with_map(&game);
+    let names: Vec<_> = map(&game).layers.iter().map(|it| it.name.clone()).collect();
+    assert_eq!(names, ["Ground", "Above", "Objects"]);
+    assert_eq!(set(&game).picture, "land.png", "the sheet was made of the picture");
+
+    // A block of tiles is stamped, and a line of it erased.
+    take(&mut window, [1, 0], [2, 1]);
+    let stamp = &window.state.map_art.tools.stamp;
+    assert_eq!([stamp.w, stamp.h], [2, 2]);
+    tiles(&mut window, [3, 2], [3, 2]);
+    type_key(&mut window, Key::Text("e".to_owned()));
+    tiles(&mut window, [3, 2], [3, 2]);
+    assert!(window.state.is_changed());
+    type_key(&mut window, Key::Command('s'));
+    assert!(!window.state.is_changed());
+    let on_disk = map(&game);
+    let row = |y| [3, 4].map(|x| on_disk.layers[0].cell([x, y]).tile());
+    assert_eq!([row(2), row(3)], [[None, Some(2)], [Some(5), Some(6)]]);
+
+    // It goes back a step at a time.
+    type_key(&mut window, Key::Command('z'));
+    let tile = |window: &Runtime<Studio>| window.state.map().unwrap().map().layers[0].cell([3, 2]);
+    assert_eq!(tile(&window).tile(), Some(1));
+
+    // The whole of it is chosen and copied, and what was copied is the brush.
+    type_key(&mut window, Key::Command('a'));
+    type_key(&mut window, Key::Command('c'));
+    type_key(&mut window, Key::Command('v'));
+    assert_eq!(window.state.map_art.tools.tool, MapTool::Stamp);
+    assert_eq!(window.state.map_art.tools.stamp.w, 10);
+}
+
+#[test]
+fn a_tool_goes_to_a_layer_it_can_be_used_on() {
+    let game = game("map-layers");
+    let mut window = with_map(&game);
+    let layer = |window: &Runtime<Studio>| window.state.map().unwrap().document.layer();
+    type_key(&mut window, Key::Text("o".to_owned()));
+    assert_eq!(layer(&window), 2);
+    type_key(&mut window, Key::Text("b".to_owned()));
+    assert_eq!(layer(&window), 1);
+
+    // One that can't be drawn on says so.
+    window.update(|studio, tx| MapAct::HideLayer.run(studio, tx));
+    settle(&mut window);
+    tiles(&mut window, [1, 1], [1, 1]);
+    assert_eq!(window.state.art.note.as_deref(), Some("`Above` is hidden"));
+    assert!(window.find("note").is_some());
+
+    press_twice(&mut window, "map-layer 0");
+    letters(&mut window, "Sea");
+    type_key(&mut window, Key::Enter);
+    let map = window.state.map().unwrap().map();
+    assert_eq!(map.layers[0].name, "Sea");
+    type_key(&mut window, Key::Text("e".to_owned()));
+    assert_eq!(window.state.map_art.tools.tool, MapTool::Eraser, "the keys are the map's again");
+}
+
+#[test]
+fn an_object_is_put_down_and_described() {
+    let game = game("map-objects");
+    let mut window = with_map(&game);
+    type_key(&mut window, Key::Text("o".to_owned()));
+    tiles(&mut window, [2, 1], [4, 2]);
+    let object =
+        |window: &Runtime<Studio>| window.state.map().unwrap().document.at_object().cloned();
+    let area = object(&window).unwrap().area();
+    assert_eq!(area, Area::new(32, 16, 48, 32), "it fits the tiles");
+
+    press(&mut window, "object-name");
+    letters(&mut window, "door");
+    type_key(&mut window, Key::Enter);
+    press(&mut window, "add-value");
+    press(&mut window, "object-value 0");
+    letters(&mut window, "inn.map");
+    // Pressing somewhere else ends it too.
+    press(&mut window, "object-kind");
+    let it = object(&window).unwrap();
+    assert_eq!(it.name, "door");
+    assert_eq!(it.values, [("value".to_owned(), MapValue::Text("inn.map".to_owned()))]);
+    type_key(&mut window, Key::Escape);
+
+    // The arrows move it.
+    window.update(|studio, _| studio.art.typing = None);
+    type_key(&mut window, Key::Right);
+    assert!(object(&window).unwrap().at[0] > 32);
+    type_key(&mut window, Key::Delete);
+    assert_eq!(object(&window), None);
+}
+
+#[test]
+fn what_is_known_of_tiles_is_marked_and_the_map_has_it() {
+    let game = game("map-tiles");
+    let mut window = with_map(&game);
+    take(&mut window, [3, 1], [3, 1]);
+    tiles(&mut window, [5, 5], [5, 5]);
+    let is_solid = |window: &Runtime<Studio>| {
+        let editor = window.state.map().unwrap();
+        editor.map().is_solid(&editor.sheets, [5, 5])
+    };
+    assert!(!is_solid(&window));
+
+    press(&mut window, "open-tiles");
+    assert_eq!(opened(&window), "resources/land.tiles");
+    tiles(&mut window, [2, 1], [3, 1]);
+    type_key(&mut window, Key::Command('s'));
+    assert_eq!(set(&game).solid.into_iter().collect::<Vec<_>>(), [6, 7]);
+    open(&mut window, "resources/town.map");
+    assert!(is_solid(&window), "the map has seen it");
+
+    // A terrain from a block, and what it is drawn with on the map.
+    open(&mut window, "resources/land.tiles");
+    type_key(&mut window, Key::Text("2".to_owned()));
+    assert_eq!(window.state.map_art.mark, Mark::Terrain);
+    tiles(&mut window, [0, 0], [1, 1]);
+    type_key(&mut window, Key::Text("3".to_owned()));
+    tiles(&mut window, [2, 0], [3, 0]);
+    type_key(&mut window, Key::Text("4".to_owned()));
+    tiles(&mut window, [0, 1], [0, 1]);
+    press(&mut window, "add-value");
+    type_key(&mut window, Key::Command('s'));
+    let set = set(&game);
+    assert_eq!(set.terrains[0].tiles.keys().copied().collect::<Vec<_>>(), [0, 1, 4, 5]);
+    assert_eq!(set.moving[&2].frames, [2, 3]);
+    assert_eq!(set.values[&4], [("value".to_owned(), MapValue::Number(0.0))]);
+
+    open(&mut window, "resources/town.map");
+    press(&mut window, "terrain 0");
+    assert_eq!(window.state.map_art.tools.terrain, Some(0));
+    tiles(&mut window, [1, 1], [2, 1]);
+    let document = &window.state.map().unwrap().document;
+    assert!(document.at_layer().is_some_and(|it| !it.cell([2, 1]).is_empty()));
+}
+
+#[test]
+fn a_map_that_is_not_saved_is_there_again() {
+    let game = game("map-aside");
+    let mut first = with_map(&game);
+    tiles(&mut first, [1, 1], [1, 1]);
+    first.update(|studio, _| studio.close());
+    drop(first);
+
+    let mut window = window_of(&game);
+    open(&mut window, "resources/town.map");
+    assert!(window.state.is_changed() && window.find("bar").is_some());
+    assert_eq!(window.state.map().unwrap().map().layers[0].cell([1, 1]).tile(), Some(0));
+    press(&mut window, "Go back to the file");
+    assert!(window.state.map().unwrap().map().layers[0].cell([1, 1]).is_empty());
+}
+
+#[test]
+fn a_map_of_tiled_becomes_one_of_ours() {
+    let game = game("map-tiled");
+    let text = r#"{ "tiledversion": "1.10", "orientation": "orthogonal", "infinite": false,
+        "width": 2, "height": 1, "tilewidth": 16, "tileheight": 16,
+        "tilesets": [{ "firstgid": 1, "image": "land.png", "tilewidth": 16, "tileheight": 16 }],
+        "layers": [{ "type": "tilelayer", "name": "ground", "data": [3, 0] }] }"#;
+    fs::write(game.0.join("resources/old.tmj"), text).unwrap();
+    let mut window = window_of(&game);
+    open(&mut window, "resources/old.tmj");
+    press(&mut window, "offer-done");
+    assert_eq!(opened(&window), "resources/old.map");
+    let editor = window.state.map().unwrap();
+    assert_eq!(editor.map().layers[0].cell([0, 0]).tile(), Some(2));
+    assert!(editor.sheet().unwrap().1.is_ok(), "its sheet is there too");
+    assert!(game.0.join("resources/old.tmj").exists());
+}
+
+#[test]
+fn a_layer_says_what_is_in_the_way() {
+    let game = game("map-way");
+    let mut window = with_map(&game);
+    tiles(&mut window, [4, 4], [4, 4]);
+    press(&mut window, "collision");
+    let name = Collision::All.title();
+    let [x, y, w, h] = window.find_by_role("menuitemcheckbox", name).unwrap().rect;
+    window.pointer_down(x + w / 2.0, y + h / 2.0);
+    window.pointer_up(x + w / 2.0, y + h / 2.0);
+    settle(&mut window);
+    let map = window.state.map().unwrap().map();
+    let is_all = matches!(map.layers[0].content, Tiles::Tiles { collision: Collision::All, .. });
+    assert!(is_all);
+    type_key(&mut window, Key::Command('z'));
+    press(&mut window, "new-layer");
+    choose(&mut window, "land.tiles");
+    assert_eq!(window.state.map().unwrap().document.at_layer().unwrap().name, "Layer");
+}
+
+/// Everything that can be done is done, with something of each kind there, and can be undone.
+#[test]
+fn everything_in_the_list_can_be_done_to_a_map() {
+    let game = game("map-all");
+    let mut window = with_map(&game);
+    tiles(&mut window, [2, 2], [6, 2]);
+    let was = window.state.map().unwrap().map().write();
+    for act in map_act::ALL.iter().map(|it| it.0) {
+        if matches!(act, MapAct::Export | MapAct::OpenTiles) {
+            continue;
+        }
+        for is_object in [false, true] {
+            window.update(|studio, tx| {
+                studio.change_map(|it| {
+                    it.editor.document.go_to_layer(if is_object { 2 } else { 0 });
+                    it.editor.document.choose_all();
+                });
+                act.run(studio, tx);
+                assert_eq!(studio.art.note, None, "{act:?}");
+                studio.change_map(map_act::resize);
+            });
+            settle(&mut window);
+            window.update(|studio, _| {
+                let document = &mut studio.map_mut().unwrap().document;
+                while document.map().write() != was && document.can_undo().is_some() {
+                    document.go(true);
+                }
+                while document.map().write() != was && document.can_redo().is_some() {
+                    document.go(false);
+                }
+                assert_eq!(document.map().write(), was, "{act:?}");
+            });
+        }
+    }
+}

@@ -64,6 +64,12 @@ impl Studio {
     /// Goes on with what moves by itself on the canvas.
     pub fn go_on(&mut self, tx: &mut Tx) -> bool {
         self.look_after(tx);
+        if self.map().is_some() {
+            return self.go_on_with_map(tx);
+        }
+        if self.tiles().is_some() {
+            return self.go_on_with_tiles(tx);
+        }
         let Some((editor, art, _)) = self.at_work() else { return false };
         let before = editor.document.revision();
         let mut soon = editor.go_on(art);
@@ -181,7 +187,7 @@ impl Studio {
     }
 
     /// Asks where something is to go, and writes it there.
-    fn export(&mut self, bytes: Result<Vec<u8>, String>, ending: &str, tx: &mut Tx) {
+    pub fn export(&mut self, bytes: Result<Vec<u8>, String>, ending: &str, tx: &mut Tx) {
         let bytes = match bytes {
             Ok(bytes) => bytes,
             Err(why) => return self.art.note = Some(format!("can't export it: {why}")),

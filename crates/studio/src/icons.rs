@@ -39,14 +39,15 @@ icons! {
     DATA = "file-braces";
     DELETE = "trash-2";
     DOWN = "arrow-down";
+    EDIT_TILES = "layout-dashboard";
     ENTER = "corner-down-left";
     EYE = "eye";
     EYE_OFF = "eye-off";
     FILE = "file";
     FIRST = "skip-back";
     FIT = "maximize";
-    FLIP_ACROSS = "flip-horizontal-2";
-    FLIP_DOWN = "flip-vertical-2";
+    FLIP_ACROSS = "flip-vertical-2";
+    FLIP_DOWN = "flip-horizontal-2";
     FOLDER = "folder";
     FOLDER_OPEN = "folder-open";
     FONT = "type";
@@ -68,6 +69,7 @@ icons! {
     LOCK_OPEN = "lock-open";
     LOGO = "sun";
     LOOP = "repeat";
+    MAP = "map";
     MERGE = "arrow-down-to-line";
     MINUS = "minus";
     MIRROR = "flip-horizontal";
@@ -75,6 +77,8 @@ icons! {
     MORE = "ellipsis";
     MOVE = "move";
     NEW = "circle-plus";
+    OBJECT = "map-pin";
+    OBJECTS = "shapes";
     ONION = "layers-2";
     OPEN_OUTSIDE = "external-link";
     OUTPUT = "terminal";
@@ -89,6 +93,7 @@ icons! {
     PLUS = "plus";
     POLYGON = "pentagon";
     PREVIEW = "picture-in-picture-2";
+    RANDOM = "dices";
     RECTANGLE = "rectangle-horizontal";
     REDO = "redo-2";
     RELOADED = "refresh-cw";
@@ -106,9 +111,11 @@ icons! {
     SIDE_BOTTOM = "panel-bottom";
     SIDE_LEFT = "panel-left";
     SIDE_RIGHT = "panel-right";
+    SOLID = "brick-wall";
     SOUND = "audio-lines";
     SOURCE = "code";
     SPRAY = "spray-can";
+    STAMP = "stamp";
     STEP_BACK = "step-back";
     STEP_ON = "step-forward";
     STOP = "square";

@@ -15,6 +15,7 @@ use studio_core::sprite::Rgba;
 use crate::act::Act;
 use crate::art::{Editor, Popup};
 use crate::camera::Camera;
+use crate::commands::Command;
 use crate::icons;
 use crate::parts::line;
 use crate::saving::Bar;
@@ -24,7 +25,7 @@ use crate::theme::*;
 /// The least room that the canvas needs. The timeline makes way for it.
 const LEAST: f32 = 180.0;
 /// How tall what stands in a band is.
-const FIELD: f32 = 24.0;
+pub const FIELD: f32 = 24.0;
 
 pub fn page(
     studio: &Studio,
@@ -48,7 +49,7 @@ pub fn page(
         .key("sprite")
         .w_full()
         .h_full()
-        .children(editor.bar.as_ref().map(|it| bar(it, look)))
+        .children(editor.upkeep.bar.as_ref().map(|it| bar(it, look)))
         .child(options::options(studio, editor, look, layer))
         .child(
             row()
@@ -66,7 +67,7 @@ pub fn page(
 }
 
 /// What is to be known about the file, and what can be done about it.
-fn bar(bar: &Bar, look: &Look) -> El {
+pub fn bar(bar: &Bar, look: &Look) -> El {
     let (words, tint) = match bar {
         Bar::Found => {
             ("Your changes from last time are still here. They aren't saved yet.", look.blue)
@@ -115,6 +116,36 @@ fn bar(bar: &Bar, look: &Look) -> El {
         .fill(tint.back)
         .child(line(words, SMALL, tint.ink).grow(1.0))
         .children(buttons)
+}
+
+/// Something that can be done with a file, over it.
+pub fn offer(words: &str, command: Command, name: &'static str, look: &Look) -> El {
+    let tint = look.blue;
+    let button = row()
+        .key("offer-done")
+        .role("button")
+        .label(name)
+        .h(22.0)
+        .px(9.0)
+        .items_center()
+        .radius(6.0)
+        .border(1.0, tint.ink.alpha(0.35))
+        .hover(tint.ink.alpha(0.12))
+        .focusable(true)
+        .child(text(name).font(SMALL).color(tint.ink))
+        .on_press(move |studio: &mut Studio, tx: &mut Tx| command.run(studio, tx));
+    row()
+        .key("offer")
+        .role("status")
+        .w_full()
+        .min_h(34.0)
+        .pl(12.0)
+        .pr(6.0)
+        .gap(6.0)
+        .items_center()
+        .fill(tint.back)
+        .child(line(words, SMALL, tint.ink).grow(1.0))
+        .child(button)
 }
 
 /// The line at the very bottom: where the pointer is, or why something can't be done.
@@ -174,13 +205,13 @@ fn status(studio: &Studio, editor: &Editor, look: &Look) -> El {
         .child(right)
 }
 
-fn srgb([r, g, b, a]: Rgba) -> Color {
+pub fn srgb([r, g, b, a]: Rgba) -> Color {
     let hex = u32::from(r) << 16 | u32::from(g) << 8 | u32::from(b);
     Color::srgb(hex).alpha(f32::from(a) / 255.0)
 }
 
 /// A button that stays pressed.
-fn toggle(
+pub fn toggle(
     look: &Look,
     key: &'static str,
     image: &'static Icon,
@@ -230,7 +261,7 @@ fn popup_menu(studio: &Studio, key: &'static str, popup: Popup, trigger: El) -> 
 }
 
 /// A button with words, which opens something.
-fn drop_down(look: &Look, words: &str, label: &str) -> El {
+pub fn drop_down(look: &Look, words: &str, label: &str) -> El {
     row()
         .role("button")
         .label(label.to_owned())
@@ -301,6 +332,6 @@ pub fn number(
 }
 
 /// A thin line between things in a band.
-fn divider(look: &Look) -> El {
+pub fn divider(look: &Look) -> El {
     el().w(1.0).h(16.0).mx(4.0).fill(look.line).a11y_hidden()
 }

@@ -69,6 +69,18 @@ fn details(Opened { file, content }: &Opened, look: &Look) -> El {
                 facts.push(("Rate", format!("{} Hz", heard.rate())));
             }
         }
+        Content::Map(editor) => {
+            let (map, [wide, tall]) = (editor.map(), editor.map().pixels());
+            facts.push(("Tiles", format!("{} × {}", map.size[0], map.size[1])));
+            facts.push(("Pixels", format!("{wide} × {tall}")));
+            facts.push(("Layers", map.layers.len().to_string()));
+        }
+        Content::Tiles(editor) => {
+            let (set, [columns, rows]) = (editor.document.set(), editor.grid());
+            facts.push(("Tiles", format!("{columns} × {rows}")));
+            facts.push(("Each", format!("{} × {} px", set.tile[0], set.tile[1])));
+            facts.push(("Picture", set.picture.clone()));
+        }
         Content::Sprite(editor) => {
             let (sprite, area) = (editor.sprite(), editor.sprite().area());
             facts.push(("Pixels", format!("{} × {}", area.w, area.h)));

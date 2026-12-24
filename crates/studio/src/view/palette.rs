@@ -57,8 +57,9 @@ pub fn found(studio: &Studio) -> Vec<Found> {
     };
     // The one that opened this does nothing in it.
     let can = |it: &Command| *it != Command::Find && it.can(studio);
-    let (acts, commands): (Vec<_>, Vec<_>) =
-        Command::all().filter(can).partition(|it| matches!(it, Command::Sprite(_)));
+    let (acts, commands): (Vec<_>, Vec<_>) = Command::all()
+        .filter(can)
+        .partition(|it| matches!(it, Command::Sprite(_) | Command::Map(_)));
     let command = |it: Command| (rank(typed, it.name(studio), ""), Found::Command(it));
     for (rank, found) in commands.into_iter().map(command) {
         add(rank, &|| found.clone());

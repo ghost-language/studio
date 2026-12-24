@@ -1,10 +1,11 @@
 //! Draws a map, or a part of it.
 
 use std::collections::BTreeMap;
+use std::path::Path;
 
-use super::model::{Cell, Map};
+use super::model::{Cell, Collision, Content, Map};
 use super::tiles::TileSet;
-use crate::sprite::{Area, Image};
+use crate::sprite::{Area, Image, from_png};
 
 /// A sheet with its picture.
 #[derive(Clone, Debug)]
@@ -22,6 +23,22 @@ pub type SheetError = String;
 pub type Sheets = BTreeMap<String, Result<Sheet, SheetError>>;
 
 impl Sheet {
+    /// Reads a sheet and its picture. The path is as a map in the folder has it.
+    pub fn read(folder: &Path, path: &str) -> Result<Sheet, SheetError> {
+        let file = folder.join(path);
+        let missing = |path: &str, why: std::io::Error| match why.kind() {
+            std::io::ErrorKind::NotFound => format!("there is no `{path}`"),
+            _ => format!("can't read `{path}`: {why}"),
+        };
+        let text = std::fs::read_to_string(&file).map_err(|why| missing(path, why))?;
+        let set = TileSet::read(&text).map_err(|why| format!("can't read `{path}`: {why}"))?;
+        let picture = &set.picture;
+        let place = file.parent().unwrap_or(folder).join(picture);
+        let bytes = std::fs::read(place).map_err(|why| missing(picture, why))?;
+        let picture = from_png(&bytes).map_err(|why| format!("can't read `{picture}`: {why}"))?;
+        Ok(Sheet { set, picture })
+    }
+
     /// How many tiles there are across and down.
     pub fn grid(&self) -> [i32; 2] {
         self.set.grid([self.picture.width(), self.picture.height()])
@@ -36,6 +53,30 @@ impl Sheet {
     /// Where a tile is in the picture, if there is such a one.
     pub fn place(&self, tile: u32) -> Option<Area> {
         (tile < self.count()).then(|| self.set.place(tile, self.grid()[0]))
+    }
+}
+
+impl Map {
+    /// Whether something is in the way at a place, just as a game sees it.
+    pub fn is_solid(&self, sheets: &Sheets, at: [i32; 2]) -> bool {
+        if !self.area().has(at) {
+            return true;
+        }
+        let mut is_solid = false;
+        for layer in &self.layers {
+            let Content::Tiles { tiles, collision, .. } = &layer.content else { continue };
+            let Some(tile) = layer.cell(at).tile() else { continue };
+            match collision {
+                Collision::Open => return false,
+                Collision::All => is_solid = true,
+                Collision::Tiles => {
+                    let sheet = sheets.get(tiles).and_then(|it| it.as_ref().ok());
+                    is_solid |= sheet.is_some_and(|it| it.set.solid.contains(&tile));
+                }
+                Collision::Nothing => {}
+            }
+        }
+        is_solid
     }
 }
 
@@ -135,6 +176,47 @@ mod tests {
         let picture = Image::from_fn(4, 2, |[x, y]| [(y * 4 + x + 1) as u8, 0, 0, 255]);
         let sheet = Sheet { set: TileSet::new("a.png", [2, 2]), picture };
         [("a.tiles".to_owned(), Ok(sheet))].into_iter().collect()
+    }
+
+    #[test]
+    fn says_what_is_in_the_way_as_a_game_does() {
+        let mut sheets = sheets();
+        if let Some(Ok(sheet)) = sheets.get_mut("a.tiles") {
+            sheet.set.solid.insert(1);
+        }
+        let mut map = Map::new([3, 1], [2, 2]);
+        for (name, collision) in [("Ground", Collision::Tiles), ("Bridge", Collision::Open)] {
+            let mut layer = map.tile_layer(name, "a.tiles");
+            if let Content::Tiles { collision: it, .. } = &mut layer.content {
+                *it = collision;
+            }
+            map.layers.push(layer);
+        }
+        map.layers[0].set([0, 0], Cell::new(0));
+        map.layers[0].set([1, 0], Cell::new(1));
+        map.layers[0].set([2, 0], Cell::new(1));
+        map.layers[1].set([2, 0], Cell::new(0));
+        let is_solid = [-1, 0, 1, 2, 3].map(|x| map.is_solid(&sheets, [x, 0]));
+        assert_eq!(is_solid, [true, false, true, false, true]);
+    }
+
+    #[test]
+    fn reads_a_sheet_beside_a_map_or_says_what_is_missing() {
+        let folder = std::env::temp_dir().join(format!("lumen-sheet-{}", std::process::id()));
+        let tiles = folder.join("tiles");
+        std::fs::create_dir_all(&tiles).expect("a folder");
+        std::fs::create_dir_all(folder.join("maps")).expect("another");
+        let read = || Sheet::read(&folder.join("maps"), "../tiles/a.tiles");
+        assert_eq!(read().unwrap_err(), "there is no `../tiles/a.tiles`");
+        let text = TileSet::new("a.png", [2, 2]).write();
+        std::fs::write(tiles.join("a.tiles"), text).expect("the sheet is written");
+        assert_eq!(read().unwrap_err(), "there is no `a.png`");
+        let png = crate::sprite::png(&Image::new(4, 2)).expect("a picture");
+        std::fs::write(tiles.join("a.png"), png).expect("it is written");
+        assert_eq!(read().map(|it| it.count()), Ok(2));
+        std::fs::write(tiles.join("a.tiles"), "{").expect("it is broken");
+        assert!(read().unwrap_err().starts_with("can't read `../tiles/a.tiles`: "));
+        std::fs::remove_dir_all(folder).expect("it is gone");
     }
 
     fn reds((size, bytes): ([i32; 2], Vec<u8>)) -> Vec<Vec<u8>> {

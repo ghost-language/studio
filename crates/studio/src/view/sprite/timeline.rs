@@ -448,12 +448,13 @@ fn name(studio: &Studio, editor: &Editor, look: &Look, at: usize) -> El {
             .height(20.0)
             .width(None)
             .on_edit(|studio: &mut Studio| &mut studio.art.words)
-            .on_key_preview(move |studio: &mut Studio, key, _: &mut Tx| {
+            .on_key_preview(move |studio: &mut Studio, key, tx: &mut Tx| {
                 match key.key {
                     rune::Key::Enter => rename(studio, at),
                     rune::Key::Escape => studio.art.typing = None,
                     _ => return false,
                 }
+                tx.blur();
                 true
             })
             .build(&look.kit)

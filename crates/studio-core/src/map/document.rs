@@ -804,6 +804,24 @@ impl MapDocument {
         self.remember("Duplicate object", before);
     }
 
+    /// Moves what is chosen a little: an object by pixels, or by whole tiles, as tiles are.
+    pub fn nudge(&mut self, tools: &MapTools, sheets: &Sheets, by: [i32; 2], is_far: bool) {
+        self.settle();
+        let tile = self.now.map.tile;
+        if self.now.object.is_some() {
+            let by = [0, 1].map(|side| by[side] * if is_far { tile[side] } else { 1 });
+            return self.edit_object("Move object", |it| {
+                it.at = [it.at[0] + by[0], it.at[1] + by[1]];
+            });
+        }
+        if self.why_not().is_none() && self.now.chosen.is_some() {
+            let before = self.now.clone();
+            self.move_chosen(tools, sheets, by, false);
+            self.revision += 1;
+            self.remember("Move", before);
+        }
+    }
+
     /// The nearest place that things stand at. Alt puts them anywhere.
     fn near(&self, at: [f32; 2], press: Press, parts: i32) -> [i32; 2] {
         [0, 1].map(|side| {
@@ -999,6 +1017,25 @@ mod tests {
         assert_eq!(table.seen()[0], ". . . . .");
         table.document.go(false);
         assert_eq!(table.seen()[0], "60 61 60 61 60");
+    }
+
+    #[test]
+    fn what_is_chosen_goes_a_little_further() {
+        let mut table = Table::new(4, 1);
+        table.stroke(MapTool::Stamp, &[[0, 0]]);
+        table.stroke(MapTool::Select, &[[0, 0]]);
+        for by in [[1, 0], [1, 0]] {
+            table.document.nudge(&table.tools, &table.sheets, by, false);
+        }
+        assert_eq!(table.seen()[0], ". . 50 .");
+        table.document.go(true);
+        assert_eq!(table.seen()[0], ". 50 . .");
+        table.document.go_to_layer(1);
+        table.stroke(MapTool::Object, &[[0, 0]]);
+        let at = table.document.at_object().map(|it| it.at).unwrap();
+        table.document.nudge(&table.tools, &table.sheets, [1, 0], false);
+        table.document.nudge(&table.tools, &table.sheets, [0, 1], true);
+        assert_eq!(table.document.at_object().map(|it| it.at), Some([at[0] + 1, at[1] + 8]));
     }
 
     #[test]

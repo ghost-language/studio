@@ -16,16 +16,13 @@ use crate::camera::Camera;
 use crate::icons;
 use crate::studio::Studio;
 use crate::theme::*;
+use crate::view::marks::{Seen, ants, grid, over, seen_line};
 use crate::view::preview;
 
 /// From when on the pixels have lines between them.
 const GRID_FROM: f32 = 8.0;
 /// How large a grip is that a piece is pulled by.
 const GRIP: f32 = 7.0;
-/// How long the parts are of the line around what is chosen.
-const ANT: f32 = 4.0;
-/// A line around more edges than this is drawn without parts.
-const MOST_EDGES: usize = 3000;
 /// How large the small window is at most.
 const PREVIEW: f32 = 132.0;
 
@@ -34,33 +31,6 @@ const DRAWS: f32 = 0.0;
 const PANS: f32 = 1.0;
 const PICKS: f32 = 2.0;
 const ZOOMS: f32 = 3.0;
-
-/// Where something on the sprite is on the canvas.
-#[derive(Clone, Copy)]
-struct Seen {
-    left: f32,
-    top: f32,
-    zoom: f32,
-    room: [f32; 2],
-}
-
-impl Seen {
-    fn at(self, [x, y]: [f32; 2]) -> [f32; 2] {
-        [self.left + x * self.zoom, self.top + y * self.zoom]
-    }
-
-    fn pixel(self, at: [i32; 2]) -> [f32; 2] {
-        self.at(at.map(|it| it as f32))
-    }
-
-    /// The part of the sprite that is in sight.
-    fn part(self, whole: Area) -> Area {
-        let from = [-self.left, -self.top].map(|it| (it / self.zoom).floor() as i32);
-        let to = [self.room[0] - self.left, self.room[1] - self.top];
-        let to = to.map(|it| (it / self.zoom).ceil() as i32);
-        Area::new(from[0], from[1], to[0] - from[0], to[1] - from[1]).and(whole)
-    }
-}
 
 pub fn canvas(
     studio: &Studio,
@@ -71,7 +41,7 @@ pub fn canvas(
 ) -> El {
     let ([left, top, across, down], zoom) = (camera.place(), camera.zoom());
     let room = cx.layout_size("stage").unwrap_or_default();
-    let seen = Seen { left, top, zoom, room };
+    let seen = Seen { left, top, zoom: [zoom, zoom], room };
     let (art, sprite) = (&studio.art, editor.sprite());
     let filter = if zoom >= 1.0 { ImageFilter::Nearest } else { ImageFilter::Linear };
     let picture = |pixels: &Pixels, x: f32, y: f32| {
@@ -117,7 +87,7 @@ pub fn canvas(
     stage = stage.child(picture(&editor.pixels, left, top));
     let whole = sprite.area();
     if art.has_grid && zoom >= GRID_FROM {
-        stage = stage.child(over(grid(seen, whole)));
+        stage = stage.child(over(grid(seen, whole, zoom >= 16.0)));
     }
     let mut marks = Shape::new();
     if let Some(mask) = editor.document.chosen() {
@@ -136,11 +106,6 @@ pub fn canvas(
         .h_full()
         .child(stage)
         .children(small(editor, look))
-}
-
-/// Something that is only seen.
-fn over(shape: Shape) -> El {
-    el().absolute(0.0, 0.0).w_full().h_full().shape(shape).a11y_hidden()
 }
 
 fn cursor(studio: &Studio, editor: &Editor, camera: &Camera) -> Cursor {
@@ -246,62 +211,6 @@ fn drag(studio: &mut Studio, drag: &mut Drag, tx: &mut Tx) {
     }
 }
 
-fn grid(seen: Seen, whole: Area) -> Shape {
-    let part = seen.part(whole);
-    let color = Color::srgb(0x808088).alpha(if seen.zoom >= 16.0 { 0.38 } else { 0.24 });
-    let mut shape = Shape::new();
-    let mut thin = |from: [i32; 2], to: [i32; 2]| {
-        let line = [seen.pixel(from), seen.pixel(to)];
-        shape = std::mem::take(&mut shape).segment(line[0], line[1], 0.5, LineCap::Butt, color);
-    };
-    if part.is_empty() {
-        return shape;
-    }
-    (part.x..=part.right()).for_each(|x| thin([x, part.y], [x, part.bottom()]));
-    (part.y..=part.bottom()).for_each(|y| thin([part.x, y], [part.right(), y]));
-    shape
-}
-
-/// The line around what is chosen, which moves so that it is seen on every ground.
-fn ants(mut shape: Shape, mask: &Mask, seen: Seen, step: u8) -> Shape {
-    let edges = mask.edges();
-    let is_simple = edges.len() > MOST_EDGES;
-    for [from, to] in edges {
-        let (from, to) = (seen.pixel(from), seen.pixel(to));
-        shape = shape.segment(from, to, 1.0, LineCap::Butt, Color::BLACK);
-        if is_simple {
-            continue;
-        }
-        let side = usize::from(from[0] == to[0]);
-        let (start, end) = (from[side].min(to[side]), from[side].max(to[side]));
-        let round = 2.0 * ANT;
-        let far = start + from[1 - side] - f32::from(step);
-        let mut at = start - far.rem_euclid(round);
-        while at < end {
-            let (one, other) = (at.max(start), (at + ANT).min(end));
-            if one < other {
-                let (mut a, mut b) = (from, from);
-                (a[side], b[side]) = (one, other);
-                shape = shape.segment(a, b, 1.0, LineCap::Butt, Color::WHITE);
-            }
-            at += round;
-        }
-    }
-    shape
-}
-
-/// A line that is seen on every ground.
-fn seen_line(shape: Shape, points: Vec<[f32; 2]>, is_closed: bool) -> Shape {
-    let shadow = Color::BLACK.alpha(0.55);
-    shape.stroke_with(points.clone(), is_closed, 2.5, LineCap::Butt, shadow).stroke_with(
-        points,
-        is_closed,
-        1.0,
-        LineCap::Butt,
-        Color::WHITE,
-    )
-}
-
 /// The corners of a polygon that is being chosen, and the way of the lasso.
 fn corners(shape: Shape, editor: &Editor, seen: Seen) -> Shape {
     let Some(corners) = editor.document.corners() else { return shape };
@@ -375,7 +284,7 @@ fn brush(mut shape: Shape, studio: &Studio, editor: &Editor, seen: Seen) -> Shap
         for [dx, dy] in brush.pixels() {
             if let Some(color) = color([dx, dy]) {
                 let [left, top] = seen.pixel([x + dx, y + dy]);
-                shape = shape.rect([left, top, seen.zoom, seen.zoom], srgb(color));
+                shape = shape.rect([left, top, seen.zoom[0], seen.zoom[1]], srgb(color));
             }
         }
     }
@@ -414,7 +323,7 @@ fn axis(studio: &Studio, seen: Seen, whole: Area, is_across: bool, look: &Look) 
     } else {
         grip.absolute(4.0, at - 8.0).key("mirror-down").cursor(Cursor::ResizeNs)
     };
-    let zoom = seen.zoom;
+    let zoom = seen.zoom[0];
     let grip = grip.label("Where it is mirrored").on_drag(
         move |studio: &mut Studio, drag: &mut Drag, _: &mut Tx| {
             let again = &mut studio.art.tools.again;

@@ -32,6 +32,8 @@ use crate::view;
 use crate::view::output;
 use crate::view::settings::Page;
 
+mod maps;
+
 /// A small game, which is there for one test.
 struct Game(PathBuf);
 
@@ -126,7 +128,7 @@ fn starts_with_main_and_opens_what_is_pressed() {
     let mut window = window(Some(&game));
     assert_eq!(opened(&window), "main.gs");
     let content = &window.state.opened().unwrap().content;
-    let Content::Text { lines, page: None } = content else { panic!() };
+    let Content::Text { lines, page: None, .. } = content else { panic!() };
     assert_eq!(lines[0].words, "let x = 1;");
     let parts = [(0..3, Syntax::Keyword), (8..9, Syntax::Number), (9..10, Syntax::Punctuation)];
     assert!(parts.iter().all(|part| lines[0].parts.contains(part)));
@@ -205,15 +207,19 @@ fn the_folders_of_a_file_that_is_opened_are_open() {
 /// No two commands have the same key, and each key does what the list says it does.
 #[test]
 fn every_command_has_a_key_of_its_own() {
-    let keys: Vec<String> = Command::all()
-        // The key that saves keeps what was changed in a game when there is nothing to save.
-        .filter(|it| *it != Command::Keep)
-        .filter_map(Command::keys)
-        .collect();
-    let mut once = keys.clone();
-    once.sort();
-    once.dedup();
-    assert_eq!(once.len(), keys.len());
+    // What is done to a picture and what is done to a map are never there together.
+    let of_maps = |it: &Command| matches!(it, Command::Map(_));
+    let of_sprites = |it: &Command| matches!(it, Command::Sprite(_));
+    for others in [of_maps, of_sprites] {
+        let mut keys: Vec<String> = Command::all()
+            // The key that saves keeps what was changed in a game when there is nothing to save.
+            .filter(|it| *it != Command::Keep && !others(it))
+            .filter_map(Command::keys)
+            .collect();
+        keys.sort();
+        let twice = keys.windows(2).find(|it| it[0] == it[1]);
+        assert_eq!(twice, None);
+    }
     let key = |shift| KeyEvent { key: Key::Command('r'), mods: Mods { shift, ..Mods::default() } };
     assert_eq!(
         Command::of(&key(false), &Studio::new(Settings::default(), None)),

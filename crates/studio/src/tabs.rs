@@ -12,7 +12,7 @@ use rune::{ScrollPos, Tx};
 
 use crate::camera::Camera;
 use crate::files::{Content, Opened};
-use crate::saving::Bar;
+use crate::saving::{Bar, Work};
 
 /// How many closed files can be opened again.
 const MOST_CLOSED: usize = 20;
@@ -40,6 +40,8 @@ impl Shown {
                 let area = editor.sprite().area();
                 Some(Camera::new(area.w as u32, area.h as u32))
             }
+            Content::Map(ref editor) => Some(editor.camera()),
+            Content::Tiles(ref editor) => Some(editor.camera()),
             _ => None,
         };
         Shown {
@@ -111,7 +113,7 @@ impl Shown {
 
     /// Whether it has changes that aren't saved.
     pub fn is_changed(&self) -> bool {
-        matches!(&self.opened.content, Content::Sprite(it) if it.document.is_changed())
+        self.opened.content.work().is_some_and(Work::is_changed)
     }
 
     /// Shows the same file as it is now, from where it was seen.
@@ -245,17 +247,18 @@ impl Tabs {
             let now = now(old.path());
             // Nobody loses what they have done, whatever has become of the file.
             let is_changed = old.is_changed();
-            if let Content::Sprite(editor) = &mut old.opened.content
+            if let Some(work) = old.opened.content.work_mut()
                 && (is_changed || now.as_ref() == Some(&old.opened.file))
             {
                 match now {
                     Some(file) if file != old.opened.file => {
-                        editor.bar = Some(Bar::Clash);
+                        work.upkeep_mut().bar = Some(Bar::Clash);
                         old.opened.file = file;
                     }
                     Some(_) => {}
-                    None => editor.bar = Some(Bar::Gone),
+                    None => work.upkeep_mut().bar = Some(Bar::Gone),
                 }
+                old.opened.content.look_again();
                 self.all.push(old);
                 continue;
             }

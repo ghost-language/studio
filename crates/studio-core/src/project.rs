@@ -4,6 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+use crate::map::{MAP_ENDING, TILES_ENDING};
 use crate::sprite::ENDING;
 
 /// A folder with more files than this isn't a game, and listing them all takes too long.
@@ -38,7 +39,7 @@ impl Kind {
             Some("gs") => Kind::Code,
             Some("png" | "jpg" | "jpeg" | "gif" | "sprite") => Kind::Picture,
             Some("wav" | "ogg" | "mp3") => Kind::Sound,
-            Some("json" | "tmj") => Kind::Data,
+            Some("json" | "tmj" | MAP_ENDING | TILES_ENDING) => Kind::Data,
             _ => Kind::Other,
         }
     }
@@ -87,6 +88,8 @@ impl File {
             (Kind::Picture, Some(ENDING)) => "Sprite",
             (Kind::Picture, _) => "Picture",
             (Kind::Sound, _) => "Sound",
+            (Kind::Data, Some(MAP_ENDING)) => "Map",
+            (Kind::Data, Some(TILES_ENDING)) => "Tiles",
             (Kind::Data, _) => "Data",
             (Kind::Other, Some("md" | "markdown")) => "Markdown",
             (Kind::Other, Some("wgsl" | "glsl")) => "Shader",
@@ -97,6 +100,16 @@ impl File {
     /// Whether it is a sprite with its layers and frames.
     pub fn is_sprite(&self) -> bool {
         self.what() == "Sprite"
+    }
+
+    /// Whether it is a map.
+    pub fn is_map(&self) -> bool {
+        self.what() == "Map"
+    }
+
+    /// Whether it says what is known of the tiles in a picture.
+    pub fn is_tiles(&self) -> bool {
+        self.what() == "Tiles"
     }
 
     /// Whether it is a PNG, which can be drawn on as well.

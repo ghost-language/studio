@@ -114,6 +114,8 @@ pub fn icon_of(file: &File) -> &'static Icon {
         Kind::Code => &icons::CODE,
         Kind::Picture => &icons::PICTURE,
         Kind::Sound => &icons::SOUND,
+        Kind::Data if file.is_map() => &icons::MAP,
+        Kind::Data if file.is_tiles() => &icons::EDIT_TILES,
         Kind::Data => &icons::DATA,
         Kind::Other if file.is_page() => &icons::PAGE,
         Kind::Other => &icons::FILE,

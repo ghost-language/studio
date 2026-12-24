@@ -8,6 +8,7 @@ use crate::act::{self, Act};
 use crate::files::Content;
 use crate::icons;
 use crate::live::Live;
+use crate::map_act::{self, MapAct};
 use crate::studio::{Over, Studio};
 
 /// Something that can be done.
@@ -17,7 +18,7 @@ pub enum Command {
     Stop,
     /// Writes what was changed in the running game into its program.
     Keep,
-    /// Saves the sprite that is seen.
+    /// Saves the sprite or the map that is seen.
     Save,
     New,
     NewSprite,
@@ -36,21 +37,32 @@ pub enum Command {
     OpenOutside,
     Theme,
     Settings,
+    /// Makes a map.
+    NewMap,
+    /// Makes one of ours of the map of Tiled that is seen.
+    FromTiled,
+    /// Says of the tiles in the picture that is seen which are in the way, and more.
+    MarkTiles,
     /// Something that is done to the sprite that is seen.
     Sprite(Act),
+    /// Something that is done to the map that is seen, or to the tiles of a sheet.
+    Map(MapAct),
 }
 
 use Command::*;
 
 impl Command {
     /// Every one of the app itself, in the order they are listed.
-    const OWN: [Command; 21] = [
+    const OWN: [Command; 24] = [
         Play,
         Stop,
         Save,
         Keep,
         New,
         NewSprite,
+        NewMap,
+        FromTiled,
+        MarkTiles,
         Open,
         Find,
         CloseFile,
@@ -70,7 +82,8 @@ impl Command {
 
     /// Every one, in the order they are listed.
     pub fn all() -> impl Iterator<Item = Command> {
-        Command::OWN.into_iter().chain(act::ALL.iter().map(|it| Sprite(it.0)))
+        let of_maps = map_act::ALL.iter().map(|it| Map(it.0));
+        Command::OWN.into_iter().chain(act::ALL.iter().map(|it| Sprite(it.0))).chain(of_maps)
     }
 
     /// What it is called. Some do the opposite when they are used again.
@@ -80,9 +93,12 @@ impl Command {
             Play => either(studio.is_running(), "Play again", "Play"),
             Stop => "Stop",
             Keep => "Keep the changes in the code",
-            Save => "Save the sprite",
+            Save => "Save",
             NewSprite => "New sprite…",
+            NewMap => "New map…",
+            FromTiled | MarkTiles => self.title(),
             Sprite(act) => act.title(),
+            Map(act) => act.title(),
             New => "New game…",
             Open => "Open a game…",
             Find => "Find a file or a command",
@@ -122,9 +138,13 @@ impl Command {
             LastFile => "Previous file",
             Stop => "Stop",
             Keep => "Keep the changes in the code",
-            Save => "Save the sprite",
+            Save => "Save",
             NewSprite => "New sprite",
+            NewMap => "New map",
+            FromTiled => "Make a map of the one from Tiled",
+            MarkTiles => "Use the picture for tiles",
             Sprite(act) => act.title(),
+            Map(act) => act.title(),
             Find => "Find a file or a command",
             ReadAgain => "Read the folder again",
             ShowFolder => "Show the folder",
@@ -138,7 +158,10 @@ impl Command {
             Stop => &icons::STOP,
             Save | Keep => &icons::SAVE,
             NewSprite => &icons::PENCIL,
+            NewMap | FromTiled => &icons::MAP,
+            MarkTiles => &icons::EDIT_TILES,
             Sprite(act) => act.icon(),
+            Map(act) => act.icon(),
             New => &icons::NEW,
             Open => &icons::FOLDER_OPEN,
             Find => &icons::SEARCH,
@@ -180,8 +203,10 @@ impl Command {
             // Only one of them has something to do, mostly.
             Save | Keep => 's',
             NewSprite => return Some(('n', true)),
+            NewMap => return Some(('m', true)),
             // Its keys are in the list of what can be done to one.
-            Sprite(_) | ShowFolder | OpenOutside | Theme => return None,
+            Sprite(_) | Map(_) | ShowFolder | OpenOutside | Theme => return None,
+            FromTiled | MarkTiles => return None,
         };
         Some((key, false))
     }
@@ -189,6 +214,9 @@ impl Command {
     /// How its key is written.
     pub fn keys(self) -> Option<String> {
         if let Sprite(act) = self {
+            return act.keys();
+        }
+        if let Map(act) = self {
             return act.keys();
         }
         let (key, is_shifted) = self.key()?;
@@ -229,11 +257,14 @@ impl Command {
     /// Whether it does anything now.
     pub fn can(self, studio: &Studio) -> bool {
         match self {
-            Play | ReadAgain | ShowFolder | NewSprite => studio.project.is_some(),
+            Play | ReadAgain | ShowFolder | NewSprite | NewMap => studio.project.is_some(),
+            FromTiled => studio.is_tiled(),
+            MarkTiles => studio.opened().is_some_and(|it| it.file.is_png()),
             Stop => studio.is_running(),
             Keep => studio.live.as_ref().is_some_and(Live::has_unkept),
             Save => studio.is_changed(),
             Sprite(act) => act.can(studio),
+            Map(act) => act.can(studio),
             CloseFile => studio.opened().is_some(),
             OpenClosed => studio.tabs.has_closed(),
             NextFile | LastFile => studio.tabs.all().len() > 1,
@@ -257,7 +288,11 @@ impl Command {
             Save => studio.save_shown(),
             Keep => studio.keep(None),
             NewSprite => studio.show_over(Some(Over::NewSprite), tx),
+            NewMap => studio.show_over(Some(Over::NewMap), tx),
+            FromTiled => studio.take_from_tiled(),
+            MarkTiles => studio.mark_picture(),
             Sprite(act) => act.run(studio, tx),
+            Map(act) => act.run(studio, tx),
             New => studio.show_over(Some(Over::NewGame), tx),
             Open => studio.ask_for_project(tx),
             Find => studio.show_over(Some(Over::Palette), tx),

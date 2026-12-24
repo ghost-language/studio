@@ -10,11 +10,14 @@ use rune::Pixels;
 use rune_codecs::{DecodeLimits, gif, png};
 use rune_kit::syntax::{Highlighter, Paint, Syntax, lang_for_path};
 use studio_core::code::{self, Part};
+use studio_core::map::{Map, TileSet, is_tiled};
 use studio_core::sprite::{self, SpriteFile};
 use studio_core::{File, Kind, Picture, Pictured, Project, palette, pictures_in_tables};
 
 use crate::art::Editor;
+use crate::maps::MapEditor;
 use crate::sound::Sound;
+use crate::tiles::TilesEditor;
 
 /// Text longer than this isn't something that somebody wrote.
 const MOST_TEXT: u64 = 4_000_000;
@@ -53,6 +56,8 @@ pub enum Content {
         lines: Rc<Vec<Line>>,
         /// It as a page, if it is Markdown.
         page: Option<Page>,
+        /// Whether it is a map that was made with Tiled.
+        is_tiled: bool,
     },
     Picture {
         pixels: Pixels,
@@ -62,9 +67,24 @@ pub enum Content {
     },
     /// A picture that can be drawn on, or a sprite with layers and frames.
     Sprite(Box<Editor>),
+    /// A map, with the sheets that its tiles are from.
+    Map(Box<MapEditor>),
+    /// What is known of the tiles in a picture.
+    Tiles(Box<TilesEditor>),
     Sound(Sound),
     /// Nothing, and why.
     Nothing(String),
+}
+
+impl Content {
+    /// Reads what it shows of other files again, where they have changed.
+    pub fn look_again(&mut self) {
+        match self {
+            Content::Map(editor) => _ = editor.read_sheets(),
+            Content::Tiles(editor) => editor.read_picture(),
+            _ => {}
+        }
+    }
 }
 
 /// Reads a file of a project.
@@ -109,11 +129,22 @@ fn read(path: &Path, file: &File) -> Result<Content, String> {
         Kind::Code | Kind::Data | Kind::Other => {
             let text =
                 String::from_utf8(bytes(MOST_TEXT)?).map_err(|_| "It is not text.".to_owned())?;
+            let beside = || path.parent().unwrap_or(path).to_owned();
+            if file.is_map() {
+                let map = Map::read(&text).map_err(why)?;
+                return Ok(Content::Map(Box::new(MapEditor::new(map, beside()))));
+            }
+            if file.is_tiles() {
+                let set = TileSet::read(&text).map_err(why)?;
+                return Ok(Content::Tiles(Box::new(TilesEditor::new(set, beside()))));
+            }
             let lines = Rc::new(lines(&text.replace('\t', "    "), &file.path));
-            let page = file
-                .is_page()
-                .then(|| Page { in_tables: Rc::new(pictures_in_tables(&text)), text: text.into() });
-            Ok(Content::Text { lines, page })
+            let page = file.is_page().then(|| Page {
+                in_tables: Rc::new(pictures_in_tables(&text)),
+                text: text.as_str().into(),
+            });
+            let is_tiled = file.kind == Kind::Data && is_tiled(&text);
+            Ok(Content::Text { lines, page, is_tiled })
         }
     }
 }

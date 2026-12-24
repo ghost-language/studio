@@ -9,6 +9,7 @@ use lumen::live::link::{self, ADDRESS, ToEditor};
 use rune::{ColorScheme, FileDialogOptions, Key, KeyEvent, PointerPress, TextEdit, Tx, Waker};
 use rune_kit::shell::PaneState;
 use rune_kit::{Hsv, SelectState};
+use studio_core::map::{self, MapTool, Stamp};
 use studio_core::print::{NoteKind, Output, Place, Said, place_in};
 use studio_core::sprite::{Adjust, Area, Mask, Tool};
 use studio_core::{
@@ -23,6 +24,8 @@ use crate::commands::Command;
 use crate::files::{self, Content, Opened};
 use crate::fonts::{self, Use};
 use crate::live::{self, Live};
+use crate::map_act;
+use crate::maps::MapArt;
 use crate::pictures::Pictures;
 use crate::saving::Bar;
 use crate::sound::Sound;
@@ -57,6 +60,7 @@ pub enum Over {
     Palette,
     NewGame,
     NewSprite,
+    NewMap,
     Settings,
 }
 
@@ -98,8 +102,11 @@ pub struct Studio {
     pub no_game: Option<String>,
     /// The files that are to be closed once it is said what becomes of their changes.
     pub closing: Option<Vec<String>>,
-    /// How the tools for sprites are set.
+    /// How the tools for sprites are set, and those for maps.
     pub art: Art,
+    pub map_art: MapArt,
+    /// The tiles that were copied last.
+    pub clip: Option<Stamp>,
     /// The game that runs, what it printed, and how the last one ended.
     run: Option<Run>,
     pub printed: Output,
@@ -189,6 +196,8 @@ impl Studio {
             no_game: None,
             closing: None,
             art: Art::default(),
+            map_art: MapArt::default(),
+            clip: None,
             run: None,
             printed: Output::default(),
             end: None,
@@ -589,13 +598,16 @@ impl Studio {
         self.pages_before.clear();
         self.pages_after.clear();
         match over {
-            Some(Over::Palette | Over::NewGame | Over::NewSprite) => {
+            Some(Over::Palette | Over::NewGame | Over::NewSprite | Over::NewMap) => {
                 tx.focus_when_shown("typed", false)
             }
             Some(Over::Settings) => {
                 tx.focus_when_shown(self.page.key(), false);
             }
             None => {}
+        }
+        if over == Some(Over::NewMap) {
+            self.begin_map();
         }
     }
 
@@ -993,6 +1005,12 @@ impl Studio {
         if self.sprite().is_some() && act::on_key(self, key, tx) {
             return true;
         }
+        if self.map().is_some() && map_act::on_key(self, key, tx) {
+            return true;
+        }
+        if self.tiles().is_some() && map_act::on_tiles_key(self, key, tx) {
+            return true;
+        }
         self.camera_mut().is_some_and(|camera| preview::on_key(camera, key))
     }
 
@@ -1095,7 +1113,7 @@ pub const SCENES: &[Scene] = &[
         studio.sample_sprite(0);
         studio.change_sprite(|editor, _| {
             editor.document.set_unsaved();
-            editor.bar = Some(Bar::Found);
+            editor.upkeep.bar = Some(Bar::Found);
         });
     }),
     ("sprite-close", |studio| {
@@ -1103,6 +1121,33 @@ pub const SCENES: &[Scene] = &[
         studio.change_sprite(|editor, _| editor.document.set_unsaved());
         studio.close_shown();
     }),
+    ("map", |studio| studio.show(".map")),
+    ("map-draw", |studio| {
+        studio.show(".map");
+        studio.map_art.shows_solid = true;
+        studio.change_map(|it| {
+            let cells = [0, 1, 50, 51].map(|it| map::Cell::new(it + 1)).to_vec();
+            it.tools.tools.stamp = Stamp { w: 2, h: 2, cells };
+            it.camera.zoom_to(2.0, None);
+            it.editor.hover = Some([400.0, 400.0]);
+        });
+    }),
+    ("map-objects", |studio| {
+        studio.show(".map");
+        studio.map_art.tools.tool = MapTool::Object;
+        studio.change_map(|it| {
+            let map = it.editor.map();
+            let at = map.layers.iter().position(|it| !it.has_tiles()).unwrap_or_default();
+            it.editor.document.go_to_layer(at);
+            it.editor.document.choose_object(Some(0));
+            it.camera.zoom_to(2.0, None);
+        });
+    }),
+    ("map-new", |studio| {
+        studio.begin_map();
+        studio.over = Some(Over::NewMap);
+    }),
+    ("tiles", |studio| studio.show(".tiles")),
     ("sprite-animation", |studio| {
         studio.sample_sprite(3);
         studio.art.timeline = 260.0;

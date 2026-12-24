@@ -212,7 +212,7 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 [[package]]
 name = "lumen"
 version = "0.3.0"
-source = "git+https://github.com/ghost-language/lumen?rev=c3bfe560584f468f5a8d8371329dad6594e8e7d1#c3bfe560584f468f5a8d8371329dad6594e8e7d1"
+source = "git+https://github.com/ghost-language/lumen?rev=5011355fbfddd09ba79bf551cf33f944916da61e#5011355fbfddd09ba79bf551cf33f944916da61e"
 dependencies = [
  "ghost-lang",
  "gilrs",
@@ -223,6 +223,7 @@ dependencies = [
  "rune-font",
  "rune-gpu",
  "rune-jpeg",
+ "rune-json",
  "rune-media-av",
  "rune-sha",
  "rune-transfer",

@@ -98,7 +98,7 @@ impl Keys {
     }
 
     /// Whether these are the keys that were pressed. `base` is what the key types by itself.
-    fn are(self, event: &KeyEvent, base: Option<char>) -> bool {
+    pub fn are(self, event: &KeyEvent, base: Option<char>) -> bool {
         let mods = event.mods;
         let is_command = matches!(event.key, Key::Command(_)) || mods.cmd;
         if is_command != self.is_cmd || mods.alt != self.is_alt {
@@ -156,19 +156,19 @@ impl Keys {
     }
 }
 
-const fn key(it: char) -> Option<Keys> {
+pub const fn key(it: char) -> Option<Keys> {
     Some(Keys::new(On::Char(it)))
 }
 
-const fn shift(it: char) -> Option<Keys> {
+pub const fn shift(it: char) -> Option<Keys> {
     Some(Keys { is_shift: true, ..Keys::new(On::Char(it)) })
 }
 
-const fn cmd(it: char) -> Option<Keys> {
+pub const fn cmd(it: char) -> Option<Keys> {
     Some(Keys { is_cmd: true, ..Keys::new(On::Char(it)) })
 }
 
-const fn cmd_shift(it: char) -> Option<Keys> {
+pub const fn cmd_shift(it: char) -> Option<Keys> {
     Some(Keys { is_cmd: true, is_shift: true, ..Keys::new(On::Char(it)) })
 }
 
@@ -180,7 +180,7 @@ const fn function(it: u8) -> Option<Keys> {
     Some(Keys::new(On::Function(it)))
 }
 
-const fn named(it: &'static str) -> Option<Keys> {
+pub const fn named(it: &'static str) -> Option<Keys> {
     Some(Keys::new(On::Named(it)))
 }
 
