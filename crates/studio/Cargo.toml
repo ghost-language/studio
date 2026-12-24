@@ -12,6 +12,7 @@ rune.workspace = true
 rune-codecs.workspace = true
 rune-jpeg.workspace = true
 rune-kit.workspace = true
+rune-media-av.workspace = true
 studio-core = { path = "../studio-core" }
 
 [lints]

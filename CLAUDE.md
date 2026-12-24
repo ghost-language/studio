@@ -2,7 +2,8 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-Studio is an app for making games with Lumen. `docs/plan.md` is the plan, with what was
+This is Lumen's editor, an app for making games. It was called Studio, which is still in the names of
+the crates, but nobody who uses it is to read that: it says Lumen. `docs/plan.md` is the plan, with what was
 decided, the order to build in, and how far it is. Read it first, and keep it true.
 
 ## Commands
@@ -29,8 +30,18 @@ what it has to look like.
 - `crates/studio-core` knows of games and their files and has no interface. Documents,
   tools, undo and file formats go here, with tests.
 - `crates/studio` is the app. `studio.rs` is its state and what can be done to it,
-  `view/` the toolbar, sidebar, page and panel, `parts.rs` the small things they are made of, and
+  `view/` the toolbar, sidebar, page, panel, output and dialogs, `parts.rs` the small things they are made of, and
   `files.rs` reads what is shown.
+- `commands.rs` has everything that can be done from anywhere, once. The keys, menus, tooltips,
+  the palette and the settings' page of keys are made from it.
+- `studio_core::run` runs a game as a process of its own, and `studio_core::print` reads what
+  it prints: lines, and Ghost's reports. It asks for the colours of a terminal and takes the
+  drawing apart. If Ghost draws them another way (`render/drawn.rs` there), look here.
+  `view/report.rs` draws one, and `report.txt` and `problems.txt` are real ones, for pictures and
+  tests, with `^` for the letter that begins a colour.
+- `view/settings.rs` has a page for each thing. A new setting is a field of `Settings` in
+  `studio_core`, a row there, and a word in `Page::words` so that it is found.
+- `sound.rs` reads and plays the open sound, in a thread, and `studio_core::wave` measures it.
 - `camera.rs` is how large a preview is drawn and which part of it is seen. It knows nothing
   of Rune, and every editor that has something to zoom uses it. `view/preview.rs` gives it
   the wheel, the drags, the keys and the buttons.
@@ -39,13 +50,14 @@ what it has to look like.
 - `view/document.rs` sets a page of Markdown, in the manner of Tailwind's typography.
   `pictures.rs` has the pictures in it.
 - `theme.rs` has every colour, letter size and radius, taken from Lumen's error window. It
-  makes the `Kit` that Rune's widgets read. Nothing else names a colour.
+  makes the `Kit` that Rune's widgets read. Nothing else names a colour,
+  but for the picture of a new game.
 - `icons.rs` has the icons, which are Lucide's with lines 1.75 thick. `sun` is the logo and
   is used for nothing else.
 
 ## Rules
 
-- The folder is the project. Studio adds no file to a game that the game couldn't have had
+- The folder is the project. The editor adds no file to a game that the game couldn't have had
   without it.
 - Rune is pinned to the commit that Lumen pins. Change both together.
 - `unsafe` is forbidden. Add no dependency without asking.

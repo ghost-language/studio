@@ -1,17 +1,23 @@
 //! What is in the window.
 
 mod document;
+mod new_game;
+pub mod output;
 mod page;
+pub mod palette;
 mod panel;
 pub mod preview;
+mod report;
+pub mod settings;
 mod sidebar;
+mod sound;
 mod toolbar;
 
 use rune::{Color, Cx, El, col, el};
 use rune_kit::shell::{PaneMotion, SplitView};
 use rune_kit::{Kit, Palette};
 
-use crate::studio::Studio;
+use crate::studio::{Over, Studio};
 use crate::theme::Look;
 
 /// How far a page is from the window's edge and from a panel.
@@ -19,8 +25,13 @@ pub const EDGE: f32 = 8.0;
 
 /// The whole window.
 pub fn window(studio: &Studio, cx: &mut Cx<Studio>) -> El {
-    let look = Look::of(studio.is_dark.unwrap_or_else(|| cx.system_dark()));
+    // A click doesn't leave the keys with what was clicked: space plays the sound that is open,
+    // not the file that was pressed to open it.
+    cx.keyboard_focus_only();
+    let look = Look::of(studio.settings.is_dark.unwrap_or_else(|| cx.system_dark()));
+    studio.was_dark.set(look.is_dark);
     studio.width.set(cx.window_width());
+    studio.height.set(cx.window_height());
     let mut layer = Vec::new();
     // The page draws its own card, so the one of the split view is not to be seen.
     let split = Kit {
@@ -52,7 +63,10 @@ pub fn window(studio: &Studio, cx: &mut Cx<Studio>) -> El {
         .w_full()
         .h_full()
         .child(toolbar::toolbar(studio, &look, cx))
-        .child(el().w_full().grow(1.0).min_h(0.0).child(motion(desk).build(&split)));
+        .child(
+            el().key("over-output").w_full().grow(1.0).min_h(0.0).child(motion(desk).build(&split)),
+        )
+        .children(studio.is_output_open.then(|| output::output(studio, &look)));
     let whole = SplitView::new(main).sidebar(
         &studio.sidebar,
         |studio: &mut Studio| &mut studio.sidebar,
@@ -63,5 +77,17 @@ pub fn window(studio: &Studio, cx: &mut Cx<Studio>) -> El {
         .h_full()
         .child(motion(whole).build(&split))
         .child(toolbar::sidebar_button(studio, &look, cx));
-    rune_kit::root(body, layer).font(crate::theme::BODY).color(look.ink)
+    match studio.over {
+        Some(Over::Palette) => palette::palette(studio, &look, &mut layer),
+        Some(Over::NewGame) => new_game::new_game(studio, &look, &mut layer),
+        Some(Over::Settings) => settings::settings(studio, &look, &mut layer),
+        None => {}
+    }
+    rune_kit::root(body, layer).font(crate::theme::BODY).color(look.ink).on_window_focus(
+        |studio: &mut Studio, is_here, _| {
+            if is_here {
+                studio.catch_up();
+            }
+        },
+    )
 }

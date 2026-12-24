@@ -2,6 +2,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 /// A folder with more files than this isn't a game, and listing them all takes too long.
 const MOST_FILES: usize = 20_000;
@@ -61,6 +62,8 @@ pub struct File {
     pub kind: Kind,
     /// How many bytes it has.
     pub size: u64,
+    /// When it was changed last, if the system knows.
+    pub changed: Option<SystemTime>,
 }
 
 impl File {
@@ -142,7 +145,8 @@ impl Project {
                     folders.push((entry.path(), format!("{path}/")));
                     inside.push(path);
                 } else if about.is_file() {
-                    files.push(File { kind: Kind::of(&name), path, size: about.len() });
+                    let (kind, changed) = (Kind::of(&name), about.modified().ok());
+                    files.push(File { path, kind, size: about.len(), changed });
                 }
             }
             if files.len() > MOST_FILES {
@@ -178,16 +182,6 @@ impl Project {
         }
         let path = parts.join("/");
         self.files.iter().find(|file| file.path == path)
-    }
-
-    /// The files whose path has every word of what is looked for, in any case.
-    pub fn find(&self, wanted: &str) -> Vec<&File> {
-        let words: Vec<String> = wanted.split_whitespace().map(str::to_lowercase).collect();
-        let is_wanted = |file: &&File| {
-            let path = file.path.to_lowercase();
-            words.iter().all(|word| path.contains(word))
-        };
-        self.files.iter().filter(is_wanted).collect()
     }
 }
 
@@ -269,18 +263,6 @@ mod tests {
     }
 
     #[test]
-    fn finds_files_by_any_words_of_their_path() {
-        let folder = Folder::new("finds", &["main.gs", "resources/hero.png", "resources/hit.wav"]);
-        let project = Project::open(&folder.0).unwrap();
-        let find =
-            |wanted| -> Vec<&str> { project.find(wanted).iter().map(|f| &*f.path).collect() };
-        assert_eq!(find("RES h"), ["resources/hero.png", "resources/hit.wav"]);
-        assert_eq!(find("hero res"), ["resources/hero.png"]);
-        assert_eq!(find("  ").len(), 3);
-        assert!(find("boss").is_empty());
-    }
-
-    #[test]
     fn follows_links_between_files_but_not_out_of_the_game() {
         let folder = Folder::new("links", &["main.gs", "docs/a.md", "art/my hero.png"]);
         let project = Project::open(&folder.0).unwrap();
@@ -297,7 +279,8 @@ mod tests {
 
     #[test]
     fn writes_sizes_for_people() {
-        let size = |size| File { path: String::new(), kind: Kind::Other, size }.size();
+        let file = |size| File { path: String::new(), kind: Kind::Other, size, changed: None };
+        let size = |bytes| file(bytes).size();
         assert_eq!(
             [size(1), size(999), size(1500), size(2_340_000)],
             ["1 byte", "999 bytes", "1.5 kB", "2.3 MB"]

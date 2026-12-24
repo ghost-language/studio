@@ -1,13 +1,23 @@
-//! What Studio knows of games and their files. It has no interface, so that all of it can
+//! What the editor knows of games and their files. It has no interface, so that all of it can
 //! be tested without one.
 
 pub mod code;
+mod find;
+mod new_game;
 mod page;
 mod picture;
+pub mod print;
 mod project;
+mod run;
+mod settings;
 mod tree;
+pub mod wave;
 
+pub use find::rank;
+pub use new_game::{Start, new_game, why_not};
 pub use page::{Pictured, pictures_in_tables};
 pub use picture::{Picture, palette};
 pub use project::{File, Kind, Project};
+pub use run::{End, Run, find_lumen, home, shown};
+pub use settings::{Settings, Side};
 pub use tree::{Row, folders_of};

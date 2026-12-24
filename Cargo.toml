@@ -17,6 +17,8 @@ ghost-lang = { git = "https://github.com/ghost-language/ghost", rev = "932757045
 rune = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75", features = ["native-file-dialog"] }
 rune-codecs = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75" }
 rune-jpeg = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75" }
+# To play sounds. Without its default features there is no video in it.
+rune-media-av = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75", default-features = false, features = ["audio-decode", "windows-media"] }
 rune-kit = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75", default-features = false, features = ["markdown", "menu", "shell-layout", "syntax"] }
 
 [workspace.lints.rust]
@@ -30,3 +32,9 @@ strip = "symbols"
 # Decoding and drawing are too slow to work with otherwise.
 [profile.dev.package."*"]
 opt-level = 2
+
+# One of its checks is wrong at this commit: it stops the app when a page changes beside a long
+# list that doesn't ("clean span own mismatch"). A release has no such checks.
+[profile.dev.package.rune-runtime-paint]
+opt-level = 2
+debug-assertions = false

@@ -79,7 +79,12 @@ mod tests {
     use crate::Kind;
 
     fn project(files: &[&str], folders: &[&str]) -> Project {
-        let file = |path: &&str| File { path: path.to_string(), kind: Kind::of(path), size: 0 };
+        let file = |path: &&str| File {
+            path: path.to_string(),
+            kind: Kind::of(path),
+            size: 0,
+            changed: None,
+        };
         Project {
             folder: PathBuf::new(),
             name: String::new(),

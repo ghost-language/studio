@@ -1,8 +1,8 @@
-# Studio: the plan
+# Lumen's editor: the plan
 
 A clean, minimal app for making games with [Lumen](https://github.com/ghost-language/lumen),
 with tools for sprites, maps, sounds and code. This is the plan it is built by, which began
-as `docs/editor.md` in Lumen. §7 says what is built.
+as `docs/editor.md` in Lumen. §8 says what is built.
 
 What was asked for:
 
@@ -19,13 +19,17 @@ What was asked for:
 In December 2026:
 
 1. **Rust on Rune.**
-2. **This repository and its name.** It starts afresh: the Ghost version of Studio is in the
-   history, and neither its code nor its design is carried over.
+2. **This repository**, which starts afresh: the Ghost version of Studio is in the history,
+   and neither its code nor its design is carried over. Its name went with number 6.
 3. **A format of our own for maps**, around what our games need. Tiled's JSON is an
    inspiration for it, not something to stay compatible with.
 4. **Lumen's logo**, shared.
 5. **Godot and Picotron are the inspiration for the tools**, Picotron most of all for
    sprites, sounds and maps. **Affect UI is the one for the shell and the look.**
+6. **There is no Studio, only Lumen.** One app and one install: it is the editor, and it is
+   the `lumen` command. How is in §5.
+7. **Errors look as Ghost's own do** on a terminal, and **the settings are laid out as Apple's
+   are**: the pages on the left with a coloured tile each, and rows in groups.
 
 ## 1. What it is, and what it is not
 
@@ -126,10 +130,17 @@ for what is chosen. Take how they work, never how they look: that is §3.
 ### Play
 Runs the game that is open and shows what it prints. **Start with a process of its own**,
 `lumen <folder>`, in its own window: a game that never ends or that crashes can't take
-unsaved work with it. Its errors already have a window with *Restart* (`R`), which reads
-every file again.
+unsaved work with it. What Ghost reports is asked for as it is drawn for a terminal, and
+`studio-core`'s `print.rs` takes that apart, so that the output draws the same report: the
+code and its marks, what would fix it, and the calls, with a link for each place. Its errors
+already have a window with *Restart* (`R`), which reads every file again.
 
-Later, **the game inside the editor**: Lumen is a library, a `Game` takes any `Painter` and
+**A window of its own is the default, and stays it**: a normal one, with the title bar and
+buttons of the system, which is what Lumen makes for a game that asks for nothing. Its size,
+and whether it is borderless or fills the screen, is for the game's code to say
+(`window.setMode`, `setBorderless`, `setFullscreen`). The editor has no setting for these.
+Later there can also be **the game inside
+the editor**, for who asks for it: Lumen is a library, a `Game` takes any `Painter` and
 any `Stage`, and `Game::restart` starts it afresh. *Untried:* a second `Painter` on Rune's
 device, painting into an `El::effect` slot. A game there has to be stopped if it never
 returns, which Ghost's host API can't do today.
@@ -170,10 +181,23 @@ says. An error opens the file at its line. Completion and going to a definition 
 ## 5. How it is put together
 
 ```
-studio (the app)      windows, panels, the Kit, input           → Rune
+the app               windows, panels, the Kit, input           → Rune
   └ studio-core       documents, tools, undo, commands, files   → std, ghost-lang
 lumen                 runs and draws the game: a process of its own, then a crate
 ```
+
+**One app called Lumen.** Somebody installs one thing. Opening it gives the editor, and
+`lumen` on a terminal does what it does today.
+
+- *Two programs in one app* is what is proposed: the editor, and beside it the same small
+  `lumen` as now, which the editor plays games with. `lumen build` copies the program it is
+  into the game it makes, so with everything in one program every game would carry the editor.
+- `lumen edit <folder>` opens the editor there. `lumen <folder>` goes on running a game.
+- The editor uses the `lumen` that it came with, so it is never missing. The settings then have
+  no place for it, and the notice that it can't be found goes.
+- *Not decided:* where the code lives. The proposal is Lumen's repository, with the engine,
+  `studio-core` and the app as three crates of one workspace: one version, one commit of Rune,
+  one release. Until then the app is made here, and looks for `lumen` where it is installed.
 
 - **`studio-core` has no interface**, so that all of it is tested without one: a list of
   strokes in, a file out.
@@ -200,7 +224,25 @@ nothing to Lumen that is only for the editor.
 | Starting again when a file changes, as `lumen --watch`. `Game::restart` is there. | Play. Useful with any editor. | Phase 1 |
 | A painter that draws into somebody else's device, and a way to stop a game that hangs. | The game inside the editor | Phase 5 |
 
-## 7. In which order
+## 7. Ideas from Defold
+
+[Defold's editor](https://defold.com/manuals/editor/) has a shell much like this one: files on
+the left, the page, properties on the right, the console under it. What it has that we don't,
+from its manual as it was in December 2026. **None of it is decided**: these are to pick from.
+
+| What it does | What it would be here | When |
+|---|---|---|
+| [Hot reload](https://defold.com/manuals/hot-reload/): a changed file is run again in the game that runs, which keeps what it has, and `on_reload` is called | Saving a file changes the running game. Ghost would have to run a file again and keep the rest, so *starting again* on a change comes first. | 1, then 5 |
+| A field to type into under the console, which works in the call that is stopped | A line under the output that runs Ghost in the running game: `player.health = 100;` | 5 |
+| [Search in all files](https://defold.com/manuals/editor/), with the results beside the console | The same, as a second tab of the output | 4 |
+| Two pages beside each other, and tabs | Two beside each other, for a map and its code. Tabs go against "one thing is open at a time". | 4 |
+| Changed Files: what is new, changed or gone since the last commit, with its difference | A mark on a file in the tree that was changed, and no more than that | 4 |
+| [The tile map](https://defold.com/manuals/tilemap/): Space shows the tiles over the map, Shift picks a tile or a block of them from it, X and Y flip the brush, and Z turns it | The same keys. They are quick, and the map stays large. | 3 |
+| Outline: what is in the open file, with an eye to hide a part | The layers and objects of a map, the layers of a sprite and the functions of a file, in the panel | 2, 3, 4 |
+| New files from templates in the project | New files from a menu on the tree: code, a picture, a map | 2 |
+| Breakpoints, stepping, and what each name holds | Later. Ghost's machine has nothing to stop at yet. | after 5 |
+
+## 8. In which order
 
 Each phase ends with something that is useful on its own, and with a check.
 
@@ -211,11 +253,13 @@ Each phase ends with something that is useful on its own, and with a check.
 | **2. Sprites** | The sprite editor | The hero of a new example was drawn in it, and is in the game without a line changed. |
 | **3. Maps** | The map editor | The map of `60_rpg` is one of ours, is changed, is saved, and works in the game. |
 | **4. Sounds and code** | The generator, the wave view, the code editor | A small game is made from an empty folder without leaving the app. |
-| **5. Together** | The game inside the editor, and what the first games showed was missing | |
+| **5. Together** | The game inside the editor as a choice (its own window stays the default), and what the first games showed was missing | |
 
-Phase 0 is built: it opens a game, shows its files as a tree or by type, finds them, colours its
-code, sets its Markdown as pages, and zooms and moves its pictures. Which files are shown how
-isn't remembered between two starts yet: that comes with the settings of phase 1.
+Phases 0 and 1 are built. It opens a game, shows its files as a tree or by type, colours its
+code, sets its Markdown as pages, zooms its pictures and plays its sounds. It makes a new game,
+runs one and shows what it prints, and a report leads to its line. One palette finds files,
+commands and games. What is set, and which games were open, is kept in the system's folder.
+Left of phase 1 is starting again when a file changes, which Lumen has to learn (§6).
 Lumen's cut-down JetBrains Mono stands in for the whole one until the code editor needs it.
 
 Sprites come before maps because a map needs tiles, and code comes late because everybody

@@ -1,13 +1,15 @@
-//! Studio, an app for making games with Lumen: `studio <folder>`.
+//! The editor of Lumen, an app for making games: `studio <folder>`.
 
 // A program with a window has no terminal beside it on Windows.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod camera;
+mod commands;
 mod files;
 mod icons;
 mod parts;
 mod pictures;
+mod sound;
 mod studio;
 #[cfg(test)]
 mod tests;
@@ -22,9 +24,11 @@ fn main() {
         min_size: Some((640.0, 420.0)),
         fonts: theme::FONTS,
         families: theme::FAMILIES,
+        setup: Some(Studio::set_up),
+        poll: Some(Studio::poll),
         on_key: Some(Studio::on_key),
         scenes: studio::SCENES,
-        ..AppSpec::new("Studio", (1200.0, 760.0), Studio::start, view::window)
+        ..AppSpec::new("Lumen", (1200.0, 760.0), Studio::start, view::window)
     };
     let chrome = Chrome {
         // Only a Mac draws its buttons over the sidebar, and only there is room left for them.
@@ -32,5 +36,5 @@ fn main() {
         traffic_lights: cfg!(target_os = "macos").then_some((16.0, 17.0)),
         drag_regions: true,
     };
-    App::new(spec).chrome(chrome).run();
+    App::new(spec).chrome(chrome).on_close(|studio, _| studio.close()).run();
 }

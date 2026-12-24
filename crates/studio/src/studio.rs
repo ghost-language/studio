@@ -3,21 +3,34 @@
 use std::cell::Cell;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
-use rune::{ColorScheme, FileDialogOptions, KeyEvent, TextEdit, Tx};
+use rune::{ColorScheme, FileDialogOptions, Key, KeyEvent, TextEdit, Tx, Waker};
 use rune_kit::shell::PaneState;
-use studio_core::{File, Project, folders_of};
+use studio_core::print::{Output, Place, Said, place_in};
+use studio_core::{
+    End, File, Project, Run, Settings, Side, Start, find_lumen, folders_of, home, new_game, why_not,
+};
 
 use crate::camera::Camera;
+use crate::commands::Command;
 use crate::files::{self, Content, Opened};
 use crate::pictures::Pictures;
-use crate::view::{EDGE, preview};
+use crate::sound::Sound;
+use crate::theme::{CODE, CODE_SIZES};
+use crate::view::settings::Page;
+use crate::view::{EDGE, output, preview};
 
-/// How wide the sidebar and the panel are to begin with.
-const SIDEBAR: f32 = 256.0;
-const PANEL: f32 = 300.0;
+/// How wide the sidebar and the panel are to begin with, and how tall the output is.
+const SIDEBAR: Side = Side { is_open: true, size: 256.0 };
+const PANEL: Side = Side { is_open: true, size: 300.0 };
+const OUTPUT: Side = Side { is_open: true, size: 280.0 };
 /// The least room a page needs. The panel makes way for it when a window is narrow.
 const LEAST_PAGE: f32 = 320.0;
+/// How often something that changes by itself is looked at.
+const SOON: Duration = Duration::from_millis(33);
+/// For how long after a report there can be more of what was printed before it.
+const LATE: Duration = Duration::from_secs(1);
 
 /// What the panel shows.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -26,13 +39,13 @@ pub enum Tab {
     Colors,
 }
 
-/// How the files are listed.
+/// What lies over the window until it is done with.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Order {
-    /// As they are on the disk.
-    Folders,
-    /// Under what they are.
-    Kinds,
+pub enum Over {
+    /// The list of files and commands.
+    Palette,
+    NewGame,
+    Settings,
 }
 
 /// The state of the window.
@@ -47,51 +60,177 @@ pub struct Studio {
     pub pictures: Pictures,
     /// Whether Markdown is shown as it was written.
     pub is_source: bool,
-    pub order: Order,
+    /// The line of the open text that something led to, from 0.
+    pub line: Option<usize>,
     pub is_order_open: bool,
     /// The folders that are open in the tree.
     pub folders: HashSet<String>,
-    /// What is typed to find a file.
-    pub find: TextEdit,
     pub is_menu_open: bool,
     pub sidebar: PaneState,
     /// Whether the panel is open. `shown_panel` says whether there is room for it.
     pub panel: PaneState,
-    /// How wide the window was when it was drawn last.
+    pub is_output_open: bool,
+    /// How tall the output is.
+    pub output: f32,
+    /// How large the window was when it was drawn last, and whether it was dark.
     pub width: Cell<f32>,
+    pub height: Cell<f32>,
+    pub was_dark: Cell<bool>,
     pub tab: Tab,
     /// The colour that was copied last.
     pub copied: Option<[u8; 4]>,
-    /// Dark or light, once somebody has chosen. Before that it is what the system is.
-    pub is_dark: Option<bool>,
+    pub over: Option<Over>,
+    /// What is typed into what lies over the window.
+    pub typed: TextEdit,
+    /// Which row of the palette is chosen.
+    pub chosen: usize,
+    /// What a new game is to start with, and why it can't be made.
+    pub start: Start,
+    pub no_game: Option<String>,
+    /// Where Lumen was when it was looked for last.
+    pub lumen: Option<PathBuf>,
+    /// The game that runs, what it printed, and how the last one ended.
+    run: Option<Run>,
+    pub printed: Output,
+    pub end: Option<End>,
+    /// The report that is to be shown next.
+    led_to: Option<(usize, u8)>,
+    /// The last report, and when it was heard.
+    last_report: Option<(usize, Instant)>,
+    /// Whether the output opens by itself. It doesn't once somebody has closed it.
+    pub wants_output: bool,
+    pub settings: Settings,
+    /// The page of the settings that was open last.
+    pub page: Page,
+    /// Where they are kept, and what is there.
+    settings_file: Option<PathBuf>,
+    kept: Settings,
+    /// Whether the window has been told if it is dark.
+    is_dressed: bool,
+    /// Whether something changed by itself when it was looked at last.
+    was_moving: bool,
+    waker: Option<Waker>,
 }
 
 impl Studio {
-    /// The app as it starts, with the folder it was given.
+    /// The app as it starts, with the folder it was given or the last game.
     pub fn start() -> Studio {
-        let mut studio = Studio {
+        let file = Settings::place();
+        let settings = file.as_deref().map(Settings::read).unwrap_or_default();
+        let last = settings.games.first().filter(|_| !settings.is_starting_empty);
+        let last = last.filter(|game| game.join("main.gs").is_file()).cloned();
+        let mut studio = Studio::new(settings, file);
+        if let Some(folder) = rune::extra_args().first().map(PathBuf::from).or(last) {
+            studio.open_project(&folder);
+        }
+        studio
+    }
+
+    /// The app without a game.
+    pub fn new(settings: Settings, settings_file: Option<PathBuf>) -> Studio {
+        let pane = |side: Option<Side>, first: Side, from, to| {
+            let side = side.unwrap_or(first);
+            let mut pane = PaneState::new(side.size.clamp(from, to)).range(from, to);
+            pane.set_open(side.is_open);
+            pane
+        };
+        let output = settings.output.unwrap_or(OUTPUT);
+        Studio {
             project: None,
             problem: None,
             opened: None,
             camera: None,
             pictures: Pictures::new(),
             is_source: false,
-            order: Order::Folders,
+            line: None,
             is_order_open: false,
             folders: HashSet::new(),
-            find: TextEdit::new(""),
             is_menu_open: false,
-            sidebar: PaneState::new(SIDEBAR).range(200.0, 420.0),
-            panel: PaneState::new(PANEL).range(240.0, 480.0),
+            sidebar: pane(settings.sidebar, SIDEBAR, 200.0, 420.0),
+            panel: pane(settings.panel, PANEL, 240.0, 480.0),
+            is_output_open: false,
+            output: output.size,
             width: Cell::new(f32::INFINITY),
+            height: Cell::new(f32::INFINITY),
+            was_dark: Cell::new(false),
             tab: Tab::Details,
             copied: None,
-            is_dark: None,
-        };
-        if let Some(folder) = rune::extra_args().first() {
-            studio.open_project(Path::new(folder));
+            over: None,
+            typed: TextEdit::new(""),
+            chosen: 0,
+            start: Start::Player,
+            no_game: None,
+            lumen: None,
+            run: None,
+            printed: Output::default(),
+            end: None,
+            led_to: None,
+            last_report: None,
+            wants_output: output.is_open,
+            kept: settings.clone(),
+            settings,
+            page: Page::General,
+            settings_file,
+            is_dressed: false,
+            was_moving: false,
+            waker: None,
         }
-        studio
+    }
+
+    /// Takes what a thread uses to say that there is something new.
+    pub fn set_up(&mut self, waker: Waker) {
+        self.waker = Some(waker);
+    }
+
+    /// Looks at what changes by itself: a game that runs, and a sound that plays.
+    pub fn poll(&mut self, _: f64, tx: &mut Tx) -> bool {
+        if !self.is_dressed {
+            self.is_dressed = true;
+            if self.settings.is_dark.is_some() {
+                self.dress(tx);
+            }
+        }
+        // The output has been drawn with the report in it by now. It is read from its start,
+        // however long it is.
+        let led = self.led_to.take();
+        if let Some((at, times)) = led {
+            tx.scroll_key_to(output::name(at), 4.0);
+            // How tall it is isn't known before it has been drawn, and there may not have been
+            // room for its start at the top until then.
+            if times > 0 {
+                self.led_to = Some((at, times - 1));
+                tx.wake_after(Duration::ZERO);
+            }
+        }
+        let has_heard = self.listen(tx);
+        let is_moving = self.sound().is_some_and(|it| it.heard().is_none() || it.is_playing());
+        if is_moving {
+            tx.wake_after(SOON);
+        }
+        // What has just come to rest is drawn once more, and so is a report that was led to: only
+        // then is it known how tall it is.
+        led.is_some() | has_heard | is_moving | std::mem::replace(&mut self.was_moving, is_moving)
+    }
+
+    /// Ends what runs, and keeps the settings. The window is closing.
+    pub fn close(&mut self) {
+        self.run = None;
+        self.keep_settings();
+    }
+
+    /// Writes the settings, if they aren't what is written already.
+    pub fn keep_settings(&mut self) {
+        let side = |pane: PaneState| Some(Side { is_open: pane.is_open(), size: pane.width() });
+        self.settings.sidebar = side(self.sidebar);
+        self.settings.panel = side(self.panel);
+        self.settings.output = Some(Side { is_open: self.wants_output, size: self.output });
+        let Some(file) = self.settings_file.as_ref().filter(|_| self.settings != self.kept) else {
+            return;
+        };
+        match self.settings.write(file) {
+            Ok(()) => self.kept = self.settings.clone(),
+            Err(why) => self.problem = Some(format!("can't keep the settings: {why}")),
+        }
     }
 
     /// Opens a game, and the file it starts with.
@@ -99,15 +238,183 @@ impl Studio {
         match Project::open(folder) {
             Ok(project) => {
                 self.camera = None;
+                self.line = None;
+                self.run = None;
+                self.end = None;
+                self.printed.clear();
+                self.is_output_open = false;
                 let first = project.files.first().map(|file| files::open(&project, file));
+                self.settings.remember(&project.folder);
                 self.project = Some(project);
                 self.folders.clear();
                 self.show_opened(first);
                 self.problem = None;
-                self.find = TextEdit::new("");
                 self.tab = Tab::Details;
+                self.keep_settings();
             }
             Err(why) => self.problem = Some(why),
+        }
+    }
+
+    /// Whether the game runs.
+    pub fn is_running(&self) -> bool {
+        self.run.is_some()
+    }
+
+    /// Runs the game in a window of its own. One that runs already starts again.
+    pub fn play(&mut self, tx: &mut Tx) {
+        let Some(folder) = self.project.as_ref().map(|project| project.folder.clone()) else {
+            return;
+        };
+        self.problem = None;
+        self.lumen = self.settings.lumen.clone().or_else(find_lumen);
+        let Some(lumen) = &self.lumen else {
+            // That is where it says how to get it, and where it can be chosen.
+            self.page = Page::Playing;
+            return self.show_over(Some(Over::Settings), tx);
+        };
+        // The one before ends first, so that there is never a second window.
+        self.run = None;
+        self.end = None;
+        self.printed.clear();
+        self.last_report = None;
+        let waker = self.waker.clone();
+        let wake = move || {
+            if let Some(waker) = &waker {
+                waker();
+            }
+        };
+        match Run::start(lumen, &folder, wake) {
+            Ok(run) => self.run = Some(run),
+            Err(why) => self.problem = Some(why),
+        }
+    }
+
+    pub fn stop(&mut self) {
+        if let Some(run) = &mut self.run {
+            run.stop();
+        }
+    }
+
+    /// Reads what the game has printed, and whether it has ended.
+    fn listen(&mut self, tx: &mut Tx) -> bool {
+        let Some(run) = &mut self.run else { return false };
+        // Asked first, or what is printed in between is lost.
+        let is_silent = run.is_silent();
+        let lines = run.take_lines();
+        let is_report = |said: &Said| said.is_error && place_in(&said.line.words).is_some();
+        let mut is_new = !lines.is_empty();
+        let has_place = lines.iter().any(is_report);
+        let report = self.printed.add(lines);
+        if is_new && (self.wants_output || has_place || report.is_some()) {
+            self.is_output_open = true;
+        }
+        if let Some(at) = report {
+            self.last_report = Some((at, Instant::now()));
+        }
+        // What a game printed before it failed can be heard after the report, as the two are
+        // written to different pipes. It doesn't take anybody away from the report.
+        let lately = self.last_report.filter(|(_, since)| since.elapsed() < LATE);
+        if let Some((at, _)) = lately.filter(|_| is_new) {
+            self.led_to = Some((at, 2));
+            tx.wake_after(Duration::ZERO);
+        }
+        if is_silent {
+            match run.end() {
+                Some(end) => {
+                    self.end = Some(end);
+                    self.run = None;
+                    is_new = true;
+                }
+                None => tx.wake_after(SOON),
+            }
+        }
+        is_new
+    }
+
+    /// Shows what the game prints, or hides it.
+    pub fn toggle_output(&mut self) {
+        self.is_output_open = !self.is_output_open;
+        self.wants_output = self.is_output_open;
+    }
+
+    /// The report with that number, as it was printed.
+    pub fn report_text(&self, at: usize) -> Option<String> {
+        (0..self.printed.len())
+            .filter_map(|it| self.printed.get(it))
+            .find(|(number, _)| *number == at)
+            .map(|(_, it)| it.text())
+    }
+
+    /// Goes to a place that the game's report speaks of.
+    pub fn go_to(&mut self, place: &Place, tx: &mut Tx) {
+        let files = self.project.iter().flat_map(|project| &project.files);
+        let Some(file) = files.into_iter().find(|file| file.path == place.path).cloned() else {
+            self.problem = Some(format!("there is no `{}` in the game", place.path));
+            return;
+        };
+        self.open_file(&file);
+        self.line = Some(place.line - 1);
+        tx.scroll_center_unless_visible_in_instant(file.path, (place.line - 1).to_string());
+    }
+
+    /// The sound that is open.
+    pub fn sound(&self) -> Option<&Sound> {
+        match &self.opened.as_ref()?.content {
+            Content::Sound(sound) => Some(sound),
+            _ => None,
+        }
+    }
+
+    /// The same, to play it.
+    pub fn sound_mut(&mut self) -> Option<&mut Sound> {
+        match &mut self.opened.as_mut()?.content {
+            Content::Sound(sound) => Some(sound),
+            _ => None,
+        }
+    }
+
+    /// Shows something over the window, or nothing any more.
+    pub fn show_over(&mut self, over: Option<Over>, tx: &mut Tx) {
+        self.over = over;
+        self.typed = TextEdit::new("");
+        self.chosen = 0;
+        self.no_game = None;
+        match over {
+            Some(Over::Palette | Over::NewGame) => tx.focus_when_shown("typed", false),
+            Some(Over::Settings) => {
+                self.lumen = self.settings.lumen.clone().or_else(find_lumen);
+                tx.focus_when_shown(self.page.key(), false);
+            }
+            None => {}
+        }
+    }
+
+    /// How large the letters of code are.
+    pub fn code_size(&self) -> f32 {
+        self.settings.code_size.unwrap_or(CODE.size).clamp(CODE_SIZES[0], CODE_SIZES[1])
+    }
+
+    /// The folder that a new game is made in.
+    pub fn games_folder(&self) -> PathBuf {
+        let beside = || Some(self.settings.games.first()?.parent()?.to_owned());
+        self.settings.games_folder.clone().or_else(beside).or_else(home).unwrap_or_default()
+    }
+
+    /// Looks whether a game can have the name that is typed.
+    pub fn check_name(&mut self) {
+        let is_typed = !self.typed.text.trim().is_empty();
+        self.no_game = why_not(&self.games_folder(), &self.typed.text).filter(|_| is_typed);
+    }
+
+    /// Makes the new game, and opens it.
+    pub fn make_game(&mut self, tx: &mut Tx) {
+        match new_game(&self.games_folder(), &self.typed.text, self.start) {
+            Ok(folder) => {
+                self.show_over(None, tx);
+                self.open_project(&folder);
+            }
+            Err(why) => self.no_game = Some(why),
         }
     }
 
@@ -115,9 +422,11 @@ impl Studio {
     pub fn open_file(&mut self, file: &File) {
         let Some(project) = &self.project else { return };
         if self.opened.as_ref().is_some_and(|opened| opened.file == *file) {
+            self.line = None;
             return;
         }
         let opened = files::open(project, file);
+        self.line = None;
         if !matches!(opened.content, Content::Picture { .. }) {
             self.tab = Tab::Details;
         }
@@ -171,34 +480,83 @@ impl Studio {
 
     /// Reads the folder again, and the file that is open.
     pub fn read_again(&mut self) {
-        let Some(folder) = self.project.as_ref().map(|project| project.folder.clone()) else {
-            return;
+        self.read_folder(true);
+    }
+
+    /// Reads what somebody has changed in another app, when they come back from it.
+    pub fn catch_up(&mut self) {
+        self.read_folder(false);
+    }
+
+    fn read_folder(&mut self, is_all: bool) {
+        let Some(old) = &self.project else { return };
+        let project = match Project::open(&old.folder) {
+            Ok(project) => project,
+            Err(why) => return self.problem = Some(why),
         };
-        match Project::open(&folder) {
-            Ok(project) => {
-                let path = self.opened.take().map(|opened| opened.file.path);
-                let file = project.files.iter().find(|file| Some(&file.path) == path.as_ref());
-                let opened = file.map(|file| files::open(&project, file));
-                self.project = Some(project);
-                self.show_opened(opened);
-                self.problem = None;
-            }
-            Err(why) => self.problem = Some(why),
+        let is_same = !is_all && project.files == old.files;
+        if is_same && project.folders == old.folders {
+            return;
         }
+        let was = self.opened.take();
+        let now = |was: &Opened| project.files.iter().find(|file| file.path == was.file.path);
+        let opened = match was.as_ref().map(now) {
+            // Nobody has touched it, so it stays as it is, a sound that plays too.
+            Some(Some(file)) if !is_all && was.as_ref().is_some_and(|it| it.file == *file) => was,
+            Some(Some(file)) => Some(files::open(&project, file)),
+            _ => None,
+        };
+        self.project = Some(project);
+        self.show_opened(opened);
+        self.problem = None;
     }
 
     /// Asks for a folder to open.
     pub fn ask_for_project(&mut self, tx: &mut Tx) {
+        self.ask_for_folder("Open a game", tx, |studio, folder| studio.open_project(&folder));
+    }
+
+    /// Asks for the folder that new games are made in.
+    pub fn ask_for_games_folder(&mut self, tx: &mut Tx) {
+        self.ask_for_folder("Choose a folder for your games", tx, |studio, folder| {
+            studio.settings.games_folder = Some(folder);
+            studio.check_name();
+            studio.keep_settings();
+        });
+    }
+
+    fn ask_for_folder(&mut self, title: &str, tx: &mut Tx, act: fn(&mut Studio, PathBuf)) {
         let options = FileDialogOptions {
-            title: "Open a game".to_owned(),
-            directory: self.project.as_ref().and_then(|it| it.folder.parent()).map(PathBuf::from),
+            title: title.to_owned(),
+            directory: Some(self.games_folder()),
             ..FileDialogOptions::default()
         };
-        tx.open_folder(options, |studio: &mut Studio, answer, _| match answer {
-            Ok(Some(folder)) => studio.open_project(&folder),
+        tx.open_folder(options, move |studio: &mut Studio, answer, _| match answer {
+            Ok(Some(folder)) => act(studio, folder),
             Ok(None) => {}
             Err(why) => studio.problem = Some(format!("can't ask for a folder: {why}")),
         });
+    }
+
+    /// Asks where Lumen is.
+    pub fn ask_for_lumen(&mut self, tx: &mut Tx) {
+        let options = FileDialogOptions {
+            title: "Choose Lumen".to_owned(),
+            directory: self.lumen.as_ref().and_then(|it| it.parent()).map(PathBuf::from),
+            ..FileDialogOptions::default()
+        };
+        tx.open_file(options, |studio: &mut Studio, answer, _| match answer {
+            Ok(Some(lumen)) => studio.choose_lumen(Some(lumen)),
+            Ok(None) => {}
+            Err(why) => studio.problem = Some(format!("can't ask for a file: {why}")),
+        });
+    }
+
+    /// Takes the Lumen that is to run games, or looks for it.
+    pub fn choose_lumen(&mut self, lumen: Option<PathBuf>) {
+        self.settings.lumen = lumen;
+        self.lumen = self.settings.lumen.clone().or_else(find_lumen);
+        self.keep_settings();
     }
 
     /// Opens a file or folder as the system does.
@@ -232,31 +590,51 @@ impl Studio {
         }
     }
 
-    /// Changes between dark and light, given which it is now.
-    pub fn change_theme(&mut self, is_dark: bool, tx: &mut Tx) {
-        self.is_dark = Some(!is_dark);
-        tx.set_color_scheme(if is_dark { ColorScheme::Light } else { ColorScheme::Dark });
+    /// Dark, or light, or what the system is.
+    pub fn change_theme(&mut self, is_dark: Option<bool>, tx: &mut Tx) {
+        self.settings.is_dark = is_dark;
+        self.dress(tx);
+        self.keep_settings();
+    }
+
+    /// Gives what the system draws of the window the same theme.
+    fn dress(&self, tx: &mut Tx) {
+        tx.set_color_scheme(match self.settings.is_dark {
+            Some(true) => ColorScheme::Dark,
+            Some(false) => ColorScheme::Light,
+            None => ColorScheme::System,
+        });
     }
 
     /// The keys that work everywhere.
     pub fn on_key(&mut self, key: &KeyEvent, tx: &mut Tx) -> bool {
-        if key.is_command('k') {
-            self.sidebar.set_open(true);
-            tx.focus_when_shown("find", true);
-        } else if key.is_command('b') {
-            self.sidebar.toggle();
-        } else if key.is_command('i') {
-            self.toggle_panel();
-        } else if key.is_command('o') {
-            self.ask_for_project(tx);
-        } else if key.is_command('e') {
-            self.is_source = !self.is_source;
-        } else if key.is_command('r') {
-            self.read_again();
-        } else {
-            return self.camera.as_mut().is_some_and(|camera| preview::on_key(camera, key));
+        let command = Command::of(key);
+        if self.over.is_some() {
+            // The key that opened the palette closes it too.
+            let is_done = command == Some(Command::Find) && self.over == Some(Over::Palette);
+            if is_done {
+                self.show_over(None, tx);
+            }
+            return is_done;
         }
-        true
+        if let Some(command) = command {
+            command.run(self, tx);
+            return true;
+        }
+        if let Some(sound) = self.sound_mut() {
+            let step = match &key.key {
+                Key::Text(it) if it == " " => {
+                    sound.play_or_pause();
+                    return true;
+                }
+                Key::Left => -0.05,
+                Key::Right => 0.05,
+                _ => return false,
+            };
+            sound.go_to(sound.place() / sound.length().max(f64::MIN_POSITIVE) + step);
+            return true;
+        }
+        self.camera.as_mut().is_some_and(|camera| preview::on_key(camera, key))
     }
 
     /// Shows the first file whose path ends so, for a picture of the window.
@@ -265,6 +643,17 @@ impl Studio {
         if let Some(file) = files.into_iter().find(|file| file.path.ends_with(end)).cloned() {
             self.open_file(&file);
         }
+    }
+}
+
+impl Studio {
+    /// Has a game print something, for a picture of the window. A `^` begins a colour.
+    fn print(&mut self, lines: &[&str], report: &str) {
+        self.printed.add(lines.iter().map(|line| Said::read(line, false)));
+        let report = report.replace('^', "\u{1b}[");
+        self.printed.add(report.lines().map(|line| Said::read(line, true)));
+        self.is_output_open = true;
+        self.output = 430.0;
     }
 }
 
@@ -294,12 +683,62 @@ pub const SCENES: &[Scene] = &[
     ("shader", |studio| studio.show(".wgsl")),
     ("data", |studio| studio.show(".json")),
     ("kinds", |studio| {
-        studio.order = Order::Kinds;
+        studio.settings.is_by_type = true;
         studio.show(".png");
     }),
     ("order", |studio| studio.is_order_open = true),
     ("sound", |studio| studio.show(".wav")),
     ("menu", |studio| studio.is_menu_open = true),
+    ("welcome", |studio| {
+        studio.project = None;
+        studio.opened = None;
+    }),
+    ("palette", |studio| studio.over = Some(Over::Palette)),
+    ("finding", |studio| {
+        studio.over = Some(Over::Palette);
+        studio.typed = TextEdit::new("pl");
+        studio.chosen = 1;
+    }),
+    ("new", |studio| {
+        studio.over = Some(Over::NewGame);
+        studio.typed = TextEdit::new("Lamp and Moth");
+    }),
+    ("settings", |studio| {
+        studio.lumen = Some("/home/somebody/.lumen/bin/lumen".into());
+        studio.over = Some(Over::Settings);
+    }),
+    ("appearance", |studio| {
+        studio.over = Some(Over::Settings);
+        studio.page = Page::Appearance;
+    }),
+    ("playing", |studio| {
+        studio.lumen = Some("/home/somebody/.lumen/bin/lumen".into());
+        studio.over = Some(Over::Settings);
+        studio.page = Page::Playing;
+    }),
+    ("keyboard", |studio| {
+        studio.over = Some(Over::Settings);
+        studio.page = Page::Keyboard;
+    }),
+    ("about", |studio| {
+        studio.over = Some(Over::Settings);
+        studio.page = Page::About;
+    }),
+    ("no-lumen", |studio| {
+        studio.over = Some(Over::Settings);
+        studio.page = Page::Playing;
+    }),
+    ("output", |studio| {
+        studio.show("main.gs");
+        studio.end = Some(End::Failed);
+        studio.line = Some(3);
+        studio.print(&["Loaded 6 sounds", "Loaded the world"], include_str!("report.txt"));
+    }),
+    ("problems", |studio| {
+        studio.show("main.gs");
+        studio.end = Some(End::Failed);
+        studio.print(&[], include_str!("problems.txt"));
+    }),
     ("alone", |studio| {
         studio.show(".png");
         studio.sidebar.set_open(false);

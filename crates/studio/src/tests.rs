@@ -2,15 +2,24 @@
 
 use std::fs;
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
 
-use rune::{Env, Key, KeyEvent, MagnifyEvent, Mods, Runtime, TextEdit, WheelEvent};
+use rune::{Env, Key, KeyEvent, MagnifyEvent, Mods, Runtime, WheelEvent};
 use rune_codecs::png;
 use rune_kit::syntax::Syntax;
 
+#[cfg(unix)]
+use studio_core::print::{Item, Report};
+use studio_core::{End, Settings, Side};
+
 use crate::camera::Camera;
+use crate::commands::Command;
 use crate::files::Content;
-use crate::studio::{Order, Studio, Tab};
+use crate::studio::{Over, Studio, Tab};
 use crate::view;
+#[cfg(unix)]
+use crate::view::output;
+use crate::view::settings::Page;
 
 /// A small game, which is there for one test.
 struct Game(PathBuf);
@@ -20,7 +29,7 @@ impl Game {
         let folder = std::env::temp_dir().join(format!("studio-app-{name}-{}", std::process::id()));
         fs::create_dir_all(folder.join("resources")).unwrap();
         fs::write(folder.join("main.gs"), "let x = 1;\n\tprint(x);\n").unwrap();
-        fs::write(folder.join("resources/hit.wav"), "not a sound").unwrap();
+        fs::write(folder.join("resources/hit.wav"), wav(4_000)).unwrap();
         let pixels = [[255, 0, 0, 255], [0, 0, 255, 255], [0, 0, 0, 0], [255, 0, 0, 255]].concat();
         let picture = png::encode_rgba8(2, 2, &pixels).unwrap();
         fs::write(folder.join("resources/hero.png"), picture).unwrap();
@@ -34,14 +43,48 @@ impl Drop for Game {
     }
 }
 
+/// A sound at 8000 samples a second.
+fn wav(samples: u32) -> Vec<u8> {
+    let mut bytes = b"RIFF".to_vec();
+    bytes.extend((36 + samples * 2).to_le_bytes());
+    bytes.extend(b"WAVEfmt ");
+    bytes.extend(16_u32.to_le_bytes());
+    bytes.extend([1_u16, 1].map(u16::to_le_bytes).concat());
+    bytes.extend([8_000_u32, 16_000].map(u32::to_le_bytes).concat());
+    bytes.extend([2_u16, 16].map(u16::to_le_bytes).concat());
+    bytes.extend(b"data");
+    bytes.extend((samples * 2).to_le_bytes());
+    bytes.extend((0..samples).flat_map(|at| ((at % 40) as i16 * 500).to_le_bytes()));
+    bytes
+}
+
 fn window(game: Option<&Game>) -> Runtime<Studio> {
-    let mut studio = Studio::start();
+    window_with(Settings::default(), None, game)
+}
+
+/// None of these reads or writes the settings of whoever runs the tests.
+fn window_with(settings: Settings, file: Option<PathBuf>, game: Option<&Game>) -> Runtime<Studio> {
+    let mut studio = Studio::new(settings, file);
     if let Some(game) = game {
         studio.open_project(&game.0);
     }
     let mut window = Runtime::new(studio, view::window, (1200.0, 760.0), Env::new(true, 1.0));
+    window.poll = Some(Studio::poll);
+    window.on_key = Some(Studio::on_key);
     settle(&mut window);
     window
+}
+
+/// Waits for something that another thread or program does.
+fn wait_until(window: &mut Runtime<Studio>, what: &str, is_done: impl Fn(&Studio) -> bool) {
+    let start = Instant::now();
+    while !is_done(&window.state) {
+        assert!(start.elapsed() < Duration::from_secs(20), "{what}");
+        std::thread::sleep(Duration::from_millis(5));
+        window.update(|_, _| {});
+        window.frame(1.0 / 60.0);
+    }
+    settle(window);
 }
 
 fn settle(window: &mut Runtime<Studio>) {
@@ -92,36 +135,300 @@ fn starts_with_main_and_opens_what_is_pressed() {
     // A sound has no colours, so the panel goes back to what every file has.
     press(&mut window, "resources/hit.wav");
     assert!(window.state.tab == Tab::Details);
-    assert!(matches!(window.state.opened.as_ref().unwrap().content, Content::Nothing(_)));
+    assert!(window.state.sound().is_some());
 }
 
 #[test]
-fn lists_only_what_is_looked_for() {
+fn finds_files_and_commands_by_what_is_typed() {
     let game = Game::new("finds");
     let mut window = window(Some(&game));
-    window.update(|studio, _| studio.find = TextEdit::new("hero"));
-    settle(&mut window);
-    assert!(window.find("resources/hero.png").is_some());
-    assert!(window.find("resources/hit.wav").is_none());
+    press(&mut window, "find");
+    assert!(window.state.over == Some(Over::Palette));
+    for typed in ["h", "i", "t"] {
+        type_key(&mut window, Key::Text(typed.to_owned()));
+    }
+    assert!(window.find("open resources/hit.wav").is_some());
+    assert!(window.find("open resources/hero.png").is_none());
+    type_key(&mut window, Key::Enter);
+    assert!(window.state.over.is_none());
+    assert_eq!(opened(&window), "resources/hit.wav");
+
+    // Down goes to the next, and what is typed then starts at the first again.
+    type_key(&mut window, Key::Command('k'));
+    type_key(&mut window, Key::Text("resources".to_owned()));
+    type_key(&mut window, Key::Down);
+    type_key(&mut window, Key::Enter);
+    assert_eq!(opened(&window), "resources/hit.wav");
+    type_key(&mut window, Key::Command('k'));
+    type_key(&mut window, Key::Down);
+    type_key(&mut window, Key::Text("hide the files".to_owned()));
+    type_key(&mut window, Key::Enter);
+    assert!(!window.state.sidebar.is_open());
+
+    type_key(&mut window, Key::Command('k'));
+    type_key(&mut window, Key::Escape);
+    assert!(window.state.over.is_none());
 }
 
 #[test]
 fn the_folders_of_a_file_that_is_opened_are_open() {
     let game = Game::new("folders");
     let mut window = window(Some(&game));
-    window.update(|studio, _| studio.find = TextEdit::new("hit"));
-    settle(&mut window);
-    press(&mut window, "resources/hit.wav");
-    window.update(|studio, _| studio.find = TextEdit::new(""));
+    window.update(|studio, tx| studio.follow("resources/hit.wav", tx));
     settle(&mut window);
     assert!(window.find("resources/hero.png").is_some());
     press(&mut window, "resources/");
     assert!(window.find("resources/hero.png").is_none());
 
-    window.update(|studio, _| studio.order = Order::Kinds);
+    window.update(|studio, _| studio.settings.is_by_type = true);
     settle(&mut window);
     assert!(window.find("resources/").is_none());
     assert!(window.find("resources/hero.png").is_some());
+}
+
+/// No two commands have the same key, and each key does what the list says it does.
+#[test]
+fn every_command_has_a_key_of_its_own() {
+    let keys: Vec<String> = Command::ALL.iter().filter_map(|command| command.keys()).collect();
+    let mut once = keys.clone();
+    once.sort();
+    once.dedup();
+    assert_eq!(once.len(), keys.len());
+    let key = |shift| KeyEvent { key: Key::Command('r'), mods: Mods { shift, ..Mods::default() } };
+    assert_eq!(Command::of(&key(false)), Some(Command::Play));
+    assert_eq!(Command::of(&key(true)), Some(Command::ReadAgain));
+}
+
+#[test]
+fn a_new_game_is_made_and_opened() {
+    let game = Game::new("makes");
+    let settings = Settings { games_folder: Some(game.0.join("games")), ..Settings::default() };
+    let mut window = window_with(settings, None, Some(&game));
+    type_key(&mut window, Key::Command('n'));
+    type_key(&mut window, Key::Text("a/b".to_owned()));
+    assert_eq!(window.state.no_game.as_deref(), Some("a name can't have `/` in it"));
+    type_key(&mut window, Key::Enter);
+    assert!(window.state.over == Some(Over::NewGame));
+    for _ in 0..2 {
+        type_key(&mut window, Key::Backspace);
+    }
+    press(&mut window, "Empty");
+    press(&mut window, "Make it");
+    assert!(window.state.over.is_none());
+    assert_eq!(window.state.project.as_ref().unwrap().name, "a");
+    let program = fs::read_to_string(game.0.join("games/a/main.gs")).unwrap();
+    assert!(program.contains("function load()"));
+
+    // A name that is taken is said while it is typed.
+    type_key(&mut window, Key::Command('n'));
+    type_key(&mut window, Key::Text("a".to_owned()));
+    assert_eq!(window.state.no_game.as_deref(), Some("there is a `a` in that folder already"));
+}
+
+#[test]
+fn a_sound_is_read_and_played() {
+    let game = Game::new("hears");
+    fs::write(game.0.join("broken.ogg"), "not a sound").unwrap();
+    let mut window = window(Some(&game));
+    press(&mut window, "resources/");
+    press(&mut window, "resources/hit.wav");
+    let has_read = |studio: &Studio| studio.sound().is_some_and(|it| it.heard().is_some());
+    wait_until(&mut window, "the sound is read", has_read);
+    assert_eq!(window.state.sound().unwrap().length(), 0.5);
+    assert!(window.find("shape").is_some());
+
+    type_key(&mut window, Key::Right);
+    let place = window.state.sound().unwrap().place();
+    assert!((place - 0.025).abs() < 0.001, "it is at {place}");
+    type_key(&mut window, Key::Text(" ".to_owned()));
+    let has_ended = |studio: &Studio| studio.sound().is_some_and(|it| !it.is_playing());
+    wait_until(&mut window, "the sound ends", has_ended);
+    assert_eq!(window.state.sound().unwrap().place(), 0.5);
+
+    press(&mut window, "broken.ogg");
+    wait_until(&mut window, "the sound is read", has_read);
+    assert!(window.state.sound().unwrap().heard().unwrap().is_err());
+    assert!(window.find("empty").is_some());
+}
+
+#[test]
+fn what_is_changed_in_another_app_is_read_and_the_rest_stays() {
+    let game = Game::new("outside");
+    let mut window = window(Some(&game));
+    press(&mut window, "resources/");
+    press(&mut window, "resources/hero.png");
+    press(&mut window, "closer");
+    fs::write(game.0.join("world.gs"), "").unwrap();
+    window.update(|studio, _| studio.catch_up());
+    settle(&mut window);
+    assert!(window.find("world.gs").is_some());
+    assert_eq!(camera(&window).zoom(), 40.0);
+
+    press(&mut window, "main.gs");
+    fs::write(game.0.join("main.gs"), "let much = \"longer than before\";\n").unwrap();
+    window.update(|studio, _| studio.catch_up());
+    settle(&mut window);
+    let content = &window.state.opened.as_ref().unwrap().content;
+    let Content::Text { lines, .. } = content else { panic!() };
+    assert_eq!(lines[0].words, "let much = \"longer than before\";");
+}
+
+#[test]
+fn remembers_the_window_and_the_last_games() {
+    let [one, two] = ["first", "second"].map(Game::new);
+    let file = one.0.join("kept/settings");
+    let mut window = window_with(Settings::default(), Some(file.clone()), Some(&one));
+    window.update(|studio, _| studio.open_project(&two.0));
+    press(&mut window, "theme");
+    type_key(&mut window, Key::Command('b'));
+    window.state.close();
+    let kept = Settings::read(&file);
+    let place = |game: &Game| game.0.canonicalize().unwrap();
+    assert_eq!(kept.games, [place(&two), place(&one)]);
+    assert_eq!(kept.is_dark, Some(false));
+    assert_eq!(kept.sidebar, Some(Side { is_open: false, size: 256.0 }));
+    let window = window_with(kept, None, None);
+    assert!(!window.state.sidebar.is_open());
+    // The game that was open is offered where there is none.
+    assert!(window.find(&place(&two).display().to_string()).is_some());
+}
+
+/// A program that stands in for Lumen.
+#[cfg(unix)]
+fn pretend_lumen(game: &Game, script: &str) -> Settings {
+    use std::os::unix::fs::PermissionsExt;
+    let lumen = game.0.join("lumen");
+    fs::write(&lumen, format!("#!/bin/sh\n{script}\n")).unwrap();
+    fs::set_permissions(&lumen, fs::Permissions::from_mode(0o755)).unwrap();
+    Settings { lumen: Some(lumen), ..Settings::default() }
+}
+
+/// What the first report says, if there is one.
+#[cfg(unix)]
+fn reported(window: &Runtime<Studio>) -> Option<(usize, Report)> {
+    let printed = &window.state.printed;
+    (0..printed.len()).filter_map(|at| printed.get(at)).find_map(|(at, it)| match it {
+        Item::Report { report, .. } => Some((at, report.clone())),
+        Item::Line(_) => None,
+    })
+}
+
+#[cfg(unix)]
+#[test]
+fn plays_a_game_and_leads_to_what_went_wrong() {
+    let game = Game::new("plays");
+    let drawn = include_str!("report.txt").replace("main.gs:4", "resources/world.gs:40");
+    fs::write(game.0.join("drawn"), drawn.replace('^', "\u{1b}[")).unwrap();
+    let settings = pretend_lumen(&game, "seq 100; cat \"$1/drawn\" >&2; exit 1");
+    let world: String = (1..=80).map(|at| format!("let line{at} = {at};\n")).collect();
+    fs::write(game.0.join("resources/world.gs"), world).unwrap();
+    let mut window = window_with(settings, None, Some(&game));
+    assert!(window.find("output").is_none());
+    press(&mut window, "play");
+    wait_until(&mut window, "the game ends", |studio| studio.end.is_some());
+    assert_eq!(window.state.end, Some(End::Failed));
+    assert_eq!(window.state.printed.len(), 101);
+    settle(&mut window);
+    let (at, report) = reported(&window).unwrap();
+    assert_eq!(report.badge, "TYPE ERROR");
+    // It is seen from its start, though it is taller than the output.
+    let top = window.find("message").unwrap().1;
+    let head = window.find("output-head").unwrap();
+    assert!(
+        top >= head.1 && top < head.1 + 70.0,
+        "{top} under {head:?}, {at} of {}",
+        window.state.printed.len()
+    );
+
+    press(&mut window, "copy-report");
+    let text = window.state.report_text(at).unwrap();
+    assert!(text.starts_with(" TYPE ERROR   Can't add") && text.contains("╰ number  24"));
+
+    press(&mut window, "go resources/world.gs:40");
+    settle(&mut window);
+    assert_eq!((opened(&window), window.state.line), ("resources/world.gs", Some(39)));
+    // It isn't only open, the line is to be seen: the first one is out of sight.
+    let rows = |at: &str| window.find(&format!("lines/{at}"));
+    assert!(rows("39").is_some() && rows("0").is_none());
+
+    press(&mut window, "clear-output");
+    assert!(window.state.printed.is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_plain_report_leads_there_too() {
+    let game = Game::new("plain");
+    let report = "echo 'type error: no' >&2; echo ' --> resources/world.gs:2:3' >&2";
+    let settings = pretend_lumen(&game, &format!("{report}; exit 1"));
+    fs::write(game.0.join("resources/world.gs"), "let a = 1;\nlet b = 2;\n").unwrap();
+    let mut window = window_with(settings, None, Some(&game));
+    press(&mut window, "play");
+    wait_until(&mut window, "the game ends", |studio| studio.end.is_some());
+    settle(&mut window);
+    let (at, _) = window.state.printed.get(1).unwrap();
+    press(&mut window, &output::name(at));
+    assert_eq!((opened(&window), window.state.line), ("resources/world.gs", Some(1)));
+}
+
+#[cfg(unix)]
+#[test]
+fn the_play_button_stops_a_game_and_stays_where_it_is() {
+    let game = Game::new("stops");
+    let settings = pretend_lumen(&game, "echo here; exec sleep 60");
+    let mut window = window_with(settings, None, Some(&game));
+    let before = window.find("play").unwrap();
+    press(&mut window, "play");
+    wait_until(&mut window, "the game prints", |studio| !studio.printed.is_empty());
+    assert!(window.state.is_running());
+    let after = window.find("play").unwrap();
+    assert!((before.0 - after.0).abs() < 0.6, "it went from {before:?} to {after:?}");
+
+    // Once somebody has closed the output, only a report opens it again.
+    press(&mut window, "close-output");
+    type_key(&mut window, Key::Command('r'));
+    wait_until(&mut window, "the game prints again", |studio| !studio.printed.is_empty());
+    assert!(!window.state.is_output_open);
+    press(&mut window, "play");
+    wait_until(&mut window, "the game stops", |studio| !studio.is_running());
+    assert_eq!(window.state.end, Some(End::Stopped));
+}
+
+#[test]
+fn says_where_lumen_can_be_chosen_when_it_cannot_be_started() {
+    let game = Game::new("without");
+    let settings = Settings { lumen: Some(game.0.join("nowhere")), ..Settings::default() };
+    let mut window = window_with(settings, None, Some(&game));
+    press(&mut window, "play");
+    assert!(!window.state.is_running());
+    assert!(window.find("problem").is_some());
+    type_key(&mut window, Key::Command(','));
+    press(&mut window, &Page::Playing.key());
+    press(&mut window, "Look for it");
+    assert!(window.state.settings.lumen.is_none());
+}
+
+#[test]
+fn the_settings_are_found_and_changed() {
+    let game = Game::new("settings");
+    let mut window = window_with(Settings::default(), None, Some(&game));
+    type_key(&mut window, Key::Command(','));
+    for page in Page::ALL {
+        press(&mut window, &page.key());
+        assert_eq!(window.state.page, page);
+    }
+    // What isn't on a page takes it out of the list, and the first that is left is shown.
+    press(&mut window, "typed");
+    for letter in "letters".chars() {
+        type_key(&mut window, Key::Text(letter.to_string()));
+    }
+    assert_eq!(window.state.page, Page::Appearance);
+    assert!(window.find(&Page::General.key()).is_none());
+    let size = window.state.code_size();
+    press(&mut window, "larger");
+    assert_eq!(window.state.code_size(), size + 1.0);
+    press(&mut window, "Dark");
+    assert_eq!(window.state.settings.is_dark, Some(true));
 }
 
 /// What is in the toolbar has to be where it was, also on the way.
@@ -129,7 +436,7 @@ fn the_folders_of_a_file_that_is_opened_are_open() {
 fn the_toolbar_stays_where_it_is_when_a_side_closes_or_opens() {
     let game = Game::new("still");
     let mut window = preview(&game);
-    let keys = ["toggle-sidebar", "closer", "fit", "open-outside", "toggle-panel"];
+    let keys = ["toggle-sidebar", "closer", "fit", "toggle-output", "toggle-panel", "play"];
     let places = |window: &Runtime<Studio>| keys.map(|key| window.find(key).unwrap());
     let before = places(&window);
     let sides = |window: &Runtime<Studio>| {
@@ -162,7 +469,6 @@ fn markdown_is_a_page_until_its_source_is_asked_for() {
         "# Hi\n\n![Hero](resources/hero.png)\n\n| a |\n| --- |\n| ![Small](resources/hero.png) |\n";
     fs::write(game.0.join("README.md"), links).unwrap();
     let mut window = window(Some(&game));
-    window.on_key = Some(Studio::on_key);
     press(&mut window, "README.md");
     assert!(window.find("README.md as a page").is_some());
     assert!(window.state.pictures.get("resources/hero.png").is_some_and(|it| it.image.is_ready()));
@@ -212,13 +518,13 @@ fn asks_for_a_game_when_there_is_none() {
     let mut window = window(None);
     assert!(window.find("welcome").is_some());
     press(&mut window, "theme");
-    assert_eq!(window.state.is_dark, Some(false));
+    assert_eq!(window.state.settings.is_dark, Some(false));
 }
 
 #[test]
 fn a_narrow_window_shows_one_side_at_a_time() {
     let game = Game::new("narrow");
-    let mut studio = Studio::start();
+    let mut studio = Studio::new(Settings::default(), None);
     studio.open_project(&game.0);
     let mut window = Runtime::new(studio, view::window, (660.0, 500.0), Env::new(true, 1.0));
     settle(&mut window);
@@ -236,7 +542,6 @@ fn a_narrow_window_shows_one_side_at_a_time() {
 /// A window that shows the picture of a game.
 fn preview(game: &Game) -> Runtime<Studio> {
     let mut window = window(Some(game));
-    window.on_key = Some(Studio::on_key);
     press(&mut window, "resources/");
     press(&mut window, "resources/hero.png");
     assert_eq!(opened(&window), "resources/hero.png");
@@ -334,7 +639,7 @@ fn what_is_typed_to_find_a_file_does_not_move_a_preview() {
         type_key(&mut window, Key::Text(typed.to_owned()));
     }
     type_key(&mut window, Key::Left);
-    assert_eq!(window.state.find.text, "1-0");
+    assert_eq!(window.state.typed.text, "1-0");
     assert!(camera(&window).is_fitting());
 }
 

@@ -8,8 +8,8 @@ use std::rc::Rc;
 use rune::{Color, Pixels, Shadow, TextStyle};
 use rune_kit::syntax::{Syntax, SyntaxTheme};
 use rune_kit::{
-    ButtonMetrics, BySize, FieldMetrics, FocusRingMetrics, IconButtonMetrics, Kit, MenuMetrics,
-    Palette, PopupRowMetrics, Radius, StateColors, Type,
+    ButtonMetrics, BySize, DialogMetrics, FieldMetrics, FocusRingMetrics, IconButtonMetrics, Kit,
+    MenuMetrics, Palette, PopupRowMetrics, Radius, StateColors, Type,
 };
 
 /// The fonts, which are in the program.
@@ -26,10 +26,21 @@ pub const BODY: TextStyle = TextStyle::new(13.0, 400.0).lh(20.0);
 pub const BUTTON: TextStyle = TextStyle::new(12.5, 500.0).lh(18.0);
 pub const SMALL: TextStyle = TextStyle::new(12.0, 400.0).lh(16.0);
 pub const HEADING: TextStyle = TextStyle::new(12.0, 500.0).lh(16.0);
+/// The name of a page, under its picture.
+pub const HERO: TextStyle = TextStyle::new(20.0, 600.0).lh(26.0);
+/// What sort of failure it is.
+pub const BADGE: TextStyle = TextStyle::new(10.5, 600.0).lh(16.0);
 pub const KEY: TextStyle = TextStyle::new(11.0, 400.0).lh(18.0);
 pub const CODE: TextStyle = TextStyle::new(12.0, 400.0).mono().lh(20.0);
 
 /// How round things are, by what they are.
+/// The least and the most that code can be made, and how tall a line of it is.
+pub const CODE_SIZES: [f32; 2] = [10.0, 20.0];
+
+pub fn code_of(size: f32) -> TextStyle {
+    TextStyle { size, ..CODE }.lh((size * CODE.line_height / CODE.size).round())
+}
+
 pub const CARD: f32 = 12.0;
 pub const BLOCK: f32 = 10.0;
 pub const CONTROL: f32 = 8.0;
@@ -40,6 +51,14 @@ pub struct Tint {
     pub ink: Color,
     pub back: Color,
 }
+
+/// The two colours of a tile, from its top to its bottom. They are the same in the dark.
+pub type Solid = [u32; 2];
+pub const GREY: Solid = [0x9a9aa2, 0x74747c];
+pub const ORANGE: Solid = [0xffb04a, 0xf08a1c];
+pub const GREEN: Solid = [0x5fd183, 0x2fa75a];
+pub const BLUE: Solid = [0x5aa9ff, 0x2379ea];
+pub const PURPLE: Solid = [0xb98bf7, 0x8a55dd];
 
 /// Every colour there is, dark or light.
 pub struct Look {
@@ -286,6 +305,12 @@ impl Look {
             focus_width: 1.5,
             focus_offset: 0.0,
             ..FieldMetrics::kit(&base)
+        });
+        // The title is as tall as the button beside it, so that both are on one line.
+        metrics.dialog = Some(DialogMetrics {
+            radius: CARD,
+            title: Some(TextStyle { size: 14.0, ..TITLE }.lh(28.0)),
+            ..DialogMetrics::kit(&base)
         });
         metrics.focus_ring = Some(FocusRingMetrics { width: 1.5, offset: 0.5 });
         metrics.menu =

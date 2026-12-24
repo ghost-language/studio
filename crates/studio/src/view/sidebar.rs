@@ -1,16 +1,18 @@
-//! The sidebar: the files of the game, a field to find one, and the game's own menu.
+//! The sidebar: the files of the game, what finds one, and the game's own menu.
 
 use std::borrow::Cow;
+use std::path::Path;
 use std::rc::Rc;
 
-use rune::{Cx, El, GrowthSpec, Icon, ScrollFade, ScrollSpec, col, el, icon, row, text};
-use rune_kit::{Menu, MenuItem, Placement, TextInput};
+use rune::{Cx, El, GrowthSpec, Icon, ScrollFade, ScrollSpec, Tx, col, el, icon, row, text};
+use rune_kit::{Menu, MenuItem, Placement};
 use studio_core::{File, Kind, Project, Row};
 
 use super::toolbar::{TALL, after_button};
+use crate::commands::Command;
 use crate::icons;
-use crate::parts::{command, line};
-use crate::studio::{Order, Studio};
+use crate::parts::line;
+use crate::studio::Studio;
 use crate::theme::*;
 
 /// How tall a row is, and how far one is in for each folder.
@@ -18,18 +20,6 @@ const ROW: f32 = 30.0;
 const STEP: f32 = 16.0;
 
 pub fn sidebar(studio: &Studio, look: &Look, cx: &Cx<Studio>, layer: &mut Vec<El>) -> El {
-    let k = &look.kit;
-    let search = TextInput::new(&studio.find)
-        .label("Find a file")
-        .placeholder("Find a file")
-        .leading_icon(&icons::SEARCH)
-        .leading_icon_size(15.0)
-        .width(None)
-        .height(30.0)
-        .trailing(look.keycap(&command("K")))
-        .on_edit(|studio: &mut Studio| &mut studio.find)
-        .build(k)
-        .key("find");
     col()
         .key("sidebar")
         .w_full()
@@ -43,11 +33,35 @@ pub fn sidebar(studio: &Studio, look: &Look, cx: &Cx<Studio>, layer: &mut Vec<El
                 .pb(10.0)
                 .gap(3.0)
                 .items_center()
-                .child(el().grow(1.0).min_w(0.0).child(search))
+                .child(el().grow(1.0).min_w(0.0).child(find(studio, look)))
                 .child(order(studio, look, layer)),
         )
         .child(list(studio, look))
         .child(foot(studio, look, layer))
+}
+
+/// What opens the palette. It looks like a field, as that is where typing goes next.
+fn find(studio: &Studio, look: &Look) -> El {
+    let command = Command::Find;
+    let mut button = row()
+        .key("find")
+        .role("button")
+        .label(command.name(studio))
+        .w_full()
+        .h(30.0)
+        .pl(8.0)
+        .pr(6.0)
+        .gap(8.0)
+        .items_center()
+        .focusable(true)
+        .child(icon(command.icon(), 15.0).color(look.muted))
+        .child(line("Find", BODY, look.muted))
+        .child(el().grow(1.0));
+    if let Some(keys) = command.keys() {
+        button = button.child(look.keycap(&keys));
+    }
+    look.raise(button, CONTROL)
+        .on_press(move |studio: &mut Studio, tx: &mut Tx| command.run(studio, tx))
 }
 
 /// The logo and the name, after the button that hides all this.
@@ -60,7 +74,7 @@ fn top(look: &Look, cx: &Cx<Studio>) -> El {
         .items_center()
         .window_drag()
         .child(icon(&icons::LOGO, 18.0).color(look.ink).a11y_hidden())
-        .child(text("Studio").font(BRAND).color(look.ink).ml(7.0))
+        .child(text("Lumen").font(BRAND).color(look.ink).ml(7.0))
 }
 
 /// The menu that says how the files are listed.
@@ -76,10 +90,10 @@ fn order(studio: &Studio, look: &Look, layer: &mut Vec<El>) -> El {
         .focusable(true)
         .hover(look.hover)
         .child(icon(&icons::LIST, 16.0).color(look.muted));
-    let item = |label: &str, order| {
+    let item = |label: &str, is_by_type| {
         MenuItem::new(label)
-            .radio(studio.order == order)
-            .on_select(move |studio: &mut Studio| studio.order = order)
+            .radio(studio.settings.is_by_type == is_by_type)
+            .on_select(move |studio: &mut Studio| studio.settings.is_by_type = is_by_type)
     };
     Menu::new("order-menu")
         .label("How the files are listed")
@@ -89,8 +103,8 @@ fn order(studio: &Studio, look: &Look, layer: &mut Vec<El>) -> El {
         .open(studio.is_order_open)
         .on_toggle(|studio: &mut Studio| studio.is_order_open = !studio.is_order_open)
         .on_close(|studio: &mut Studio| studio.is_order_open = false)
-        .item(item("As folders", Order::Folders))
-        .item(item("By type", Order::Kinds))
+        .item(item("As folders", false))
+        .item(item("By type", true))
         .build(&look.kit, layer)
 }
 
@@ -126,17 +140,15 @@ impl Entry {
     }
 }
 
-/// What to list: the tree, or what is looked for, or the files under what they are.
+/// What to list: the tree, or the files under what they are.
 fn entries(studio: &Studio, project: &Project) -> Vec<Entry> {
-    let wanted = &studio.find.text;
-    let is_searching = !wanted.trim().is_empty();
-    if studio.order == Order::Folders && !is_searching {
+    if !studio.settings.is_by_type {
         return project.tree(&studio.folders).into_iter().map(Entry::Row).collect();
     }
     let mut entries = Vec::new();
     let mut last = None;
-    for file in project.find(wanted) {
-        if studio.order == Order::Kinds && last.replace(file.kind) != Some(file.kind) {
+    for file in &project.files {
+        if last.replace(file.kind) != Some(file.kind) {
             entries.push(Entry::Title(file.kind));
         }
         entries.push(Entry::File(file.clone()));
@@ -147,10 +159,6 @@ fn entries(studio: &Studio, project: &Project) -> Vec<Entry> {
 fn list(studio: &Studio, look: &Look) -> El {
     let Some(project) = &studio.project else { return el().grow(1.0) };
     let entries = Rc::new(entries(studio, project));
-    if entries.is_empty() {
-        let nothing = text("No file is called that").font(BODY).color(look.faint);
-        return row().grow(1.0).w_full().px(16.0).pt(6.0).child(nothing);
-    }
     let (keys, count) = (Rc::clone(&entries), entries.len());
     let is_tree = matches!(entries[0], Entry::Row(_));
     let look = Look::of(look.is_dark);
@@ -291,39 +299,40 @@ fn foot(studio: &Studio, look: &Look, layer: &mut Vec<El>) -> El {
         .open(studio.is_menu_open)
         .on_toggle(|studio: &mut Studio| studio.is_menu_open = !studio.is_menu_open)
         .on_close(|studio: &mut Studio| studio.is_menu_open = false)
-        .item(
-            MenuItem::new("Open a game…")
-                .icon(&icons::FOLDER_OPEN)
-                .shortcut(command("O"))
-                .on_select_tx(|studio: &mut Studio, tx| studio.ask_for_project(tx)),
+        .item(Command::New.item(studio))
+        .item(Command::Open.item(studio));
+    // The one that is open is the first of them.
+    let others = studio.settings.games.iter().skip(usize::from(studio.project.is_some())).take(5);
+    for (at, game) in others.enumerate() {
+        if at == 0 {
+            menu = menu.separator();
+        }
+        let folder = game.clone();
+        menu = menu.item(
+            MenuItem::new(name_of(game))
+                .icon(&icons::GAME)
+                .key(game.display().to_string())
+                .on_select(move |studio: &mut Studio| studio.open_project(&folder)),
         );
-    if let Some(project) = &studio.project {
-        let folder = project.folder.clone();
-        menu = menu
-            .item(
-                MenuItem::new("Read the folder again")
-                    .icon(&icons::AGAIN)
-                    .shortcut(command("R"))
-                    .on_select(|studio: &mut Studio| studio.read_again()),
-            )
-            .separator()
-            .item(
-                MenuItem::new("Show the folder")
-                    .icon(&icons::OPEN_OUTSIDE)
-                    .on_select_tx(move |studio: &mut Studio, tx| studio.open_outside(&folder, tx)),
-            );
     }
-    let is_dark = look.is_dark;
+    menu = menu.separator();
+    if studio.project.is_some() {
+        menu = menu.item(Command::ReadAgain.item(studio)).item(Command::ShowFolder.item(studio));
+    }
     row()
         .key("foot")
         .w_full()
         .h(50.0)
         .px(10.0)
-        .gap(8.0)
+        .gap(2.0)
         .items_center()
-        .child(menu.build(&look.kit, layer))
+        .child(menu.item(Command::Settings.item(studio)).build(&look.kit, layer))
         .child(el().grow(1.0))
-        .child(look.icon_button("theme", &icons::CONTRAST, "Dark or light", move |studio, tx| {
-            studio.change_theme(is_dark, tx);
-        }))
+        .child(look.command_button("theme", Command::Theme, studio))
+        .child(look.command_button("settings", Command::Settings, studio))
+}
+
+/// What a folder is called.
+pub fn name_of(folder: &Path) -> String {
+    folder.file_name().unwrap_or(folder.as_os_str()).display().to_string()
 }

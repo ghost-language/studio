@@ -12,6 +12,8 @@ use rune_kit::syntax::{Highlighter, Paint, Syntax, lang_for_path};
 use studio_core::code::{self, Part};
 use studio_core::{File, Kind, Picture, Pictured, Project, palette, pictures_in_tables};
 
+use crate::sound::Sound;
+
 /// Text longer than this isn't something that somebody wrote.
 const MOST_TEXT: u64 = 4_000_000;
 /// Text longer than this is shown without colours, which take too long to find.
@@ -20,6 +22,8 @@ const MOST_COLORED: usize = 1_000_000;
 const LONGEST_COLORED: usize = 2_000;
 /// Nor is a picture's file ever this long.
 const MOST_PICTURE: u64 = 64_000_000;
+/// Nor a sound's.
+const MOST_SOUND: u64 = 200_000_000;
 
 /// A file that is open, with what was read from it.
 pub struct Opened {
@@ -54,6 +58,7 @@ pub enum Content {
         height: u32,
         colors: Vec<[u8; 4]>,
     },
+    Sound(Sound),
     /// Nothing, and why.
     Nothing(String),
 }
@@ -84,7 +89,10 @@ fn read(path: &Path, file: &File) -> Result<Content, String> {
                 colors,
             })
         }
-        Kind::Sound => Err("Sounds can't be shown or played here yet.".to_owned()),
+        Kind::Sound if file.size > MOST_SOUND => {
+            Err(format!("It is {}, which is too much to play.", file.size()))
+        }
+        Kind::Sound => Ok(Content::Sound(Sound::read(path.to_owned()))),
         Kind::Code | Kind::Data | Kind::Other => {
             let text =
                 String::from_utf8(bytes(MOST_TEXT)?).map_err(|_| "It is not text.".to_owned())?;
@@ -123,7 +131,7 @@ fn lines(text: &str, path: &str) -> Vec<Line> {
     lines
 }
 
-fn parts(text: &str, path: &str) -> Vec<(Range<usize>, Syntax)> {
+pub fn parts(text: &str, path: &str) -> Vec<(Range<usize>, Syntax)> {
     if Kind::of(path) == Kind::Code {
         let kind = |part| match part {
             Part::Word => Syntax::Keyword,

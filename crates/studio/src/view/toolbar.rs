@@ -1,4 +1,4 @@
-//! The toolbar, which goes over the page and the panel, and the two buttons for the sides.
+//! The toolbar, which goes over the page and the panel, and the buttons for the sides.
 //!
 //! Nothing in it moves when a side opens or closes, but for the name of the file, which goes
 //! with the page. The buttons for the sides are drawn once and stay where they are, so that
@@ -8,9 +8,10 @@ use rune::{Cx, El, Tx, col, el, row};
 use rune_kit::{Button, ButtonVariant, SegmentedControl};
 
 use super::{EDGE, preview, sidebar::icon_of};
+use crate::commands::Command;
 use crate::files::{Content, Opened};
 use crate::icons;
-use crate::parts::{command, line};
+use crate::parts::line;
 use crate::studio::Studio;
 use crate::theme::*;
 
@@ -33,9 +34,7 @@ fn before_button(cx: &Cx<Studio>) -> f32 {
 /// The button that shows and hides the files. It lies over the window, in the same place
 /// whether they are shown or not.
 pub fn sidebar_button(studio: &Studio, look: &Look, cx: &Cx<Studio>) -> El {
-    let help = if studio.sidebar.is_open() { "Hide the files" } else { "Show the files" };
-    look.icon_button("toggle-sidebar", &icons::SIDE_LEFT, help, |studio, _| studio.sidebar.toggle())
-        .help_keys([command("B")])
+    look.command_button("toggle-sidebar", Command::Files, studio)
         .absolute(before_button(cx), (TALL - BUTTON) / 2.0)
 }
 
@@ -45,7 +44,7 @@ pub fn toolbar(studio: &Studio, look: &Look, cx: &Cx<Studio>) -> El {
     } else {
         (after_button(cx) + 12.0, 0.0)
     };
-    let bar = row()
+    let mut bar = row()
         .key("toolbar")
         .w_full()
         .h(TALL)
@@ -54,42 +53,54 @@ pub fn toolbar(studio: &Studio, look: &Look, cx: &Cx<Studio>) -> El {
         .gap(10.0)
         .items_center()
         .window_drag();
-    let (Some(project), Some(opened)) = (&studio.project, &studio.opened) else { return bar };
-    let Opened { file, content } = opened;
+    if studio.project.is_none() {
+        return bar;
+    }
     let is_narrow = studio.width.get() - beside < NARROW;
-    let mut names = row().shrink().min_w(0.0).gap(8.0).items_center();
-    names = names.child(col().child(line(file.name(), TITLE, look.ink)).shrink().min_w(0.0));
-    if !file.folder().is_empty() && !is_narrow {
-        names =
-            names.child(col().child(line(file.folder(), SMALL, look.faint)).shrink().min_w(0.0));
-    }
-    let mut bar = bar.child(look.tile(icon_of(file))).child(names).child(el().grow(1.0));
-    if let Some(camera) = &studio.camera {
-        bar = bar.child(preview::controls(camera, is_narrow, look));
-    }
-    if let Content::Text { page: Some(_), .. } = content {
-        bar = bar.child(page_or_source(studio, is_narrow, look));
-    }
-    let path = project.place(file);
-    let help = "Open it in the app that the system has for it";
-    let act = move |studio: &mut Studio, tx: &mut Tx| studio.open_outside(&path, tx);
-    let open = if is_narrow {
-        look.icon_button("open-outside", &icons::OPEN_OUTSIDE, help, act)
+    if let Some(Opened { file, content }) = &studio.opened {
+        let mut names = row().shrink().min_w(0.0).gap(8.0).items_center();
+        names = names.child(col().child(line(file.name(), TITLE, look.ink)).shrink().min_w(0.0));
+        if !file.folder().is_empty() && !is_narrow {
+            names = names
+                .child(col().child(line(file.folder(), SMALL, look.faint)).shrink().min_w(0.0));
+        }
+        bar = bar.child(look.tile(icon_of(file))).child(names).child(el().grow(1.0));
+        if let Some(camera) = &studio.camera {
+            bar = bar.child(preview::controls(camera, is_narrow, look));
+        }
+        if let Content::Text { page: Some(_), .. } = content {
+            bar = bar.child(page_or_source(studio, is_narrow, look));
+        }
     } else {
-        Button::new("Open")
-            .icon(&icons::OPEN_OUTSIDE)
-            .variant(ButtonVariant::Neutral)
-            .help(help)
-            .on_press(act)
-            .build(&look.kit)
-            .key("open-outside")
+        bar = bar.child(el().grow(1.0));
+    }
+    let sides = row()
+        .items_center()
+        .gap(2.0)
+        .child(look.command_button("open-outside", Command::OpenOutside, studio))
+        .child(look.command_button("toggle-output", Command::Output, studio))
+        .child(look.command_button("toggle-panel", Command::Details, studio));
+    bar.child(sides).child(play(studio, is_narrow, look))
+}
+
+/// The button that runs the game, and stops it. It is as wide for one as for the other.
+fn play(studio: &Studio, is_narrow: bool, look: &Look) -> El {
+    let (command, variant) = if studio.is_running() {
+        (Command::Stop, ButtonVariant::Neutral)
+    } else {
+        (Command::Play, ButtonVariant::Contrast)
     };
-    let is_open = studio.shown_panel().is_open();
-    let help = if is_open { "Hide the details" } else { "Show the details" };
-    let panel = look
-        .icon_button("toggle-panel", &icons::SIDE_RIGHT, help, |studio, _| studio.toggle_panel())
-        .help_keys([command("I")]);
-    bar.child(open).child(panel)
+    let name = command.name(studio);
+    let button = Button::new(if is_narrow { "" } else { name })
+        .icon(command.icon())
+        .variant(variant)
+        .on_press(move |studio: &mut Studio, tx: &mut Tx| command.run(studio, tx))
+        .build(&look.kit)
+        .key("play")
+        .label(name)
+        .help(name)
+        .w(if is_narrow { 34.0 } else { 74.0 });
+    button.help_keys(command.keys())
 }
 
 /// Whether Markdown is shown as a page or as it was written.
@@ -103,5 +114,5 @@ fn page_or_source(studio: &Studio, is_narrow: bool, look: &Look) -> El {
         .fit()
         .on_pick(|studio: &mut Studio, at, _| studio.is_source = at == 1)
         .build(&look.kit)
-        .help_keys([command("E")])
+        .help_keys(Command::Source.keys())
 }

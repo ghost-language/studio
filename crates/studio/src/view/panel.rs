@@ -1,6 +1,7 @@
 //! The panel: what is known about the file that is open.
 
 use rune::{Color, El, Icon, ScrollSpec, Tx, col, el, icon, row, text};
+use studio_core::wave;
 
 use super::EDGE;
 use crate::files::{Content, Opened};
@@ -67,6 +68,13 @@ fn details(Opened { file, content }: &Opened, look: &Look) -> El {
             facts.push(("Pixels", format!("{width} × {height}")));
             facts.push(("Colours", colors.len().to_string()));
         }
+        Content::Sound(sound) => {
+            if let Some(Ok(heard)) = sound.heard() {
+                facts.push(("Length", wave::time(sound.length())));
+                facts.push(("Channels", channels(heard.channels())));
+                facts.push(("Rate", format!("{} Hz", heard.rate())));
+            }
+        }
         Content::Nothing(_) => {}
     }
     let mut table = col().key("details").w_full();
@@ -77,6 +85,14 @@ fn details(Opened { file, content }: &Opened, look: &Look) -> El {
         table = table.child(look.fact(name, value));
     }
     table
+}
+
+fn channels(count: u16) -> String {
+    match count {
+        1 => "Mono".to_owned(),
+        2 => "Stereo".to_owned(),
+        count => count.to_string(),
+    }
 }
 
 /// The colours of a picture. Pressing one copies it.

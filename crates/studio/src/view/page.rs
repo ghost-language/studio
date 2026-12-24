@@ -2,17 +2,20 @@
 
 use std::borrow::Cow;
 use std::ops::Range;
+use std::path::PathBuf;
 use std::rc::Rc;
 
-use rune::{Cx, El, GrowthSpec, Span, Tx, col, el, row, text};
+use rune::{Color, Cx, El, GrowthSpec, Span, Tx, col, el, icon, row, text};
 use rune_kit::syntax::Syntax;
 use rune_kit::{Button, ButtonVariant};
 
-use super::sidebar::icon_of;
+use super::sidebar::{icon_of, name_of};
 use super::toolbar::TALL;
-use super::{EDGE, document, preview};
+use super::{EDGE, document, preview, sound};
+use crate::commands::Command;
 use crate::files::{Content, Line, Opened};
 use crate::icons;
+use crate::parts::line;
 use crate::studio::Studio;
 use crate::theme::*;
 
@@ -28,7 +31,7 @@ pub fn page(studio: &Studio, look: &Look, cx: &mut Cx<Studio>) -> El {
         card = card.child(problem(why, look));
     }
     card = card.child(match &studio.opened {
-        Some(opened) => body(studio, opened, look),
+        Some(opened) => body(studio, opened, look, cx),
         None => welcome(studio, look),
     });
     let left = if studio.sidebar.is_open() { 0.0 } else { EDGE };
@@ -58,25 +61,72 @@ fn welcome(studio: &Studio, look: &Look) -> El {
     if studio.project.is_some() {
         return page.child(look.empty(&icons::FILE, "No file is open", "Choose one on the left."));
     }
-    let button = Button::new("Open a game")
-        .icon(&icons::FOLDER_OPEN)
-        .variant(ButtonVariant::Contrast)
-        .on_press(|studio: &mut Studio, tx: &mut Tx| studio.ask_for_project(tx))
-        .build(&look.kit);
-    page.child(look.empty(
-        &icons::FOLDER,
-        "No game is open",
-        "A game is a folder with a main.gs in it.",
-    ))
-    .child(button.mt(16.0))
+    let button = |command: Command, name: &str, variant| {
+        Button::new(name)
+            .icon(command.icon())
+            .variant(variant)
+            .on_press(move |studio: &mut Studio, tx: &mut Tx| command.run(studio, tx))
+            .build(&look.kit)
+            .key(name.to_owned())
+    };
+    let buttons = row()
+        .mt(20.0)
+        .gap(8.0)
+        .child(button(Command::New, "New game", ButtonVariant::Contrast))
+        .child(button(Command::Open, "Open a game", ButtonVariant::Neutral));
+    let page = page
+        .child(look.hero(&icons::LOGO, ORANGE, "Lumen", "Make a game, or go on with one."))
+        .child(buttons);
+    let games = &studio.settings.games;
+    if games.is_empty() {
+        return page;
+    }
+    let game = |game: &PathBuf| {
+        let place = game.parent().map_or_else(String::new, studio_core::shown);
+        let folder = game.clone();
+        row()
+            .key(game.display().to_string())
+            .role("button")
+            .label(name_of(game))
+            .w_full()
+            .h(52.0)
+            .px(14.0)
+            .gap(12.0)
+            .items_center()
+            .focusable(true)
+            .hover(look.hover)
+            .child(look.solid(&icons::GAME, PURPLE, 26.0))
+            .child(
+                col()
+                    .grow(1.0)
+                    .w(0.0)
+                    .child(line(&name_of(game), BODY, look.ink))
+                    .child(line(&place, SMALL, look.muted)),
+            )
+            .child(icon(&icons::RIGHT, 14.0).color(look.faint).a11y_hidden())
+            .on_press(move |studio: &mut Studio| studio.open_project(&folder))
+    };
+    page.child(
+        col()
+            .key("games")
+            .mt(32.0)
+            .w_full()
+            .max_w(420.0)
+            .px(20.0)
+            .gap(7.0)
+            .child(text("Your games").font(HEADING).color(look.muted).px(14.0))
+            .child(look.group(games.iter().take(4).map(game))),
+    )
 }
 
-fn body(studio: &Studio, opened: &Opened, look: &Look) -> El {
+fn body(studio: &Studio, opened: &Opened, look: &Look, cx: &Cx<Studio>) -> El {
     let shown = match &opened.content {
         Content::Text { page: Some(page), .. } if !studio.is_source => {
             document::page(page, studio, look).key(format!("{} as a page", opened.file.path))
         }
-        Content::Text { lines, .. } => code(lines, look).key(opened.file.path.clone()),
+        Content::Text { lines, .. } => {
+            code(lines, studio.line, studio.code_size(), look).key(opened.file.path.clone())
+        }
         Content::Picture { pixels, .. } => match &studio.camera {
             Some(camera) => {
                 let picture = preview::picture(pixels, camera, look);
@@ -84,6 +134,7 @@ fn body(studio: &Studio, opened: &Opened, look: &Look) -> El {
             }
             None => el(),
         },
+        Content::Sound(sound) => sound::page(sound, look, cx).key(opened.file.path.clone()),
         Content::Nothing(why) => {
             let empty = look.empty(icon_of(&opened.file), "Nothing to show", why);
             col().key("nothing").w_full().h_full().center().pb(TALL).child(empty)
@@ -93,12 +144,13 @@ fn body(studio: &Studio, opened: &Opened, look: &Look) -> El {
 }
 
 /// The lines of a text, with their numbers.
-fn code(lines: &Rc<Vec<Line>>, look: &Look) -> El {
+fn code(lines: &Rc<Vec<Line>>, marked: Option<usize>, size: f32, look: &Look) -> El {
+    let font = code_of(size);
     let digits = lines.len().to_string().len().max(2);
     let (rows, look) = (Rc::clone(lines), Look::of(look.is_dark));
     let content = col().key("lines").w_full().py(14.0).growth(GrowthSpec::default()).virtual_rows(
         lines.len(),
-        CODE.line_height,
+        font.line_height,
         |_: &Studio, at| Cow::Owned(at.to_string()),
         move |_: &Studio, at| {
             let number = format!("{:>digits$}", at + 1);
@@ -107,12 +159,20 @@ fn code(lines: &Rc<Vec<Line>>, look: &Look) -> El {
                 Span::new(range.start, range.end).color(look.syntax.color(*kind))
             };
             let colors: Vec<Span> = parts.iter().map(color).collect();
+            let is_marked = marked == Some(at);
             row()
-                .h(CODE.line_height)
+                .w_full()
+                .h(font.line_height)
                 .px(16.0)
+                .fill(if is_marked { look.red.back } else { Color::TRANSPARENT })
                 .gap(18.0)
-                .child(text(number).font(CODE).color(look.faint).a11y_hidden())
-                .child(text(words.clone()).font(CODE).color(look.ink).spans(colors))
+                .child(
+                    text(number)
+                        .font(font)
+                        .color(if is_marked { look.red.ink } else { look.faint })
+                        .a11y_hidden(),
+                )
+                .child(text(words.clone()).font(font).color(look.ink).spans(colors))
         },
     );
     col().w_full().h_full().scroll_xy().child(content)
