@@ -366,7 +366,9 @@ pub fn on_tiles_key(studio: &mut Studio, event: &KeyEvent, tx: &mut Tx) -> bool 
                     editor.release(false);
                     return true;
                 }
-                art.typing.take().is_some() || editor.chosen.take().is_some()
+                std::mem::take(&mut editor.is_picking)
+                    || art.typing.take().is_some()
+                    || editor.chosen.take().is_some()
             });
             return is_done == Some(true);
         }

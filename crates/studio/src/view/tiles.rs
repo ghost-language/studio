@@ -538,7 +538,7 @@ fn tile(editor: &TilesEditor, tile: u32, look: &Look) -> Option<El> {
     Some(tile_picture(editor, tile, zoom)?.fill(look.block).radius(6.0).clip_rounded(6.0))
 }
 
-fn tile_picture(editor: &TilesEditor, tile: u32, zoom: f32) -> Option<El> {
+pub fn tile_picture(editor: &TilesEditor, tile: u32, zoom: f32) -> Option<El> {
     let ([wide, tall], pixels) = editor.picture.as_ref().ok()?;
     let area = editor.area(tile);
     let picture = el()
@@ -867,6 +867,9 @@ fn footprint(
 ) -> Shape {
     let layout = studio.map_art.layout;
     let set = editor.document.set();
+    if editor.is_picking {
+        return editor.hovered().map_or(shape.clone(), |it| ring(shape, place(it)));
+    }
     if let Some(it) = set.terrains.get(editor.terrain).and_then(|it| it.maker) {
         shape = around(shape, editor, block_at(editor, it, [2, 3]), place);
     }

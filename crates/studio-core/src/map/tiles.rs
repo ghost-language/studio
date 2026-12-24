@@ -3,6 +3,7 @@
 //! A `.tiles` is JSON beside the picture. Every map that uses the picture shares it, so a tile is
 //! made solid once and not in each level.
 
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 
 use rune_json::Value;
@@ -60,6 +61,8 @@ pub struct Terrain {
     pub made: BTreeSet<u32>,
     /// The first of RPG Maker's tiles, if it was made from such.
     pub maker: Option<u32>,
+    /// The tile that stands for all of them where they are chosen, if somebody said which.
+    pub shown: Option<u32>,
 }
 
 impl Terrain {
@@ -73,6 +76,7 @@ impl Terrain {
             joins: Vec::new(),
             made: BTreeSet::new(),
             maker: None,
+            shown: None,
         }
     }
 
@@ -85,6 +89,13 @@ impl Terrain {
     pub fn like(&self, tile: u32) -> Vec<u32> {
         let Some(sides) = self.tiles.get(&tile).map(|it| it.plain()) else { return Vec::new() };
         self.tiles.iter().filter(|it| it.1.plain() == sides).map(|it| *it.0).collect()
+    }
+
+    /// The tile that stands for all of them, at the pointer and in lists: the one that somebody
+    /// chose, or one from the middle, which is the one that comes up the most.
+    pub fn face(&self) -> Option<u32> {
+        let first = |it: &(&u32, &Sides)| (it.1.count(), self.often(*it.0), Reverse(*it.0));
+        self.shown.or_else(|| self.tiles.iter().max_by_key(first).map(|it| *it.0))
     }
 
     /// The tile that shows a shape, if there is such a one.
@@ -260,6 +271,7 @@ impl TileSet {
                     all.push(entry("made", numbers(it.made.iter())));
                 }
                 all.extend(it.maker.map(|it| entry("maker", it)));
+                all.extend(it.shown.map(|it| entry("shown", it)));
                 Value::from(all)
             });
             all.push(entry("terrains", terrains.collect::<Vec<_>>()));
@@ -326,6 +338,7 @@ impl TileSet {
             terrain.joins = names.map(str::to_owned).collect();
             terrain.made = tiles(list(it, "made")).collect();
             terrain.maker = it.get("maker").and_then(tile_of);
+            terrain.shown = it.get("shown").and_then(tile_of);
             set.terrains.push(terrain);
         }
         for (tile, it) in named(from.get("depth")) {
@@ -380,6 +393,9 @@ mod tests {
         path.joins.push("bridge".to_owned());
         path.made.insert(21);
         path.maker = Some(2);
+        assert_eq!(path.face(), Some(20));
+        path.shown = Some(21);
+        assert_eq!(path.face(), Some(21));
         set.terrains.push(path);
         set.depth.extend([(3, 16), (4, -2)]);
         let text = set.write();

@@ -1,7 +1,7 @@
 //! What is set about the tool that is taken, over the map.
 
 use rune::{El, row, text};
-use studio_core::map::MapTool;
+use studio_core::map::{Cell, MapTool, Stamp};
 
 use super::{act_button, act_item, popup_menu, swatch};
 use crate::commands::Command;
@@ -120,8 +120,9 @@ fn held(studio: &Studio, editor: &MapEditor, look: &Look) -> El {
     let band = row().key("map-held").gap(6.0).items_center().pr(2.0);
     if let Some(it) = terrain {
         let color = crate::view::sprite::srgb(it.color);
+        let face = it.face().and_then(|it| swatch(editor, &Stamp::one(Cell::new(it)), look, 24.0));
         return band
-            .child(rune::el().size(10.0, 10.0).radius(3.0).fill(color))
+            .child(face.unwrap_or_else(|| rune::el().size(10.0, 10.0).radius(3.0).fill(color)))
             .child(text(it.name.clone()).font(SMALL).color(look.soft));
     }
     let size = [tools.stamp.w, tools.stamp.h];

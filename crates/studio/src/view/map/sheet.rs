@@ -166,9 +166,7 @@ fn terrains(studio: &Studio, editor: &MapEditor, sheet: &Sheet, look: &Look) -> 
     let all = &sheet.set.terrains;
     let chip = |(at, it): (usize, &studio_core::map::Terrain)| {
         let is_taken = studio.map_art.tools.terrain == Some(at);
-        // The tile that is seen the most of it: one that goes on to every side.
-        let tile = it.tiles.iter().max_by_key(|it| it.1.count()).map(|it| *it.0);
-        let shown = tile.and_then(|it| swatch(editor, &Stamp::one(Cell::new(it)), look, 16.0));
+        let shown = it.face().and_then(|it| swatch(editor, &Stamp::one(Cell::new(it)), look, 16.0));
         let spot = shown.unwrap_or_else(|| el().size(10.0, 10.0).radius(3.0).fill(srgb(it.color)));
         let chip = row()
             .key(format!("terrain {at}"))

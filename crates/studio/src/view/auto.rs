@@ -8,7 +8,7 @@ use studio_core::map::{Layout, Sides, Terrain};
 
 use super::marks::over;
 use super::sprite::{Number, number, srgb};
-use super::tiles::{Named, adds, named, part, words};
+use super::tiles::{Named, adds, named, part, tile_picture, words};
 use crate::parts::line;
 use crate::studio::Studio;
 use crate::theme::*;
@@ -236,6 +236,60 @@ fn trial(editor: &TilesEditor, look: &Look) -> El {
         .child(words(look, "Press or drag to draw, and again to erase."))
 }
 
+/// The tile that stands for all of them, and how another one is chosen.
+fn face(editor: &TilesEditor, terrain: &Terrain, look: &Look) -> El {
+    let is_picking = editor.is_picking;
+    let large = editor.document.set().tile;
+    let zoom = FACE / large[0].max(large[1]).max(1) as f32;
+    let picture = terrain.face().and_then(|it| tile_picture(editor, it, zoom));
+    let picture = el()
+        .key("face")
+        .role("image")
+        .label("The tile that is shown")
+        .size(FACE, FACE)
+        .radius(5.0)
+        .clip_rounded(5.0)
+        .fill(look.block)
+        .center()
+        .children(picture);
+    let button = |key: &'static str, name: &'static str, is_on: bool| {
+        let it = row()
+            .key(key)
+            .role("button")
+            .label(name)
+            .checked(is_on)
+            .h(24.0)
+            .px(9.0)
+            .center()
+            .child(text(name).font(SMALL).color(if is_on { look.blue.ink } else { look.ink }));
+        look.raise(it, 6.0)
+    };
+    let choose = button("choose-face", if is_picking { "Cancel" } else { "Choose…" }, is_picking)
+        .on_press(|studio: &mut Studio| {
+            studio.change_tiles(|it, _, _| it.is_picking = !it.is_picking);
+        });
+    let back = terrain.shown.is_some().then(|| {
+        button("middle-face", "Use the middle", false).on_press(|studio: &mut Studio| {
+            studio.change_tiles(|it, _, _| {
+                let at = it.terrain;
+                it.document.edit("Shown as", |set| set.terrains[at].shown = None);
+            });
+        })
+    });
+    let about = if is_picking {
+        "Press a tile in the picture."
+    } else {
+        "The tile at the pointer, and wherever these are chosen."
+    };
+    let buttons = row().gap(6.0).child(choose).children(back);
+    let beside = col().grow(1.0).w(0.0).gap(5.0).child(words(look, about)).child(buttons);
+    part(look, "Shown as")
+        .child(row().w_full().gap(10.0).items_start().pl(2.0).child(picture).child(beside))
+}
+
+/// How large that is seen.
+const FACE: f32 = 48.0;
+
 /// The others that a terrain goes on into.
 fn joins(all: &[Terrain], at: usize, look: &Look) -> El {
     let taken = &all[at].joins;
@@ -285,7 +339,7 @@ pub fn terrains(studio: &Studio, editor: &TilesEditor, look: &Look) -> El {
             studio,
             look,
             &it,
-            |it, at| it.terrain = at,
+            |it, at| (it.terrain, it.is_picking) = (at, false),
             |set, at, name| set.rename_terrain(at, name),
             |it, at| it.document.delete_terrain(at),
         )
@@ -355,6 +409,7 @@ pub fn terrains(studio: &Studio, editor: &TilesEditor, look: &Look) -> El {
     let drawn = (!terrain.tiles.is_empty()).then(|| trial(editor, look));
     all.children(drawn)
         .child(part(look, "Shapes").child(shapes(editor, editor.terrain, terrain, look)))
+        .child(face(editor, terrain, look))
         .children(often)
         .children((set.terrains.len() > 1).then(|| joins(&set.terrains, editor.terrain, look)))
 }

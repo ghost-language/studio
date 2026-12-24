@@ -138,12 +138,31 @@ impl Wide {
         });
         let seen = corners.into_iter().filter_map(|corner| {
             let to = CORNERS[corner];
+            let way = Way::of(sides, to);
+            // A border that goes straight on isn't moved along itself, but only outwards.
+            let is_moved = match way {
+                Way::Outer | Way::Inner => [true, true],
+                Way::Upright => [true, false],
+                Way::Level => [false, true],
+                Way::Through => [false, false],
+            };
             let from = [0, 1].map(|axis| {
+                if !is_moved[axis] {
+                    return at[axis];
+                }
+                let part = if way == Way::Inner {
+                    // It is only at the two sides that meet there, and as wide as they have it all
+                    // along. Otherwise a way would close where it comes to a wider one.
+                    let side = if axis == 0 { [0, to[1]] } else { [to[0], 0] };
+                    i32::from(Wide::is_narrow(sides, side) == Some(true)) * 256
+                } else {
+                    part[axis]
+                };
                 let by = self.by[axis + if to[axis] > 0 { 2 } else { 0 }];
-                at[axis] - to[axis] * (by * part[axis] + 128) / 256
+                at[axis] - to[axis] * (by * part + 128) / 256
             });
             let is_in = (0..2).all(|axis| (0..size[axis]).contains(&from[axis]));
-            is_in.then(|| look(self.only[&Way::of(sides, to).only(to)], from))
+            is_in.then(|| look(self.only[&way.only(to)], from))
         });
         let seen: Vec<Rgba> = seen.collect();
         let border = seen.iter().find(|it| !self.middle.contains(*it));
@@ -589,7 +608,20 @@ mod tests {
         assert_eq!(edge, "..........######", "as the edge beside it, which was drawn");
 
         // However wide it is, there are no holes in them.
-        for it in set.make_missing(0, &picture(14)).unwrap().tiles {
+        let made = set.make_missing(0, &picture(14)).unwrap();
+        let sides = Sides::named("e w");
+        let tile = made.shapes.iter().find(|it| *it.1 == sides).unwrap().0;
+        let image = &made.tiles.iter().find(|it| it.0 == *tile).unwrap().1;
+        for at in image.area().pixels() {
+            let is_way = (4..12).contains(&at[1]);
+            assert_eq!(image.get(at), if is_way { EARTH } else { GRASS }, "{at:?}");
+        }
+        // One that comes from the left to one that goes up and down is open until it is there.
+        let sides = Sides::named("n ne e se s w");
+        let tile = made.shapes.iter().find(|it| *it.1 == sides).unwrap().0;
+        let image = &made.tiles.iter().find(|it| it.0 == *tile).unwrap().1;
+        assert!((0..16).all(|x| (4..12).all(|y| image.get([x, y]) == EARTH)));
+        for it in made.tiles {
             assert!(it.1.area().pixels().all(|at| it.1.get(at) != CLEAR));
         }
     }

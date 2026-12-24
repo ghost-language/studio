@@ -531,6 +531,15 @@ fn the_missing_tiles_are_drawn_into_the_picture() {
     make(&mut window);
     assert_eq!(tiles_now(&window), set);
 
+    // Another tile stands for them, until it is the middle again.
+    assert_eq!(set.terrains[0].face(), Some(7));
+    press(&mut window, "choose-face");
+    tiles(&mut window, [1, 0], [1, 0]);
+    assert_eq!(tiles_now(&window).terrains[0].shown, Some(1));
+    assert_eq!(tiles_now(&window).terrains[0].tiles, set.terrains[0].tiles, "nothing is marked");
+    press(&mut window, "middle-face");
+    assert_eq!(tiles_now(&window), set);
+
     // Trying it out changes nothing.
     make(&mut window);
     press(&mut window, "trial");

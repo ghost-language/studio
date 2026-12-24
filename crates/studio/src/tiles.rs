@@ -129,6 +129,8 @@ pub struct TilesEditor {
     /// The same to be read from.
     pub image: Image,
     pub trial: Trial,
+    /// Whether the next press takes the tile that stands for the terrain.
+    pub is_picking: bool,
     /// The picture that tiles were made in, which is saved with this.
     pub makes_in: Option<String>,
     /// Whether that is one that isn't saved yet.
@@ -181,6 +183,7 @@ impl TilesEditor {
             picture: Err(String::new()),
             image: Image::new(0, 0),
             trial: Trial::new(),
+            is_picking: false,
             makes_in: None,
             is_lent: false,
             hover: None,
@@ -343,6 +346,11 @@ impl TilesEditor {
                     .get(self.flag)
                     .is_some_and(|it| it.tiles.contains(&tile));
                 Some(Marking::Flag(!is_other && !has_it))
+            }
+            Mark::Terrain if std::mem::take(&mut self.is_picking) => {
+                let at = self.terrain;
+                self.document.edit("Shown as", |set| set.terrains[at].shown = Some(tile));
+                None
             }
             Mark::Terrain => {
                 self.chosen = Some(tile);

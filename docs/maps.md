@@ -65,6 +65,8 @@ The layout is shown under the pointer before it is pressed, and the right button
   again* does so in the same places. Where a border is so wide that nothing would be left of a path of
   one tile, it is moved outwards there.
 - **Try it** is a small map to draw on, which shows at once how the edges come together.
+- **Shown as** is the tile that stands for all of them, at the pointer and wherever they are chosen. It
+  is the middle one until another is chosen.
 - **Chance** is for two or more tiles of one shape. The tile with a 5 comes up five times as often as
   one with a 1, such as plain grass and grass with a flower.
 - **Goes on into** has a terrain without an edge towards another, as a path at its bridge.
@@ -134,8 +136,9 @@ and `examples/10_maps` is a small one.
 
 Tiles count from 0, from left to right and from the top down. A solid tile without a shape is in the
 way as a whole, and a shape is its corners in pixels of the tile. A terrain says for each tile on which
-sides it goes on, and has `often`, `joins`, `made` and `maker` if they are needed: how often tiles come
-up, the terrains it goes on into, the tiles that were made for it, and the first of RPG Maker's. `depth`
+sides it goes on, and has `often`, `joins`, `made`, `maker` and `shown` if they are needed: how often tiles
+come up, the terrains it goes on into, the tiles that were made for it, the first of RPG Maker's, and
+the one that stands for them all. `depth`
 is how many pixels the foot of a tile is below its own bottom, which can be less than 0. `margin` and `spacing` are there if the picture has room around its tiles or between
 them.
 

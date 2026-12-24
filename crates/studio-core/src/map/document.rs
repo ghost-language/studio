@@ -604,7 +604,11 @@ impl MapDocument {
         if !matches!(tools.tool, MapTool::Stamp | MapTool::Line) || self.is_busy() {
             return (foot, Vec::new());
         }
-        let cells = foot.pixels().map(|it| (it, self.cell_for(tools, sheets, at, it, false)));
+        // Which tiles a terrain gets is only known once it is there. Until then one stands for it.
+        let of = tools.terrain.and_then(|it| self.set(sheets)?.terrains.get(it));
+        let face = of.and_then(|it| it.face().filter(|_| !it.tiles.is_empty())).map(Cell::new);
+        let cell = |it| face.unwrap_or_else(|| self.cell_for(tools, sheets, at, it, false));
+        let cells = foot.pixels().map(|it| (it, cell(it)));
         (foot, cells.filter(|it| !it.1.is_empty()).collect())
     }
 
