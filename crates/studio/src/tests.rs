@@ -18,7 +18,7 @@ use crate::files::Content;
 use crate::fonts::{self, Use};
 use crate::studio::{Over, Studio, Tab};
 use crate::tabs::Shown;
-use crate::theme::Look;
+use crate::theme::{FONTS, Look};
 use crate::view;
 #[cfg(unix)]
 use crate::view::output;
@@ -74,7 +74,7 @@ fn window_with(settings: Settings, file: Option<PathBuf>, game: Option<&Game>) -
     let mut window = Runtime::new(studio, view::window, (1200.0, 760.0), Env::new(true, 1.0));
     // The app has fonts of its own, which it can't count on finding on this system.
     window.poll = Some(|studio, time, tx| {
-        theme::FONTS.iter().for_each(|font| drop(tx.add_static_font(font)));
+        FONTS.iter().for_each(|font| drop(tx.add_static_font(font)));
         studio.poll(time, tx)
     });
     window.on_key = Some(Studio::on_key);
