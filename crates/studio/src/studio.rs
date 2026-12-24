@@ -1,14 +1,15 @@
 //! What the app remembers while it is open, and what can be done to it.
 
 use std::cell::Cell;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use lumen::live::link::{self, ADDRESS, ToEditor};
 use rune::{ColorScheme, FileDialogOptions, Key, KeyEvent, PointerPress, TextEdit, Tx, Waker};
-use rune_kit::SelectState;
 use rune_kit::shell::PaneState;
-use studio_core::print::{Output, Place, Said, place_in};
+use rune_kit::{Hsv, SelectState};
+use studio_core::print::{NoteKind, Output, Place, Said, place_in};
 use studio_core::{
     End, File, Letters, OpenTab, Player, Project, Run, Settings, Side, Start, folders_of, home,
     new_game, why_not,
@@ -18,6 +19,7 @@ use crate::camera::Camera;
 use crate::commands::Command;
 use crate::files::{self, Content, Opened};
 use crate::fonts::{self, Use};
+use crate::live::{self, Live};
 use crate::pictures::Pictures;
 use crate::sound::Sound;
 use crate::tabs::{Shown, Tabs};
@@ -40,6 +42,8 @@ const LATE: Duration = Duration::from_secs(1);
 pub enum Tab {
     Details,
     Colors,
+    /// The game that runs.
+    Game,
 }
 
 /// What lies over the window until it is done with.
@@ -91,6 +95,17 @@ pub struct Studio {
     run: Option<Run>,
     pub printed: Output,
     pub end: Option<End>,
+    /// What is known of the game that runs, and what was changed in it.
+    pub live: Option<Live>,
+    /// The lists of words in the game's panels.
+    pub selects: HashMap<String, SelectState>,
+    /// The text of the game that is being changed.
+    pub value: TextEdit,
+    /// The line of Ghost that is typed for the game, the ones before it, and which of those is
+    /// shown again.
+    pub line: TextEdit,
+    lines: Vec<String>,
+    line_at: usize,
     /// The report that is to be shown next.
     led_to: Option<(usize, u8)>,
     /// The last report, and when it was heard.
@@ -166,6 +181,12 @@ impl Studio {
             run: None,
             printed: Output::default(),
             end: None,
+            live: None,
+            selects: HashMap::new(),
+            value: TextEdit::new(""),
+            line: TextEdit::new(""),
+            lines: Vec::new(),
+            line_at: 0,
             led_to: None,
             last_report: None,
             wants_output: output.is_open,
@@ -214,7 +235,9 @@ impl Studio {
                 tx.wake_after(Duration::ZERO);
             }
         }
-        let has_heard = self.listen(tx);
+        // First what the game says of itself, so that its last words aren't lost when it ends.
+        let has_told = self.follow_game(tx);
+        let has_heard = self.listen(tx) | has_told;
         let is_moving = self.sound().is_some_and(|it| it.heard().is_none() || it.is_playing());
         if is_moving {
             tx.wake_after(SOON);
@@ -227,6 +250,7 @@ impl Studio {
     /// Ends what runs, and keeps the settings. The window is closing.
     pub fn close(&mut self) {
         self.run = None;
+        self.live = None;
         self.keep_settings();
     }
 
@@ -257,6 +281,7 @@ impl Studio {
         match Project::open(folder) {
             Ok(project) => {
                 self.run = None;
+                self.live = None;
                 self.end = None;
                 self.printed.clear();
                 self.is_output_open = false;
@@ -317,9 +342,119 @@ impl Studio {
                 waker();
             }
         };
-        match Run::start(&player, &folder, wake) {
+        // Without it the game runs all the same, and can't be looked into.
+        let last = self.live.take();
+        self.live = Live::new(wake.clone()).ok().map(|live| live.after(last));
+        let address = self.live.as_ref().map(|live| (ADDRESS, live.address()));
+        match Run::start(&player, &folder, address.as_slice(), wake) {
             Ok(run) => self.run = Some(run),
+            Err(why) => {
+                self.live = None;
+                self.problem = Some(why);
+            }
+        }
+    }
+
+    /// Reads what the game says of itself, and asks for what is seen of it.
+    fn follow_game(&mut self, tx: &mut Tx) -> bool {
+        let is_seen = self.tab == Tab::Game && self.shown_panel().is_open();
+        let Some(live) = &mut self.live else { return false };
+        let heard = live.listen();
+        live.look(is_seen);
+        if live.is_holding() {
+            tx.wake_after(live::HELD);
+        }
+        let Some(heard) = heard else { return false };
+        let printed = self.printed.len();
+        for message in heard {
+            match message {
+                ToEditor::Began(_) => self.tab = Tab::Game,
+                ToEditor::Reloaded(files, later) => {
+                    self.printed.note(NoteKind::Good, format!("Reloaded {}", files.join(", ")));
+                    for (file, line) in later {
+                        let words = format!("{file}:{line} only runs when the game starts");
+                        self.printed.note(NoteKind::Careful, words);
+                    }
+                    self.catch_up();
+                }
+                ToEditor::Refused(files) => {
+                    let files = files.join(", ");
+                    let words = format!("The game goes on with {files} as it was before");
+                    self.printed.note(NoteKind::Careful, words);
+                    self.catch_up();
+                }
+                ToEditor::Answered(Some(answer)) if !answer.is_empty() => {
+                    self.printed.note(NoteKind::Answer, answer);
+                }
+                ToEditor::NotSet(place, why) => {
+                    let name = place.path.join(".");
+                    self.problem = Some(format!("can't change `{name}`: {why}"));
+                }
+                _ => {}
+            }
+        }
+        // What somebody asked for is seen, also when they were at an older report.
+        if self.printed.len() > printed && !self.printed.ends_with_report() {
+            tx.scroll_to_bottom_instant(output::LINES);
+        }
+        true
+    }
+
+    /// Has the game run the line that is typed.
+    pub fn run_line(&mut self, tx: &mut Tx) {
+        let line = self.line.text.trim().to_owned();
+        let is_said = self.live.as_ref().is_some_and(|live| live.run(&line));
+        if line.is_empty() || !is_said {
+            return;
+        }
+        self.printed.note(NoteKind::Typed, line.clone());
+        if self.lines.last() != Some(&line) {
+            self.lines.push(line);
+        }
+        self.line_at = self.lines.len();
+        // It is the same field, so what is typed next goes into it as well.
+        self.line.clear();
+        // Whoever goes on has read the report before, and what is printed now is no part of it.
+        self.last_report = None;
+        self.led_to = None;
+        tx.scroll_to_bottom_instant(output::LINES);
+    }
+
+    /// Goes back to a line that was typed before, or forward again.
+    pub fn turn_line(&mut self, is_back: bool) {
+        let at = if is_back { self.line_at.checked_sub(1) } else { Some(self.line_at + 1) };
+        if let Some(at) = at.filter(|at| *at <= self.lines.len()) {
+            self.line_at = at;
+            self.line.replace_text(self.lines.get(at).map_or("", |line| line));
+        }
+    }
+
+    /// Writes what was changed in the running game into its program: some of it, or all.
+    pub fn keep(&mut self, places: Option<&[link::Place]>) {
+        let (Some(live), Some(project)) = (&mut self.live, &self.project) else { return };
+        match live.keep(&project.folder, places) {
+            Ok(()) => self.problem = None,
             Err(why) => self.problem = Some(why),
+        }
+        self.forget_game();
+        self.catch_up();
+    }
+
+    /// Has the game be as its program says again.
+    pub fn put_back(&mut self) {
+        if let Some(live) = &mut self.live {
+            live.put_back();
+        }
+        self.forget_game();
+    }
+
+    /// A game that has ended is forgotten, unless something can still be kept of it.
+    fn forget_game(&mut self) {
+        if self.live.as_ref().is_some_and(|live| live.has_ended() && !live.has_unkept()) {
+            self.live = None;
+        }
+        if self.live.is_none() && self.tab == Tab::Game {
+            self.tab = Tab::Details;
         }
     }
 
@@ -366,6 +501,10 @@ impl Studio {
                 Some(end) => {
                     self.end = Some(end);
                     self.run = None;
+                    if let Some(live) = &mut self.live {
+                        live.end();
+                    }
+                    self.forget_game();
                     is_new = true;
                 }
                 None => tx.wake_after(SOON),
@@ -617,7 +756,7 @@ impl Studio {
     /// Gets the rest of the window ready for the file that is seen now.
     fn turn_to_shown(&mut self) {
         let file = self.opened().map(|opened| opened.file.clone());
-        if self.camera().is_none() {
+        if self.camera().is_none() && self.tab == Tab::Colors {
             self.tab = Tab::Details;
         }
         self.copied = None;
@@ -742,8 +881,13 @@ impl Studio {
         let mut panel = self.panel;
         let beside = if self.sidebar.is_open() { self.sidebar.width() } else { 0.0 };
         let has_room = self.width.get() - beside - panel.width() >= LEAST_PAGE;
-        panel.set_open(panel.is_open() && self.opened().is_some() && has_room);
+        panel.set_open(panel.is_open() && self.has_details() && has_room);
         panel
+    }
+
+    /// Whether the panel has something to show.
+    pub fn has_details(&self) -> bool {
+        self.opened().is_some() || self.live.is_some()
     }
 
     /// How wide the page is.
@@ -756,7 +900,7 @@ impl Studio {
     pub fn toggle_panel(&mut self) {
         let is_shown = self.shown_panel().is_open();
         self.panel.set_open(!is_shown);
-        if !is_shown && !self.shown_panel().is_open() && self.opened().is_some() {
+        if !is_shown && !self.shown_panel().is_open() && self.has_details() {
             self.sidebar.set_open(false);
         }
     }
@@ -823,6 +967,13 @@ impl Studio {
 }
 
 impl Studio {
+    /// Has a game say what it has, for a picture of the window.
+    fn sample_game(&mut self) {
+        self.live = live::sample();
+        self.tab = Tab::Game;
+        self.printed.add([Said::read("Loaded the world", false)]);
+    }
+
     /// Has a game print something, for a picture of the window. A `^` begins a colour.
     fn print(&mut self, lines: &[&str], report: &str) {
         self.printed.add(lines.iter().map(|line| Said::read(line, false)));
@@ -949,6 +1100,29 @@ pub const SCENES: &[Scene] = &[
         studio.show("main.gs");
         studio.end = Some(End::Failed);
         studio.print(&[], include_str!("problems.txt"));
+    }),
+    ("tuned", |studio| {
+        studio.show("player.gs");
+        studio.sample_game();
+        studio.printed.note(NoteKind::Good, "Reloaded player.gs");
+        studio.printed.note(NoteKind::Typed, "player.speed * 2");
+        studio.printed.note(NoteKind::Answer, "300");
+        studio.is_output_open = true;
+    }),
+    ("color", |studio| {
+        studio.show("player.gs");
+        studio.sample_game();
+        if let Some(live) = &mut studio.live {
+            live.picking = Some(("control Player/5".to_owned(), Hsv::from_srgb8([249, 176, 76])));
+        }
+    }),
+    ("ended", |studio| {
+        studio.show("player.gs");
+        studio.sample_game();
+        studio.end = Some(End::Well);
+        if let Some(live) = &mut studio.live {
+            live.end();
+        }
     }),
     ("alone", |studio| {
         studio.show(".png");

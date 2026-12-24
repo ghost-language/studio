@@ -1,6 +1,7 @@
 //! What is in the window.
 
 mod document;
+mod game;
 mod new_game;
 pub mod output;
 mod page;
@@ -60,7 +61,7 @@ pub fn window(studio: &Studio, cx: &mut Cx<Studio>) -> El {
         .inspector(
             &studio.shown_panel(),
             |studio: &mut Studio| &mut studio.panel,
-            panel::panel(studio, &look),
+            panel::panel(studio, &look, &mut layer),
         );
     let main = col()
         .key("main")

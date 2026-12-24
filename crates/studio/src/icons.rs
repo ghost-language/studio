@@ -49,7 +49,9 @@ icons! {
     PLAY = "play";
     PLAYER = "gamepad-directional";
     PLUS = "plus";
+    RELOADED = "refresh-cw";
     RIGHT = "arrow-right";
+    SAVE = "save";
     SEARCH = "search";
     SETTINGS = "settings";
     SIDE_BOTTOM = "panel-bottom";
@@ -58,6 +60,7 @@ icons! {
     SOUND = "audio-lines";
     SOURCE = "code";
     STOP = "square";
+    UNDO = "undo-2";
     UP = "arrow-up";
     UP_DOWN = "chevrons-up-down";
 }

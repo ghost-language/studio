@@ -6,6 +6,7 @@ use rune_kit::MenuItem;
 
 use crate::files::Content;
 use crate::icons;
+use crate::live::Live;
 use crate::studio::{Over, Studio};
 
 /// Something that can be done.
@@ -13,6 +14,8 @@ use crate::studio::{Over, Studio};
 pub enum Command {
     Play,
     Stop,
+    /// Writes what was changed in the running game into its program.
+    Keep,
     New,
     Open,
     Find,
@@ -35,9 +38,10 @@ use Command::*;
 
 impl Command {
     /// Every one, in the order they are listed.
-    pub const ALL: [Command; 18] = [
+    pub const ALL: [Command; 19] = [
         Play,
         Stop,
+        Keep,
         New,
         Open,
         Find,
@@ -62,6 +66,7 @@ impl Command {
         match self {
             Play => either(studio.is_running(), "Play again", "Play"),
             Stop => "Stop",
+            Keep => "Keep the changes in the code",
             New => "New game…",
             Open => "Open a game…",
             Find => "Find a file or a command",
@@ -100,6 +105,7 @@ impl Command {
             NextFile => "Next file",
             LastFile => "Previous file",
             Stop => "Stop",
+            Keep => "Keep the changes in the code",
             Find => "Find a file or a command",
             ReadAgain => "Read the folder again",
             ShowFolder => "Show the folder",
@@ -111,6 +117,7 @@ impl Command {
         match self {
             Play => &icons::PLAY,
             Stop => &icons::STOP,
+            Keep => &icons::SAVE,
             New => &icons::NEW,
             Open => &icons::FOLDER_OPEN,
             Find => &icons::SEARCH,
@@ -149,6 +156,7 @@ impl Command {
             OpenClosed => return Some(('t', true)),
             NextFile => '\t',
             LastFile => return Some(('\t', true)),
+            Keep => 's',
             ShowFolder | OpenOutside | Theme => return None,
         };
         Some((key, false))
@@ -190,10 +198,12 @@ impl Command {
         match self {
             Play | ReadAgain | ShowFolder => studio.project.is_some(),
             Stop => studio.is_running(),
+            Keep => studio.live.as_ref().is_some_and(Live::has_unkept),
             CloseFile => studio.opened().is_some(),
             OpenClosed => studio.tabs.has_closed(),
             NextFile | LastFile => studio.tabs.all().len() > 1,
-            OpenOutside | Details => studio.opened().is_some(),
+            OpenOutside => studio.opened().is_some(),
+            Details => studio.has_details(),
             Source => studio
                 .opened()
                 .is_some_and(|it| matches!(it.content, Content::Text { page: Some(_), .. })),
@@ -209,6 +219,7 @@ impl Command {
         match self {
             Play => studio.play(),
             Stop => studio.stop(),
+            Keep => studio.keep(None),
             New => studio.show_over(Some(Over::NewGame), tx),
             Open => studio.ask_for_project(tx),
             Find => studio.show_over(Some(Over::Palette), tx),

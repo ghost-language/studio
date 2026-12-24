@@ -50,10 +50,12 @@ struct Heard {
 }
 
 impl Run {
-    /// Starts a game. `wake` is called from another thread when there is something to read.
+    /// Starts a game, with some more in its environment. `wake` is called from another thread
+    /// when there is something to read.
     pub fn start(
         player: &Player,
         folder: &Path,
+        environment: &[(&str, &str)],
         wake: impl Fn() + Clone + Send + 'static,
     ) -> Result<Run, String> {
         let mut command = Command::new(&player.program);
@@ -61,6 +63,7 @@ impl Run {
         command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
         // Its reports are drawn as they are for a terminal, which `print.rs` takes apart.
         command.env("FORCE_COLOR", "1").env_remove("NO_COLOR").env("TERM", "xterm-256color");
+        command.envs(environment.iter().copied());
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
@@ -216,7 +219,7 @@ mod tests {
 
         fn run(&self) -> Run {
             let player = Player { program: self.0.join("lumen"), flag: None };
-            Run::start(&player, &self.0, || {}).unwrap()
+            Run::start(&player, &self.0, &[("HEARD", "it")], || {}).unwrap()
         }
     }
 
@@ -241,15 +244,17 @@ mod tests {
 
     #[test]
     fn reads_what_a_game_prints_and_how_it_ends() {
-        let lumen =
-            Pretend::new("prints", "pwd; printf 'a\\tb\\033[31mred\\033[0m'; echo no >&2; exit 1");
+        let lumen = Pretend::new(
+            "prints",
+            "pwd; printf 'a\\tb\\033[31mred\\033[0m '; echo $HEARD; echo no >&2; exit 1",
+        );
         let mut run = lumen.run();
         assert_eq!(wait(&mut run), End::Failed);
         let lines = run.take_lines();
         let (bad, good): (Vec<Said>, Vec<Said>) = lines.into_iter().partition(|it| it.is_error);
         assert_eq!(bad, [Said::read("no", true)]);
         assert_eq!(good[0].line.words, lumen.0.canonicalize().unwrap().to_str().unwrap());
-        assert_eq!(good[1].line.words, "a    bred");
+        assert_eq!(good[1].line.words, "a    bred it");
         assert!(run.take_lines().is_empty());
     }
 
@@ -275,7 +280,7 @@ mod tests {
     #[test]
     fn says_why_it_cannot_start() {
         let missing = Player { program: "/there/is/no/lumen".into(), flag: None };
-        let why = Run::start(&missing, &std::env::temp_dir(), || {}).err().unwrap();
+        let why = Run::start(&missing, &std::env::temp_dir(), &[], || {}).err().unwrap();
         assert!(why.starts_with("can't start `/there/is/no/lumen`: "), "{why}");
     }
 }

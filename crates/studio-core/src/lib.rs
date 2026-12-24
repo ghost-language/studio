@@ -2,6 +2,7 @@
 //! be tested without one.
 
 pub mod code;
+mod edit;
 mod find;
 mod new_game;
 mod page;
@@ -13,6 +14,7 @@ mod settings;
 mod tree;
 pub mod wave;
 
+pub use edit::{Edit, write_edits};
 pub use find::rank;
 pub use new_game::{Start, new_game, why_not};
 pub use page::{Pictured, pictures_in_tables};

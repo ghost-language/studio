@@ -3,7 +3,7 @@
 use rune::{Color, El, Icon, ScrollSpec, Tx, col, el, row, text};
 use studio_core::wave;
 
-use super::EDGE;
+use super::{EDGE, game};
 use crate::files::{Content, Opened};
 use crate::icons;
 use crate::studio::{Studio, Tab};
@@ -12,17 +12,26 @@ use crate::theme::*;
 /// A picture with more colours than this was not drawn with a palette.
 const MOST_COLORS: usize = 256;
 
-pub fn panel(studio: &Studio, look: &Look) -> El {
-    let Some(opened) = studio.opened() else { return el() };
+pub fn panel(studio: &Studio, look: &Look, layer: &mut Vec<El>) -> El {
+    if !studio.has_details() {
+        return el();
+    }
+    let opened = studio.opened();
     let mut tabs = look.head().key("panel-tabs").role("tablist");
     tabs = tabs.child(tab(studio, look, Tab::Details, &icons::CODE, "Details"));
-    if matches!(opened.content, Content::Picture { .. }) {
+    if opened.is_some_and(|it| matches!(it.content, Content::Picture { .. })) {
         tabs = tabs.child(tab(studio, look, Tab::Colors, &icons::COLORS, "Colours"));
     }
-    let inside = match studio.tab {
-        Tab::Details => details(opened, look),
-        Tab::Colors => colors(studio, opened, look),
-    };
+    if studio.live.is_some() {
+        tabs = tabs.child(tab(studio, look, Tab::Game, &icons::GAME, "Game"));
+    }
+    let (mut inside, mut foot) = (el(), None);
+    match (studio.tab, opened) {
+        (Tab::Game, _) => (inside, foot) = game::game(studio, look, layer),
+        (Tab::Details, Some(opened)) => inside = details(opened, look),
+        (Tab::Colors, Some(opened)) => inside = colors(studio, opened, look),
+        (_, None) => {}
+    }
     let sheet = col()
         .key("sheet")
         .w_full()
@@ -32,6 +41,7 @@ pub fn panel(studio: &Studio, look: &Look) -> El {
         .child(inside.w_full().px(14.0).py(8.0));
     let card =
         look.card(col().key("panel").w_full().h_full()).padding(1.0).child(tabs).child(sheet);
+    let card = card.children(foot);
     row().w_full().h_full().px(EDGE).pb(EDGE).child(card)
 }
 

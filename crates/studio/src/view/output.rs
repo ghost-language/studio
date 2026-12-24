@@ -2,9 +2,13 @@
 
 use std::borrow::Cow;
 
-use rune::{Cursor, Drag, El, GrowthSpec, Phase, ScrollSpec, Span, Tx, col, el, row, text};
+use rune::{
+    Cursor, Drag, El, GrowthSpec, Key, KeyEvent, Phase, ScrollSpec, Span, Tx, col, el, icon, row,
+    text,
+};
+use rune_kit::TextInput;
 use studio_core::End;
-use studio_core::print::{Item, Said, place_in};
+use studio_core::print::{Item, Note, NoteKind, Said, place_in};
 
 use super::{EDGE, report};
 use crate::icons;
@@ -19,13 +23,13 @@ const ABOVE: f32 = 230.0;
 pub fn output(studio: &Studio, look: &Look) -> El {
     let card = look.card(col().key("output").w_full().h_full());
     let left = if studio.sidebar.is_open() { 0.0 } else { EDGE };
-    el().key("output-room")
-        .w_full()
-        .h(studio.output)
-        .pl(left)
-        .pr(EDGE)
-        .pb(EDGE)
-        .child(card.padding(1.0).child(head(studio, look)).child(lines(studio, look)).child(grip()))
+    el().key("output-room").w_full().h(studio.output).pl(left).pr(EDGE).pb(EDGE).child(
+        card.padding(1.0)
+            .child(head(studio, look))
+            .child(lines(studio, look))
+            .children(typed(studio, look))
+            .child(grip()),
+    )
 }
 
 /// Its upper edge, which makes it taller.
@@ -95,17 +99,91 @@ fn lines(studio: &Studio, look: &Look) -> El {
         move |studio: &Studio, at| match studio.printed.get(at) {
             Some((_, Item::Line(said))) => line(said, &look),
             Some((at, Item::Report { report, .. })) => report::report(at, report, &look),
+            Some((_, Item::Note(note))) => self::note(note, &look),
             None => el(),
         },
     );
     col()
-        .key("output-lines")
+        .key(LINES)
         .w_full()
         .grow(1.0)
         .min_h(0.0)
         // A report is read from its start, so its end isn't followed.
         .scroll(ScrollSpec { stick_bottom: !studio.printed.ends_with_report() })
         .child(col().w_full().py(8.0).child(rows))
+}
+
+/// The key of what scrolls.
+pub const LINES: &str = "output-lines";
+
+/// The line that is typed for the game to run, while it does.
+fn typed(studio: &Studio, look: &Look) -> Option<El> {
+    studio.live.as_ref().filter(|live| live.has_begun() && !live.has_ended())?;
+    let on_key = |studio: &mut Studio, key: &KeyEvent, tx: &mut Tx| {
+        match key.key {
+            Key::Enter => studio.run_line(tx),
+            Key::Up => studio.turn_line(true),
+            Key::Down => studio.turn_line(false),
+            _ => return false,
+        }
+        true
+    };
+    let input = TextInput::new(&studio.line)
+        .label("A line of Ghost for the game to run")
+        .placeholder("Run a line of Ghost in the game")
+        .plain()
+        .width(None)
+        .height(34.0)
+        .text_style(look.output)
+        .on_edit(|studio: &mut Studio| &mut studio.line)
+        .on_key_preview(on_key)
+        .build(&look.kit)
+        .key("line");
+    let mark = icon(&icons::CHEVRON_RIGHT, 13.0).color(look.blue.ink).a11y_hidden();
+    Some(
+        row()
+            .key("line-room")
+            .w_full()
+            .h(35.0)
+            .pl(11.0)
+            .items_center()
+            .border_sides([1.0, 0.0, 0.0, 0.0], look.line)
+            .child(mark)
+            .child(el().grow(1.0).w(0.0).child(input)),
+    )
+}
+
+/// Something that is not from the game, with a mark for what it is.
+fn note(note: &Note, look: &Look) -> El {
+    let (image, color, ink) = match note.kind {
+        NoteKind::Good => (&icons::RELOADED, look.green.ink, look.muted),
+        NoteKind::Careful => (&icons::HELP, look.amber.ink, look.muted),
+        NoteKind::Typed => (&icons::CHEVRON_RIGHT, look.blue.ink, look.ink),
+        NoteKind::Answer => (&icons::LEFT, look.faint, look.prose),
+    };
+    let tall = look.output.line_height;
+    let mark = row().w(14.0).h(tall).center().child(icon(image, 11.0).color(color).a11y_hidden());
+    let mut words = text(note.words.clone()).font(look.output).color(ink).wrap();
+    if let Some(place) = &note.place {
+        let link = Span::new(place.words.start, place.words.end)
+            .color(look.blue.ink)
+            .underline(look.blue.ink);
+        words = words.spans(vec![link]);
+    } else {
+        words = words.selectable(true);
+    }
+    let it = row()
+        .w_full()
+        .px(14.0)
+        .gap(7.0)
+        .child(mark)
+        .child(col().grow(1.0).w(0.0).child(words.w_full().min_h(tall)));
+    let Some(place) = note.place.clone() else { return it };
+    it.role("link")
+        .label(format!("Go to {}", &note.words[place.words.clone()]))
+        .cursor(Cursor::Pointer)
+        .focusable(true)
+        .on_press(move |studio: &mut Studio, tx: &mut Tx| studio.go_to(&place, tx))
 }
 
 /// The key of what was printed as the `at`th thing since the app began.

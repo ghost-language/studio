@@ -74,7 +74,7 @@ dependencies = [
 [[package]]
 name = "ghost-lang"
 version = "1.0.0-beta.4"
-source = "git+https://github.com/ghost-language/ghost?rev=9327570451327db04719663c4d62ca1513c3ddf8#9327570451327db04719663c4d62ca1513c3ddf8"
+source = "git+https://github.com/ghost-language/ghost?rev=55be386f1771662ec48f30c1c5cee05de7458cb6#55be386f1771662ec48f30c1c5cee05de7458cb6"
 dependencies = [
  "jiff",
  "regex",
@@ -212,7 +212,7 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 [[package]]
 name = "lumen"
 version = "0.3.0"
-source = "git+https://github.com/ghost-language/lumen?rev=876765f4c37db5f91cd4e5044ce1f65835b1d40b#876765f4c37db5f91cd4e5044ce1f65835b1d40b"
+source = "git+https://github.com/ghost-language/lumen?rev=c3bfe560584f468f5a8d8371329dad6594e8e7d1#c3bfe560584f468f5a8d8371329dad6594e8e7d1"
 dependencies = [
  "ghost-lang",
  "gilrs",
@@ -1206,6 +1206,7 @@ checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
 name = "studio"
 version = "0.1.0"
 dependencies = [
+ "ghost-lang",
  "lumen",
  "rune",
  "rune-codecs",

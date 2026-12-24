@@ -449,6 +449,32 @@ pub enum Item {
         /// It as it was printed.
         lines: Vec<Painted>,
     },
+    /// Something that is not from the game.
+    Note(Note),
+}
+
+/// What the editor says of a game that runs, and what somebody asks it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Note {
+    /// What sort of note it is.
+    pub kind: NoteKind,
+    /// What it says.
+    pub words: String,
+    /// The place that it begins with, if it is about one.
+    pub place: Option<Place>,
+}
+
+/// The sorts of notes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoteKind {
+    /// The game goes on with what was changed.
+    Good,
+    /// Something is not as it could be.
+    Careful,
+    /// A line that was typed for the game to run.
+    Typed,
+    /// What came of it.
+    Answer,
 }
 
 /// Everything a game has printed, but for what was too long ago.
@@ -547,6 +573,14 @@ impl Output {
         first
     }
 
+    /// Adds a note. What the game prints after it doesn't go on with a report before it.
+    pub fn note(&mut self, kind: NoteKind, words: impl Into<String>) {
+        let words = words.into();
+        let is_said = matches!(kind, NoteKind::Good | NoteKind::Careful);
+        let place = is_said.then(|| place_at(&words, 0)).flatten();
+        self.items.push_back(Item::Note(Note { kind, words, place }));
+    }
+
     /// All of it as text.
     pub fn text(&self) -> String {
         self.items.iter().map(Item::text).collect()
@@ -558,6 +592,8 @@ impl Item {
     pub fn text(&self) -> String {
         match self {
             Item::Line(said) => format!("{}\n", said.line.words),
+            Item::Note(note) if note.kind == NoteKind::Typed => format!("> {}\n", note.words),
+            Item::Note(note) => format!("{}\n", note.words),
             Item::Report { lines, .. } => {
                 let text: String =
                     lines.iter().map(|line| format!("{}\n", line.words.trim_end())).collect();
@@ -647,7 +683,7 @@ mod tests {
     #[test]
     fn takes_a_list_of_mistakes_apart() {
         let report = read(
-            "^1;7;31m 2 PROBLEMS ^0m  ^2mnothing has run yet^0m\n\n  ^2mscenes/boss.gs^0m\n   \
+            "^1;7;31m 2 PROBLEMS ^0m  ^2mnone of this has run^0m\n\n  ^2mscenes/boss.gs^0m\n   \
              ^1;31m●^0m ^2m 1:9^0m  ^36m;^0m can't start\n         an expression\n   \
              ^1;31m●^0m ^2m2:12^0m  Expected a name\n         ^2mwrite one^0m\n",
         );

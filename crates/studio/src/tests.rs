@@ -4,18 +4,24 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
+use ghost_lang::host::Value;
 use rune::{Env, Key, KeyEvent, MagnifyEvent, Mods, Runtime, WheelEvent};
 use rune_codecs::png;
 use rune_kit::syntax::Syntax;
 
 #[cfg(unix)]
-use studio_core::print::{Item, Report};
+use lumen::panel::{Control, ControlKind};
+#[cfg(unix)]
+use studio_core::print::{Item, Note, NoteKind, Report};
 use studio_core::{End, Settings, Side};
 
 use crate::camera::Camera;
 use crate::commands::Command;
 use crate::files::Content;
 use crate::fonts::{self, Use};
+use crate::live;
+#[cfg(unix)]
+use crate::live::Live;
 use crate::studio::{Over, Studio, Tab};
 use crate::tabs::Shown;
 use crate::theme::{FONTS, Look};
@@ -310,13 +316,42 @@ fn pretend_lumen(game: &Game, script: &str) -> Settings {
     Settings { lumen: Some(lumen), ..Settings::default() }
 }
 
+/// The Lumen that is built in, as these tests are no program that can be told to be it.
+#[cfg(unix)]
+fn real_lumen(game: &Game) -> Settings {
+    let tests = std::env::current_exe().unwrap();
+    let script = format!(
+        "GAME_OF_A_TEST=\"$1\" LUMEN_HEADLESS=1 exec {} --exact tests::is_lumen --nocapture",
+        tests.display()
+    );
+    pretend_lumen(game, &script)
+}
+
+/// Not a test, but the game of one that uses `real_lumen`.
+#[test]
+fn is_lumen() {
+    if let Some(folder) = std::env::var_os("GAME_OF_A_TEST") {
+        lumen::cli::run(vec![folder]);
+    }
+}
+
+/// What the notes in the output say.
+#[cfg(unix)]
+fn notes(window: &Runtime<Studio>) -> Vec<(NoteKind, String)> {
+    let all = window.state.printed.iter().filter_map(|item| match item {
+        Item::Note(note) => Some((note.kind, note.words.clone())),
+        _ => None,
+    });
+    all.collect()
+}
+
 /// What the first report says, if there is one.
 #[cfg(unix)]
 fn reported(window: &Runtime<Studio>) -> Option<(usize, Report)> {
     let printed = &window.state.printed;
     (0..printed.len()).filter_map(|at| printed.get(at)).find_map(|(at, it)| match it {
         Item::Report { report, .. } => Some((at, report.clone())),
-        Item::Line(_) => None,
+        Item::Line(_) | Item::Note(_) => None,
     })
 }
 
@@ -417,6 +452,149 @@ fn the_play_button_stops_a_game_and_stays_where_it_is() {
     press(&mut window, "play");
     wait_until(&mut window, "the game stops", |studio| !studio.is_running());
     assert_eq!(window.state.end, Some(End::Stopped));
+}
+
+/// A game that shows some of what it has, and says what it is told.
+#[cfg(unix)]
+const TUNED: &str = r#"import "lumen:editor";
+class Player { speed = 100; name = "Moth"; }
+let player = new Player();
+let lives = 3;
+editor.panel("Player", (panel) => {
+    panel.slider("Speed", player.speed, 0, 300, (value) => { player.speed = value; });
+    panel.show("Lives", lives);
+    panel.button("Lose one", () => { lives -= 1; });
+});
+"#;
+
+#[cfg(unix)]
+#[test]
+fn a_game_is_changed_while_it_runs_and_the_changes_are_kept() {
+    let game = Game::new("live");
+    let main = game.0.join("main.gs");
+    fs::write(&main, TUNED).unwrap();
+    let mut window = window_with(real_lumen(&game), None, Some(&game));
+    press(&mut window, "play");
+    let live = |studio: &Studio| studio.live.as_ref().map_or(0, |live| live.panels().len());
+    wait_until(&mut window, "the game shows its panel", |studio| live(studio) == 1);
+    assert!(window.state.tab == Tab::Game);
+    assert!(!Command::Keep.can(&window.state));
+
+    // What a slider is dragged to can be written where the program has the value.
+    let (x, y) = window.find("slide control Player/0").unwrap();
+    window.pointer_down(x + 40.0, y);
+    window.pointer_up(x + 40.0, y);
+    let has_unkept = |studio: &Studio| studio.live.as_ref().is_some_and(Live::has_unkept);
+    wait_until(&mut window, "the speed isn't in the code", has_unkept);
+    let speed = {
+        let change = window.state.live.as_ref().unwrap().unkept().next().unwrap();
+        assert_eq!((&*change.name, &*change.from), ("player.speed", "100"));
+        change.to
+    };
+    assert_ne!(speed, "100");
+    window.update(|studio, tx| Command::Keep.run(studio, tx));
+    let kept = format!("speed = {speed};");
+    assert_eq!(fs::read_to_string(&main).unwrap(), TUNED.replace("speed = 100;", &kept));
+    let good = (NoteKind::Good, "Reloaded main.gs".to_owned());
+    let has_note = |studio: &Studio| studio.printed.iter().any(|it| matches!(it, Item::Note(_)));
+    wait_until(&mut window, "the game reads it", has_note);
+    wait_until(&mut window, "nothing is left to keep", |studio| !has_unkept(studio));
+    assert!(notes(&window).contains(&good), "{:?}", notes(&window));
+
+    // A button does something in the game, and what it shows says so.
+    press(&mut window, "control Player/2");
+    let shown = |studio: &Studio, words: &str| {
+        let Some(live) = &studio.live else { return false };
+        let is = |it: &Control| matches!(&it.kind, ControlKind::Shown(it) if it == words);
+        live.panels().iter().any(|(_, controls)| controls.iter().any(is))
+    };
+    wait_until(&mut window, "a life is lost", |studio| shown(studio, "2"));
+
+    // What is typed runs in the game, and the field is ready for more.
+    press(&mut window, "line");
+    for line in ["player.speed = 7", "lives * 10"] {
+        window.state.line.replace_text(line);
+        type_key(&mut window, Key::Enter);
+        assert_eq!(&*window.state.line.text, "");
+    }
+    wait_until(&mut window, "it is answered", |studio| {
+        let is = |note: &Note| note.kind == NoteKind::Answer && note.words == "20";
+        studio.printed.iter().any(|it| matches!(it, Item::Note(note) if is(note)))
+    });
+    wait_until(&mut window, "the slider moves", |studio| {
+        let is = |kind: &ControlKind| matches!(kind, ControlKind::Slider { value: 7.0, .. });
+        studio.live.as_ref().is_some_and(|live| is(&live.panels()[0].1[0].kind))
+    });
+    type_key(&mut window, Key::Up);
+    type_key(&mut window, Key::Up);
+    assert_eq!(&*window.state.line.text, "player.speed = 7");
+    type_key(&mut window, Key::Down);
+    type_key(&mut window, Key::Down);
+    assert_eq!(&*window.state.line.text, "");
+
+    // A mistake leaves the game as it is, and is reported.
+    fs::write(&main, TUNED.replace("lives = 3;", "lives = ;")).unwrap();
+    wait_until(&mut window, "the mistake is told", |studio| {
+        studio.printed.iter().any(|it| matches!(it, Item::Report { .. }))
+    });
+    wait_until(&mut window, "the game goes on", |studio| {
+        let said = "The game goes on with main.gs as it was before";
+        studio.printed.iter().any(|it| matches!(it, Item::Note(note) if note.words == said))
+    });
+    assert!(window.state.is_running());
+
+    // Once it ends without anything to keep, there is nothing of it to see.
+    press(&mut window, "play");
+    wait_until(&mut window, "the game stops", |studio| !studio.is_running());
+    assert!(window.state.live.is_none());
+    assert!(window.state.tab == Tab::Details);
+}
+
+#[test]
+fn what_was_changed_can_be_kept_after_the_game_has_ended() {
+    let game = Game::new("ended");
+    let file = game.0.join("player.gs");
+    fs::write(&file, "100;").unwrap();
+    let mut window = window(Some(&game));
+    window.update(|studio, _| {
+        studio.live = live::sample();
+        studio.tab = Tab::Game;
+        studio.live.as_mut().unwrap().end();
+    });
+    settle(&mut window);
+    assert!(window.find("unkept").is_some());
+
+    // The file isn't what the game was started from, so nothing is written over.
+    press(&mut window, "keep-all");
+    assert!(window.state.problem.as_ref().is_some_and(|why| why.contains("player.gs")));
+    assert_eq!(fs::read_to_string(&file).unwrap(), "100;");
+    press(&mut window, "put-back");
+    assert!(window.state.live.is_none());
+    assert!(window.state.tab == Tab::Details);
+}
+
+#[test]
+fn values_are_changed_with_what_fits_them() {
+    let game = Game::new("values");
+    let mut window = window(Some(&game));
+    window.update(|studio, _| {
+        studio.live = live::sample();
+        studio.tab = Tab::Game;
+    });
+    settle(&mut window);
+    let has = |window: &Runtime<Studio>, at: usize| {
+        let live = window.state.live.as_ref().unwrap();
+        let had = live::value_of(&live.panels()[0].1[at].kind).unwrap();
+        live.shown(&live::control_key("Player", at), &had).clone()
+    };
+    // Nothing answers here, so each is seen as it was changed for a while.
+    window.update(|studio, _| {
+        let live = studio.live.as_mut().unwrap();
+        live.change("Player", 1, "Jump", live::number(6.0));
+    });
+    assert_eq!(has(&window, 1), Value::Integer(6));
+    press(&mut window, "control Player/5");
+    assert_eq!(has(&window, 5), Value::String("#f9b04cff".into()));
 }
 
 #[test]

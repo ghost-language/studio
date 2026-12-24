@@ -8,6 +8,7 @@ mod commands;
 mod files;
 mod fonts;
 mod icons;
+mod live;
 mod parts;
 mod pictures;
 mod sound;

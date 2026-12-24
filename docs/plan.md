@@ -226,8 +226,8 @@ nothing to Lumen that is only for the editor.
 |---|---|---|
 | A `Tilemap` that reads our format of a map, and draws only what is seen. Two examples carry one of their own today. | Maps. Useful without an editor. | Phase 3 |
 | Animations by name, from `hero.json`. | Sprites. Useful without an editor. | Phase 2 |
-| Taking a changed file into the game that runs, as `lumen --watch`, and a way for the editor and the game to talk (§8). | Hot reload. Useful with any editor. | Before phase 2 |
-| `lumen:editor`, for panels that a game makes (§8). | Values that are changed while it runs | After hot reload |
+| Taking a changed file into the game that runs, as `lumen --watch`, and a way for the editor and the game to talk (§8). | Hot reload. Useful with any editor. | **Built** |
+| `lumen:editor`, for panels that a game makes (§8). | Values that are changed while it runs | **Built** |
 | A painter that draws into somebody else's device. | The game inside the editor | Phase 5 |
 
 ## 7. What is taken from Defold
@@ -239,8 +239,8 @@ didn't, from its manual as it was in December 2026. All of it was agreed to.
 | What it does | What it is here | When |
 |---|---|---|
 | Tabs, and little room between things | Tabs over the page, which look and work as in VS Code, and a tighter shell | **Built** |
-| [Hot reload](https://defold.com/manuals/hot-reload/): a changed file is run again in the game that runs, which keeps what it has, and `on_reload` is called | Saving a file changes the running game, see §8 | Before phase 2 |
-| A field to type into under the console, which works in the call that is stopped | A line under the output that runs Ghost in the running game: `player.health = 100;` | With hot reload |
+| [Hot reload](https://defold.com/manuals/hot-reload/): a changed file is run again in the game that runs, which keeps what it has, and `on_reload` is called | Saving a file changes the running game, see §8 | **Built** |
+| A field to type into under the console, which works in the call that is stopped | A line under the output that runs Ghost in the running game: `player.health = 100;` | **Built** |
 | [Search in all files](https://defold.com/manuals/editor/), with the results beside the console | The same, as a second tab of the output | 4 |
 | Two pages beside each other | For a map and its code | 4 |
 | Changed Files: what is new, changed or gone since the last commit, with its difference | A mark on a file in the tree that was changed, and no more than that | 4 |
@@ -251,50 +251,58 @@ didn't, from its manual as it was in December 2026. All of it was agreed to.
 
 ## 8. A game that is changed while it runs
 
-Save a file, and the game that runs has it, with the player where they were. Godot and Defold
-both do this. Then the game can put its own values into the editor's panel, as in Godot, and
-they are changed while it plays. Neither needs the game to be inside the editor.
+**Built.** Save a file, in whichever app, and the game that runs has it, with the player where they
+were. The *Game* tab of the panel shows what the game has while it does, and changes it. Neither
+needs the game to be inside the editor.
 
-**What Ghost does today**, tried in December 2026 with `Interpreter::evaluate` in a game that ran:
+**What Godot does, and what this does.**
 
-| What was run again | What happened |
+| Godot | Here |
 |---|---|
-| One function or class that was changed | It took effect at once, and every variable kept its value |
-| The whole file | Its variables began again: a new player, and a score of 0 |
-| A class, with instances made before | Those kept the old methods. New ones had the new. |
-| A file that `main.gs` imports | It was not read again |
+| *Synchronize Script Changes*: a saved script is read again, and objects keep their values | The same, for every file, picture and sound, and without anything to switch on |
+| `@export` puts a variable of a script into the inspector, with a control for its type | Every variable is in there without a word of code: a switch for a boolean, a number that is dragged or typed, text |
+| The *Remote* tree shows the nodes of the running game, and changes are lost when it ends | The variables of each file, and what is in them. **What was changed is kept in the code** with one button, also after the game has ended. |
+| `@tool` scripts and `add_dock` put panels into the editor, which run in the editor | `lumen:editor`: a panel is made in the game, by the game's own code, and runs there. A mistake in it can't hurt the editor. |
 
-So a changed file can't just be run again. **What each has to learn:**
+**The rule of a reload:** what was changed is run again, and everything else keeps what it has.
 
-1. **Ghost**: `Interpreter::reload(name, text)`. It reads the file and runs only its functions,
-   classes and imports. A class that is there already gets the new methods in place, so its
-   instances have them, and a `let` that has a value keeps it. What is new is made. If the
-   file has a mistake, nothing changes and the report is answered. A function that something has
-   already kept, such as a timer's, stays the old one.
-2. **Lumen**: `lumen --watch` reloads the file that was saved, and a picture or a sound in place.
-   Then it calls `on_reload()` if the game has one. A mistake is reported and the game goes on.
-   If a class has other fields now, it starts the game again and says so.
-3. **Both ways between the editor and the game**, over a channel of its own, because what the
-   game prints is the game's. It carries a line of Ghost to run, and the panels below.
-4. **The editor**: *Reloaded player.gs* in the output, a report there if it can't be, and a
-   line to type into.
+- Ghost goes through a file one statement at a time. A function or class that is written differently
+  takes the place of the old one, so whatever has kept it, such as a timer, has the new one. An
+  instance has the new methods, and new fields with what they start with.
+- A `let` that is written differently gets its new value. One that is not keeps what it has.
+- If a file has a mistake, nothing changes. The report is in the output and the game goes on.
+- A line that only runs when the game starts, such as in `load()`, is named, as playing again is
+  the only way to see it.
+- A game that wants to know has a function `reloaded(files)`.
+- Shaders and fonts are not read again yet.
 
-**Panels that a game makes.** This much Ghost can already read. The module is a proposal:
+**Panels that a game makes:**
 
 ```ghost
 import "lumen:editor";
 
 editor.panel("Player", (panel) => {
-    panel.slider("Speed", player.speed, { "min": 0, "max": 400 }, (value) => { player.speed = value; });
+    panel.slider("Speed", player.speed, 0, 400, (value) => { player.speed = value; });
     panel.toggle("Can't be hurt", player.isSafe, (value) => { player.isSafe = value; });
+    panel.show("Steps", player.steps);
     panel.button("Back to the start", () => { player.restart(); });
 });
 ```
 
-It is a tab in the panel on the right while the game runs, and is drawn by the editor, in our
-look. The function is called again some times a second, so that the panel shows what is true.
-Without the editor, `editor.panel` does nothing, so that it can stay in a game that is given
-to others. What is found by trying is written back into the code by hand at first.
+There are also `number`, `text`, `choice`, `color` and `group`. The function is called again some
+times a second, so that the panel shows what is true. The editor draws it, in our look. Without the
+editor, `editor.panel` does nothing, so it can stay in a game that is given to others.
+
+**Keeping a change in the code.** Ghost knows where the value of a variable is written, as in
+`speed = 100;` in a class. Lumen finds which variables a panel's control changed, so a slider can be
+kept as well. The editor writes `150` where it says `100`, if it still says that, and nothing else in
+the file. What was worked out has no such place, and can't be kept. A button does something and
+sets no value, so there is nothing to keep of it. Playing again begins with the code, and forgets
+what was not kept.
+
+**How they talk.** The editor waits at an address on this computer, which only the game that it
+starts is told, in `LUMEN_EDITOR`. They send each other lines of text there, as what the game prints
+is the game's own. A game that is played with an older Lumen just runs.
 
 ## 9. In which order
 
@@ -314,8 +322,7 @@ code, sets its Markdown as pages, zooms its pictures and plays its sounds. It ma
 runs one and shows what it prints, and a report leads to its line. One palette finds files,
 commands and games. What is set, and which games were open, is kept in the system's folder.
 The files that are open are tabs, which are there again next time.
-Next is a game that is changed while it runs (§8), once Ghost and Lumen can do their part.
-It also ends what was left of phase 1, which was starting again when a file changes.
+A game is changed while it runs, by saving a file or in the panel (§8). Phase 2 is next.
 Lumen's cut-down JetBrains Mono stands in for the whole one until the code editor needs it.
 
 Sprites come before maps because a map needs tiles, and code comes late because everybody
