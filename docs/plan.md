@@ -195,9 +195,10 @@ lumen                 runs and draws the game: a process of its own, then a crat
 - `lumen edit <folder>` opens the editor there. `lumen <folder>` goes on running a game.
 - The editor uses the `lumen` that it came with, so it is never missing. The settings then have
   no place for it, and the notice that it can't be found goes.
-- *Not decided:* where the code lives. The proposal is Lumen's repository, with the engine,
-  `studio-core` and the app as three crates of one workspace: one version, one commit of Rune,
-  one release. Until then the app is made here, and looks for `lumen` where it is installed.
+- **The code stays in this repository for now**, and the app looks for `lumen` where it is
+  installed. Shipping the two as one app will need them built together. The proposal for then
+  is Lumen's repository, with the engine, `studio-core` and the app as three crates of one
+  workspace: one version, one commit of Rune, one release.
 
 - **`studio-core` has no interface**, so that all of it is tested without one: a list of
   strokes in, a file out.
