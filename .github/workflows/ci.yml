@@ -23,6 +23,9 @@ jobs:
     timeout-minutes: 45
     steps:
     - uses: actions/checkout@v4
+    # Lumen is a part of the app, and needs it for gamepads.
+    - name: Install libudev
+      run: sudo apt-get update && sudo apt-get install --no-install-recommends -y libudev-dev pkg-config
     - name: Check formatting
       run: cargo fmt --all --check
     - name: Lint
@@ -39,6 +42,10 @@ jobs:
         os: [ubuntu-latest, macos-latest, windows-latest]
     steps:
     - uses: actions/checkout@v4
+    # Lumen is a part of the app, and needs it for gamepads.
+    - name: Install libudev
+      if: runner.os == 'Linux'
+      run: sudo apt-get update && sudo apt-get install --no-install-recommends -y libudev-dev pkg-config
     - name: Build
       run: cargo build --workspace --release --locked
     - name: Test
