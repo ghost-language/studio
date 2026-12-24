@@ -159,33 +159,39 @@ fn status(studio: &Studio, editor: &Editor, look: &Look) -> El {
         left = left.child(line(said, SMALL, look.soft).key("said").role("status"));
     } else {
         if let Some([x, y]) = editor.pixel() {
-            let color = document.color_at([x, y], true);
-            left = left.child(word(format!("{x}, {y}")).min_w(48.0));
-            if color[3] > 0 {
-                let hex = studio_core::sprite::hex(color);
-                left = left.child(
-                    row()
-                        .gap(5.0)
-                        .items_center()
-                        .child(el().size(10.0, 10.0).radius(3.0).fill(srgb(color)))
-                        .child(text(hex).font(SMALL).color(look.muted)),
-                );
-            }
+            left = left.child(word(format!("{x}, {y}")).key("place").min_w(48.0));
         }
         if let Some(sheet) = &editor.sheet
             && let Some(at) = editor.pixel()
             && let Some(tile) = sheet.set.lattice().at(at, sprite.area())
         {
             let columns = sheet.set.grid([sprite.area().w, sprite.area().h])[0];
-            left = left.child(word(format!("Tile {}", tile[1] * columns + tile[0])));
+            left = left.child(
+                word(format!("Tile {}", tile[1] * columns + tile[0])).key("tile").min_w(44.0),
+            );
         }
         if let Some(area) = document.shape().or(document.chosen().map(|it| it.area())) {
             left = left.child(
                 row()
+                    .key("chosen")
                     .gap(4.0)
                     .items_center()
                     .child(icon(&icons::SELECT, 11.0).color(look.faint))
                     .child(word(format!("{} × {}", area.w, area.h))),
+            );
+        }
+        // The colour comes last, as there isn't one everywhere, and nothing should jump.
+        if let Some(color) = editor.pixel().map(|it| document.color_at(it, true))
+            && color[3] > 0
+        {
+            let hex = studio_core::sprite::hex(color);
+            left = left.child(
+                row()
+                    .key("color")
+                    .gap(5.0)
+                    .items_center()
+                    .child(el().size(10.0, 10.0).radius(3.0).fill(srgb(color)))
+                    .child(text(hex).font(SMALL).color(look.muted)),
             );
         }
     }

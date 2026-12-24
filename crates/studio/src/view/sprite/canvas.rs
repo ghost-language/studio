@@ -116,7 +116,7 @@ pub fn canvas(
         .w_full()
         .h_full()
         .child(stage)
-        .children(small(editor, look).or_else(|| small_tile(studio, editor, look)))
+        .children(small(editor, look))
 }
 
 fn cursor(studio: &Studio, editor: &Editor, camera: &Camera) -> Cursor {
@@ -400,47 +400,6 @@ fn home(shape: Shape, area: Area, seen: Seen, look: &Look) -> Shape {
         .stroke_with(corners, true, 2.0, LineCap::Square, look.blue.ink)
 }
 
-/// The tile that is drawn in, in the corner: beside itself if it is repeated, and moving.
-fn small_tile(studio: &Studio, editor: &Editor, look: &Look) -> Option<El> {
-    let sheet = editor.sheet.as_ref().filter(|_| studio.art.is_tile_open)?;
-    let whole = editor.sprite().area();
-    let tile = sheet.shown(whole.w);
-    let columns = sheet.set.grid([whole.w, whole.h])[0];
-    let area = sheet.set.place(tile, columns);
-    let again = &studio.art.tools.again;
-    let times = [again.tiles_across, again.tiles_down].map(|it| if it { 3 } else { 1 });
-    let most = (area.w * times[0]).max(area.h * times[1]).max(1) as f32;
-    let zoom = PREVIEW / most;
-    let zoom = if zoom >= 1.0 { zoom.floor() } else { zoom };
-    let [across, down] = [area.w, area.h].map(|it| it as f32 * zoom);
-    let one = |x: i32, y: i32| {
-        let picture = el()
-            .absolute(-area.x as f32 * zoom, -area.y as f32 * zoom)
-            .size(whole.w as f32 * zoom, whole.h as f32 * zoom)
-            .pixels(&editor.pixels)
-            .image_filter(ImageFilter::Nearest);
-        el().absolute(x as f32 * across, y as f32 * down)
-            .size(across, down)
-            .clip_rounded(0.0)
-            .child(picture)
-    };
-    let size = [across * times[0] as f32, down * times[1] as f32];
-    let all = (0..times[1]).flat_map(|y| (0..times[0]).map(move |x| (x, y)));
-    let ground = el()
-        .absolute(0.0, 0.0)
-        .size(size[0], size[1])
-        .pixels_tile(&look.checks, [16.0, 16.0])
-        .image_filter(ImageFilter::Nearest);
-    let shown = el()
-        .size(size[0], size[1])
-        .radius(5.0)
-        .clip_rounded(5.0)
-        .child(ground)
-        .children(all.map(|(x, y)| one(x, y)));
-    let name = format!("Tile {}", sheet.number(whole.w));
-    Some(in_corner(&name, shown, look))
-}
-
 /// The small window in the corner, which plays what is worked on.
 fn small(editor: &Editor, look: &Look) -> Option<El> {
     let (_, pixels) = editor.preview.as_ref()?;
@@ -456,16 +415,12 @@ fn small(editor: &Editor, look: &Look) -> Option<El> {
         .clip_rounded(5.0)
         .child(layer().pixels_tile(&look.checks, [16.0, 16.0]).image_filter(ImageFilter::Nearest))
         .child(layer().pixels(pixels).image_filter(filter));
-    Some(in_corner("Preview", shown, look))
-}
-
-fn in_corner(name: &str, shown: El, look: &Look) -> El {
     let close = look.icon_button("close-small", &icons::CLOSE, "Hide the preview", |studio, tx| {
         Act::Preview.run(studio, tx);
     });
-    let name = rune::text(name.to_owned()).font(HEADING).color(look.muted);
+    let name = rune::text("Preview").font(HEADING).color(look.muted);
     let head = row().w_full().h(26.0).pl(6.0).items_center().child(name);
     let head = head.child(el().grow(1.0)).child(close);
     let card = col().key("small").padding(5.0).child(head).child(shown);
-    look.raise(card, CARD).pin(None, Some(10.0), Some(10.0), None)
+    Some(look.raise(card, CARD).pin(None, Some(10.0), Some(10.0), None))
 }

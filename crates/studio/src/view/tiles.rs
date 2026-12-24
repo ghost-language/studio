@@ -235,10 +235,15 @@ fn named(
         })
 }
 
-/// What adds another of them.
-fn adds(look: &Look, key: &'static str, name: &'static str, add: fn(&mut TilesEditor)) -> El {
+/// What adds another of them, whose name can be typed at once. `add` answers which one it is.
+fn adds(
+    look: &Look,
+    kind: &'static str,
+    name: &'static str,
+    add: fn(&mut TilesEditor) -> (usize, String),
+) -> El {
     let button = row()
-        .key(key)
+        .key(format!("add-{kind}"))
         .role("button")
         .label(name)
         .h(26.0)
@@ -249,8 +254,13 @@ fn adds(look: &Look, key: &'static str, name: &'static str, add: fn(&mut TilesEd
         .hover(look.hover)
         .child(icon(&icons::PLUS, 12.0).color(look.muted))
         .child(text(name).font(SMALL).color(look.soft))
-        .on_press(move |studio: &mut Studio| {
-            studio.change_tiles(|it, _, _| add(it));
+        .on_press(move |studio: &mut Studio, tx: &mut Tx| {
+            let mut added = None;
+            studio.change_tiles(|it, _, _| added = Some(add(it)));
+            if let Some((at, name)) = added {
+                studio.art.begin_typing(&format!("{kind}-name {at}"), &name);
+                tx.focus_when_shown("typed-field", true);
+            }
         });
     row().child(button)
 }
@@ -277,7 +287,10 @@ fn flags(studio: &Studio, editor: &TilesEditor, look: &Look) -> El {
     part(look, "Flags")
         .child(words(look, "What a tile is, for the game to ask: water, a ladder, something that hurts. Press tiles or drag over them."))
         .child(col().w_full().gap(1.0).children(all.iter().enumerate().map(entry)))
-        .child(adds(look, "add-flag", "New flag", |it| it.flag = it.document.add_flag()))
+        .child(adds(look, "flag", "New flag", |it| {
+            it.flag = it.document.add_flag();
+            (it.flag, it.document.set().flags[it.flag].name.clone())
+        }))
         .child(words(look, how))
 }
 
@@ -500,8 +513,9 @@ fn terrains(studio: &Studio, editor: &TilesEditor, look: &Look) -> El {
     part(look, "Terrains")
         .child(words(look, "Tiles that find their own edges, such as water or a path."))
         .child(col().w_full().gap(1.0).children(set.terrains.iter().enumerate().map(entry)))
-        .child(adds(look, "add-terrain", "New terrain", |it| {
-            it.terrain = it.document.add_terrain()
+        .child(adds(look, "terrain", "New terrain", |it| {
+            it.terrain = it.document.add_terrain();
+            (it.terrain, it.document.set().terrains[it.terrain].name.clone())
         }))
         .child(by.w_full())
         .child(words(look, how))
@@ -623,6 +637,8 @@ fn together(editor: &TilesEditor, size: [i32; 2], time: u64, look: &Look) -> Opt
     let [wide, tall] = set.tile;
     let most = (wide * size[0]).max(tall * size[1]).max(1) as f32;
     let zoom = if size == [1, 1] { SHOWN } else { LARGE * 0.7 } / most;
+    // Whole pixels, or there would be seams between the tiles.
+    let zoom = if zoom >= 1.0 { zoom.floor() } else { zoom };
     let [across, down] = [wide as f32 * zoom, tall as f32 * zoom];
     let one = |[x, y]: [i32; 2]| {
         let tile = set.shown((chosen + y * columns + x) as u32, time);
@@ -716,15 +732,22 @@ fn canvas(
         Mark::Flags => flagged(marks, editor, zoom, &place),
         Mark::Terrain => sides(marks, editor, &place),
         Mark::Moving => {
+            let taken = editor.together(art.together);
             for (first, it) in &set.moving {
                 let color = look.purple.ink;
-                let is_it = editor.chosen == Some(*first);
+                let is_it = taken.contains(first);
                 for frame in it.frames.iter().filter(|_| is_it) {
                     marks = marks.rect(place(*frame), color.alpha(0.25));
                 }
                 marks = marks.rect(place(*first), color.alpha(if is_it { 0.35 } else { 0.5 }));
             }
-            marks
+            taken
+                .iter()
+                .fold(None, |all: Option<Area>, it| {
+                    let area = editor.area(*it);
+                    Some(all.map_or(area, |all| all.with(area)))
+                })
+                .map_or(marks.clone(), |all| ring(marks, on(camera, all)))
         }
         Mark::Values => set.values.keys().fold(marks, |shape, it| {
             let [x, y, w, _] = place(*it);
@@ -732,7 +755,7 @@ fn canvas(
             shape.rounded_rect([x + w - side - 2.0, y + 2.0, side, side], side / 2.0, look.blue.ink)
         }),
     };
-    if matches!(art.mark, Mark::Solid | Mark::Moving | Mark::Values)
+    if matches!(art.mark, Mark::Solid | Mark::Values)
         && let Some(it) = editor.chosen
     {
         marks = ring(marks, place(it));
