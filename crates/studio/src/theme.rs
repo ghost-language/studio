@@ -6,6 +6,7 @@
 use std::rc::Rc;
 
 use rune::{Color, Pixels, Shadow, TextStyle};
+use rune_kit::syntax::{Syntax, SyntaxTheme};
 use rune_kit::{
     ButtonMetrics, BySize, FieldMetrics, FocusRingMetrics, IconButtonMetrics, Kit, MenuMetrics,
     Palette, PopupRowMetrics, Radius, StateColors, Type,
@@ -52,16 +53,25 @@ pub struct Look {
     /// What holds code or a picture.
     pub block: Color,
     pub ink: Color,
+    /// What is read for longer: a little quieter than a title.
+    pub prose: Color,
     pub soft: Color,
     pub muted: Color,
     pub faint: Color,
     pub line: Color,
+    /// A line that is to be seen more.
+    pub edge: Color,
     pub hover: Color,
     pub select: Color,
     pub red: Tint,
     pub amber: Tint,
     pub green: Tint,
     pub blue: Tint,
+    pub purple: Tint,
+    pub cyan: Tint,
+    /// The colours of code, which are those of the error window. It gives names none, and here
+    /// what is called is blue and a class green.
+    pub syntax: SyntaxTheme,
     /// What is behind a picture, so that what is see-through is seen to be, and neither a
     /// light picture nor a dark one is lost on it. It is repeated.
     pub checks: Pixels,
@@ -103,20 +113,26 @@ impl Look {
             raised: plain(0x1b1b1e, 0xffffff),
             block: plain(0x222225, 0xf7f7f7),
             ink: on(either(0.9, 0.88)),
+            prose: on(either(0.76, 0.76)),
             soft: on(either(0.62, 0.61)),
             muted: on(0.45),
             faint: on(either(0.28, 0.27)),
             line: on(either(0.08, 0.06)),
+            edge: on(either(0.18, 0.16)),
             hover: on(either(0.045, 0.03)),
             select: on(either(0.08, 0.055)),
             red: tint([0xff8a7a, 0x421f1f], [0xcf3012, 0xfde9e5]),
             amber: tint([0xf4bf75, 0x3a2f22], [0x9a5b00, 0xfdf1dc]),
             green: tint([0x7dcf9f, 0x25332d], [0x1e7a47, 0xe4f1ea]),
             blue: tint([0x7cc3fe, 0x212d39], [0x0a6fc2, 0xe0f2ff]),
+            purple: tint([0xc59cf6, 0x2f273b], [0x7f42c4, 0xf4ebfc]),
+            cyan: tint([0x76d1ec, 0x203138], [0x0e7490, 0xe1f4fa]),
+            syntax: SyntaxTheme::neutral(is_dark),
             checks: checks(is_dark),
             kit: Kit::neutral(is_dark),
         };
         look.kit = look.make_kit();
+        look.syntax = look.make_syntax();
         look
     }
 
@@ -139,6 +155,33 @@ impl Look {
         let mut shadows = vec![Shadow { y: 8.0, blur: 24.0, color: shadow, ..Shadow::default() }];
         shadows.extend(self.lift());
         shadows
+    }
+
+    fn make_syntax(&self) -> SyntaxTheme {
+        use Syntax::*;
+        let mut theme = self.syntax;
+        for (kind, color) in [
+            (Keyword, self.purple.ink),
+            (Operator, self.purple.ink),
+            (String, self.amber.ink),
+            (Regex, self.amber.ink),
+            (Attribute, self.amber.ink),
+            (Number, self.cyan.ink),
+            (Function, self.blue.ink),
+            (Property, self.blue.ink),
+            (Link, self.blue.ink),
+            (Type, self.green.ink),
+            (Inserted, self.green.ink),
+            (Deleted, self.red.ink),
+            (Comment, self.muted),
+            (Punctuation, self.muted),
+            (Variable, self.ink),
+            (Parameter, self.ink),
+            (Heading, self.green.ink),
+        ] {
+            theme = theme.with(kind, color);
+        }
+        theme
     }
 
     fn make_kit(&self) -> Kit {

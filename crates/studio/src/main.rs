@@ -7,6 +7,7 @@ mod camera;
 mod files;
 mod icons;
 mod parts;
+mod pictures;
 mod studio;
 #[cfg(test)]
 mod tests;

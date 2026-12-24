@@ -1,15 +1,17 @@
 //! What the app remembers while it is open, and what can be done to it.
 
 use std::cell::Cell;
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use rune::{ColorScheme, FileDialogOptions, KeyEvent, TextEdit, Tx};
 use rune_kit::shell::PaneState;
-use studio_core::{File, Project};
+use studio_core::{File, Project, folders_of};
 
 use crate::camera::Camera;
 use crate::files::{self, Content, Opened};
-use crate::view::preview;
+use crate::pictures::Pictures;
+use crate::view::{EDGE, preview};
 
 /// How wide the sidebar and the panel are to begin with.
 const SIDEBAR: f32 = 256.0;
@@ -24,6 +26,15 @@ pub enum Tab {
     Colors,
 }
 
+/// How the files are listed.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Order {
+    /// As they are on the disk.
+    Folders,
+    /// Under what they are.
+    Kinds,
+}
+
 /// The state of the window.
 pub struct Studio {
     pub project: Option<Project>,
@@ -32,6 +43,14 @@ pub struct Studio {
     pub opened: Option<Opened>,
     /// Where the picture that is open is looked at from.
     pub camera: Option<Camera>,
+    /// The pictures of the page of Markdown that is open.
+    pub pictures: Pictures,
+    /// Whether Markdown is shown as it was written.
+    pub is_source: bool,
+    pub order: Order,
+    pub is_order_open: bool,
+    /// The folders that are open in the tree.
+    pub folders: HashSet<String>,
     /// What is typed to find a file.
     pub find: TextEdit,
     pub is_menu_open: bool,
@@ -55,6 +74,11 @@ impl Studio {
             problem: None,
             opened: None,
             camera: None,
+            pictures: Pictures::new(),
+            is_source: false,
+            order: Order::Folders,
+            is_order_open: false,
+            folders: HashSet::new(),
             find: TextEdit::new(""),
             is_menu_open: false,
             sidebar: PaneState::new(SIDEBAR).range(200.0, 420.0),
@@ -75,8 +99,10 @@ impl Studio {
         match Project::open(folder) {
             Ok(project) => {
                 self.camera = None;
-                self.show_opened(project.files.first().map(|file| files::open(&project, file)));
+                let first = project.files.first().map(|file| files::open(&project, file));
                 self.project = Some(project);
+                self.folders.clear();
+                self.show_opened(first);
                 self.problem = None;
                 self.find = TextEdit::new("");
                 self.tab = Tab::Details;
@@ -96,6 +122,7 @@ impl Studio {
             self.tab = Tab::Details;
         }
         self.copied = None;
+        self.problem = None;
         self.camera = None;
         self.show_opened(Some(opened));
     }
@@ -112,7 +139,34 @@ impl Studio {
             ),
             _ => None,
         };
+        if let Some(Opened { file, .. }) = &opened {
+            self.folders.extend(folders_of(&file.path).map(str::to_owned));
+        }
+        let page = opened.as_ref().map(|opened| opened.file.clone());
+        self.pictures.turn_to(self.project.clone().zip(page));
         self.opened = opened;
+    }
+
+    /// Opens a folder of the tree, or closes it.
+    pub fn toggle_folder(&mut self, path: &str) {
+        if !self.folders.remove(path) {
+            self.folders.insert(path.to_owned());
+        }
+    }
+
+    /// Goes where a link of the open page leads.
+    pub fn follow(&mut self, link: &str, tx: &mut Tx) {
+        if link.contains("://") || link.starts_with("mailto:") {
+            if let Err(why) = tx.open_url(link) {
+                self.problem = Some(format!("can't open `{link}`: {why}"));
+            }
+            return;
+        }
+        let from = self.project.as_ref().zip(self.opened.as_ref());
+        match from.and_then(|(project, opened)| project.linked(&opened.file, link)).cloned() {
+            Some(file) => self.open_file(&file),
+            None => self.problem = Some(format!("there is no file at `{link}`")),
+        }
     }
 
     /// Reads the folder again, and the file that is open.
@@ -124,8 +178,9 @@ impl Studio {
             Ok(project) => {
                 let path = self.opened.take().map(|opened| opened.file.path);
                 let file = project.files.iter().find(|file| Some(&file.path) == path.as_ref());
-                self.show_opened(file.map(|file| files::open(&project, file)));
+                let opened = file.map(|file| files::open(&project, file));
                 self.project = Some(project);
+                self.show_opened(opened);
                 self.problem = None;
             }
             Err(why) => self.problem = Some(why),
@@ -162,6 +217,12 @@ impl Studio {
         panel
     }
 
+    /// How wide the page is.
+    pub fn page_width(&self) -> f32 {
+        let side = |pane: PaneState| if pane.is_open() { pane.width() } else { EDGE };
+        self.width.get() - side(self.sidebar) - side(self.shown_panel())
+    }
+
     /// Closes the panel, or opens it. The sidebar makes way if there isn't room for both.
     pub fn toggle_panel(&mut self) {
         let is_shown = self.shown_panel().is_open();
@@ -188,6 +249,8 @@ impl Studio {
             self.toggle_panel();
         } else if key.is_command('o') {
             self.ask_for_project(tx);
+        } else if key.is_command('e') {
+            self.is_source = !self.is_source;
         } else if key.is_command('r') {
             self.read_again();
         } else {
@@ -223,6 +286,18 @@ pub const SCENES: &[Scene] = &[
             camera.move_by([300.0, 800.0]);
         }
     }),
+    ("page", |studio| studio.show(".md")),
+    ("source", |studio| {
+        studio.show(".md");
+        studio.is_source = true;
+    }),
+    ("shader", |studio| studio.show(".wgsl")),
+    ("data", |studio| studio.show(".json")),
+    ("kinds", |studio| {
+        studio.order = Order::Kinds;
+        studio.show(".png");
+    }),
+    ("order", |studio| studio.is_order_open = true),
     ("sound", |studio| studio.show(".wav")),
     ("menu", |studio| studio.is_menu_open = true),
     ("alone", |studio| {

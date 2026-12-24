@@ -8,7 +8,7 @@ decided, the order to build in, and how far it is. Read it first, and keep it tr
 ## Commands
 
 ```bash
-cargo run --release -- ../lumen/examples/60_rpg    # open a game
+cargo run -- ../lumen/examples/60_rpg    # open a game
 cargo test --workspace
 cargo fmt --all && cargo clippy --workspace --all-targets -- -D warnings
 ```
@@ -29,11 +29,15 @@ what it has to look like.
 - `crates/studio-core` knows of games and their files and has no interface. Documents,
   tools, undo and file formats go here, with tests.
 - `crates/studio` is the app. `studio.rs` is its state and what can be done to it,
-  `view/` the sidebar, page and panel, `parts.rs` the small things they are made of, and
+  `view/` the toolbar, sidebar, page and panel, `parts.rs` the small things they are made of, and
   `files.rs` reads what is shown.
 - `camera.rs` is how large a preview is drawn and which part of it is seen. It knows nothing
   of Rune, and every editor that has something to zoom uses it. `view/preview.rs` gives it
   the wheel, the drags, the keys and the buttons.
+- The colours of code come from `studio_core::code` for Ghost, which uses Ghost's own scanner,
+  and from Rune's highlighter for the rest. `files.rs` finds them once, as a file is opened.
+- `view/document.rs` sets a page of Markdown, in the manner of Tailwind's typography.
+  `pictures.rs` has the pictures in it.
 - `theme.rs` has every colour, letter size and radius, taken from Lumen's error window. It
   makes the `Kit` that Rune's widgets read. Nothing else names a colour.
 - `icons.rs` has the icons, which are Lucide's with lines 1.75 thick. `sun` is the logo and
@@ -48,7 +52,9 @@ what it has to look like.
 - Affect UI is an inspiration and a paid kit: use none of its source, icons or logo. Don't
   improvise Wisp, Ghost's mascot.
 - Messages say "can't", and quote code in backticks.
-- Nothing is drawn over what somebody makes. Its buttons are in the page's head.
+- Nothing is drawn over what somebody makes. Its buttons are in the toolbar.
+- What is in the toolbar stays where it is when a side opens or closes, on the way too. Each
+  button is drawn once: `toolbar.rs` has the one that hides the files, and lies over the window.
 - A view is made afresh for each change, so nothing in it may read a file.
 
 In Rune's layout a child doesn't shrink unless it is told to (`shrink`, `grow` or

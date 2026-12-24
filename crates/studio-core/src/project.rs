@@ -35,7 +35,7 @@ impl Kind {
             Some("gs") => Kind::Code,
             Some("png" | "jpg" | "jpeg" | "gif") => Kind::Picture,
             Some("wav" | "ogg" | "mp3") => Kind::Sound,
-            Some("json") => Kind::Data,
+            Some("json" | "tmj") => Kind::Data,
             _ => Kind::Other,
         }
     }
@@ -74,6 +74,25 @@ impl File {
         self.path.rsplit_once('/').map_or("", |(folder, _)| folder)
     }
 
+    /// What it is called, more exactly than its kind.
+    pub fn what(&self) -> &'static str {
+        let end = self.name().rsplit_once('.').map(|(_, end)| end.to_ascii_lowercase());
+        match (self.kind, end.as_deref()) {
+            (Kind::Code, _) => "Ghost code",
+            (Kind::Picture, _) => "Picture",
+            (Kind::Sound, _) => "Sound",
+            (Kind::Data, _) => "Data",
+            (Kind::Other, Some("md" | "markdown")) => "Markdown",
+            (Kind::Other, Some("wgsl" | "glsl")) => "Shader",
+            (Kind::Other, _) => "File",
+        }
+    }
+
+    /// Whether it is Markdown, which is shown as a page.
+    pub fn is_page(&self) -> bool {
+        self.what() == "Markdown"
+    }
+
     /// How big it is, for somebody to read.
     pub fn size(&self) -> String {
         match self.size {
@@ -94,6 +113,8 @@ pub struct Project {
     pub name: String,
     /// Its files: `main.gs` first, then by kind and path.
     pub files: Vec<File>,
+    /// Its folders, empty ones too, in no order.
+    pub folders: Vec<String>,
 }
 
 impl Project {
@@ -104,7 +125,7 @@ impl Project {
         if !folder.join("main.gs").is_file() {
             return Err(format!("`{shown}` has no `main.gs`, which is what a game starts with"));
         }
-        let mut files = Vec::new();
+        let (mut files, mut inside) = (Vec::new(), Vec::new());
         let mut folders = vec![(folder.clone(), String::new())];
         while let Some((from, before)) = folders.pop() {
             // One that can't be read is left out, rather than all the others with it.
@@ -119,6 +140,7 @@ impl Project {
                 let path = format!("{before}{name}");
                 if about.is_dir() && !NOT_OURS.contains(&&*name) {
                     folders.push((entry.path(), format!("{path}/")));
+                    inside.push(path);
                 } else if about.is_file() {
                     files.push(File { kind: Kind::of(&name), path, size: about.len() });
                 }
@@ -132,12 +154,30 @@ impl Project {
         });
         let name =
             folder.file_name().map_or_else(|| shown.to_string(), |name| name.display().to_string());
-        Ok(Project { folder, name, files })
+        Ok(Project { folder, name, files, folders: inside })
     }
 
     /// Where a file of it is on the disk.
     pub fn place(&self, file: &File) -> PathBuf {
         self.folder.join(&file.path)
+    }
+
+    /// The file that a link in another one leads to, such as `../art/hero.png#top`.
+    pub fn linked(&self, from: &File, link: &str) -> Option<&File> {
+        let link = link.split(['#', '?']).next().unwrap_or_default().replace("%20", " ");
+        // A link that starts with `/` starts in the game's folder, as it does on a website.
+        let folder = if link.starts_with('/') { "" } else { from.folder() };
+        let mut parts: Vec<&str> = folder.split('/').filter(|part| !part.is_empty()).collect();
+        for part in link.split('/') {
+            match part {
+                "" | "." => {}
+                // It leads out of the game.
+                ".." => drop(parts.pop()?),
+                _ => parts.push(part),
+            }
+        }
+        let path = parts.join("/");
+        self.files.iter().find(|file| file.path == path)
     }
 
     /// The files whose path has every word of what is looked for, in any case.
@@ -238,6 +278,21 @@ mod tests {
         assert_eq!(find("hero res"), ["resources/hero.png"]);
         assert_eq!(find("  ").len(), 3);
         assert!(find("boss").is_empty());
+    }
+
+    #[test]
+    fn follows_links_between_files_but_not_out_of_the_game() {
+        let folder = Folder::new("links", &["main.gs", "docs/a.md", "art/my hero.png"]);
+        let project = Project::open(&folder.0).unwrap();
+        let from = |path: &str| project.files.iter().find(|file| file.path == path).unwrap();
+        let linked = |at, link| project.linked(from(at), link).map(|file| &*file.path);
+        assert_eq!(linked("docs/a.md", "../art/my%20hero.png?raw=1"), Some("art/my hero.png"));
+        assert_eq!(linked("docs/a.md", "./a.md#top"), Some("docs/a.md"));
+        assert_eq!(linked("docs/a.md", "/main.gs"), Some("main.gs"));
+        assert_eq!(linked("main.gs", "docs/a.md"), Some("docs/a.md"));
+        assert_eq!(linked("docs/a.md", "../../main.gs"), None);
+        assert_eq!(linked("docs/a.md", "https://example.com/main.gs"), None);
+        assert_eq!(linked("docs/a.md", "#top"), None);
     }
 
     #[test]

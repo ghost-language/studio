@@ -1,4 +1,4 @@
-//! A picture that can be moved and drawn larger or smaller. Its buttons are in the page's head,
+//! A picture that can be moved and drawn larger or smaller. Its buttons are in the toolbar,
 //! where they hide nothing of it.
 
 use rune::{Cursor, Drag, El, ImageFilter, Key, KeyEvent, MagnifyEvent, Phase, Pixels};
@@ -12,6 +12,8 @@ use crate::theme::*;
 
 /// How far an arrow key moves it.
 const ARROW: f32 = 48.0;
+/// How much two fingers zoom for each point they move: about twice for a hundred.
+const PER_POINT: f32 = 0.007;
 
 /// A picture on its ground.
 pub fn picture(pixels: &Pixels, camera: &Camera, look: &Look) -> El {
@@ -52,14 +54,18 @@ fn drag(studio: &mut Studio, drag: &mut Drag, _: &mut Tx) {
     }
 }
 
-/// A wheel with notches draws it larger or smaller, as in other editors. Two fingers on a
-/// trackpad move it, and so does a wheel while Shift is held.
+/// A wheel draws it larger or smaller, as in other editors, and so do two fingers that go up or
+/// down on a trackpad. With Shift both move it.
 fn wheel(studio: &mut Studio, wheel: WheelEvent, _: &mut Tx) -> bool {
     let Some(camera) = &mut studio.camera else { return false };
-    if wheel.precise || wheel.mods.shift || wheel.dy == 0.0 {
+    let at = [wheel.x, wheel.y];
+    if wheel.mods.shift {
         camera.move_by([wheel.dx, wheel.dy]);
-    } else {
-        camera.turn(wheel.ticks.unwrap_or(wheel.dy.signum()), [wheel.x, wheel.y]);
+    } else if !wheel.precise {
+        camera.turn(wheel.ticks.unwrap_or(wheel.dy.signum()), at);
+    } else if !wheel.momentum && wheel.dy != 0.0 {
+        // What a Mac sends after the fingers are lifted would go on for too long.
+        camera.zoom_to(camera.zoom() * (wheel.dy * PER_POINT).exp(), Some(at));
     }
     true
 }

@@ -5,10 +5,11 @@ use std::path::PathBuf;
 
 use rune::{Env, Key, KeyEvent, MagnifyEvent, Mods, Runtime, TextEdit, WheelEvent};
 use rune_codecs::png;
+use rune_kit::syntax::Syntax;
 
 use crate::camera::Camera;
 use crate::files::Content;
-use crate::studio::{Studio, Tab};
+use crate::studio::{Order, Studio, Tab};
 use crate::view;
 
 /// A small game, which is there for one test.
@@ -65,9 +66,17 @@ fn starts_with_main_and_opens_what_is_pressed() {
     let game = Game::new("opens");
     let mut window = window(Some(&game));
     assert_eq!(opened(&window), "main.gs");
-    let Content::Text(lines) = &window.state.opened.as_ref().unwrap().content else { panic!() };
-    assert_eq!(**lines, ["let x = 1;", "    print(x);"]);
+    let content = &window.state.opened.as_ref().unwrap().content;
+    let Content::Text { lines, page: None } = content else { panic!() };
+    assert_eq!(lines[0].words, "let x = 1;");
+    let parts = [(0..3, Syntax::Keyword), (8..9, Syntax::Number), (9..10, Syntax::Punctuation)];
+    assert!(parts.iter().all(|part| lines[0].parts.contains(part)));
+    assert_eq!(lines[1].words, "    print(x);");
+    assert!(lines[1].parts.contains(&(4..9, Syntax::Function)));
 
+    // Its folder is closed to begin with.
+    assert!(window.find("resources/hero.png").is_none());
+    press(&mut window, "resources/");
     press(&mut window, "resources/hero.png");
     assert_eq!(opened(&window), "resources/hero.png");
     let content = &window.state.opened.as_ref().unwrap().content;
@@ -97,22 +106,88 @@ fn lists_only_what_is_looked_for() {
 }
 
 #[test]
-fn the_sidebar_and_the_panel_close_and_open() {
-    let game = Game::new("closes");
+fn the_folders_of_a_file_that_is_opened_are_open() {
+    let game = Game::new("folders");
     let mut window = window(Some(&game));
-    for (close, open) in [("close-sidebar", "open-sidebar"), ("close-panel", "open-panel")] {
-        assert!(window.find(open).is_none());
-        press(&mut window, close);
-        press(&mut window, open);
-        assert!(window.find(close).is_some());
-        assert!(window.find(open).is_none());
+    window.update(|studio, _| studio.find = TextEdit::new("hit"));
+    settle(&mut window);
+    press(&mut window, "resources/hit.wav");
+    window.update(|studio, _| studio.find = TextEdit::new(""));
+    settle(&mut window);
+    assert!(window.find("resources/hero.png").is_some());
+    press(&mut window, "resources/");
+    assert!(window.find("resources/hero.png").is_none());
+
+    window.update(|studio, _| studio.order = Order::Kinds);
+    settle(&mut window);
+    assert!(window.find("resources/").is_none());
+    assert!(window.find("resources/hero.png").is_some());
+}
+
+/// What is in the toolbar has to be where it was, also on the way.
+#[test]
+fn the_toolbar_stays_where_it_is_when_a_side_closes_or_opens() {
+    let game = Game::new("still");
+    let mut window = preview(&game);
+    let keys = ["toggle-sidebar", "closer", "fit", "open-outside", "toggle-panel"];
+    let places = |window: &Runtime<Studio>| keys.map(|key| window.find(key).unwrap());
+    let before = places(&window);
+    let sides = |window: &Runtime<Studio>| {
+        (window.state.sidebar.is_open(), window.state.shown_panel().is_open())
+    };
+    for (key, after) in [
+        ("toggle-panel", (true, false)),
+        ("toggle-sidebar", (false, false)),
+        ("toggle-panel", (false, true)),
+        ("toggle-sidebar", (true, true)),
+    ] {
+        let (x, y) = window.find(key).unwrap();
+        window.pointer_down(x, y);
+        window.pointer_up(x, y);
+        for _ in 0..60 {
+            window.frame(1.0 / 60.0);
+            for (key, (is, was)) in keys.iter().zip(places(&window).iter().zip(&before)) {
+                let far = (is.0 - was.0).abs().max((is.1 - was.1).abs());
+                assert!(far < 0.6, "`{key}` went from {was:?} to {is:?}");
+            }
+        }
+        assert_eq!(sides(&window), after);
     }
+}
+
+#[test]
+fn markdown_is_a_page_until_its_source_is_asked_for() {
+    let game = Game::new("page");
+    let links =
+        "# Hi\n\n![Hero](resources/hero.png)\n\n| a |\n| --- |\n| ![Small](resources/hero.png) |\n";
+    fs::write(game.0.join("README.md"), links).unwrap();
+    let mut window = window(Some(&game));
+    window.on_key = Some(Studio::on_key);
+    press(&mut window, "README.md");
+    assert!(window.find("README.md as a page").is_some());
+    assert!(window.state.pictures.get("resources/hero.png").is_some_and(|it| it.image.is_ready()));
+    assert!(window.state.pictures.get("../hero.png").is_none());
+
+    type_key(&mut window, Key::Command('e'));
+    assert!(window.find("README.md as a page").is_none());
+    assert!(window.find("lines").is_some());
+    type_key(&mut window, Key::Command('e'));
+    assert!(window.find("README.md as a page").is_some());
+
+    window.update(|studio, tx| studio.follow("no.png", tx));
+    settle(&mut window);
+    assert!(window.find("problem").is_some());
+    window.update(|studio, tx| studio.follow("resources/hero.png", tx));
+    settle(&mut window);
+    assert_eq!(opened(&window), "resources/hero.png");
+    assert!(window.find("problem").is_none());
 }
 
 #[test]
 fn a_file_that_is_gone_is_closed_when_the_folder_is_read_again() {
     let game = Game::new("reads");
     let mut window = window(Some(&game));
+    press(&mut window, "resources/");
     press(&mut window, "resources/hero.png");
     fs::remove_file(game.0.join("resources/hero.png")).unwrap();
     fs::write(game.0.join("world.gs"), "").unwrap();
@@ -152,9 +227,9 @@ fn a_narrow_window_shows_one_side_at_a_time() {
         (window.state.sidebar.is_open(), window.state.shown_panel().is_open())
     };
     assert_eq!(sides(&window), (true, false));
-    press(&mut window, "open-panel");
+    press(&mut window, "toggle-panel");
     assert_eq!(sides(&window), (false, true));
-    press(&mut window, "open-sidebar");
+    press(&mut window, "toggle-sidebar");
     assert_eq!(sides(&window), (true, false));
 }
 
@@ -162,6 +237,7 @@ fn a_narrow_window_shows_one_side_at_a_time() {
 fn preview(game: &Game) -> Runtime<Studio> {
     let mut window = window(Some(game));
     window.on_key = Some(Studio::on_key);
+    press(&mut window, "resources/");
     press(&mut window, "resources/hero.png");
     assert_eq!(opened(&window), "resources/hero.png");
     window
@@ -218,11 +294,24 @@ fn a_preview_is_moved_and_follows_the_wheel() {
     assert!(!camera(&window).is_held());
     assert_eq!([after[0] - before[0], after[1] - before[1]], [30.0, 12.0]);
 
-    window.wheel_event(WheelEvent::new(-10.0, -20.0).at(x, y).precise(true));
+    // With Shift, two fingers move it. Without, they zoom, and what is under them stays there.
+    let shift = Mods { shift: true, ..Mods::default() };
+    window.wheel_event(WheelEvent::new(-10.0, -20.0).at(x, y).precise(true).mods(shift));
     settle(&mut window);
     let moved = camera(&window).place();
     assert_eq!([moved[0] - after[0], moved[1] - after[1]], [-10.0, -20.0]);
     assert_eq!(camera(&window).zoom(), 32.0);
+    for (down, is_larger) in [(60.0, true), (-60.0, false)] {
+        let before = camera(&window).zoom();
+        window.wheel_event(WheelEvent::new(3.0, down).at(x, y).precise(true));
+        settle(&mut window);
+        assert_eq!(camera(&window).zoom() > before, is_larger);
+    }
+    let back = camera(&window).place();
+    assert!((camera(&window).zoom() - 32.0).abs() < 0.01);
+    assert!((back[0] - moved[0]).abs() < 0.1 && (back[1] - moved[1]).abs() < 0.1);
+    window.update(|studio, _| studio.camera.as_mut().unwrap().zoom_to(32.0, None));
+    settle(&mut window);
 
     window.wheel_event(WheelEvent::new(0.0, 40.0).at(x, y));
     settle(&mut window);

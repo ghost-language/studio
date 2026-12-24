@@ -1,7 +1,6 @@
 //! The panel: what is known about the file that is open.
 
 use rune::{Color, El, Icon, ScrollSpec, Tx, col, el, icon, row, text};
-use studio_core::Kind;
 
 use super::EDGE;
 use crate::files::{Content, Opened};
@@ -20,14 +19,6 @@ pub fn panel(studio: &Studio, look: &Look) -> El {
     if matches!(opened.content, Content::Picture { .. }) {
         tabs = tabs.child(tab(studio, look, Tab::Colors, &icons::COLORS, "Colours"));
     }
-    let tabs = tabs.child(el().grow(1.0)).child(look.icon_button(
-        "close-panel",
-        &icons::SIDE_RIGHT,
-        "Hide what is known about the file",
-        |studio, _| {
-            studio.toggle_panel();
-        },
-    ));
     let inside = match studio.tab {
         Tab::Details => details(opened, look),
         Tab::Colors => colors(studio, opened, look),
@@ -44,7 +35,7 @@ pub fn panel(studio: &Studio, look: &Look) -> El {
         .child(inside.w_full().padding(20.0));
     let card =
         look.card(col().key("panel").w_full().h_full()).padding(1.0).child(tabs).child(sheet);
-    row().w_full().h_full().padding(EDGE).child(card)
+    row().w_full().h_full().px(EDGE).pb(EDGE).child(card)
 }
 
 fn tab(studio: &Studio, look: &Look, tab: Tab, image: &'static Icon, label: &'static str) -> El {
@@ -69,16 +60,9 @@ fn tab(studio: &Studio, look: &Look, tab: Tab, image: &'static Icon, label: &'st
 }
 
 fn details(Opened { file, content }: &Opened, look: &Look) -> El {
-    let what = match file.kind {
-        Kind::Code => "Ghost code",
-        Kind::Picture => "Picture",
-        Kind::Sound => "Sound",
-        Kind::Data => "Data",
-        Kind::Other => "File",
-    };
-    let mut facts = vec![("Kind", what.to_owned()), ("Size", file.size())];
+    let mut facts = vec![("Kind", file.what().to_owned()), ("Size", file.size())];
     match content {
-        Content::Text(lines) => facts.push(("Lines", lines.len().to_string())),
+        Content::Text { lines, .. } => facts.push(("Lines", lines.len().to_string())),
         Content::Picture { width, height, colors, .. } => {
             facts.push(("Pixels", format!("{width} × {height}")));
             facts.push(("Colours", colors.len().to_string()));

@@ -1,8 +1,13 @@
 //! What Studio knows of games and their files. It has no interface, so that all of it can
 //! be tested without one.
 
+pub mod code;
+mod page;
 mod picture;
 mod project;
+mod tree;
 
+pub use page::{Pictured, pictures_in_tables};
 pub use picture::{Picture, palette};
 pub use project::{File, Kind, Project};
+pub use tree::{Row, folders_of};

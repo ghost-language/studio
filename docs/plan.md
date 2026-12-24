@@ -87,6 +87,7 @@ Rules that come with it:
 - A dark shell, with a rounded page on it. The sidebar on the left has the files, and the
   panel on the right has what belongs to the open one. Both can be closed, and what was
   open is remembered.
+- The toolbar goes over the page and the panel, and nothing in it moves when a side opens.
 - One primary button on a page. Here it is **Play**.
 - Colour means something: red for a mistake, green for advice, and so on. The game's own
   art is the most colourful thing on the screen.
@@ -212,7 +213,9 @@ Each phase ends with something that is useful on its own, and with a check.
 | **4. Sounds and code** | The generator, the wave view, the code editor | A small game is made from an empty folder without leaving the app. |
 | **5. Together** | The game inside the editor, and what the first games showed was missing | |
 
-Phase 0 is built: it opens a game, finds and shows its files, and zooms and moves its pictures.
+Phase 0 is built: it opens a game, shows its files as a tree or by type, finds them, colours its
+code, sets its Markdown as pages, and zooms and moves its pictures. Which files are shown how
+isn't remembered between two starts yet: that comes with the settings of phase 1.
 Lumen's cut-down JetBrains Mono stands in for the whole one until the code editor needs it.
 
 Sprites come before maps because a map needs tiles, and code comes late because everybody

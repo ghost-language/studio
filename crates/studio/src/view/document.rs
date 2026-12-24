@@ -1,0 +1,120 @@
+//! A page of Markdown, set like something to read.
+
+use std::rc::Rc;
+use std::sync::Arc;
+
+use rune::{El, InlineBox, ScrollSpec, TextStyle, col, el, row};
+use rune_kit::{InlineBoxItem, InlineDecorations, Markdown, MarkdownStyle, MissingImage};
+
+use crate::files::Page;
+use crate::studio::Studio;
+use crate::theme::*;
+
+/// How wide its lines are at most: about seventy letters, which is what is easy to read.
+const MEASURE: f32 = 680.0;
+
+/// What is free on each side of it.
+const SIDE: f32 = 40.0;
+/// What is free on each side of what is in a cell of a table.
+const CELL: f32 = 12.0;
+
+const TEXT: TextStyle = TextStyle::new(15.0, 400.0).lh(26.0);
+const SOURCE: TextStyle = TextStyle::new(13.0, 400.0).mono().lh(22.0);
+
+pub fn page(page: &Page, studio: &Studio, look: &Look) -> El {
+    let (pictures, others) = (studio.pictures.clone(), studio.pictures.clone());
+    let in_tables = Rc::clone(&page.in_tables);
+    let wide = (studio.page_width() - 2.0 * SIDE).min(MEASURE);
+    let words = Markdown::from_shared(Arc::clone(&page.text))
+        .key("words")
+        .selectable(true)
+        .html_as_text(false)
+        .images(move |link| pictures.get(link).map(|shown| shown.image))
+        // Rune draws pictures only outside of tables, and in one just writes what they are.
+        .on_inline_text(move |_, words| {
+            let nothing = InlineDecorations::new();
+            let Some(it) = in_tables.iter().find(|it| it.words == words) else { return nothing };
+            let Some(shown) = others.get(&it.link) else { return nothing };
+            let [across, down] = shown.size;
+            let scale = ((wide / it.columns as f32 - 2.0 * CELL) / across).clamp(0.01, 1.0);
+            let (across, down) = (across * scale, down * scale);
+            let image = el()
+                .role("image")
+                .label(words.to_owned())
+                .size(across, down)
+                .radius(6.0)
+                .pixels(shown.image.pixels());
+            let place = InlineBox::new(across, down).keep_with_next(true);
+            nothing.with_inline_box(
+                InlineBoxItem::replace(0..words.len(), place, image).a11y_exclude_replaced(true),
+            )
+        })
+        .on_inline_text_key((wide.to_bits(), Arc::as_ptr(&page.text).addr()))
+        .missing_image(MissingImage::AltText)
+        // One that leads to a place in the same page would do nothing.
+        .link_targets(|link| !link.starts_with('#'))
+        .on_link_tx(|studio: &mut Studio, link, tx| studio.follow(link, tx))
+        .render(&style(look));
+    let sheet = col().w_full().max_w(MEASURE).child(words);
+    col()
+        .w_full()
+        .h_full()
+        .scroll(ScrollSpec::default())
+        .child(row().w_full().justify_center().px(SIDE).pt(44.0).pb(96.0).child(sheet))
+}
+
+/// The sizes and the space of Tailwind's typography, a little smaller, in the app's colours.
+fn style(look: &Look) -> MarkdownStyle {
+    let heading = |size, weight, tall, close: f32| TextStyle {
+        tracking: close * size,
+        ..TextStyle::new(size, weight).lh(tall)
+    };
+    MarkdownStyle::from_kit(&look.kit)
+        .text(look.prose)
+        .muted(look.muted)
+        .body_font(TEXT)
+        .heading_color(look.ink)
+        .heading_font(1, heading(32.0, 700.0, 38.0, -0.022))
+        .heading_margin(1, 0.0, 26.0)
+        .heading_font(2, heading(22.0, 650.0, 30.0, -0.017))
+        .heading_margin(2, 46.0, 18.0)
+        .heading_font(3, heading(18.0, 600.0, 28.0, -0.012))
+        .heading_margin(3, 34.0, 10.0)
+        .heading_font(4, heading(15.0, 600.0, 26.0, -0.005))
+        .heading_margin(4, 26.0, 6.0)
+        .paragraph_margin(18.0, 18.0)
+        .strong_weight(600.0)
+        .strong_color(look.ink)
+        .link(look.blue.ink)
+        .link_underline(look.blue.ink.alpha(0.35))
+        .link_hover(look.ink)
+        .list(26.0, 8.0)
+        .list_margin(18.0, 18.0)
+        .quote(look.line, 3.0, 18.0, look.soft)
+        .quote_margin(26.0, 26.0)
+        .rule(look.line)
+        .rule_margin(44.0, 44.0)
+        .inline_code_font(0.875, 500.0)
+        .inline_code_bg(look.select)
+        .inline_code_text(look.ink)
+        .code_block(look.block, look.line)
+        .code_block_font(SOURCE)
+        .code_block_padding(18.0, 14.0)
+        .code_block_radius(BLOCK)
+        .code_margin(24.0, 24.0)
+        .image_margin(26.0, 26.0)
+        .syntax_theme(look.syntax)
+        // Only lines between the rows, as a table is in a book.
+        .table(look.line, rune::Color::TRANSPARENT)
+        .table_outline(None)
+        .table_header_rule(look.edge)
+        .table_header_weight(600.0)
+        .table_header_text(look.ink)
+        .table_font(TextStyle::new(13.5, 400.0).lh(22.0))
+        .table_cell_padding(CELL, 10.0)
+        // Those make hyphens as wide as figures.
+        .table_tabular_figures(false)
+        .table_flush_left(true)
+        .table_full_width(true)
+        .table_margin(26.0, 26.0)
+}

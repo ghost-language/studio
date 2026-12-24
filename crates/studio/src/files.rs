@@ -1,15 +1,23 @@
 //! Reads the files that are shown.
 
 use std::fs;
+use std::ops::Range;
 use std::path::Path;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use rune::Pixels;
 use rune_codecs::{DecodeLimits, gif, png};
-use studio_core::{File, Kind, Picture, Project, palette};
+use rune_kit::syntax::{Highlighter, Paint, Syntax, lang_for_path};
+use studio_core::code::{self, Part};
+use studio_core::{File, Kind, Picture, Pictured, Project, palette, pictures_in_tables};
 
 /// Text longer than this isn't something that somebody wrote.
 const MOST_TEXT: u64 = 4_000_000;
+/// Text longer than this is shown without colours, which take too long to find.
+const MOST_COLORED: usize = 1_000_000;
+/// A line longer than this wasn't written by hand, and is slow to draw with colours.
+const LONGEST_COLORED: usize = 2_000;
 /// Nor is a picture's file ever this long.
 const MOST_PICTURE: u64 = 64_000_000;
 
@@ -19,10 +27,27 @@ pub struct Opened {
     pub content: Content,
 }
 
+/// A line of a text, without what ends it.
+#[derive(Debug, PartialEq)]
+pub struct Line {
+    pub words: String,
+    /// What its parts are, in order. The rest of it is nothing special.
+    pub parts: Vec<(Range<usize>, Syntax)>,
+}
+
+/// A text that can be shown as a page.
+pub struct Page {
+    pub text: Arc<str>,
+    pub in_tables: Rc<Vec<Pictured>>,
+}
+
 /// What is shown of a file.
 pub enum Content {
-    /// Its lines, without what ends them.
-    Text(Rc<Vec<String>>),
+    Text {
+        lines: Rc<Vec<Line>>,
+        /// It as a page, if it is Markdown.
+        page: Option<Page>,
+    },
     Picture {
         pixels: Pixels,
         width: u32,
@@ -63,11 +88,69 @@ fn read(path: &Path, file: &File) -> Result<Content, String> {
         Kind::Code | Kind::Data | Kind::Other => {
             let text =
                 String::from_utf8(bytes(MOST_TEXT)?).map_err(|_| "It is not text.".to_owned())?;
-            Ok(Content::Text(Rc::new(
-                text.lines().map(|line| line.replace('\t', "    ")).collect(),
-            )))
+            let lines = Rc::new(lines(&text.replace('\t', "    "), &file.path));
+            let page = file
+                .is_page()
+                .then(|| Page { in_tables: Rc::new(pictures_in_tables(&text)), text: text.into() });
+            Ok(Content::Text { lines, page })
         }
     }
+}
+
+/// The lines of a text and what is in them. Its name says which language it is.
+fn lines(text: &str, path: &str) -> Vec<Line> {
+    let mut parts = if text.len() > MOST_COLORED { Vec::new() } else { parts(text, path) };
+    parts.sort_by_key(|(range, _)| range.start);
+    let (mut lines, mut next, mut start) = (Vec::new(), 0, 0);
+    for whole in text.split_inclusive('\n') {
+        let words = whole.trim_end_matches(['\n', '\r']);
+        let end = start + words.len();
+        // One that began in a line before, such as a long comment, goes on in this one.
+        let mut inside = Vec::new();
+        while let Some((range, kind)) = parts.get(next).filter(|(range, _)| range.start < end) {
+            let (from, to) = (range.start.max(start), range.end.min(end));
+            if from < to && words.len() <= LONGEST_COLORED {
+                inside.push((from - start..to - start, *kind));
+            }
+            if range.end > end {
+                break;
+            }
+            next += 1;
+        }
+        lines.push(Line { words: words.to_owned(), parts: inside });
+        start += whole.len();
+    }
+    lines
+}
+
+fn parts(text: &str, path: &str) -> Vec<(Range<usize>, Syntax)> {
+    if Kind::of(path) == Kind::Code {
+        let kind = |part| match part {
+            Part::Word => Syntax::Keyword,
+            Part::Text => Syntax::String,
+            Part::Value => Syntax::Number,
+            Part::Called => Syntax::Function,
+            Part::Class => Syntax::Type,
+            Part::Comment => Syntax::Comment,
+            Part::Mark => Syntax::Punctuation,
+        };
+        return code::parts(text).into_iter().map(|(range, part)| (range, kind(part))).collect();
+    }
+    // A map of Tiled is JSON by another name.
+    let language = if path.ends_with(".tmj") { Some("json") } else { lang_for_path(path) };
+    let Some(language) = language else { return Vec::new() };
+    let found = Highlighter::builtin().highlight(Some(language), text);
+    let kinds = found.iter().filter_map(|(range, paint)| match paint {
+        Paint::Kind(kind) => Some((range.clone(), *kind)),
+        Paint::Color(_) => None,
+    });
+    kinds.collect()
+}
+
+/// Reads a picture that a page shows.
+pub fn picture(project: &Project, file: &File) -> Option<Picture> {
+    let is_small = file.kind == Kind::Picture && file.size <= MOST_PICTURE;
+    decode(&fs::read(is_small.then(|| project.place(file))?).ok()?).ok()
 }
 
 /// Reads a PNG, a JPEG or the first frame of a GIF.
