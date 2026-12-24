@@ -1,0 +1,28 @@
+//! What the editor knows of games and their files. It has no interface, so that all of it can
+//! be tested without one.
+
+pub mod code;
+mod edit;
+mod find;
+pub mod map;
+mod new_game;
+mod page;
+mod picture;
+pub mod print;
+mod project;
+mod run;
+mod settings;
+pub mod sprite;
+mod tree;
+pub mod wave;
+pub mod zip;
+
+pub use edit::{Edit, write_edits, write_file};
+pub use find::rank;
+pub use new_game::{Start, new_game, why_not};
+pub use page::{Pictured, pictures_in_tables};
+pub use picture::{Picture, palette};
+pub use project::{File, Kind, Project};
+pub use run::{End, Player, Run, home, shown};
+pub use settings::{Letters, OpenTab, Settings, Side};
+pub use tree::{Row, folders_of};

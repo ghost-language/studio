@@ -1,0 +1,8 @@
+
+^1;7;31m 3 PROBLEMS ^0m  ^2mnothing^0m ^2mhas^0m ^2mrun^0m ^2myet^0m
+
+  ^2mmain.gs^0m
+   ^1;31m●^0m ^2m 1:9^0m  ^36m;^0m can't start an expression
+   ^1;31m●^0m ^2m2:12^0m  ^36m;^0m can't start an expression
+   ^1;31m●^0m ^2m3:10^0m  Expected a name, found ^36m{^0m
+

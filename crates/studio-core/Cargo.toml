@@ -1,0 +1,17 @@
+[package]
+name = "studio-core"
+description = "What Studio knows of games and their files. It has no interface."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+ghost-lang.workspace = true
+rune-codecs.workspace = true
+rune-deflate.workspace = true
+rune-json.workspace = true
+
+[lints]
+workspace = true

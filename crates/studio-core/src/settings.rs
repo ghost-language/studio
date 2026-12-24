@@ -1,0 +1,268 @@
+//! What the editor remembers between two starts. It is a small file in the system's folder for
+//! settings, never in a game's: a name and a value on each line.
+
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+
+/// How many games are remembered.
+const MOST_GAMES: usize = 12;
+
+/// A side of the window.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Side {
+    /// Whether it is open.
+    pub is_open: bool,
+    /// How wide it is, or how tall.
+    pub size: f32,
+}
+
+/// A file that was open.
+#[derive(Clone, Debug, PartialEq)]
+pub struct OpenTab {
+    /// Its path in the game.
+    pub path: String,
+    /// Whether it was the one that was seen.
+    pub is_shown: bool,
+}
+
+/// How letters are, where somebody has said so.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Letters {
+    /// The name of the font.
+    pub family: Option<String>,
+    /// How large they are, in points.
+    pub size: Option<f32>,
+    /// How heavy they are: 400 is regular and 700 bold.
+    pub weight: Option<f32>,
+    /// How tall a line is, for each point of the size.
+    pub line: Option<f32>,
+}
+
+/// Everything that is remembered.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Settings {
+    /// Dark or light, if it isn't to be what the system is.
+    pub is_dark: Option<bool>,
+    /// Whether files are listed by type.
+    pub is_by_type: bool,
+    /// The letters of the interface, of which only the font can be another.
+    pub interface_letters: Letters,
+    /// The letters of code.
+    pub code_letters: Letters,
+    /// The letters of what a game prints.
+    pub output_letters: Letters,
+    /// Whether it starts without the last game.
+    pub is_starting_empty: bool,
+    /// The files.
+    pub sidebar: Option<Side>,
+    /// What is known of the open file.
+    pub panel: Option<Side>,
+    /// What a game prints.
+    pub output: Option<Side>,
+    /// Another Lumen than the one that is a part of the editor, for whoever works on it.
+    pub lumen: Option<PathBuf>,
+    /// The folder that new games are made in.
+    pub games_folder: Option<PathBuf>,
+    /// The games that were open, the last one first.
+    pub games: Vec<PathBuf>,
+    /// The files of the last game that were open, in order.
+    pub tabs: Vec<OpenTab>,
+}
+
+impl Settings {
+    /// The file they are in, on this system.
+    pub fn place() -> Option<PathBuf> {
+        let var = |name| std::env::var_os(name).map(PathBuf::from).filter(|it| it.is_absolute());
+        let folder = if cfg!(windows) {
+            var("APPDATA")?
+        } else if cfg!(target_os = "macos") {
+            var("HOME")?.join("Library/Application Support")
+        } else {
+            var("XDG_CONFIG_HOME").or_else(|| Some(var("HOME")?.join(".config")))?
+        };
+        Some(folder.join("Lumen").join("settings"))
+    }
+
+    /// Reads them. What can't be read is as it is at the first start.
+    pub fn read(file: &Path) -> Settings {
+        fs::read_to_string(file).map(|text| Settings::parse(&text)).unwrap_or_default()
+    }
+
+    /// Writes them beside the file and puts that in its place, so that it is never half there.
+    pub fn write(&self, file: &Path) -> io::Result<()> {
+        if let Some(folder) = file.parent() {
+            fs::create_dir_all(folder)?;
+        }
+        let part = file.with_extension(format!("part{}", std::process::id()));
+        fs::write(&part, self.text())?;
+        fs::rename(&part, file)
+    }
+
+    /// Puts a game at the start of the list.
+    pub fn remember(&mut self, game: &Path) {
+        self.games.retain(|other| other != game);
+        self.games.insert(0, game.to_owned());
+        self.games.truncate(MOST_GAMES);
+    }
+
+    fn parse(text: &str) -> Settings {
+        let mut settings = Settings::default();
+        for line in text.lines() {
+            // A name that isn't known was written by a newer version.
+            let Some((name, value)) = line.split_once(' ') else { continue };
+            match name {
+                "theme" => settings.is_dark = Some(value == "dark"),
+                "list" => settings.is_by_type = value == "types",
+                "start" => settings.is_starting_empty = value == "empty",
+                "sidebar" => settings.sidebar = side(value),
+                "panel" => settings.panel = side(value),
+                "output" => settings.output = side(value),
+                "lumen" => settings.lumen = Some(value.into()),
+                "games-folder" => settings.games_folder = Some(value.into()),
+                "game" if settings.games.len() < MOST_GAMES => settings.games.push(value.into()),
+                "tab" | "shown-tab" => {
+                    let is_shown = name == "shown-tab";
+                    settings.tabs.push(OpenTab { path: value.to_owned(), is_shown });
+                }
+                _ => settings.read_letters(name, value),
+            }
+        }
+        settings
+    }
+
+    /// Reads a line such as `code-font Menlo` or `output-size 13`.
+    fn read_letters(&mut self, name: &str, value: &str) {
+        let letters = match name.split_once('-') {
+            Some(("interface", what)) => Some((&mut self.interface_letters, what)),
+            Some(("code", what)) => Some((&mut self.code_letters, what)),
+            Some(("output", what)) => Some((&mut self.output_letters, what)),
+            _ => None,
+        };
+        let number = || value.parse().ok().filter(|it: &f32| it.is_finite());
+        match letters {
+            Some((letters, "font")) => letters.family = Some(value.to_owned()),
+            Some((letters, "size")) => letters.size = number(),
+            Some((letters, "weight")) => letters.weight = number(),
+            Some((letters, "line")) => letters.line = number(),
+            _ => {}
+        }
+    }
+
+    fn text(&self) -> String {
+        let mut text = String::new();
+        let mut add = |name: &str, value: &str| {
+            // A path can have a line end in it, and is better forgotten than read wrong.
+            if !value.contains(['\n', '\r']) {
+                text.push_str(&format!("{name} {value}\n"));
+            }
+        };
+        if let Some(is_dark) = self.is_dark {
+            add("theme", if is_dark { "dark" } else { "light" });
+        }
+        if self.is_by_type {
+            add("list", "types");
+        }
+        for (name, letters) in [
+            ("interface", &self.interface_letters),
+            ("code", &self.code_letters),
+            ("output", &self.output_letters),
+        ] {
+            if let Some(family) = &letters.family {
+                add(&format!("{name}-font"), family);
+            }
+            let numbers =
+                [("size", letters.size), ("weight", letters.weight), ("line", letters.line)];
+            for (what, number) in numbers {
+                if let Some(number) = number {
+                    add(&format!("{name}-{what}"), &number.to_string());
+                }
+            }
+        }
+        if self.is_starting_empty {
+            add("start", "empty");
+        }
+        for (name, side) in
+            [("sidebar", self.sidebar), ("panel", self.panel), ("output", self.output)]
+        {
+            if let Some(Side { is_open, size }) = side {
+                add(name, &format!("{} {size}", if is_open { "open" } else { "closed" }));
+            }
+        }
+        let paths = [("lumen", &self.lumen), ("games-folder", &self.games_folder)];
+        let paths = paths.into_iter().filter_map(|(name, path)| Some((name, path.as_ref()?)));
+        for (name, path) in paths.chain(self.games.iter().map(|game| ("game", game))) {
+            if let Some(path) = path.to_str() {
+                add(name, path);
+            }
+        }
+        for tab in &self.tabs {
+            add(if tab.is_shown { "shown-tab" } else { "tab" }, &tab.path);
+        }
+        text
+    }
+}
+
+fn side(value: &str) -> Option<Side> {
+    let (is_open, size) = value.split_once(' ')?;
+    let size = size.parse().ok().filter(|size: &f32| size.is_finite())?;
+    Some(Side { is_open: is_open == "open", size })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn are_read_as_they_were_written() {
+        let mut settings = Settings {
+            is_dark: Some(false),
+            is_by_type: true,
+            code_letters: Letters {
+                family: Some("A Font".to_owned()),
+                size: Some(13.5),
+                weight: Some(300.0),
+                line: Some(1.5),
+            },
+            output_letters: Letters { size: Some(11.0), ..Letters::default() },
+            is_starting_empty: true,
+            sidebar: Some(Side { is_open: false, size: 256.5 }),
+            lumen: Some("/a folder/lumen".into()),
+            tabs: [("main.gs", false), ("a b/hero.png", true)]
+                .map(|(path, is_shown)| OpenTab { path: path.to_owned(), is_shown })
+                .into(),
+            ..Settings::default()
+        };
+        for game in ["/one", "/a game", "/one"] {
+            settings.remember(Path::new(game));
+        }
+        assert_eq!(settings.games, [Path::new("/one"), Path::new("/a game")]);
+        let folder = std::env::temp_dir().join(format!("studio-settings-{}", std::process::id()));
+        let file = folder.join("deep/settings");
+        assert_eq!(Settings::read(&file), Settings::default());
+        settings.write(&file).unwrap();
+        assert_eq!(Settings::read(&file), settings);
+        assert_eq!(fs::read_dir(folder.join("deep")).unwrap().count(), 1);
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn what_makes_no_sense_is_left_out() {
+        let text = "sidebar open NaN\npanel wide\nmoon full\n\noutput open 200\ngame /one\n";
+        let expected = Settings {
+            output: Some(Side { is_open: true, size: 200.0 }),
+            games: vec!["/one".into()],
+            ..Settings::default()
+        };
+        assert_eq!(Settings::parse(text), expected);
+    }
+
+    #[test]
+    fn only_so_many_games_are_remembered() {
+        let mut settings = Settings::default();
+        for at in 0..30 {
+            settings.remember(Path::new(&format!("/{at}")));
+        }
+        assert_eq!((settings.games.len(), &*settings.games[0]), (MOST_GAMES, Path::new("/29")));
+    }
+}
