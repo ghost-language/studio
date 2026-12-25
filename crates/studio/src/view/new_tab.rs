@@ -99,7 +99,7 @@ fn listed(app: &App, look: &Look) -> El {
         return text("Nothing is called that").font(BODY).color(look.faint).px(10.0);
     }
     let chosen = app.new_tab.chosen.min(found.len() - 1);
-    let row = |(at, it): (usize, &Found)| entry(app, it, at == chosen, look).key(it.key());
+    let row = |(at, it): (usize, &Found)| entry(app, it, at == chosen, look).key(it.key(app));
     let list = col().key("found-in-new-tab").role("listbox").label("What is found").w_full();
     list.children(found.iter().enumerate().map(row))
 }

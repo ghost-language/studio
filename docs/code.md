@@ -56,6 +56,18 @@ marked in gray.
 F1 opens the page about whatever the caret is on: a module, a function, a class or a kind of value. So
 does *Documentation* on the card of a name, and beside what is suggested, and F12 on what is not made in your game. ⌃- goes back to where you wrote.
 
+**Your own classes have pages as well**, under *This game*: what each has, and the `///` comment over it,
+which can be Markdown. A file has one for the functions and constants that it exports. What is `private`
+is left out. F1 on a name of yours opens them, and they change as you write.
+
+```ghost
+/// Who is played.
+class Hero {
+    /// How fast, in pixels a second.
+    speed = 90;
+}
+```
+
 ⇧F1 searches all the pages, as does a `?` in the palette. On a page, ⌘F searches too, ⌘[ and ⌘] go back
 and forth, and an example has a button that copies it.
 

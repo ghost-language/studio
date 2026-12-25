@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 use rune::Tx;
 use studio_core::Kind;
 use studio_core::code::{self, Problem};
+use studio_core::game_docs::{self, Written};
 
 use crate::app::App;
 use crate::files::Content;
@@ -17,8 +18,8 @@ use crate::text::TextEditor;
 /// How long somebody has typed nothing.
 const PAUSE: Duration = Duration::from_millis(350);
 
-/// The programs that were looked at, and what is wrong in which.
-type Answer = (BTreeMap<String, String>, BTreeMap<String, Vec<Problem>>);
+/// The programs that were looked at, what is wrong in which, and the pages about them.
+type Answer = (BTreeMap<String, String>, BTreeMap<String, Vec<Problem>>, Vec<Written>);
 
 #[derive(Default)]
 pub struct Checking {
@@ -84,9 +85,9 @@ impl App {
         let mut is_new = false;
         if let Some(running) = &self.checking.running {
             match running.try_recv() {
-                Ok((texts, found)) => {
+                Ok((texts, found, pages)) => {
                     self.checking.running = None;
-                    is_new = self.take_problems(&texts, found);
+                    is_new = self.take_problems(&texts, found) | self.take_game_docs(pages);
                 }
                 Err(TryRecvError::Empty) => return false,
                 // The thread has ended without an answer, and there is none.
@@ -117,8 +118,17 @@ impl App {
         self.checking.running = Some(running);
         thread::spawn(move || {
             let found = code::check(&folder, &files, &texts, lumen::modules::describe);
+            let mut all = texts.clone();
+            for path in files {
+                if !all.contains_key(&path)
+                    && let Some(text) = code::text_in(&folder.join(&path))
+                {
+                    all.insert(path, text);
+                }
+            }
+            let pages = game_docs::pages(&all);
             // Nobody waits for it when the window is closed.
-            _ = tell.send((texts, found));
+            _ = tell.send((texts, found, pages));
             if let Some(waker) = waker {
                 waker();
             }

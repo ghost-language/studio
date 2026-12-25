@@ -12,7 +12,6 @@ use rune_kit::{Markdown, MarkdownStyle, ScrollBar};
 use studio_core::code::{self, Meaning, Sort};
 
 use crate::app::App;
-use crate::docs::docs;
 use crate::files;
 use crate::icons;
 use crate::parts::line;
@@ -176,7 +175,7 @@ pub fn all(
     }
     let names = app.names();
     if let Some(it) = names {
-        found.push(list(editor, it, layout, room, look));
+        found.push(list(app, editor, it, layout, room, look));
     }
     if let Some(it) = app.call() {
         let spot = spot(editor, layout, it.at, room, [CARD_WIDE, 60.0], true, look);
@@ -223,7 +222,7 @@ pub fn all(
             .children(wrong)
             .children(is_both.then(|| look.rule()))
             .children(it.meaning.as_ref().map(|it| said(it, look)))
-            .children(it.meaning.as_ref().and_then(|it| leads(it, look)))
+            .children(it.meaning.as_ref().and_then(|it| leads(app, it, look)))
             .on_hover_change(|app: &mut App, is_on, tx| app.point_at_card(is_on, tx));
         found.push(spot.hold("card-spot", wide, floats(card, look)));
     }
@@ -308,7 +307,7 @@ pub fn said(meaning: &Meaning, look: &Look) -> El {
 
 /// What leads from a card to more about the same: the page about it, or where the game makes it,
 /// and the page about what it holds.
-fn leads(meaning: &Meaning, look: &Look) -> Option<El> {
+fn leads(app: &App, meaning: &Meaning, look: &Look) -> Option<El> {
     let link = |key: &'static str, image, words: String, act: Option<TextAct>| {
         row()
             .key(key)
@@ -327,7 +326,7 @@ fn leads(meaning: &Meaning, look: &Look) -> Option<El> {
             .children(act.and_then(TextAct::keys).map(|it| look.keycap(&it)))
     };
     let mut all = Vec::new();
-    if let Some(spot) = docs().about(meaning) {
+    if let Some(spot) = app.docs.about(meaning) {
         let it = link("read-more", &icons::PAGE, "Documentation".to_owned(), Some(TextAct::Read));
         all.push(it.on_press(move |app: &mut App, tx: &mut Tx| app.read_about(spot, tx)));
     }
@@ -338,7 +337,7 @@ fn leads(meaning: &Meaning, look: &Look) -> Option<El> {
             app.go_and_remember(&path, range.clone(), tx);
         }));
     }
-    if let Some((name, spot)) = docs().about_held(meaning) {
+    if let Some((name, spot)) = app.docs.about_held(meaning) {
         let it = link("held", &icons::PAGE, format!("About {name}"), None);
         all.push(it.on_press(move |app: &mut App, tx: &mut Tx| app.read_about(spot, tx)));
     }
@@ -357,7 +356,14 @@ fn style(look: &Look) -> MarkdownStyle {
         .link(look.blue.ink)
 }
 
-fn list(editor: &TextEditor, names: &Names, layout: &Layout, room: &Room, look: &Look) -> El {
+fn list(
+    app: &App,
+    editor: &TextEditor,
+    names: &Names,
+    layout: &Layout,
+    room: &Room,
+    look: &Look,
+) -> El {
     let shown = names.found.len().min(ROWS);
     let tall = shown as f32 * ROW + 2.0 * INSET;
     let spot = spot(editor, layout, names.from, room, [LIST, tall], false, look);
@@ -400,7 +406,7 @@ fn list(editor: &TextEditor, names: &Names, layout: &Layout, room: &Room, look: 
             .padding(INSIDE)
             .gap(10.0)
             .child(said(it, look))
-            .children(leads(it, look));
+            .children(leads(app, it, look));
         // It is on the side that has the room.
         let left = if is_right { LIST + GAP } else { -(MORE + GAP) };
         let (top, bottom) = if spot.is_over { (None, Some(0.0)) } else { (Some(0.0), None) };

@@ -1,15 +1,20 @@
 //! The documentation: the list of all pages, one of them, and what is on it.
 
+use std::sync::Arc;
+
 use ghost_lang::reference::Part;
-use rune::{Align, El, Icon, Key, KeyEvent, ScrollSpec, TextStyle, Tx, col, el, icon, row, text};
+use rune::{
+    Align, Cursor, El, Icon, Key, KeyEvent, ScrollSpec, TextStyle, Tx, col, el, icon, row, text,
+};
 use rune_kit::Markdown;
 use studio_core::code::Sort;
 use studio_core::docs::{Doc, Shelf, Spot};
+use studio_core::game_docs::Made;
 
 use super::{document, suggesting};
 use crate::app::App;
 use crate::commands::Command;
-use crate::docs::{Reading, docs, goes_to_part, part_key};
+use crate::docs::{Reading, goes_to_part, part_key};
 use crate::icons;
 use crate::parts::line;
 use crate::text_act::TextAct;
@@ -38,6 +43,7 @@ const SIGN: TextStyle = TextStyle::new(13.5, 500.0).mono().lh(24.0);
 fn mark(shelf: Shelf) -> (&'static Icon, Solid) {
     match shelf {
         Shelf::Start => (&icons::ROCKET, ORANGE),
+        Shelf::Game => (&icons::CODE, BLUE),
         Shelf::LumenModules => (&icons::PACKAGE, PURPLE),
         Shelf::LumenClasses => (&icons::BOX, GREEN),
         Shelf::Editor => (&icons::APP, GREY),
@@ -51,7 +57,10 @@ fn mark(shelf: Shelf) -> (&'static Icon, Solid) {
 pub fn sort(part: &Part) -> Sort {
     match part.name.as_deref() {
         Some("new") => Sort::Class,
-        Some(_) if part.written.contains('(') => Sort::Function,
+        // A value can have brackets too.
+        Some(_) if part.written.split('=').next().is_some_and(|it| it.contains('(')) => {
+            Sort::Function
+        }
         _ => Sort::Property,
     }
 }
@@ -104,7 +113,7 @@ pub fn controls(app: &App, look: &Look) -> El {
 
 /// The page that is open, or the list of all of them.
 pub fn page(reading: Reading, app: &App, look: &Look) -> El {
-    let (inside, most) = match reading.page() {
+    let (inside, most) = match reading.page(&app.docs) {
         Some(doc) => (one(doc, reading, app, look), MEASURE),
         None => (all(app, look), WIDE),
     };
@@ -165,7 +174,7 @@ fn all(app: &App, look: &Look) -> El {
     let room = (app.page_width() - 2.0 * SIDE).min(WIDE);
     let across = ((room + GAP) / (TILE + GAP)).floor().clamp(1.0, 3.0) as usize;
     let shelf = |shelf: Shelf| {
-        let pages: Vec<_> = docs().on(shelf).collect();
+        let pages: Vec<_> = app.docs.on(shelf).collect();
         let tiles = pages.chunks(across).map(|pages| {
             let tiles = pages.iter().map(|(at, doc)| tile(*at, doc, look));
             // The last ones are as wide as those above them.
@@ -180,15 +189,20 @@ fn all(app: &App, look: &Look) -> El {
             .child(text(shelf.title()).font(GROUP).color(look.ink).role("heading"))
             .child(col().w_full().gap(GAP).children(tiles))
     };
-    col().key("docs-all").w_full().child(head).children(Shelf::ALL.map(shelf))
+    col().key("docs-all").w_full().child(head).children(shelves(app).map(shelf))
+}
+
+/// The shelves with something on them.
+fn shelves(app: &App) -> impl Iterator<Item = Shelf> {
+    Shelf::ALL.into_iter().filter(|it| app.docs.on(*it).next().is_some())
 }
 
 /// A page in the list.
-fn tile(at: usize, doc: &'static Doc, look: &Look) -> El {
+fn tile(at: usize, doc: &Arc<Doc>, look: &Look) -> El {
     let (image, colors) = mark(doc.shelf);
     let is_code = doc.shelf.is_reference();
     let font = if is_code { TextStyle { weight: 500.0, ..CODE } } else { TITLE };
-    let brief = plain(first(&doc.page.brief));
+    let brief = plain(first(&doc.brief()));
     let words = text(brief).font(SMALL.lh(17.0)).color(look.muted).wrap().max_lines(2);
     let it = row()
         .key(doc.key.clone())
@@ -246,26 +260,23 @@ fn short(written: &str) -> String {
 // One page.
 
 /// Some of what a page says, with a link on every name that there is a page about.
-fn words(
-    text: &str,
-    key: String,
-    font: TextStyle,
-    doc: &'static Doc,
-    app: &App,
-    look: &Look,
-) -> El {
+fn words(text: &str, key: String, font: TextStyle, doc: &Arc<Doc>, app: &App, look: &Look) -> El {
+    let (all, from) = (Arc::clone(&app.docs), Arc::clone(doc));
+    let leads = move |link: &str| link.contains("://") || all.follow(&from.key, link).is_some();
+    let (all, from) = (Arc::clone(&app.docs), Arc::clone(doc));
+    let named = move |words: &str| all.named(&from, words).map(|it| all.link(it));
     document::example(Markdown::new(text), app, look)
         .key(key)
         .selectable(true)
         .html_as_text(false)
-        .link_targets(move |link| link.contains("://") || docs().follow(&doc.key, link).is_some())
-        .code_link(look.blue.ink, move |words| docs().named(doc, words).map(|it| docs().link(it)))
+        .link_targets(leads)
+        .code_link(look.blue.ink, named)
         .on_link_tx(|app: &mut App, link, tx| app.follow(link, tx))
         .render(&document::style(look).body_font(font))
         .w_full()
 }
 
-fn one(doc: &'static Doc, reading: Reading, app: &App, look: &Look) -> El {
+fn one(doc: &Arc<Doc>, reading: Reading, app: &App, look: &Look) -> El {
     let (image, colors) = mark(doc.shelf);
     let is_reference = doc.shelf.is_reference();
     let above = row()
@@ -273,7 +284,12 @@ fn one(doc: &'static Doc, reading: Reading, app: &App, look: &Look) -> El {
         .gap(8.0)
         .items_center()
         .child(look.solid(image, colors, 20.0))
-        .child(line(doc.shelf.one(), SMALL, look.muted));
+        .child(line(
+            doc.made.as_ref().map_or(doc.shelf.one(), |it| of_game(it.sort)),
+            SMALL,
+            look.muted,
+        ))
+        .children(doc.made.as_ref().map(|it| source(it, look)));
     let title = text(doc.page.title.clone())
         .font(HUGE)
         .color(look.ink)
@@ -288,12 +304,19 @@ fn one(doc: &'static Doc, reading: Reading, app: &App, look: &Look) -> El {
     if !lead.is_empty() {
         it = it.child(words(lead, "lead".to_owned(), WORDS, doc, app, look).mt(14.0));
     }
-    if is_reference && doc.page.parts.len() > 1 {
+    let has_list = is_reference && doc.page.parts.len() > 1;
+    if has_list {
         it = it.child(overview(doc, reading, app, look));
     }
     let mut last_is_wide = true;
     for (at, part) in doc.page.parts.iter().enumerate() {
         let is_wide = doc.is_wide(at);
+        // The list above says all there is of those.
+        let is_bare = |at: usize| has_list && doc.is_bare(at);
+        let mut under = (at + 1..doc.page.parts.len()).take_while(|it| !doc.is_wide(*it));
+        if is_bare(at) || is_wide && doc.made.is_some() && under.all(is_bare) {
+            continue;
+        }
         if !is_wide && !last_is_wide && is_reference {
             it = it.child(el().w_full().mt(22.0).child(look.rule()));
         }
@@ -304,11 +327,44 @@ fn one(doc: &'static Doc, reading: Reading, app: &App, look: &Look) -> El {
         }));
         last_is_wide = is_wide;
     }
-    it.child(others(reading, look))
+    it.child(others(reading, app, look))
+}
+
+/// What something in a game is called.
+fn of_game(sort: Sort) -> &'static str {
+    match sort {
+        Sort::Trait => "Trait",
+        Sort::Interface => "Interface",
+        Sort::Enum => "Enum",
+        Sort::File => "File",
+        _ => "Class",
+    }
+}
+
+/// Leads to where something in a game is made.
+fn source(made: &Made, look: &Look) -> El {
+    let (path, range) = (made.path.clone(), made.range.clone());
+    row()
+        .key("docs-source")
+        .role("link")
+        .label(format!("Open {path}"))
+        .h(22.0)
+        .px(7.0)
+        .gap(6.0)
+        .radius(6.0)
+        .items_center()
+        .focusable(true)
+        .hover(look.hover)
+        .cursor(Cursor::Pointer)
+        .child(icon(&icons::CODE, 13.0).color(look.blue.ink))
+        .child(line(&path, SMALL, look.blue.ink))
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            app.go_and_remember(&path, range.clone(), tx);
+        })
 }
 
 /// What a page has, one line for each, as it is easier to see there what there is.
-fn overview(doc: &'static Doc, reading: Reading, app: &App, look: &Look) -> El {
+fn overview(doc: &Arc<Doc>, reading: Reading, app: &App, look: &Look) -> El {
     let room = (app.page_width() - 2.0 * SIDE).min(MEASURE);
     let mut all = col().key("overview").w_full().mt(26.0).gap(18.0);
     let mut group: Vec<El> = Vec::new();
@@ -331,7 +387,7 @@ fn overview(doc: &'static Doc, reading: Reading, app: &App, look: &Look) -> El {
         let (image, color) = suggesting::kind(sort(part), look);
         let sign = suggesting::coded(&short(&part.written), CODE, look).truncate().shrink();
         let row = row()
-            .key(format!("row {at}"))
+            .key(if doc.is_bare(at) { part_key(at) } else { format!("row {at}") })
             .label(part.written.clone())
             .w_full()
             .h(ROW)
@@ -352,14 +408,7 @@ fn overview(doc: &'static Doc, reading: Reading, app: &App, look: &Look) -> El {
 }
 
 /// A heading of a page, or one of the things it has, with all that is said of it.
-fn section(
-    at: usize,
-    part: &Part,
-    doc: &'static Doc,
-    reading: Reading,
-    app: &App,
-    look: &Look,
-) -> El {
+fn section(at: usize, part: &Part, doc: &Arc<Doc>, reading: Reading, app: &App, look: &Look) -> El {
     let under = doc.under(at);
     let head = match &part.name {
         Some(_) => {
@@ -402,12 +451,12 @@ fn section(
 }
 
 /// The pages before and after this one.
-fn others(reading: Reading, look: &Look) -> El {
+fn others(reading: Reading, app: &App, look: &Look) -> El {
     let Some(doc) = reading.doc else { return el() };
-    let [before, after] = docs().beside(doc);
+    let [before, after] = app.docs.beside(doc);
     let other = |to: Option<usize>, is_before: bool| {
         let Some(at) = to else { return el().grow(1.0).w(0.0) };
-        let title = &docs().all[at].page.title;
+        let title = &app.docs.all[at].page.title;
         let image = if is_before { &icons::LEFT } else { &icons::RIGHT };
         let arrow = icon(image, 14.0).color(look.muted).a11y_hidden();
         let name = line(title, TITLE, look.ink);
@@ -436,8 +485,8 @@ fn others(reading: Reading, look: &Look) -> El {
 // The panel.
 
 /// What is on the page, to go there.
-pub fn contents(reading: Reading, look: &Look) -> El {
-    let Some((doc, at_doc)) = reading.page().zip(reading.doc) else {
+pub fn contents(reading: Reading, app: &App, look: &Look) -> El {
+    let Some((doc, at_doc)) = reading.page(&app.docs).zip(reading.doc) else {
         let shelf = |it: Shelf| {
             let (image, _) = mark(it);
             let row = row()
@@ -456,7 +505,7 @@ pub fn contents(reading: Reading, look: &Look) -> El {
                 .child(line(it.title(), BODY, look.soft));
             row.on_press(move |_: &mut App, tx: &mut Tx| tx.scroll_key_to(it.title(), 24.0))
         };
-        return col().key("contents").w_full().children(Shelf::ALL.map(shelf));
+        return col().key("contents").w_full().children(shelves(app).map(shelf));
     };
     let entry = |(at, part): (usize, &Part)| {
         let is_wide = doc.is_wide(at);

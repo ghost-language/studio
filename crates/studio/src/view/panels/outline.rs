@@ -18,7 +18,7 @@ const STEP: f32 = 13.0;
 
 pub fn outline(app: &App, look: &Look) -> El {
     if let Some(reading) = app.reading() {
-        return docs::contents(reading, look);
+        return docs::contents(reading, app, look);
     }
     let Some(Content::Text(editor)) = app.opened().map(|it| &it.content) else {
         return col();

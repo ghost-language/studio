@@ -3,6 +3,7 @@
 use std::cell::Cell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use lumen::live::link::{self, ADDRESS, ToEditor};
@@ -13,6 +14,7 @@ use rune::{
 use rune_kit::shell::PaneState;
 use rune_kit::{CopyButton, CopyButtonState, Hsv, SelectState};
 use studio_core::code::{Ask, Change, Problem};
+use studio_core::docs::Docs;
 use studio_core::map::{self, MapTool, Stamp};
 use studio_core::print::{NoteKind, Output, Place, Said, place_in};
 use studio_core::sprite::{Adjust, Area, Mask, Tool};
@@ -143,6 +145,8 @@ pub struct App {
     /// What is looked for in the text that is seen, and what is wrong in the programs.
     pub finding: Finding,
     pub searching: Searching,
+    /// What there is to read: about Lumen, and about the game that is open.
+    pub docs: Arc<Docs>,
     /// Giving a name in the code another, and finding its uses.
     pub renaming: Renaming,
     /// The colour in the code that is being changed.
@@ -260,6 +264,7 @@ impl App {
             song_art: SongArt::default(),
             finding: Finding::default(),
             searching: Searching::default(),
+            docs: Arc::clone(docs::docs()),
             renaming: Renaming::default(),
             picking: None,
             suggesting: Suggesting::default(),
@@ -419,9 +424,12 @@ impl App {
                 self.folders.clear();
                 let files = project.files.clone();
                 self.project = Some(project);
+                self.read_game_docs();
                 for tab in was.iter().filter(|_| is_last) {
                     let file = || files.iter().find(|file| file.path == tab.path);
-                    let read = || new_tab::open_own(&tab.path).or_else(|| self.read_file(file()?));
+                    let read = || {
+                        new_tab::open_own(&self.docs, &tab.path).or_else(|| self.read_file(file()?))
+                    };
                     let Some(shown) = read() else { continue };
                     self.tabs.open_as_kept(tab.page, tab.is_shown, shown);
                 }
@@ -917,7 +925,7 @@ impl App {
     pub fn open_closed(&mut self) {
         while let Some((path, at)) = self.tabs.take_closed() {
             let is_open = self.tabs.every().any(|shown| shown.path() == path);
-            if let Some(shown) = new_tab::open_own(&path).filter(|_| !is_open) {
+            if let Some(shown) = new_tab::open_own(&self.docs, &path).filter(|_| !is_open) {
                 return self.change_tabs(|tabs| tabs.open_again(shown, at));
             }
             let Some(project) = self.project.as_ref().filter(|_| !is_open) else { continue };
@@ -1005,7 +1013,7 @@ impl App {
         }
         let now = |path: &str| {
             let file = || project.files.iter().find(|file| file.path == path).cloned();
-            new_tab::own_file(path).or_else(file)
+            new_tab::own_file(&self.docs, path).or_else(file)
         };
         self.tabs.read_again(is_all, now, |file| files::open(&project, file));
         self.project = Some(project);
@@ -1309,6 +1317,14 @@ impl App {
         });
     }
 
+    /// Shows the page about the class of the program.
+    fn sample_own_doc(&mut self) {
+        let texts = self.programs();
+        self.take_game_docs(studio_core::game_docs::pages(&texts));
+        let key = studio_core::game_docs::key("player.gs", Some("Player"));
+        self.sample_doc(&format!("{}{key}", studio_core::docs::PLACE));
+    }
+
     fn sample_renaming(&mut self, is_wrong: bool) {
         self.sample_text(|_| {});
         self.sample_caret("let step");
@@ -1336,7 +1352,7 @@ impl App {
     /// Shows a page of the documentation beside a program, for a picture of the window.
     fn sample_doc(&mut self, path: &str) {
         self.show("main.gs");
-        if let Some(shown) = docs::open(path) {
+        if let Some(shown) = docs::open(&self.docs, path) {
             self.show_tab(shown);
         }
     }
@@ -1426,13 +1442,13 @@ pub const SCENES: &[Scene] = &[
     }),
     ("new-tab", |app| {
         app.sample_text(|_| {});
-        if let Some(shown) = new_tab::open_own(new_tab::PLACE) {
+        if let Some(shown) = new_tab::open_own(&app.docs, new_tab::PLACE) {
             app.show_tab(shown);
         }
     }),
     ("new-tab-found", |app| {
         app.sample_text(|_| {});
-        if let Some(shown) = new_tab::open_own(new_tab::PLACE) {
+        if let Some(shown) = new_tab::open_own(&app.docs, new_tab::PLACE) {
             app.show_tab(shown);
         }
         app.new_tab.typed = TextEdit::new("tile");
@@ -1474,6 +1490,10 @@ pub const SCENES: &[Scene] = &[
         app.sample_caret("let step");
         app.find_uses();
         app.rename_here();
+    }),
+    ("docs-own", |app| {
+        app.sample_text(|_| {});
+        app.sample_own_doc();
     }),
     ("panels", |app| {
         app.sample_text(|_| {});
@@ -1697,7 +1717,7 @@ pub const SCENES: &[Scene] = &[
     }),
     ("split-new", |app| {
         app.show("player.gs");
-        let shown = new_tab::open_own(new_tab::PLACE);
+        let shown = new_tab::open_own(&app.docs, new_tab::PLACE);
         let to = To::Own { pane: app.tabs.here(), edge: Edge::Right };
         app.change_tabs(|tabs| shown.into_iter().for_each(|it| tabs.open_at(it, to)));
     }),

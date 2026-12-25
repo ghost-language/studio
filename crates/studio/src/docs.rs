@@ -2,11 +2,12 @@
 //! asked about a name leads there.
 
 use std::ops::Range;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 use rune::{TextEdit, Tx};
-use studio_core::code::Meaning;
+use studio_core::code::{Meaning, text_in};
 use studio_core::docs::{Doc, Docs, PLACE, Shelf, Spot};
+use studio_core::game_docs::{self, Written};
 use studio_core::{File, Kind};
 
 use crate::app::{App, Over};
@@ -29,27 +30,34 @@ pub struct Reading {
 
 impl Reading {
     /// Reads what the path of a tab says.
-    fn of(path: &str) -> Option<Reading> {
+    fn of(docs: &Docs, path: &str) -> Option<Reading> {
         if path == PLACE {
             return Some(Reading::default());
         }
-        let Spot { doc, part } = docs().follow("", path)?;
+        let Spot { doc, part } = docs.follow("", path)?;
         Some(Reading { doc: Some(doc), part })
     }
 
-    pub fn page(self) -> Option<&'static Doc> {
-        docs().all.get(self.doc?)
+    pub fn page(self, docs: &Docs) -> Option<&Arc<Doc>> {
+        docs.all.get(self.doc?)
     }
 
-    /// What the tab is called.
-    pub fn name(self) -> &'static str {
-        self.page().map_or("Documentation", |it| &it.page.title)
+    /// What the tab with a path is called.
+    pub fn name(self, path: &str) -> &str {
+        match self.doc {
+            None => "Documentation",
+            // Those about a game come after all others, and end with what they are about.
+            Some(at) => docs()
+                .all
+                .get(at)
+                .map_or_else(|| path.rsplit('/').next().unwrap_or(path), |doc| &doc.page.title),
+        }
     }
 }
 
-/// Every page there is.
-pub fn docs() -> &'static Docs {
-    static DOCS: OnceLock<Docs> = OnceLock::new();
+/// Every page that comes with Lumen.
+pub fn docs() -> &'static Arc<Docs> {
+    static DOCS: OnceLock<Arc<Docs>> = OnceLock::new();
     DOCS.get_or_init(|| {
         let of_ghost = ghost_lang::reference::PAGES.iter().map(|(path, text)| {
             let shelf = match path.split('/').nth(1) {
@@ -77,7 +85,7 @@ pub fn docs() -> &'static Docs {
             ("panels", include_str!("../../../docs/panels.md")),
         ];
         let own = own.map(|(name, text)| (format!("editor/{name}.md"), Shelf::Editor, text));
-        Docs::new(of_lumen.chain(of_ghost).chain(own))
+        Arc::new(Docs::new(of_lumen.chain(of_ghost).chain(own)))
     })
 }
 
@@ -87,16 +95,16 @@ pub fn is_doc(path: &str) -> bool {
 }
 
 /// What the tab of a page has for a file.
-pub fn file(path: &str) -> Option<File> {
-    let size = Reading::of(path)?.page().map_or(0, |it| it.text.len() as u64);
+pub fn file(docs: &Docs, path: &str) -> Option<File> {
+    let size = Reading::of(docs, path)?.page(docs).map_or(0, |it| it.text.len() as u64);
     Some(File { path: path.to_owned(), kind: Kind::Other, size, changed: None })
 }
 
 /// Opens the page that a path is of.
-pub fn open(path: &str) -> Option<Shown> {
-    let reading = Reading::of(path)?;
+pub fn open(docs: &Docs, path: &str) -> Option<Shown> {
+    let reading = Reading::of(docs, path)?;
     let path = path.split('#').next().unwrap_or(path);
-    Some(Shown::new(Opened { file: file(path)?, content: Content::Doc(reading) }))
+    Some(Shown::new(Opened { file: file(docs, path)?, content: Content::Doc(reading) }))
 }
 
 /// The key of a part of a page.
@@ -113,6 +121,33 @@ impl App {
         }
     }
 
+    /// Takes what the pages about the game say now. A page that is open stays so.
+    pub fn take_game_docs(&mut self, pages: Vec<Written>) -> bool {
+        let new = self.docs.with_game(pages);
+        let is_same = new.all.len() == self.docs.all.len()
+            && new.all.iter().zip(&self.docs.all).all(|(new, old)| Arc::ptr_eq(new, old));
+        if is_same {
+            return false;
+        }
+        let old = std::mem::replace(&mut self.docs, Arc::new(new));
+        for shown in self.tabs.every_mut() {
+            if let Content::Doc(reading) = &mut shown.opened.content {
+                let key = reading.page(&old).map(|it| it.key.clone());
+                *reading = Reading { doc: key.and_then(|it| self.docs.find(&it)), ..*reading };
+            }
+        }
+        true
+    }
+
+    /// Reads the pages about the game, as it has just been opened.
+    pub fn read_game_docs(&mut self) {
+        let Some(project) = &self.project else { return };
+        let code = project.files.iter().filter(|it| it.kind == Kind::Code);
+        let read = |it: &File| Some((it.path.clone(), text_in(&project.folder.join(&it.path))?));
+        let pages = game_docs::pages(&code.filter_map(read).collect());
+        self.take_game_docs(pages);
+    }
+
     /// Shows the list of all pages.
     pub fn show_docs(&mut self, tx: &mut Tx) {
         self.go_and_remember(PLACE, 0..0, tx);
@@ -120,7 +155,7 @@ impl App {
 
     /// Shows a page, or a part of one.
     pub fn read_about(&mut self, spot: Spot, tx: &mut Tx) {
-        self.go_and_remember(&docs().link(spot), 0..0, tx);
+        self.go_and_remember(&self.docs.link(spot), 0..0, tx);
     }
 
     /// Finds something in the documentation.
@@ -131,7 +166,7 @@ impl App {
 
     /// Shows what the documentation says of a name, or looks for it there.
     pub fn read_meaning(&mut self, meaning: Option<&Meaning>, tx: &mut Tx) {
-        match meaning.map(|it| (docs().about(it), it)) {
+        match meaning.map(|it| (self.docs.about(it), it)) {
             Some((Some(spot), _)) => self.read_about(spot, tx),
             Some((None, it)) => self.search_docs(&it.name, tx),
             None => self.show_docs(tx),
@@ -141,7 +176,7 @@ impl App {
     /// Goes to a page that is known by its path, and as far down as somebody was. It answers
     /// whether there is one.
     pub fn go_to_doc(&mut self, path: &str, down: Range<usize>, tx: &mut Tx) -> bool {
-        let Some(shown) = open(path) else { return false };
+        let Some(shown) = open(&self.docs, path) else { return false };
         let Content::Doc(reading) = shown.opened.content else { return false };
         let was_seen = self.reading().is_some_and(|it| it.doc == reading.doc);
         self.show_tab(shown);
@@ -165,8 +200,8 @@ impl App {
 
     /// Goes where a link in the documentation leads. It answers whether it is one of those.
     pub fn follow_doc(&mut self, link: &str, tx: &mut Tx) -> bool {
-        let Some(from) = self.reading().and_then(Reading::page) else { return false };
-        let Some(spot) = docs().follow(&from.key, link) else { return false };
+        let Some(from) = self.reading().and_then(|it| it.page(&self.docs)) else { return false };
+        let Some(spot) = self.docs.follow(&from.key, link) else { return false };
         self.read_about(spot, tx);
         true
     }

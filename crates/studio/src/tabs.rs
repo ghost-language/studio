@@ -561,6 +561,10 @@ impl Tabs {
         self.panes.iter().flat_map(|it| &it.all)
     }
 
+    pub fn every_mut(&mut self) -> impl Iterator<Item = &mut Shown> {
+        self.panes.iter_mut().flat_map(|it| &mut it.all)
+    }
+
     pub fn at(&self) -> usize {
         self.pane().at
     }

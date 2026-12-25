@@ -229,7 +229,8 @@ and examples that can be copied. One search goes through everything.
 The pages are Markdown and nothing else. Each is kept with what it is about, in Ghost or here,
 and is as readable on GitHub. In Ghost and in Lumen a test fails when something has no entry, when an entry
 is of something that isn't there, and when an example has a mistake. What an editor says while somebody
-writes comes from the same entries. Pages for a game's own classes, from its `///` comments, are left.
+writes comes from the same entries. A game's own classes have pages too, made from how they are declared
+and the `///` comments over them (`game_docs.rs` in the core), and made again as somebody writes.
 
 ## 5. How it is put together
 

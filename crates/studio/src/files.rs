@@ -72,7 +72,7 @@ impl Opened {
     /// What its tab is called.
     pub fn name(&self) -> &str {
         match &self.content {
-            Content::Doc(reading) => reading.name(),
+            Content::Doc(reading) => reading.name(&self.file.path),
             Content::New => "New tab",
             _ => self.file.name(),
         }

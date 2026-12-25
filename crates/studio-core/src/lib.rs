@@ -5,6 +5,7 @@ pub mod code;
 pub mod docs;
 mod edit;
 mod find;
+pub mod game_docs;
 pub mod map;
 mod moves;
 mod new_game;

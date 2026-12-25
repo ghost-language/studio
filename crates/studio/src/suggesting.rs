@@ -13,7 +13,7 @@ use studio_core::Kind;
 use studio_core::code::{self, Answer, Ask, Meaning, Question, Sort, accept, fit};
 
 use crate::app::App;
-use crate::docs::{self, docs};
+use crate::docs;
 use crate::files::Content;
 use crate::text::TextEditor;
 
@@ -335,7 +335,9 @@ impl App {
             }
             Answer::Name(meaning) if asked.why == Why::Read => return Took::Read(meaning),
             // What comes with Lumen is made nowhere, but there is a page about it.
-            Answer::Name(Some(it)) if asked.why == Why::Go && docs().about(&it).is_some() => {
+            Answer::Name(Some(it))
+                if asked.why == Why::Go && it.at.is_none() && self.docs.about(&it).is_some() =>
+            {
                 return Took::Read(Some(it));
             }
             Answer::Name(meaning) if asked.why == Why::Go => {
@@ -508,7 +510,7 @@ impl App {
     pub fn leading(&self) -> Option<Range<usize>> {
         let card = self.card().filter(|_| self.suggesting.is_held)?;
         let meaning = card.meaning.as_ref()?;
-        let can = meaning.at.is_some() || docs().about(meaning).is_some();
+        let can = meaning.at.is_some() || self.docs.about(meaning).is_some();
         let [from, to] = word_at(self.text()?.text(), card.at);
         can.then_some(from..to)
     }
