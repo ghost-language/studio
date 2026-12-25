@@ -19,6 +19,7 @@ use crate::explorer::{FileAct, NAMING, Naming, Spot, as_file};
 use crate::icons;
 use crate::new_tab;
 use crate::parts::line;
+use crate::playing;
 use crate::theme::*;
 use crate::view::toolbar::{TALL, after_button};
 
@@ -208,6 +209,7 @@ pub fn icon_of(file: &File) -> &'static Icon {
     match file.kind {
         _ if docs::is_doc(&file.path) => &icons::PAGE,
         _ if file.path == new_tab::PLACE => &icons::PLUS,
+        _ if file.path == playing::PLACE => &icons::PLAY,
         Kind::Code => &icons::CODE,
         Kind::Picture => &icons::PICTURE,
         Kind::Sound => &icons::SOUND,

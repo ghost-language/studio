@@ -65,7 +65,7 @@ pub fn details(app: &App, look: &Look) -> El {
             }
             facts.push(("Format", "Notes, not samples".to_owned()));
         }
-        Content::Doc(_) | Content::New | Content::Nothing(_) => {}
+        Content::Doc(_) | Content::New | Content::Game | Content::Nothing(_) => {}
     }
     let sprite = match content {
         Content::Sprite(editor) if !editor.is_picture => Some(editor),

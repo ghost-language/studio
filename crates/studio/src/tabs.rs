@@ -117,6 +117,11 @@ impl Shown {
         matches!(self.opened.content, Content::New)
     }
 
+    /// Whether it is only there for now, so the next start of the app has none of it.
+    pub fn is_passing(&self) -> bool {
+        matches!(self.opened.content, Content::New | Content::Game)
+    }
+
     /// Goes where it was left, once it is there.
     pub fn goes_back(&self) -> impl Fn(&mut Tx) + 'static {
         let (key, [x, y]) = (self.key(), self.scrolled());
@@ -605,7 +610,7 @@ impl Tabs {
         let Some((pane, at)) = self.find(path) else { return };
         let gone = self.panes[pane].remove(at);
         self.closed.retain(|(it, _)| it != gone.path());
-        if !gone.is_new() {
+        if !gone.is_passing() {
             self.closed.push((gone.opened.file.path, at));
         }
         if self.closed.len() > MOST_CLOSED {

@@ -135,7 +135,8 @@ for what is chosen. Take how they work, never how they look: that is §3.
 ### Play
 Runs the game that is open and shows what it prints. **Start with a process of its own**,
 `lumen <folder>`, in its own window: a game that never ends or that crashes can't take
-unsaved work with it. What Ghost reports is asked for as it is drawn for a terminal, and
+unsaved work with it. **Built:** it can also be seen in a tab, where it still has its process: it
+paints without a window and sends each picture over (`live/screen.rs`, `playing.rs`). What Ghost reports is asked for as it is drawn for a terminal, and
 `studio-core`'s `print.rs` takes that apart, so that the output draws the same report: the
 code and its marks, what would fix it, and the calls, with a link for each place. Its errors
 already have a window with *Restart* (`R`), which reads every file again.
@@ -280,7 +281,7 @@ Nothing is added to the engine that is only for the editor.
 | Reading a `.sprite`: its sheet, and its animations by name and with their speeds. Until then a game reads the PNG that is written beside it. | Sprites | **Built** |
 | Taking a changed file into the game that runs, as `lumen --watch`, and a way for the editor and the game to talk (§8). | Hot reload. Useful with any editor. | **Built** |
 | `lumen:editor`, for panels that a game makes (§8). | Values that are changed while it runs | **Built** |
-| A painter that draws into somebody else's device. | The game inside the editor | Phase 5 |
+| A game that sends its pictures to the editor and hears of the keys and the mouse from there. | The game inside the editor | **Built** |
 
 ## 7. What is taken from Defold
 
@@ -367,7 +368,7 @@ Each phase ends with something that is useful on its own, and with a check.
 | **2. Sprites** | The sprite editor | The hero of a new example was drawn in it, and is in the game without a line changed. |
 | **3. Maps** | The map editor | The map of `60_rpg` is one of ours, is changed, is saved, and works in the game. |
 | **4. Sounds and code** | The editors for sounds, music and code | A small game is made from an empty folder without leaving the app. |
-| **5. Together** | The game inside the editor as a choice (its own window stays the default), and what the first games showed was missing | |
+| **5. Together** | The game inside the editor as a choice (its own window stays the default), which is **built**, and what the first games showed was missing | |
 
 Phases 0 and 1 are built. It opens a game, shows its files as a tree or by type, colours its
 code, sets its Markdown as pages, zooms its pictures and plays its sounds. It makes a new game,

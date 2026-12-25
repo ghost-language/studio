@@ -5,7 +5,9 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use ghost_lang::host::Value;
-use rune::{Env, Key, KeyEvent, MagnifyEvent, Mods, Runtime, WheelEvent};
+use rune::{
+    Env, Key, KeyEvent, MagnifyEvent, Mods, PhysicalInput, PhysicalKeyCode, Runtime, WheelEvent,
+};
 use rune_codecs::png;
 use rune_kit::syntax::Syntax;
 
@@ -25,6 +27,7 @@ use crate::fonts::{self, Use};
 use crate::live;
 #[cfg(unix)]
 use crate::live::Live;
+use crate::playing;
 use crate::tabs::Shown;
 use crate::theme::{FONTS, Look};
 use crate::view;
@@ -512,6 +515,69 @@ editor.panel("Player", (panel) => {
     panel.button("Lose one", () => { lives -= 1; });
 });
 "#;
+
+/// A game that says what it hears.
+#[cfg(unix)]
+const HEARD: &str = r#"
+import "ghost:console";
+import "lumen:window";
+function load() { window.setSize(80, 40); }
+function keypressed(key) { console.log("key " + key); }
+function textinput(text) { console.log("text " + text); }
+function mousepressed(x, y, button) { console.log(`${button} ${x} ${y}`); }
+function update(dt) {}
+function draw() {}
+"#;
+
+#[cfg(unix)]
+#[test]
+fn a_game_is_played_in_a_tab() {
+    let game = Game::new("tab");
+    fs::write(game.0.join("main.gs"), HEARD).unwrap();
+    let settings = Settings { plays_in_tab: true, ..real_lumen(&game) };
+    let mut window = window_with(settings, None, Some(&game));
+    press_twice(&mut window, "main.gs");
+    press(&mut window, "play");
+    wait_until(&mut window, "the game is seen", |app| {
+        app.screen.as_ref().is_some_and(|it| it.size == [80.0, 40.0])
+    });
+    assert_eq!(opened(&window), playing::PLACE);
+    settle(&mut window);
+
+    // What is typed goes to the game, and a shortcut doesn't.
+    let key = |key, mods, text: &str| PhysicalInput::Key {
+        key,
+        mods,
+        pressed: true,
+        repeat: false,
+        text: Some(text.to_owned()),
+        consumed_mods: Mods::default(),
+    };
+    window.physical_input(key(PhysicalKeyCode::KeyW, Mods::default(), "w"));
+    let held = Mods { cmd: true, ..Mods::default() };
+    window.physical_input(key(PhysicalKeyCode::KeyR, held, "r"));
+    let (x, y) = window.find(playing::STAGE).unwrap();
+    window.pointer_down(x, y);
+    window.pointer_up(x, y);
+    let said = |app: &App, words: &str| {
+        app.printed.iter().any(|it| matches!(it, Item::Line(line) if line.line.words == words))
+    };
+    wait_until(&mut window, "the game hears of the mouse", |app| said(app, "left 40 20"));
+    let app = &window.state;
+    assert!(said(app, "key W") && said(app, "text w") && !said(app, "key R"));
+
+    // It ends with its tab, or leads back to what was open.
+    press(&mut window, "play");
+    wait_until(&mut window, "the game stops", |app| !app.is_running());
+    assert_eq!(opened(&window), "main.gs");
+    assert!(window.state.screen.is_none());
+    press(&mut window, "play");
+    wait_until(&mut window, "the game is seen again", |app| app.screen.is_some());
+    assert_eq!(opened(&window), playing::PLACE);
+    window.update(|app, _| app.close_shown());
+    wait_until(&mut window, "the game ends with its tab", |app| !app.is_running());
+    assert_eq!(opened(&window), "main.gs");
+}
 
 #[cfg(unix)]
 #[test]

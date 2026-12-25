@@ -64,6 +64,8 @@ pub enum Content {
     Doc(Reading),
     /// The page of a new tab.
     New,
+    /// The game that runs.
+    Game,
     /// Nothing, and why.
     Nothing(String),
 }
@@ -74,6 +76,7 @@ impl Opened {
         match &self.content {
             Content::Doc(reading) => reading.name(&self.file.path),
             Content::New => "New tab",
+            Content::Game => "Game",
             _ => self.file.name(),
         }
     }

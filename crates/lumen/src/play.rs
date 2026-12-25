@@ -5,7 +5,8 @@ use crate::game::{Event, Game};
 use crate::gamepad::Pads;
 use crate::input::Button;
 use crate::keys;
-use crate::live::link;
+use crate::live::link::{self, Pointer};
+use crate::live::screen::{Picture, Screen};
 use crate::paint::Painter;
 use crate::paint::gpu::Gpu;
 use crate::paint::software::Software;
@@ -21,13 +22,17 @@ use rune_window::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use rune_window::icon::Icon;
 use rune_window::keyboard::PhysicalKey;
 use rune_window::window::{CursorGrabMode, Fullscreen, Theme, Window, WindowAttributes, WindowId};
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 /// How quickly one click has to follow another to belong to it, and how near.
 const CLICK_TIME: Duration = Duration::from_millis(500);
 const CLICK_DISTANCE: f64 = 4.0;
+/// What is between two frames of a game in the editor that wants as many as there can be.
+const LEAST_WAIT: Duration = Duration::from_millis(2);
 
 /// Runs the game that starts with a file, and answers what the process ends with. If it
 /// `watches`, or an editor plays it, it goes over to files that are saved while it runs.
@@ -37,9 +42,12 @@ pub fn run(main: &Path, watches: bool) -> Result<i32, String> {
         Some(folder) if !folder.as_os_str().is_empty() => folder.to_owned(),
         _ => PathBuf::from("."),
     };
-    match std::env::var("LUMEN_HEADLESS").as_deref() {
-        Err(_) | Ok("" | "0") => {}
-        Ok(how) => return run_headless(main, folder, how == "gpu", watches),
+    let headless = std::env::var("LUMEN_HEADLESS").ok().filter(|how| !["", "0"].contains(&&**how));
+    if Screen::is_wanted() {
+        return run_in_editor(main, folder, headless.is_some());
+    }
+    if let Some(how) = headless {
+        return run_headless(main, folder, how == "gpu", watches);
     }
     let events = EventLoop::new().map_err(|why| format!("can't open a window: {why}"))?;
     let main = main.to_owned();
@@ -72,6 +80,94 @@ fn run_headless(
     }
     game.start(main);
     Ok(game.run_headless())
+}
+
+/// Runs a game that the editor shows, instead of a window. In a test it `is_bare`, without the
+/// GPU, gamepads and sound.
+fn run_in_editor(main: &Path, folder: PathBuf, is_bare: bool) -> Result<i32, String> {
+    let [width, height] = SIZE.map(|side| side as u32);
+    let software = || Box::new(Software::new(width, height));
+    let (painter, pads): (Box<dyn Painter>, _) = if is_bare {
+        (software(), Pads::none())
+    } else {
+        let painter: Box<dyn Painter> = match Gpu::new(None, width, height) {
+            Ok(gpu) => Box::new(gpu),
+            Err(why) => {
+                warn(format!("the GPU can't be used, so the game runs without shaders: {why}"));
+                software()
+            }
+        };
+        let (pads, trouble) = Pads::new();
+        if let Some(why) = trouble {
+            warn(format!("gamepads can't be used: {why}"));
+        }
+        (painter, pads)
+    };
+    let stage = Seen::default();
+    let sound = Sound::new(is_bare);
+    let engine = Engine::new(folder, painter, Box::new(stage.clone()), pads, sound, SIZE);
+    let mut game = Game::new(engine.clone(), true);
+    game.watch();
+    let screen = Screen::find().map_err(|why| format!("can't find the editor: {why}"))?;
+    game.start(main);
+    let mut told = Pointer::default();
+    while !game.is_over() {
+        let size = engine.canvas.borrow().view.window.map(|side| side as u32);
+        game.frame(size);
+        let pixels = engine.canvas.borrow_mut().pixels()?;
+        // Nobody could close a game whose editor is gone.
+        if !screen.show(Picture { size, pixels }) {
+            break;
+        }
+        if stage.pointer() != told {
+            told = stage.pointer();
+            game.tell_pointer(told);
+        }
+        let next = game.next_frame().unwrap_or_else(|| Instant::now() + LEAST_WAIT);
+        std::thread::sleep(next.saturating_duration_since(Instant::now()));
+    }
+    Ok(game.status())
+}
+
+/// What stands in for the window of a game that is seen in the editor. It is as large as the
+/// game says, and the editor makes it fit.
+#[derive(Clone, Default)]
+struct Seen(Rc<Look>);
+
+#[derive(Default)]
+struct Look {
+    is_hidden: Cell<bool>,
+    is_hand: Cell<bool>,
+    is_held: Cell<bool>,
+}
+
+impl Seen {
+    fn pointer(&self) -> Pointer {
+        match &*self.0 {
+            it if it.is_held.get() => Pointer::Held,
+            it if it.is_hidden.get() => Pointer::Hidden,
+            it if it.is_hand.get() => Pointer::Hand,
+            _ => Pointer::Arrow,
+        }
+    }
+}
+
+impl Stage for Seen {
+    fn desktop(&self) -> [i32; 2] {
+        [1920, 1080]
+    }
+
+    fn show_cursor(&self, shown: bool) {
+        self.0.is_hidden.set(!shown);
+    }
+
+    fn set_hand(&self, is_hand: bool) {
+        self.0.is_hand.set(is_hand);
+    }
+
+    fn hold_cursor(&self, _: bool, still: bool) {
+        self.0.is_held.set(still);
+    }
 }
 
 /// The window, as a game sees it.

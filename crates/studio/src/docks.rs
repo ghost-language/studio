@@ -96,9 +96,8 @@ impl App {
                     // Its other layers are beside it already.
                     || self.map().is_some_and(|it| it.map().layers.iter().any(|it| !it.objects().is_empty()))
             }
-            Panel::Details => {
-                content.is_some_and(|it| !matches!(it, Content::Doc(_) | Content::New))
-            }
+            Panel::Details => content
+                .is_some_and(|it| !matches!(it, Content::Doc(_) | Content::New | Content::Game)),
             Panel::Colors => matches!(content, Some(Content::Picture { .. })),
             Panel::Game => self.live.is_some(),
             Panel::Preview => match content {

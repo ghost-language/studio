@@ -760,7 +760,13 @@ fn playing(app: &App, look: &Look) -> Vec<El> {
         app.wants_output = !app.wants_output;
     });
     let more = "The output opens by itself. It always does for an error.";
+    let tab = "Play in a tab";
+    let in_tab = switch(tab, app.settings.plays_in_tab, look, |app| {
+        app.settings.plays_in_tab = !app.settings.plays_in_tab;
+    });
+    let about = "The game runs in the editor instead of in its own window.";
     vec![
+        look.group([setting(tab, about, look, in_tab)]),
         part("Output", look, look.group([setting(opens, more, look, output)])),
         part("Lumen", look, look.group([setting("Version", is_part, look, version), other])),
     ]

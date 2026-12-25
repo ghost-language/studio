@@ -129,6 +129,8 @@ pub struct Settings {
     pub code: Coding,
     /// Whether it starts without the last game.
     pub is_starting_empty: bool,
+    /// Whether a game is played in a tab instead of a window of its own.
+    pub plays_in_tab: bool,
     /// The left side of the window.
     pub sidebar: Option<Side>,
     /// The right side.
@@ -198,6 +200,7 @@ impl Settings {
                 "theme" => settings.is_dark = Some(value == "dark"),
                 "list" => settings.is_by_type = value == "types",
                 "start" => settings.is_starting_empty = value == "empty",
+                "play" => settings.plays_in_tab = value == "tab",
                 "sidebar" => settings.sidebar = side(value),
                 "panel" => settings.panel = side(value),
                 "output" => settings.output = side(value),
@@ -285,6 +288,9 @@ impl Settings {
         if self.is_starting_empty {
             add("start", "empty");
         }
+        if self.plays_in_tab {
+            add("play", "tab");
+        }
         for (name, side) in
             [("sidebar", self.sidebar), ("panel", self.panel), ("output", self.output)]
         {
@@ -348,6 +354,7 @@ mod tests {
             output_letters: Letters { size: Some(11.0), ..Letters::default() },
             code: Coding { wraps: true, has_guides: false, ..Coding::default() },
             is_starting_empty: true,
+            plays_in_tab: true,
             sidebar: Some(Side { is_open: false, size: 256.5 }),
             lumen: Some("/a folder/lumen".into()),
             tabs: [("main.gs", 0, false), ("a b/hero.png", 0, true), ("town.map", 3, true)]

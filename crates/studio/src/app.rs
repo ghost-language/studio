@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use lumen::live::link::{self, ADDRESS, ToEditor};
+use lumen::live::screen::SCREEN;
 use rune::{
     ColorScheme, FileDialogOptions, Key, KeyEvent, PointerPress, PopupItem, PopupMenu, TextEdit,
     Tx, Waker,
@@ -44,6 +45,7 @@ use crate::menus;
 use crate::new_tab::{self, NewTab};
 use crate::picking::Picking;
 use crate::pictures::Pictures;
+use crate::playing::{self, Screen};
 use crate::previewing::Previewing;
 use crate::renaming::Renaming;
 use crate::saving::Bar;
@@ -169,6 +171,8 @@ pub struct App {
     pub end: Option<End>,
     /// What is known of the game that runs, and what was changed in it.
     pub live: Option<Live>,
+    /// What the game shows, if it is played in a tab.
+    pub screen: Option<Screen>,
     /// The lists of words in the game's panels.
     pub selects: HashMap<String, SelectState>,
     /// The text of the game that is being changed.
@@ -281,6 +285,7 @@ impl App {
             printed: Output::default(),
             end: None,
             live: None,
+            screen: None,
             selects: HashMap::new(),
             value: TextEdit::new(""),
             line: TextEdit::new(""),
@@ -398,7 +403,7 @@ impl App {
                 page,
                 is_shown,
             };
-            let all = self.tabs.kept().filter(|it| !it.2.is_new());
+            let all = self.tabs.kept().filter(|it| !it.2.is_passing());
             self.settings.tabs = all.map(tab).collect();
             self.settings.pages = self.tabs.pages().clone();
         }
@@ -461,7 +466,7 @@ impl App {
         self.run.is_some()
     }
 
-    /// Runs the game in a window of its own. One that runs already starts again.
+    /// Runs the game, in a window of its own or in a tab. One that runs already starts again.
     pub fn play(&mut self) {
         let Some(folder) = self.project.as_ref().map(|project| project.folder.clone()) else {
             return;
@@ -484,9 +489,20 @@ impl App {
         };
         // Without it the game runs all the same, and can't be looked into.
         let last = self.live.take();
-        self.live = Live::new(wake.clone()).ok().map(|live| live.after(last));
+        let is_in_tab = self.settings.plays_in_tab;
+        self.live = Live::new(is_in_tab, wake.clone()).ok().map(|live| live.after(last));
+        match &mut self.screen {
+            Some(screen) if is_in_tab => {
+                // It shows what it did until there is something new.
+                screen.begin();
+                self.go_to_tab(playing::PLACE);
+            }
+            _ => self.screen = None,
+        }
         let address = self.live.as_ref().map(|live| (ADDRESS, live.address()));
-        match Run::start(&player, &folder, address.as_slice(), wake) {
+        let screen = address.filter(|_| is_in_tab).map(|_| (SCREEN, "1"));
+        let told: Vec<_> = address.into_iter().chain(screen).collect();
+        match Run::start(&player, &folder, &told, wake) {
             Ok(run) => self.run = Some(run),
             Err(why) => {
                 self.live = None;
@@ -498,13 +514,18 @@ impl App {
     /// Reads what the game says of itself, and asks for what is seen of it.
     fn follow_game(&mut self, tx: &mut Tx) -> bool {
         let is_seen = self.is_in_sight(Panel::Game);
-        let Some(live) = &mut self.live else { return false };
+        let picture = self.live.as_ref().and_then(Live::picture);
+        let is_drawn = picture.is_some();
+        if picture.is_some_and(|it| self.show_picture(it)) {
+            tx.focus_when_shown_in(self.tabs.scope(), playing::STAGE, false);
+        }
+        let Some(live) = &mut self.live else { return is_drawn };
         let heard = live.listen();
         live.look(is_seen);
         if live.is_holding() {
             tx.wake_after(live::HELD);
         }
-        let Some(heard) = heard else { return false };
+        let Some(heard) = heard else { return is_drawn };
         let printed = self.printed.len();
         for message in heard {
             match message {
@@ -523,6 +544,7 @@ impl App {
                     self.printed.note(NoteKind::Careful, words);
                     self.catch_up();
                 }
+                ToEditor::Pointer(pointer) => self.follow_pointer(pointer, tx),
                 ToEditor::Answered(Some(answer)) if !answer.is_empty() => {
                     self.printed.note(NoteKind::Answer, answer);
                 }
@@ -645,6 +667,7 @@ impl App {
                 Some(end) => {
                     self.end = Some(end);
                     self.run = None;
+                    self.leave_game(tx);
                     if let Some(live) = &mut self.live {
                         live.end();
                     }
@@ -1398,6 +1421,7 @@ type Scene = (&'static str, fn(&mut App));
 /// What `--scene` can show, for pictures of the window.
 pub const SCENES: &[Scene] = &[
     ("code", |app| app.show(".gs")),
+    ("in-tab", App::sample_playing),
     ("text", |app| app.sample_text(|_| {})),
     ("sound", |app| app.sample_song(song::make::make(song::make::Sort::PowerUp, 4), 0.42)),
     ("sound-laser", |app| {

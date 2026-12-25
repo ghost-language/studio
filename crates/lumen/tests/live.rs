@@ -1,9 +1,11 @@
 //! Changes games while they run, and looks into them as the editor does.
 
 use lumen::engine::{Engine, Nowhere, SIZE};
-use lumen::game::Game;
+use lumen::game::{Event, Game};
 use lumen::gamepad::Pads;
-use lumen::live::link::{ADDRESS, Desk, Place, Spot, ToEditor, ToGame};
+use lumen::input::Button;
+use lumen::live::link::{ADDRESS, Desk, Place, Pointer, Spot, ToEditor, ToGame};
+use lumen::live::screen::SCREEN;
 use lumen::live::{Followed, color};
 use lumen::paint::software::Software;
 use lumen::panel::{Control, ControlKind};
@@ -505,15 +507,18 @@ impl Drop for Process {
 
 impl Process {
     fn new(folder: Folder) -> Process {
-        let desk = Desk::open(|| {}).unwrap();
-        let child = Command::new(env!("CARGO_BIN_EXE_lumen"))
-            .arg(&folder.0)
-            .env("LUMEN_HEADLESS", "1")
-            .env(ADDRESS, desk.address())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .unwrap();
+        Process::shown(folder, false)
+    }
+
+    /// One that the editor shows, if it `has_screen`.
+    fn shown(folder: Folder, has_screen: bool) -> Process {
+        let desk = Desk::open(has_screen, || {}).unwrap();
+        let mut game = Command::new(env!("CARGO_BIN_EXE_lumen"));
+        game.arg(&folder.0).env("LUMEN_HEADLESS", "1").env(ADDRESS, desk.address());
+        if has_screen {
+            game.env(SCREEN, "1");
+        }
+        let child = game.stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
         Process { desk, child, folder, said: RefCell::default() }
     }
 
@@ -578,6 +583,60 @@ editor.panel("Player", (panel) => {
 });
 function update(dt) {}
 "##;
+
+/// A game that shows what it hears.
+const PLAYED: &str = r#"
+import "lumen:canvas";
+import "lumen:color";
+import "lumen:mouse";
+import "lumen:window";
+import "lumen:lumen";
+let shade = color.red;
+function load() { window.setSize(40, 20); }
+function keypressed(key) {
+    if (key == "Space") { shade = color.rgb(0, 255, 0); }
+    if (key == "Escape") { lumen.quit(); }
+}
+function mousepressed(x, y, button) {
+    if (button == "right" and x == 30 and y == 5) { mouse.hideCursor(); }
+}
+function update(dt) {}
+function draw() { canvas.clear(shade); }
+"#;
+
+#[test]
+fn the_editor_shows_a_game_and_plays_it() {
+    let folder = Folder::new("shown");
+    folder.save("main.gs", PLAYED);
+    let mut game = Process::shown(folder, true);
+    let picture = |game: &Process, color: [u8; 4]| {
+        let start = Instant::now();
+        while start.elapsed() < Duration::from_secs(20) {
+            if let Some(it) = game.desk.picture().filter(|it| it.pixels[..4] == color) {
+                return assert_eq!((it.size, it.pixels.len()), ([40, 20], 40 * 20 * 4));
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        panic!("the game never looked like {color:?}");
+    };
+    picture(&game, [224, 60, 60, 255]);
+    let happened = |game: &Process, event| _ = game.desk.say(&ToGame::Happened(event));
+    let press = |name| Event::Key { name, is_down: true, is_repeat: false };
+    happened(&game, press("Space"));
+    picture(&game, [0, 255, 0, 255]);
+    happened(&game, Event::Moved { to: Some([30.0, 5.0]), by: [0.0, 0.0] });
+    happened(&game, Event::Button { button: Button::Right, is_down: true, clicks: 1 });
+    game.until(|heard| (heard == ToEditor::Pointer(Pointer::Hidden)).then_some(()));
+    happened(&game, press("Escape"));
+    let start = Instant::now();
+    while start.elapsed() < Duration::from_secs(20) {
+        if let Some(status) = game.child.try_wait().unwrap() {
+            return assert!(status.success());
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    panic!("the game goes on");
+}
 
 #[test]
 fn the_editor_can_look_into_a_game_and_change_it() {

@@ -8,6 +8,7 @@
 //! [`Interpreter::reload`]: ghost_lang::Interpreter::reload
 
 pub mod link;
+pub mod screen;
 mod watch;
 
 use crate::game::Game;
@@ -80,6 +81,13 @@ impl Game {
             led: HashMap::new(),
             told: None,
         });
+    }
+
+    /// Tells the editor what the pointer is over the game now.
+    pub(crate) fn tell_pointer(&self, pointer: link::Pointer) {
+        if let Some(live) = &self.live {
+            live.say(&ToEditor::Pointer(pointer));
+        }
     }
 
     /// Says that the game has begun.
@@ -286,6 +294,10 @@ impl Game {
             }
             ToGame::Find(place) => ToEditor::Found(place.clone(), self.spot(&place)),
             ToGame::Run(text) => ToEditor::Answered(self.run_line(&text)),
+            ToGame::Happened(event) => {
+                self.handle(event);
+                return;
+            }
             ToGame::Change(panel, at, label, value) => {
                 self.change(&panel, at, &label, value);
                 return;

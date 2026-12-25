@@ -28,6 +28,7 @@ mod pages;
 mod parts;
 mod picking;
 mod pictures;
+mod playing;
 mod previewing;
 mod renaming;
 mod saving;

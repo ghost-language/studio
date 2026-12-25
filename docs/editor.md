@@ -55,6 +55,13 @@ in the settings.
 | 1 | Draw a picture as large as it is |
 | Arrows | Move it |
 
+## A game in a tab
+
+A game runs in its own window. To see it in the editor instead, turn on *Play in a tab* in *Settings →
+Playing*. The keys go to the game while its tab has the focus, and shortcuts such as ⌘R still go to the
+editor. Drag the tab to a side to have the game beside its code. To stop the game, press *Stop* or close
+the tab.
+
 ## A game that is changed while it runs
 
 Save a file in any app, and the running game goes on with it: the player stays where they were. If the
