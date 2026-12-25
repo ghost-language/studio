@@ -9,8 +9,8 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::rc::Rc;
 
 use rune::{
-    Color, Cursor, Cx, El, MultiCaretClick, ScrollPos, ScrollSpec, Shape, Span, TextDecoration,
-    TextHighlight, Tx, col, el, icon, row, text,
+    Color, Cursor, Cx, El, ImageFilter, MultiCaretClick, ScrollPos, ScrollSpec, Shape, Span,
+    TextDecoration, TextHighlight, Tx, col, el, icon, row, text,
 };
 use rune_kit::code_editor::gutter_width_for_lines;
 use rune_kit::{CodeEditor, GutterEvent, GutterLineFill, IndentStyle, LineNumberGutter, ScrollBar};
@@ -42,6 +42,9 @@ pub const BAR: f32 = 12.0;
 const LEAST_FOR_MAP: f32 = 520.0;
 /// How many headings stay at the top.
 const MOST_HEADINGS: usize = 5;
+/// How far the colours at the end of a line are apart, and how many there are at most.
+const SWATCH: f32 = 16.0;
+const MOST_SWATCHES: usize = 16;
 /// How wide a report under a line is at most.
 const REPORT: f32 = 680.0;
 
@@ -75,6 +78,9 @@ pub fn page(app: &App, shown: &Shown, editor: &TextEditor, look: &Look, cx: &Cx<
         sheet = sheet.child(guides(editor, &known, &layout, [letter, room[1]], look));
     }
     sheet = sheet.children(chips(editor, &known, &layout, look));
+    if app.settings.code.has_colors {
+        sheet = sheet.children(swatches(app, editor, &known, &layout, look));
+    }
     if app.settings.code.says_problems {
         sheet = sheet.children(said(app, editor, &known, &layout, look));
     }
@@ -420,6 +426,58 @@ fn chips(editor: &TextEditor, known: &Known, layout: &Layout, look: &Look) -> Ve
         .collect()
 }
 
+/// The colours of a line, at its end. They open the picker.
+fn swatches(
+    app: &App,
+    editor: &TextEditor,
+    known: &Known,
+    layout: &Layout,
+    look: &Look,
+) -> Vec<El> {
+    let open = app.picking_now().map(|it| it.1.range.start);
+    let mut all = Vec::new();
+    let (mut line, mut count) = (usize::MAX, 0);
+    for (at, colored) in known.swatches.iter().enumerate() {
+        let here = known.line_of(colored.range.start);
+        (line, count) = if line == here { (line, count + 1) } else { (here, 0) };
+        let is_seen = layout.visible_line_for_source(line).is_some() && !known.is_folded(line);
+        if !is_seen || count >= MOST_SWATCHES {
+            continue;
+        }
+        let [x, y] = end_of(known, layout, editor.text(), line);
+        let [r, g, b, a] = colored.color;
+        let is_open = open == Some(colored.range.start);
+        let written = &editor.text()[colored.range.clone()];
+        all.push(
+            el().key(format!("swatch {at}"))
+                .role("button")
+                .label(format!("Change {written}"))
+                .help("Click to change the color")
+                .pin(
+                    Some(x + 14.0 + count as f32 * SWATCH),
+                    Some(y + (look.code.line_height - 12.0) / 2.0),
+                    None,
+                    None,
+                )
+                .size(12.0, 12.0)
+                .radius(3.0)
+                .clip_rounded(3.0)
+                .pixels_tile(&look.checks, [6.0, 6.0])
+                .image_filter(ImageFilter::Nearest)
+                .cursor(Cursor::Pointer)
+                .child(
+                    el().w_full()
+                        .h_full()
+                        .radius(3.0)
+                        .fill(Color::srgba_u8(r, g, b, a))
+                        .border(1.0, if is_open { look.ink } else { look.faint }),
+                )
+                .on_press(move |app: &mut App, tx: &mut Tx| app.press_swatch(at, tx)),
+        );
+    }
+    all
+}
+
 /// What is wrong, at the end of its line. It opens the report.
 fn said(app: &App, editor: &TextEditor, known: &Known, layout: &Layout, look: &Look) -> Vec<El> {
     // The line that is still being written isn't done, and nobody has to be told.
@@ -437,6 +495,9 @@ fn said(app: &App, editor: &TextEditor, known: &Known, layout: &Layout, look: &L
         }
         let [x, y] = end_of(known, layout, editor.text(), line);
         let more = if known.is_folded(line) { 26.0 } else { 0.0 };
+        let has_colors = app.settings.code.has_colors && !known.is_folded(line);
+        let colors = if has_colors { known.colors_in(line).count().min(MOST_SWATCHES) } else { 0 };
+        let more = more + if colors > 0 { colors as f32 * SWATCH + 6.0 } else { 0.0 };
         let is_open = editor.open == Some(at);
         let words = problem.said.lines().next().unwrap_or_default();
         all.push(

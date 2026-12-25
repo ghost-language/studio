@@ -431,6 +431,12 @@ fn writing(app: &App, look: &Look) -> Vec<El> {
                     it.says_problems,
                     |it| &mut it.says_problems,
                 ),
+                one(
+                    "Color swatches",
+                    "Shown at the end of a line that has colors in it. Click one to change it.",
+                    it.has_colors,
+                    |it| &mut it.has_colors,
+                ),
             ]),
         ),
     ]

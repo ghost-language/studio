@@ -4,6 +4,7 @@
 
 mod around;
 mod asking;
+mod colors;
 mod folds;
 mod lines;
 mod looking;
@@ -17,6 +18,7 @@ pub use asking::{
     Answer, Ask, Entry, Meaning, Question, Sort, accept, answer, fit, is_code, outline, parameters,
     path_before, word_before,
 };
+pub use colors::{Colored, colors};
 pub use folds::folds;
 pub use lines::{Caret, LineAct, act, indent_of, line_at, starts};
 pub use looking::{Looked, Match, is_written, look_through, replaced, text_in};

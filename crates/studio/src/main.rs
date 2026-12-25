@@ -24,6 +24,7 @@ mod menus;
 mod new_tab;
 mod pages;
 mod parts;
+mod picking;
 mod pictures;
 mod previewing;
 mod renaming;

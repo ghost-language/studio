@@ -38,6 +38,7 @@ use crate::map_act;
 use crate::maps::MapArt;
 use crate::menus;
 use crate::new_tab::{self, NewTab};
+use crate::picking::Picking;
 use crate::pictures::Pictures;
 use crate::previewing::Previewing;
 use crate::renaming::Renaming;
@@ -144,6 +145,8 @@ pub struct App {
     pub searching: Searching,
     /// Giving a name in the code another, and finding its uses.
     pub renaming: Renaming,
+    /// The colour in the code that is being changed.
+    pub picking: Option<Picking>,
     pub checking: Checking,
     /// What is wrong in every program of the game, by their paths.
     pub problems: BTreeMap<String, Vec<Problem>>,
@@ -258,6 +261,7 @@ impl App {
             finding: Finding::default(),
             searching: Searching::default(),
             renaming: Renaming::default(),
+            picking: None,
             suggesting: Suggesting::default(),
             checking: Checking::default(),
             problems: BTreeMap::new(),
@@ -1298,6 +1302,13 @@ impl App {
         }
     }
 
+    fn sample_colors(&mut self) {
+        self.sample_text(|editor| {
+            editor.set_text(include_str!("sample_colors.gs"));
+            editor.set_problems(include_str!("sample_colors.gs"), Vec::new());
+        });
+    }
+
     fn sample_renaming(&mut self, is_wrong: bool) {
         self.sample_text(|_| {});
         self.sample_caret("let step");
@@ -1443,6 +1454,13 @@ pub const SCENES: &[Scene] = &[
     ("text-menu", |app| {
         app.sample_text(|_| {});
         app.sample_text_menu();
+    }),
+    ("swatches", |app| {
+        app.sample_colors();
+    }),
+    ("swatch-picker", |app| {
+        app.sample_colors();
+        app.begin_picking(4);
     }),
     ("rename", |app| app.sample_renaming(false)),
     ("rename-maybe", |app| {

@@ -125,6 +125,13 @@ over the numbers all of those.
 While you are in the middle of a long method, the line that begins it stays at the top, and so does that
 of its class. A press goes there.
 
+## Colors
+
+**A color that is written in the code has a swatch at the end of its line.** Click it to pick another:
+the code changes as you pick, in the form it was written in, and undo takes all of it back in one step.
+That works for `color.rgb()`, `color.rgba()` and `color.hsl()` with numbers, for strings such as
+`"#ff8800"`, and for names such as `color.orange`, which become `color.hex("…")`.
+
 ## The minimap
 
 The whole file is on the right, as small as it can be, in the colours of the text. The part that you see
@@ -134,7 +141,7 @@ the shaded part can be pulled. It leaves when the window is too narrow for both.
 ## Settings
 
 *Settings → Code* turns each of these on or off: closing brackets and quotes, formatting a program when
-it is saved, wrapping, the lines down a block, the headings, the minimap, suggesting, what a call takes, the card
+it is saved, wrapping, the lines down a block, the headings, the minimap, color swatches, suggesting, what a call takes, the card
 on a name, and saying problems beside their line. The letters and their size are under *Fonts*.
 
 ## What is kept

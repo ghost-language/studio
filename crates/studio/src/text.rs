@@ -11,7 +11,8 @@ use rune::{Caret as RuneCaret, TextEdit};
 use rune_kit::syntax::Syntax;
 use rune_kit::{CodeLayoutHandle, FoldRange, IndentStyle};
 use studio_core::code::{
-    self, Caret, Change, Entry, Finder, LineAct, Pair, Part, Problem, Search, difference, line_at,
+    self, Caret, Change, Colored, Entry, Finder, LineAct, Pair, Part, Problem, Search, difference,
+    line_at,
 };
 use studio_core::{Edit, Kind, pictures_in_tables};
 
@@ -31,6 +32,8 @@ pub struct Known {
     /// What its pieces are, in order.
     pub parts: Vec<(Range<usize>, Part)>,
     pub colors: Rc<Vec<(Range<usize>, Syntax)>>,
+    /// The colours that are written in it.
+    pub swatches: Vec<Colored>,
     /// Where each line begins.
     pub starts: Vec<usize>,
     pub pairs: Vec<Pair>,
@@ -53,6 +56,11 @@ impl Known {
     /// The line that a place is in.
     pub fn line_of(&self, at: usize) -> usize {
         line_at(&self.starts, at)
+    }
+
+    /// The colours that are written in a line.
+    pub fn colors_in(&self, line: usize) -> impl Iterator<Item = &Colored> {
+        self.swatches.iter().filter(move |it| self.line_of(it.range.start) == line)
     }
 
     /// The lines that begin what a line is in, the outer ones first.
@@ -269,6 +277,11 @@ impl TextEditor {
                 }));
             }
         }
+        let swatches = if self.is_ghost() {
+            code::colors(&text, &parts, lumen::modules::color::named)
+        } else {
+            Vec::new()
+        };
         let has_blocks = self.is_ghost() || !colors.is_empty();
         let starts = code::starts(&text);
         if starts.windows(2).any(|it| it[1] - it[0] > LONGEST_COLORED) {
@@ -303,6 +316,7 @@ impl TextEditor {
             starts,
             parts,
             colors: Rc::new(colors),
+            swatches,
             text,
         }
     }
@@ -368,6 +382,12 @@ impl TextEditor {
     pub fn write(&mut self, changes: &[Change], at: usize) {
         self.change(changes, &[[at, at]]);
         self.show(at);
+    }
+
+    /// Makes one change. The caret stays where it is in the words.
+    pub fn put(&mut self, change: Change) {
+        let caret = self.caret().map(|at| code::moved(std::slice::from_ref(&change), at));
+        self.change(&[change], &[caret]);
     }
 
     /// Writes something into it from elsewhere. The carets stay where they are in the words.

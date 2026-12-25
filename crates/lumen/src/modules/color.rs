@@ -24,7 +24,12 @@ const NAMED: [(&str, Color); 15] = [
     ("darkGray", Color::rgb(64, 64, 64)),
 ];
 
-pub fn module(engine: &Rc<Engine>) -> Module {
+/// The colour that has a name in a program, such as `red`.
+pub fn named(name: &str) -> Option<[u8; 4]> {
+    NAMED.iter().find(|it| it.0 == name).map(|it| it.1.0)
+}
+
+pub(super) fn module(engine: &Rc<Engine>) -> Module {
     let mut module = Bound::new(engine, Module::new("color"))
         .class(color::class())
         .function("rgb", 3..=4, |_, call| Ok(color::components(call)?.value()))

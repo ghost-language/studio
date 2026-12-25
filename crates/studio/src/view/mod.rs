@@ -19,6 +19,7 @@ mod page;
 mod pages;
 pub mod palette;
 pub mod panels;
+mod picking;
 pub mod preview;
 mod renaming;
 mod report;

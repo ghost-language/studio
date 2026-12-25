@@ -21,7 +21,7 @@ use crate::text::{Known, TextEditor};
 use crate::text_act::TextAct;
 use crate::theme::*;
 use crate::view::code::{Layout, PAD};
-use crate::view::renaming;
+use crate::view::{picking, renaming};
 
 const ROW: f32 = 26.0;
 /// How many rows are seen at once.
@@ -165,6 +165,13 @@ pub fn all(
         let wide = renaming::WIDE.min(room.wide);
         let spot = spot(editor, layout, it.from, room, [wide, renaming::TALL], false, look);
         found.push(spot.hold("rename-spot", wide, floats(renaming::card(app, it, look), look)));
+        return found;
+    }
+    if let Some((it, colored)) = app.picking_now() {
+        let size = [picking::WIDE.min(room.wide), picking::TALL];
+        let spot = spot(editor, layout, colored.range.start, room, size, false, look);
+        let card = floats(picking::card(it, colored.color, look), look);
+        found.push(spot.hold("picking-spot", size[0], card));
         return found;
     }
     let names = app.names();

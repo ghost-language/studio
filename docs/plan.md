@@ -209,12 +209,13 @@ Rune's code editor with Ghost's own scanner for colours and its parser for mista
 typing (`ghost_lang::scanner`, `parser`, `render::Parts`), so it says what the error window
 says. An error opens the file at its line. `docs/code.md` is how it is used.
 
-It is built in three steps. The first two are there: writing, finding, folding, several carets,
+It was built in three steps: writing, finding, folding, several carets,
 formatting and what is wrong while somebody writes; and then what could be written, what something is
 when it is pointed at, what a call takes, going to where it is made, and what a file declares. Ghost
 answers those (`Checker::for_editing`), so the editor has no idea of its own of what a program means.
-Renaming is left of that. Of the third, finding and replacing in every file is there. Editing a result
-where it is found is left, and colours shown where a program names them. The problems
+The third was what goes through every file: finding and replacing, renaming a symbol and finding its
+references. Colours are shown at the end of the line that names them, with a picker. A result of a
+search isn't edited in its list, as a press on it opens the line with the caret in it. The problems
 of every file have a panel, and so has the outline, and the preview shows the pictures that a program names.
 
 From VS Code are its keys, folding and the headings at the top. From Zed are the calm page, and problems
@@ -375,7 +376,7 @@ A game is changed while it runs, by saving a file or in the panel (§8).
 
 The editor for sprites is built as well. Phase 2 is done when the hero of a new example was drawn in
 it, which nobody has done yet. The editor for maps is built too, the ones for sounds and music, the one for code
-but for its third step, and the documentation. Lumen's cut-down JetBrains Mono still stands in for the whole one, so
+and the documentation. Lumen's cut-down JetBrains Mono still stands in for the whole one, so
 letters that it lacks come from another font.
 
 Sprites come before maps because a map needs tiles, and code comes late because everybody

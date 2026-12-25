@@ -71,6 +71,8 @@ pub struct Coding {
     pub explains: bool,
     /// Whether what is wrong is said at the end of its line.
     pub says_problems: bool,
+    /// Whether the colours that are written in a line are shown at its end.
+    pub has_colors: bool,
 }
 
 impl Default for Coding {
@@ -86,13 +88,14 @@ impl Default for Coding {
             shows_calls: true,
             explains: false,
             says_problems: true,
+            has_colors: true,
         }
     }
 }
 
 impl Coding {
     /// Each of them, with its name in the file.
-    fn all(&mut self) -> [(&'static str, &mut bool); 10] {
+    fn all(&mut self) -> [(&'static str, &mut bool); 11] {
         [
             ("write-wrap", &mut self.wraps),
             ("write-format", &mut self.is_formatted),
@@ -104,6 +107,7 @@ impl Coding {
             ("write-calls", &mut self.shows_calls),
             ("write-explain-all", &mut self.explains),
             ("write-problems", &mut self.says_problems),
+            ("write-colors", &mut self.has_colors),
         ]
     }
 }

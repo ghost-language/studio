@@ -467,3 +467,42 @@ fn every_use_of_a_name_is_listed_and_leads_there() {
     press(&mut window, "end-uses");
     assert!(window.state.searching.uses.is_none() && window.find("search-words").is_some());
 }
+
+#[test]
+fn a_color_in_the_code_is_changed_with_the_picker() {
+    let (_game, mut window) = editing("swatches");
+    let before = "import \"lumen:color\";\nlet sky = [color.rgb(1, 2, 3), color.white];\n";
+    window.update(|app, _| app.text_mut().unwrap().set_text(before));
+    settle(&mut window);
+    assert_eq!(text(&window).known().swatches.len(), 2);
+    let now = |window: &Runtime<App>| text(window).text().lines().nth(1).unwrap().to_owned();
+
+    press(&mut window, "swatch 0");
+    settle(&mut window);
+    window.update(|app, _| app.pick(rune_kit::Hsv::from_srgb8([0, 0, 200]), 255));
+    window.update(|app, _| app.pick(rune_kit::Hsv::from_srgb8([0, 0, 255]), 128));
+    settle(&mut window);
+    assert_eq!(now(&window), "let sky = [color.rgb(0, 0, 255, 0.5), color.white];");
+    // The figures can be typed as well.
+    type_key(&mut window, Key::Command('a'));
+    type_words(&mut window, "#ff8800");
+    assert_eq!(now(&window), "let sky = [color.rgb(255, 136, 0), color.white];");
+    type_key(&mut window, Key::Enter);
+    assert!(window.state.picking_now().is_none());
+    // All that was tried is one step.
+    run(&mut window, TextAct::Undo);
+    assert_eq!(text(&window).text(), before);
+
+    // One with a name is written with its figures.
+    press(&mut window, "swatch 1");
+    window.update(|app, _| app.pick(rune_kit::Hsv::from_srgb8([255, 0, 0]), 255));
+    settle(&mut window);
+    assert_eq!(now(&window), "let sky = [color.rgb(1, 2, 3), color.hex(\"#ff0000\")];");
+    assert!(window.state.picking_now().is_some());
+    press(&mut window, "swatch 1");
+    assert!(window.state.picking_now().is_none(), "it closes it too");
+    // Writing somewhere closes it.
+    press(&mut window, "swatch 0");
+    put_caret(&mut window, "let ");
+    assert!(window.state.picking_now().is_none());
+}
