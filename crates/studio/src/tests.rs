@@ -1672,7 +1672,7 @@ fn a_sprite_is_made_and_animated() {
     for letter in ["r", "u", "n"] {
         type_key(&mut window, Key::Text(letter.to_owned()));
     }
-    press(&mut window, "pingpong");
+    press(&mut window, "ping-pong");
     type_key(&mut window, Key::Command('s'));
     let it = &on_disk(&game, "resources/hero2.sprite").sprite;
     let animation = &it.animations[0];

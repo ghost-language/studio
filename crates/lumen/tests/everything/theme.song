@@ -6,7 +6,7 @@
     {
       "name": "Lead",
       "color": 0,
-      "synth": { "wave": { "kind": "square" } },
+      "synth": { "wave": { "type": "square" } },
       "patterns": [
         {
           "name": "",

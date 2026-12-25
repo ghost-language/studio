@@ -28,7 +28,7 @@ pub fn decode(bytes: &[u8]) -> Result<Pixels, String> {
     if archive::is_zip(bytes) {
         return sprite::sheet(bytes);
     }
-    Err("it is not a PNG, JPEG or GIF picture, nor a sprite".to_owned())
+    Err("it is not a PNG, JPEG or GIF image, or a sprite".to_owned())
 }
 
 /// Writes a PNG.

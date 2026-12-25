@@ -7,12 +7,12 @@
   "layers": [
     {
       "name": "Ground",
-      "kind": "tiles",
+      "type": "tiles",
       "visible": true,
       "locked": false,
       "opacity": 255,
-      "tiles": "island.tiles",
-      "collision": "tiles",
+      "tileset": "island.tiles",
+      "collision": "tileset",
       "rows": [
         " 17  17  17  17  17  17  17  17  17  17  17  17  17  17  17  17  17  17  17  17  17  17  17  17  17  17  17  17  17  17  17  17  17  17  17  17  17  17  17  17",
         " 17  17  17  17  11  25  25  25  25  25  25  25  25  25  25  25  25  25  25  25  25  25  19  11  25  25  25  25  25  25  25  25  25  19  17  17  17  17  17  17",
@@ -48,12 +48,12 @@
     },
     {
       "name": "Bridge",
-      "kind": "tiles",
+      "type": "tiles",
       "visible": true,
       "locked": false,
       "opacity": 255,
-      "tiles": "island.tiles",
-      "collision": "tiles",
+      "tileset": "island.tiles",
+      "collision": "tileset",
       "rows": [
         "  .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .",
         "  .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .",
@@ -89,12 +89,12 @@
     },
     {
       "name": "Things",
-      "kind": "tiles",
+      "type": "tiles",
       "visible": true,
       "locked": false,
       "opacity": 255,
-      "tiles": "island.tiles",
-      "collision": "tiles",
+      "tileset": "island.tiles",
+      "collision": "tileset",
       "rows": [
         "  .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .",
         "  .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .",
@@ -130,7 +130,7 @@
     },
     {
       "name": "Objects",
-      "kind": "objects",
+      "type": "objects",
       "visible": true,
       "locked": false,
       "opacity": 255,

@@ -40,7 +40,7 @@ Shipping a game:
 
             Build a standalone executable with the engine and the
             game in one file. Players just run it. Builds for the
-            machine it runs on. (`lumen fuse` does the same thing.)
+            machine it runs on.
             On a Mac, `-o Game.app` makes an app.
 
     lumen package mygame -o mygame.lumen
@@ -77,7 +77,7 @@ fn try_run(arguments: Vec<OsString>) -> Result<i32, String> {
             println!("lumen {VERSION}");
             Ok(0)
         }
-        Some(command @ ("package" | "build" | "fuse")) => ship(command, &arguments[1..]),
+        Some(command @ ("package" | "build")) => ship(command, &arguments[1..]),
         Some("--watch") => match arguments.get(1) {
             Some(target) => play::run(&find(Path::new(target))?, true),
             None => play::run(&find_here()?, true),

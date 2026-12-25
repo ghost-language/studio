@@ -55,7 +55,7 @@ const KNOWN: [&str; 12] = [
     "height",
     "sheet",
     "columns",
-    "exports",
+    "export",
     "frames",
     "animations",
     "layers",
@@ -64,7 +64,7 @@ const KNOWN: [&str; 12] = [
     "reference",
 ];
 const KNOWN_OF_LAYER: [&str; 10] =
-    ["id", "name", "kind", "visible", "locked", "linked", "open", "opacity", "blend", "inside"];
+    ["id", "name", "type", "visible", "locked", "linked", "expanded", "opacity", "blend", "parent"];
 
 /// A colour as `#rrggbb`, with two more figures if it isn't solid.
 pub fn hex([r, g, b, a]: Rgba) -> String {
@@ -93,7 +93,7 @@ pub fn color(text: &str) -> Option<Rgba> {
 /// A picture as a PNG.
 pub fn png(image: &Image) -> Result<Vec<u8>, String> {
     encode_rgba8(image.width() as u32, image.height() as u32, &image.bytes())
-        .map_err(|why| format!("can't write a picture: {why}"))
+        .map_err(|why| format!("can't write an image: {why}"))
 }
 
 /// The picture that a PNG shows.
@@ -134,7 +134,7 @@ impl SpriteFile {
             files.push((format!("{CELS}{number}.png"), png(&image)?));
             pictures.insert(*id, (number, [bounds.x, bounds.y]));
         }
-        let frames = sprite.frames.iter().map(|it| Value::from(vec![entry("time", it.time)]));
+        let frames = sprite.frames.iter().map(|it| Value::from(vec![entry("duration", it.time)]));
         let animations = sprite.animations.iter().map(|it| {
             Value::from(vec![
                 entry("name", &it.name),
@@ -152,7 +152,7 @@ impl SpriteFile {
             entry("sheet", SHEET),
             entry("columns", sprite.grid()[0]),
         ];
-        about.extend(self.exports.as_ref().map(|it| entry("exports", it)));
+        about.extend(self.exports.as_ref().map(|it| entry("export", it)));
         about.extend([
             entry("frames", frames.collect::<Vec<_>>()),
             entry("animations", animations.collect::<Vec<_>>()),
@@ -174,7 +174,7 @@ impl SpriteFile {
         if let Some(it) = &sprite.reference {
             files.push((REFERENCE.to_owned(), png(&it.image)?));
             let reference = vec![
-                entry("picture", REFERENCE),
+                entry("image", REFERENCE),
                 entry("x", it.at[0]),
                 entry("y", it.at[1]),
                 entry("width", it.width),
@@ -201,7 +201,7 @@ impl SpriteFile {
                 entry("frame", frame),
                 entry("x", *x),
                 entry("y", *y),
-                entry("picture", format!("{CELS}{number}.png")),
+                entry("image", format!("{CELS}{number}.png")),
             ];
             let opacity = self.sprite.cels[&id].opacity;
             if opacity < 255 {
@@ -212,15 +212,15 @@ impl SpriteFile {
         let mut all = vec![
             entry("id", layer.id),
             entry("name", &layer.name),
-            entry("kind", if layer.is_group { "group" } else { "layer" }),
+            entry("type", if layer.is_group { "group" } else { "layer" }),
             entry("visible", layer.is_visible),
             entry("locked", layer.is_locked),
             entry("opacity", layer.opacity),
             entry("blend", layer.blend.name()),
         ];
-        all.extend(layer.inside.map(|it| entry("inside", it)));
+        all.extend(layer.inside.map(|it| entry("parent", it)));
         if layer.is_group {
-            all.push(entry("open", layer.is_open));
+            all.push(entry("expanded", layer.is_open));
         } else {
             all.push(entry("linked", layer.is_linked));
             all.push(entry("cels", cels.collect::<Vec<_>>()));
@@ -254,7 +254,7 @@ impl SpriteFile {
         let mut sprite = Sprite::new(side("width")?, side("height")?);
         let frames = list(&about, "frames").iter().map(|it| Frame {
             time: it
-                .get("time")
+                .get("duration")
                 .and_then(Value::as_u64)
                 .map_or(USUAL_TIME, |it| u32::try_from(it).unwrap_or(USUAL_TIME).max(1)),
         });
@@ -281,7 +281,7 @@ impl SpriteFile {
         files.retain(|it| !is_known(it));
         rest.files = files;
         rest.fields = unknown(&about, &KNOWN);
-        let exports = about.get("exports").and_then(Value::as_str);
+        let exports = about.get("export").and_then(Value::as_str);
         // Only a file right beside it, wherever that says.
         let exports = exports.filter(|it| !it.contains(['/', '\\', ':']) && *it != "..");
         Ok(SpriteFile { sprite, exports: exports.map(str::to_owned), rest })
@@ -356,7 +356,7 @@ fn read_layers(
         let id = id.ok_or("two layers in it can't be told apart")?;
         sprite.next = sprite.next.max(id + 1);
         let is = |name: &str, usual: bool| it.get(name).and_then(Value::as_bool).unwrap_or(usual);
-        let is_group = it.get("kind").and_then(Value::as_str) == Some("group");
+        let is_group = it.get("type").and_then(Value::as_str) == Some("group");
         sprite.layers.push(Layer {
             id,
             name: it.get("name").and_then(Value::as_str).unwrap_or("Layer").to_owned(),
@@ -365,9 +365,9 @@ fn read_layers(
             is_linked: is("linked", false),
             opacity: byte(it, "opacity"),
             blend: it.get("blend").and_then(Value::as_str).and_then(Blend::of).unwrap_or_default(),
-            inside: number(it, "inside"),
+            inside: number(it, "parent"),
             is_group,
-            is_open: is("open", true),
+            is_open: is("expanded", true),
             cels: vec![None; count],
         });
         let known: Vec<&str> = KNOWN_OF_LAYER.into_iter().chain(["cels"]).collect();
@@ -396,7 +396,7 @@ fn read_layers(
         for cel in list(it, "cels") {
             let place = |name: &str| cel.get(name).and_then(Value::as_i64).unwrap_or(0) as i32;
             let frame = cel.get("frame").and_then(Value::as_u64).unwrap_or(u64::MAX);
-            let picture = cel.get("picture").and_then(Value::as_str).unwrap_or_default();
+            let picture = cel.get("image").and_then(Value::as_str).unwrap_or_default();
             let Some(slot) = sprite.layers[at].cels.get_mut(frame as usize) else { continue };
             let key = (at, picture.to_owned(), [place("x"), place("y")], byte(cel, "opacity"));
             if let Some(id) = cels.get(&key) {
@@ -404,7 +404,7 @@ fn read_layers(
                 continue;
             }
             let file = files.iter().find(|it| it.0 == picture);
-            let file = file.ok_or_else(|| format!("the picture `{picture}` isn't in it"))?;
+            let file = file.ok_or_else(|| format!("the image `{picture}` isn't in it"))?;
             let image = from_png(&file.1).map_err(|why| format!("`{picture}` in it {why}"))?;
             let id = sprite.next;
             sprite.next += 1;
@@ -487,7 +487,7 @@ mod tests {
         assert_eq!(names, [&["sprite.json", "sheet.png"][..], &cels, &[REFERENCE]].concat());
         assert_eq!(from_png(&files[1].1).unwrap(), file.sprite.sheet());
         let about = std::str::from_utf8(&files[0].1).unwrap();
-        assert!(about.contains("\"direction\": \"pingpong\""), "{about}");
+        assert!(about.contains("\"direction\": \"ping-pong\""), "{about}");
         assert!(about.contains("\"#01020304\""), "{about}");
     }
 
@@ -507,7 +507,7 @@ mod tests {
         let files = zip::read(&file.write().unwrap()).unwrap();
         assert!(std::str::from_utf8(&files[0].1).unwrap().contains("\"mood\": \"good\""));
         assert!(files.contains(&("notes.txt".to_owned(), b"mine".to_vec())));
-        let file = changed("\"kind\": \"layer\",", "\"kind\": \"layer\", \"z\": 4,").unwrap();
+        let file = changed("\"type\": \"layer\",", "\"type\": \"layer\", \"z\": 4,").unwrap();
         let files = zip::read(&file.write().unwrap()).unwrap();
         assert!(std::str::from_utf8(&files[0].1).unwrap().contains("\"z\": 4"));
     }
@@ -520,10 +520,10 @@ mod tests {
             "it was made with a newer version of Lumen Studio"
         );
         assert_eq!(why("\"width\": 4", "\"width\": 0"), "`width` in it can't be right");
-        assert_eq!(why("cels/2.png", "cels/9.png"), "the picture `cels/9.png` isn't in it");
+        assert_eq!(why("cels/2.png", "cels/9.png"), "the image `cels/9.png` isn't in it");
         assert!(why("{", "[").starts_with("`sprite.json` in it can't be read: "));
         assert!(SpriteFile::read(b"nothing").is_err());
-        let file = changed("\"exports\": \"hero.png\"", "\"exports\": \"../../hero.png\"");
+        let file = changed("\"export\": \"hero.png\"", "\"export\": \"../../hero.png\"");
         assert_eq!(file.unwrap().exports, None, "it never writes anywhere else");
     }
 

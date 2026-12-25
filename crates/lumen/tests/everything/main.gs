@@ -434,7 +434,7 @@ function shapes() {
     sheet.getImage().draw(10, 10, 0.5, 2, 2, 4, 4);
     sheet.getImage().drawQuad(sheet.getQuad(1), 10, 10);
     sheet.draw(1, 10, 10);
-    new Animation(sheet, [0, 1], 0.1, "pingpong").draw(3, 4);
+    new Animation(sheet, [0, 1], 0.1, "ping-pong").draw(3, 4);
     new Sprite("hero.sprite").draw(30, 4, 0, -1, 1, 4, 6);
 }
 

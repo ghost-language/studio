@@ -198,7 +198,7 @@ impl Stage for Frame {
     fn set_icon(&self, width: u32, height: u32, pixels: &[u8]) {
         match Icon::from_rgba(pixels.to_vec(), width, height) {
             Ok(icon) => self.0.set_window_icon(Some(icon)),
-            Err(why) => warn(format!("can't use that picture as an icon: {why}")),
+            Err(why) => warn(format!("can't use that image as an icon: {why}")),
         }
     }
 

@@ -22,8 +22,8 @@ const KNOWN: [&str; 7] =
     ["version", "width", "height", "tileWidth", "tileHeight", "layers", "brushes"];
 const KNOWN_OF_LAYER: [&str; 11] = [
     "name",
-    "kind",
-    "tiles",
+    "type",
+    "tileset",
     "visible",
     "locked",
     "opacity",
@@ -221,10 +221,10 @@ impl Collision {
     /// What it is called in a file.
     pub fn name(self) -> &'static str {
         match self {
-            Collision::Tiles => "tiles",
+            Collision::Tiles => "tileset",
             Collision::All => "all",
-            Collision::Nothing => "nothing",
-            Collision::Open => "open",
+            Collision::Nothing => "none",
+            Collision::Open => "walkable",
         }
     }
 }
@@ -438,8 +438,11 @@ impl Map {
         if !self.brushes.is_empty() {
             let brush = |it: &Brush| -> Value {
                 let rows = it.stamp.cells.chunks(it.stamp.w.max(1) as usize).map(row_text);
-                vec![entry("tiles", it.tiles.as_str()), entry("rows", rows.collect::<Vec<Value>>())]
-                    .into()
+                vec![
+                    entry("tileset", it.tiles.as_str()),
+                    entry("rows", rows.collect::<Vec<Value>>()),
+                ]
+                .into()
             };
             all.push(entry("brushes", self.brushes.iter().map(brush).collect::<Vec<_>>()));
         }
@@ -477,12 +480,12 @@ fn read_brush(from: &Value) -> Option<Brush> {
     let (w, h) = (rows.first()?.len(), rows.len());
     let is_right = w > 0 && rows.iter().all(|it| it.len() == w);
     let stamp = Stamp { w: w as i32, h: h as i32, cells: rows.concat() };
-    is_right.then_some(Brush { tiles: word(from, "tiles")?.to_owned(), stamp })
+    is_right.then_some(Brush { tiles: word(from, "tileset")?.to_owned(), stamp })
 }
 
 fn write_layer(layer: &MapLayer) -> Value {
     let kind = if layer.has_tiles() { "tiles" } else { "objects" };
-    let mut all = vec![entry("name", layer.name.as_str()), entry("kind", kind)];
+    let mut all = vec![entry("name", layer.name.as_str()), entry("type", kind)];
     all.extend([
         entry("visible", layer.is_visible),
         entry("locked", layer.is_locked),
@@ -496,7 +499,7 @@ fn write_layer(layer: &MapLayer) -> Value {
     }
     match &layer.content {
         Content::Tiles { tiles, collision, rows } => {
-            all.push(entry("tiles", tiles.as_str()));
+            all.push(entry("tileset", tiles.as_str()));
             all.push(entry("collision", collision.name()));
             all.push(entry("rows", rows.iter().map(|it| row_text(it)).collect::<Vec<_>>()));
         }
@@ -511,7 +514,7 @@ fn write_layer(layer: &MapLayer) -> Value {
 
 fn read_layer(from: &Value, [w, h]: [i32; 2]) -> Result<MapLayer, String> {
     let name = word(from, "name").unwrap_or("Layer").to_owned();
-    let content = match word(from, "kind") {
+    let content = match word(from, "type") {
         Some("tiles") => {
             let written = list(from, "rows");
             let mut rows = Vec::with_capacity(h as usize);
@@ -528,7 +531,7 @@ fn read_layer(from: &Value, [w, h]: [i32; 2]) -> Result<MapLayer, String> {
             let collision = word(from, "collision");
             let collision = Collision::ALL.into_iter().find(|it| Some(it.name()) == collision);
             Content::Tiles {
-                tiles: word(from, "tiles").unwrap_or_default().to_owned(),
+                tiles: word(from, "tileset").unwrap_or_default().to_owned(),
                 collision: collision.unwrap_or_default(),
                 rows: Rc::new(rows),
             }

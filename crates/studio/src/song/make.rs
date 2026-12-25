@@ -69,9 +69,8 @@ pub fn sound(patch: Patch, notes: Vec<Note>, effects: &[Effect]) -> Song {
 pub fn with(kind: Kind, dials: &[(&str, f32)]) -> Effect {
     let mut effect = Effect { is_on: true, ..Effect::new(kind) };
     for (key, value) in dials {
-        if let Some(at) = kind.dials().iter().position(|it| it.key == *key) {
-            effect.set(at, *value);
-        }
+        let at = kind.dials().iter().position(|it| it.key == *key);
+        effect.set(at.expect("the effect has this dial"), *value);
     }
     effect
 }

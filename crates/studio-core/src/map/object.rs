@@ -8,7 +8,7 @@ use super::text::{entry, unknown, word};
 use crate::sprite::Area;
 
 const KNOWN_OF_OBJECT: [&str; 8] =
-    ["name", "kind", "x", "y", "width", "height", "corners", "values"];
+    ["name", "kind", "x", "y", "width", "height", "points", "values"];
 /// The most corners of a polygon on a map.
 pub const MOST_POINTS: usize = 64;
 
@@ -161,7 +161,7 @@ impl MapObject {
             all.extend([entry("width", self.size[0]), entry("height", self.size[1])]);
         }
         if !self.corners.is_empty() {
-            all.push(entry("corners", written(&self.corners)));
+            all.push(entry("points", written(&self.corners)));
         }
         if !self.values.is_empty() {
             let values = self.values.iter().map(|(name, it)| (name.clone(), it.json()));
@@ -182,7 +182,7 @@ impl MapObject {
             kind: word(from, "kind").unwrap_or_default().to_owned(),
             at: [number("x"), number("y")],
             size: [number("width").max(0), number("height").max(0)],
-            corners: word(from, "corners").and_then(corners_in).unwrap_or_default(),
+            corners: word(from, "points").and_then(corners_in).unwrap_or_default(),
             values: values
                 .filter_map(|(name, it)| Some((name.clone(), MapValue::of(it)?)))
                 .collect(),

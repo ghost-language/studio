@@ -320,7 +320,7 @@ mod tests {
             after(bat, "enemies/bat.gs", "enemies", "all/foes"),
             bat.replace("../player", "../../player")
         );
-        let tiles = "{\"picture\": \"ground.png\"}";
+        let tiles = "{\"image\": \"ground.png\"}";
         let file = "maps/ground.tiles";
         assert_eq!(after(tiles, file, "maps", "places"), tiles);
         assert_eq!(
