@@ -1,0 +1,38 @@
+[package]
+name = "studio"
+description = "An app for making games with Lumen."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+# A Mac writes the name of the program into its menu bar.
+[[bin]]
+name = "Lumen"
+path = "src/main.rs"
+
+# Takes pictures of the window without having one (`--snap`). What is given to somebody is built
+# with `--no-default-features`, which leaves that out.
+[features]
+default = ["tooling"]
+tooling = ["rune/tooling"]
+
+[dependencies]
+ghost-lang.workspace = true
+lumen.workspace = true
+rune.workspace = true
+rune-codecs.workspace = true
+rune-jpeg.workspace = true
+rune-kit.workspace = true
+rune-media-av.workspace = true
+studio-core = { path = "../studio-core" }
+
+[lints]
+workspace = true
+
+# What `rune bundle` makes an app of.
+[package.metadata.rune.bundle]
+name = "Lumen"
+icon = "../../resources/app/lumen.icns"
+category = "public.app-category.developer-tools"

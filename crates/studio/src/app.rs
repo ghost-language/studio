@@ -1,0 +1,1765 @@
+//! What the app remembers while it is open, and what can be done to it.
+
+use std::cell::Cell;
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use lumen::live::link::{self, ADDRESS, ToEditor};
+use rune::{
+    ColorScheme, FileDialogOptions, Key, KeyEvent, PointerPress, PopupItem, PopupMenu, TextEdit,
+    Tx, Waker,
+};
+use rune_kit::shell::PaneState;
+use rune_kit::{CopyButton, CopyButtonState, Hsv, SelectState};
+use studio_core::code::{Ask, Change, Problem};
+use studio_core::map::{self, MapTool, Stamp};
+use studio_core::print::{NoteKind, Output, Place, Said, place_in};
+use studio_core::sprite::{Adjust, Area, Mask, Tool};
+use studio_core::{
+    Dock, Edge, End, File, Kind, Letters, OpenTab, Panel, Player, Project, Run, Settings, Side,
+    Spot, Start, folders_of, home, new_game, why_not,
+};
+
+use crate::act;
+use crate::art::{self, Art, Asking, Editor, Popup};
+use crate::camera::Camera;
+use crate::checking::Checking;
+use crate::commands::Command;
+use crate::docks::Moving;
+use crate::docs;
+use crate::explorer::{self, Explorer, Naming};
+use crate::files::{self, Content, Opened};
+use crate::finding::Finding;
+use crate::fonts::{self, SIZES, Use};
+use crate::live::{self, Live};
+use crate::map_act;
+use crate::maps::MapArt;
+use crate::menus;
+use crate::new_tab::{self, NewTab};
+use crate::pictures::Pictures;
+use crate::previewing::Previewing;
+use crate::saving::Bar;
+use crate::searching::Searching;
+use crate::song::{self, SongArt};
+use crate::song_act;
+use crate::sound::Sound;
+use crate::suggesting::Suggesting;
+use crate::tabs::{Shown, Tabs, To};
+use crate::text::TextEditor;
+use crate::text_act;
+use crate::view::panels::output;
+use crate::view::settings::Page;
+use crate::view::{self, preview};
+
+/// How wide the sides are to begin with, and how tall what is under the page is.
+const SIDEBAR: Side = Side { is_open: true, size: 232.0 };
+const PANEL: Side = Side { is_open: true, size: 264.0 };
+const OUTPUT: Side = Side { is_open: true, size: 280.0 };
+/// How often something that changes by itself is looked at.
+const SOON: Duration = Duration::from_millis(33);
+/// For how long after a report there can be more of what was printed before it.
+const LATE: Duration = Duration::from_secs(1);
+
+/// What lies over the window until it is done with.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Over {
+    /// The list of files and commands.
+    Palette,
+    NewGame,
+    NewSprite,
+    NewTiles,
+    NewMap,
+    NewSound,
+    NewSong,
+    Settings,
+}
+
+/// The state of the window.
+pub struct App {
+    pub project: Option<Project>,
+    /// Why the last thing that was tried didn't work.
+    pub problem: Option<String>,
+    /// The files that are open.
+    pub tabs: Tabs,
+    /// What is being done in the list of files.
+    pub explorer: Explorer,
+    /// What the menu bar says now.
+    pub menus: Vec<(&'static str, Vec<menus::Line>)>,
+    /// The menu of a field, where the system draws none.
+    pub field_menu: Option<(PointerPress, PopupMenu)>,
+    /// What is typed in the new tab.
+    pub new_tab: NewTab,
+    /// The tab whose menu is open, and where that is.
+    pub tab_menu: Option<(String, PointerPress)>,
+    /// The pictures of the page of Markdown that is open.
+    pub pictures: Pictures,
+    pub is_order_open: bool,
+    pub is_new_open: bool,
+    /// The file that is to be seen in the list of files.
+    reveal: Option<String>,
+    /// The folders that are open in the tree.
+    pub folders: HashSet<String>,
+    pub is_menu_open: bool,
+    /// The left side, the right one and what is under the page, as somebody has set them. `left`,
+    /// `right` and `is_open` say what is seen of them.
+    pub sidebar: PaneState,
+    pub panel: PaneState,
+    pub is_output_open: bool,
+    /// How tall what is under the page is.
+    pub output: f32,
+    /// The panel that is being moved.
+    pub moving: Moving,
+    pub previewing: Previewing,
+    /// The files that name the one that is seen, and which that is.
+    pub used: Option<(String, Vec<(File, usize)>)>,
+    /// The panel that was seen where the game is now.
+    pub before_game: Option<Panel>,
+    /// How large the window was when it was drawn last, and whether it was dark.
+    pub width: Cell<f32>,
+    pub height: Cell<f32>,
+    pub was_dark: Cell<bool>,
+    /// The example of a page that was copied last, and for how long that is said.
+    pub example: (String, CopyButtonState),
+    /// The colour that was copied last.
+    pub copied: Option<[u8; 4]>,
+    pub over: Option<Over>,
+    /// What is typed into what lies over the window.
+    pub typed: TextEdit,
+    /// Which row of the palette is chosen.
+    pub chosen: usize,
+    /// What a new game is to start with, and why it can't be made.
+    pub start: Start,
+    pub no_game: Option<String>,
+    /// The files that are to be closed once it is said what becomes of their changes.
+    pub closing: Option<Vec<String>>,
+    /// How the tools for sprites are set, and those for maps.
+    pub art: Art,
+    pub map_art: MapArt,
+    pub song_art: SongArt,
+    /// What is looked for in the text that is seen, and what is wrong in the programs.
+    pub finding: Finding,
+    pub searching: Searching,
+    pub checking: Checking,
+    /// What is wrong in every program of the game, by their paths.
+    pub problems: BTreeMap<String, Vec<Problem>>,
+    pub suggesting: Suggesting,
+    /// The drawings that were lent to maps last, by how far each of them was.
+    pub lent: Vec<(String, u64)>,
+    /// The tiles that were copied last.
+    pub clip: Option<Stamp>,
+    /// The game that runs, what it printed, and how the last one ended.
+    run: Option<Run>,
+    pub printed: Output,
+    pub end: Option<End>,
+    /// What is known of the game that runs, and what was changed in it.
+    pub live: Option<Live>,
+    /// The lists of words in the game's panels.
+    pub selects: HashMap<String, SelectState>,
+    /// The text of the game that is being changed.
+    pub value: TextEdit,
+    /// The line of Ghost that is typed for the game, the ones before it, and which of those is
+    /// shown again.
+    pub line: TextEdit,
+    lines: Vec<String>,
+    line_at: usize,
+    /// The report that is to be shown next.
+    led_to: Option<(usize, u8)>,
+    /// The last report, and when it was heard.
+    last_report: Option<(usize, Instant)>,
+    /// Whether the output opens by itself. It doesn't once somebody has closed it.
+    pub wants_output: bool,
+    pub settings: Settings,
+    /// The page of the settings that was open last.
+    pub page: Page,
+    /// The pages of the settings that were open before it, and those that were gone back from.
+    pub pages_before: Vec<Page>,
+    pub pages_after: Vec<Page>,
+    /// What is typed to find a font.
+    pub sought: TextEdit,
+    /// Whether the weights of the letters of code are shown, and of what is printed.
+    pub weights: [SelectState; 2],
+    /// Where they are kept, and what is there.
+    pub settings_file: Option<PathBuf>,
+    kept: Settings,
+    /// Whether the window has been told if it is dark.
+    is_dressed: bool,
+    /// Whether something changed by itself when it was looked at last.
+    was_moving: bool,
+    waker: Option<Waker>,
+}
+
+impl App {
+    /// The app as it starts, with the folder it was given or the last game.
+    pub fn start() -> App {
+        let file = Settings::place();
+        let settings = file.as_deref().map(Settings::read).unwrap_or_default();
+        let last = settings.games.first().filter(|_| !settings.is_starting_empty);
+        let last = last.filter(|game| game.join("main.gs").is_file()).cloned();
+        let mut app = App::new(settings, file);
+        if let Some(folder) = rune::extra_args().first().map(PathBuf::from).or(last) {
+            app.open_project(&folder);
+        }
+        app
+    }
+
+    /// The app without a game.
+    pub fn new(settings: Settings, settings_file: Option<PathBuf>) -> App {
+        let pane = |side: Option<Side>, first: Side, from, to| {
+            let side = side.unwrap_or(first);
+            let mut pane = PaneState::new(side.size.clamp(from, to)).range(from, to);
+            pane.set_open(side.is_open);
+            pane
+        };
+        let output = settings.output.unwrap_or(OUTPUT);
+        App {
+            project: None,
+            problem: None,
+            tabs: Tabs::default(),
+            explorer: Explorer::default(),
+            new_tab: NewTab::default(),
+            menus: Vec::new(),
+            field_menu: None,
+            tab_menu: None,
+            pictures: Pictures::new(),
+            is_order_open: false,
+            is_new_open: false,
+            reveal: None,
+            folders: HashSet::new(),
+            is_menu_open: false,
+            sidebar: pane(settings.sidebar, SIDEBAR, 180.0, 420.0),
+            panel: pane(settings.panel, PANEL, 200.0, 480.0),
+            is_output_open: false,
+            output: output.size,
+            width: Cell::new(f32::INFINITY),
+            height: Cell::new(f32::INFINITY),
+            was_dark: Cell::new(false),
+            moving: Moving::default(),
+            previewing: Previewing::default(),
+            used: None,
+            before_game: None,
+            example: Default::default(),
+            copied: None,
+            over: None,
+            typed: TextEdit::new(""),
+            chosen: 0,
+            start: Start::Player,
+            no_game: None,
+            closing: None,
+            art: Art::default(),
+            map_art: MapArt::default(),
+            song_art: SongArt::default(),
+            finding: Finding::default(),
+            searching: Searching::default(),
+            suggesting: Suggesting::default(),
+            checking: Checking::default(),
+            problems: BTreeMap::new(),
+            lent: Vec::new(),
+            clip: None,
+            run: None,
+            printed: Output::default(),
+            end: None,
+            live: None,
+            selects: HashMap::new(),
+            value: TextEdit::new(""),
+            line: TextEdit::new(""),
+            lines: Vec::new(),
+            line_at: 0,
+            led_to: None,
+            last_report: None,
+            wants_output: output.is_open,
+            kept: settings.clone(),
+            settings,
+            page: Page::General,
+            pages_before: Vec::new(),
+            pages_after: Vec::new(),
+            sought: TextEdit::new(""),
+            weights: [SelectState::new(); 2],
+            settings_file,
+            is_dressed: false,
+            was_moving: false,
+            waker: None,
+        }
+    }
+
+    /// Takes what a thread uses to say that there is something new.
+    pub fn set_up(&mut self, waker: Waker) {
+        self.waker = Some(waker);
+    }
+
+    /// What a thread is to call when it has something new.
+    pub fn waker(&self) -> Option<Waker> {
+        self.waker.clone()
+    }
+
+    /// Looks at what changes by itself: a game that runs, and a sound that plays.
+    pub fn poll(&mut self, _: f64, tx: &mut Tx) -> bool {
+        if !self.is_dressed {
+            self.is_dressed = true;
+            if self.settings.is_dark.is_some() {
+                self.dress(tx);
+            }
+            if [Use::Interface, Use::Code]
+                .iter()
+                .any(|it| it.letters(&self.settings).family.is_some())
+            {
+                self.use_fonts(tx);
+            }
+        }
+        self.follow_menus();
+        if let Some(path) = self.reveal.take() {
+            tx.scroll_into_view_in("list", path);
+        }
+        // The output has been drawn with the report in it by now. It is read from its start,
+        // however long it is.
+        let led = self.led_to.take();
+        if let Some((at, times)) = led {
+            tx.scroll_key_to(output::name(at), 4.0);
+            // How tall it is isn't known before it has been drawn, and there may not have been
+            // room for its start at the top until then.
+            if times > 0 {
+                self.led_to = Some((at, times - 1));
+                tx.wake_after(Duration::ZERO);
+            }
+        }
+        // First what the game says of itself, so that its last words aren't lost when it ends.
+        let has_told = self.follow_game(tx);
+        let has_heard = self.listen(tx)
+            | has_told
+            | self.follow_checking(tx)
+            | self.follow_searching(tx)
+            | self.follow_suggesting(tx);
+        self.follow_page(tx);
+        let has_lent = self.lend_again();
+        let is_moving = self.on_any(|app| {
+            let is_song = app.song().is_some_and(song::SongEditor::is_moving);
+            if is_song {
+                app.change_song(song::SongEditor::look);
+                tx.wake_after(Duration::from_millis(16));
+            }
+            is_song | app.sound().is_some_and(|it| it.heard().is_none() || it.is_playing())
+        });
+        if is_moving {
+            tx.wake_after(SOON);
+        }
+        // What has just come to rest is drawn once more, and so is a report that was led to: only
+        // then is it known how tall it is.
+        let is_drawn = self.go_on(tx) | self.example.1.poll(tx.clock());
+        led.is_some()
+            | is_drawn
+            | has_lent
+            | has_heard
+            | is_moving
+            | std::mem::replace(&mut self.was_moving, is_moving)
+    }
+
+    /// Ends what runs, and keeps the settings. The window is closing.
+    pub fn close(&mut self) {
+        self.run = None;
+        self.live = None;
+        self.put_all_aside();
+        self.keep_settings();
+    }
+
+    /// Writes the settings, if they aren't what is written already.
+    pub fn keep_settings(&mut self) {
+        let side = |pane: PaneState| Some(Side { is_open: pane.is_open(), size: pane.width() });
+        self.settings.sidebar = side(self.sidebar);
+        self.settings.panel = side(self.panel);
+        self.settings.output = Some(Side { is_open: self.wants_output, size: self.output });
+        if self.project.is_some() {
+            let tab = |(page, is_shown, shown): (u32, bool, &Shown)| OpenTab {
+                path: shown.path().to_owned(),
+                page,
+                is_shown,
+            };
+            let all = self.tabs.kept().filter(|it| !it.2.is_new());
+            self.settings.tabs = all.map(tab).collect();
+            self.settings.pages = self.tabs.pages().clone();
+        }
+        let Some(file) = self.settings_file.as_ref().filter(|_| self.settings != self.kept) else {
+            return;
+        };
+        match self.settings.write(file) {
+            Ok(()) => self.kept = self.settings.clone(),
+            Err(why) => self.problem = Some(format!("can't keep the settings: {why}")),
+        }
+    }
+
+    /// Opens a game, and the file it starts with.
+    pub fn open_project(&mut self, folder: &Path) {
+        match Project::open(folder) {
+            Ok(project) => {
+                self.put_all_aside();
+                self.run = None;
+                self.live = None;
+                self.end = None;
+                self.printed.clear();
+                self.is_output_open = false;
+                // The last game has its files open again, if they are still there.
+                let was = std::mem::take(&mut self.settings.tabs);
+                let is_last = self.settings.games.first() == Some(&project.folder);
+                self.settings.remember(&project.folder);
+                let pages = std::mem::take(&mut self.settings.pages);
+                self.tabs = if is_last { Tabs::beside(pages) } else { Tabs::default() };
+                self.folders.clear();
+                let files = project.files.clone();
+                self.project = Some(project);
+                for tab in was.iter().filter(|_| is_last) {
+                    let file = || files.iter().find(|file| file.path == tab.path);
+                    let read = || new_tab::open_own(&tab.path).or_else(|| self.read_file(file()?));
+                    let Some(shown) = read() else { continue };
+                    self.tabs.open_as_kept(tab.page, tab.is_shown, shown);
+                }
+                self.tabs.tidy();
+                if let Some(file) = files.first().filter(|_| self.tabs.all().is_empty())
+                    && let Some(shown) = self.read_file(file)
+                {
+                    self.tabs.open(shown);
+                }
+                self.turn_to_shown();
+                self.problem = None;
+                self.before_game = None;
+                self.problems.clear();
+                self.keep_settings();
+            }
+            Err(why) => self.problem = Some(why),
+        }
+    }
+
+    /// Whether the game runs.
+    pub fn is_running(&self) -> bool {
+        self.run.is_some()
+    }
+
+    /// Runs the game in a window of its own. One that runs already starts again.
+    pub fn play(&mut self) {
+        let Some(folder) = self.project.as_ref().map(|project| project.folder.clone()) else {
+            return;
+        };
+        self.problem = None;
+        let player = match self.player() {
+            Ok(player) => player,
+            Err(why) => return self.problem = Some(why),
+        };
+        // The one before ends first, so that there is never a second window.
+        self.run = None;
+        self.end = None;
+        self.printed.clear();
+        self.last_report = None;
+        let waker = self.waker.clone();
+        let wake = move || {
+            if let Some(waker) = &waker {
+                waker();
+            }
+        };
+        // Without it the game runs all the same, and can't be looked into.
+        let last = self.live.take();
+        self.live = Live::new(wake.clone()).ok().map(|live| live.after(last));
+        let address = self.live.as_ref().map(|live| (ADDRESS, live.address()));
+        match Run::start(&player, &folder, address.as_slice(), wake) {
+            Ok(run) => self.run = Some(run),
+            Err(why) => {
+                self.live = None;
+                self.problem = Some(why);
+            }
+        }
+    }
+
+    /// Reads what the game says of itself, and asks for what is seen of it.
+    fn follow_game(&mut self, tx: &mut Tx) -> bool {
+        let is_seen = self.is_in_sight(Panel::Game);
+        let Some(live) = &mut self.live else { return false };
+        let heard = live.listen();
+        live.look(is_seen);
+        if live.is_holding() {
+            tx.wake_after(live::HELD);
+        }
+        let Some(heard) = heard else { return false };
+        let printed = self.printed.len();
+        for message in heard {
+            match message {
+                ToEditor::Began(_) => self.turn_to_game(),
+                ToEditor::Reloaded(files, later) => {
+                    self.printed.note(NoteKind::Good, format!("Reloaded {}", files.join(", ")));
+                    for (file, line) in later {
+                        let words = format!("{file}:{line} only runs when the game starts");
+                        self.printed.note(NoteKind::Careful, words);
+                    }
+                    self.catch_up();
+                }
+                ToEditor::Refused(files) => {
+                    let files = files.join(", ");
+                    let words = format!("The game goes on with {files} as it was before");
+                    self.printed.note(NoteKind::Careful, words);
+                    self.catch_up();
+                }
+                ToEditor::Answered(Some(answer)) if !answer.is_empty() => {
+                    self.printed.note(NoteKind::Answer, answer);
+                }
+                ToEditor::NotSet(place, why) => {
+                    let name = place.path.join(".");
+                    self.problem = Some(format!("can't change `{name}`: {why}"));
+                }
+                _ => {}
+            }
+        }
+        // What somebody asked for is seen, also when they were at an older report.
+        if self.printed.len() > printed && !self.printed.ends_with_report() {
+            tx.scroll_to_bottom_instant(output::LINES);
+        }
+        true
+    }
+
+    /// Has the game run the line that is typed.
+    pub fn run_line(&mut self, tx: &mut Tx) {
+        let line = self.line.text.trim().to_owned();
+        let is_said = self.live.as_ref().is_some_and(|live| live.run(&line));
+        if line.is_empty() || !is_said {
+            return;
+        }
+        self.printed.note(NoteKind::Typed, line.clone());
+        if self.lines.last() != Some(&line) {
+            self.lines.push(line);
+        }
+        self.line_at = self.lines.len();
+        // It is the same field, so what is typed next goes into it as well.
+        self.line.clear();
+        // Whoever goes on has read the report before, and what is printed now is no part of it.
+        self.last_report = None;
+        self.led_to = None;
+        tx.scroll_to_bottom_instant(output::LINES);
+    }
+
+    /// Goes back to a line that was typed before, or forward again.
+    pub fn turn_line(&mut self, is_back: bool) {
+        let at = if is_back { self.line_at.checked_sub(1) } else { Some(self.line_at + 1) };
+        if let Some(at) = at.filter(|at| *at <= self.lines.len()) {
+            self.line_at = at;
+            self.line.replace_text(self.lines.get(at).map_or("", |line| line));
+        }
+    }
+
+    /// Writes what was changed in the running game into its program: some of it, or all.
+    pub fn keep(&mut self, places: Option<&[link::Place]>) {
+        let (Some(live), Some(project)) = (&mut self.live, &self.project) else { return };
+        match live.keep(&project.folder, places) {
+            Ok(()) => self.problem = None,
+            Err(why) => self.problem = Some(why),
+        }
+        self.forget_game();
+        self.catch_up();
+    }
+
+    /// Has the game be as its program says again.
+    pub fn put_back(&mut self) {
+        if let Some(live) = &mut self.live {
+            live.put_back();
+        }
+        self.forget_game();
+    }
+
+    /// A game that has ended is forgotten, unless something can still be kept of it.
+    fn forget_game(&mut self) {
+        if self.live.as_ref().is_some_and(|live| live.has_ended() && !live.has_unkept()) {
+            self.live = None;
+        }
+        if self.live.is_none() {
+            self.turn_from_game();
+        }
+    }
+
+    /// What runs games: this program, which Lumen is a part of, or another Lumen.
+    fn player(&self) -> Result<Player, String> {
+        if let Some(lumen) = &self.settings.lumen {
+            return Ok(Player { program: lumen.clone(), flag: None });
+        }
+        let program = std::env::current_exe().map_err(|why| format!("can't find Lumen: {why}"))?;
+        Ok(Player { program, flag: Some(PLAY) })
+    }
+
+    pub fn stop(&mut self) {
+        if let Some(run) = &mut self.run {
+            run.stop();
+        }
+    }
+
+    /// Reads what the game has printed, and whether it has ended.
+    fn listen(&mut self, tx: &mut Tx) -> bool {
+        let Some(run) = &mut self.run else { return false };
+        // Asked first, or what is printed in between is lost.
+        let is_silent = run.is_silent();
+        let lines = run.take_lines();
+        let end = is_silent.then(|| run.end());
+        let is_report = |said: &Said| said.is_error && place_in(&said.line.words).is_some();
+        let mut is_new = !lines.is_empty();
+        let has_place = lines.iter().any(is_report);
+        let is_hidden = self.panels().find(Panel::Output).is_none();
+        let opens = self.wants_output && self.printed.is_empty() && !is_hidden;
+        let report = self.printed.add(lines);
+        // Whoever has gone to another panel since is only called back for a report.
+        if is_new && (opens || has_place || report.is_some()) {
+            self.reveal(Panel::Output);
+        }
+        if let Some(at) = report {
+            self.last_report = Some((at, Instant::now()));
+        }
+        // What a game printed before it failed can be heard after the report, as the two are
+        // written to different pipes. It doesn't take anybody away from the report.
+        let lately = self.last_report.filter(|(_, since)| since.elapsed() < LATE);
+        if let Some((at, _)) = lately.filter(|_| is_new) {
+            self.led_to = Some((at, 2));
+            tx.wake_after(Duration::ZERO);
+        }
+        if let Some(end) = end {
+            match end {
+                Some(end) => {
+                    self.end = Some(end);
+                    self.run = None;
+                    if let Some(live) = &mut self.live {
+                        live.end();
+                    }
+                    self.forget_game();
+                    is_new = true;
+                }
+                None => tx.wake_after(SOON),
+            }
+        }
+        is_new
+    }
+
+    /// The report with that number, as it was printed.
+    pub fn report_text(&self, at: usize) -> Option<String> {
+        (0..self.printed.len())
+            .filter_map(|it| self.printed.get(it))
+            .find(|(number, _)| *number == at)
+            .map(|(_, it)| it.text())
+    }
+
+    /// Goes to a place that the game's report speaks of.
+    pub fn go_to(&mut self, place: &Place, tx: &mut Tx) {
+        let files = self.project.iter().flat_map(|project| &project.files);
+        let Some(file) = files.into_iter().find(|file| file.path == place.path).cloned() else {
+            self.problem = Some(format!("there is no `{}` in the game", place.path));
+            return;
+        };
+        let was_seen = self.tabs.shown().is_some_and(|shown| shown.path() == file.path);
+        self.open_file(&file);
+        let Some(shown) = self.tabs.shown_mut() else { return };
+        shown.line = Some(place.line - 1);
+        shown.is_source = true;
+        if !was_seen {
+            shown.forget_scroll();
+        }
+        if let Some(editor) = self.text_mut() {
+            let at = editor.line_start(place.line - 1);
+            editor.go_to(at..at);
+        }
+        self.follow_spot(tx);
+        self.write_when_shown(tx);
+    }
+
+    /// Copies an example of a page.
+    pub fn copy_example(&mut self, code: &str, tx: &mut Tx) {
+        tx.copy(code.to_owned());
+        code.clone_into(&mut self.example.0);
+        self.example.1.trigger_tx(CopyButton::DEFAULT_DURATION, tx);
+    }
+
+    /// The sound that is open.
+    pub fn sound(&self) -> Option<&Sound> {
+        match &self.opened()?.content {
+            Content::Sound(sound) => Some(sound),
+            _ => None,
+        }
+    }
+
+    /// The same, to play it.
+    pub fn sound_mut(&mut self) -> Option<&mut Sound> {
+        match &mut self.tabs.shown_mut()?.opened.content {
+            Content::Sound(sound) => Some(sound),
+            _ => None,
+        }
+    }
+
+    /// Shows something over the window, or nothing any more.
+    pub fn show_over(&mut self, over: Option<Over>, tx: &mut Tx) {
+        self.over = over;
+        self.typed = TextEdit::new("");
+        self.chosen = 0;
+        self.no_game = None;
+        self.explorer.new_in = None;
+        self.pages_before.clear();
+        self.pages_after.clear();
+        match over {
+            Some(
+                Over::Palette
+                | Over::NewGame
+                | Over::NewSprite
+                | Over::NewTiles
+                | Over::NewMap
+                | Over::NewSound
+                | Over::NewSong,
+            ) => tx.focus_when_shown("typed", false),
+            Some(Over::Settings) => {
+                tx.focus_when_shown(self.page.key(), false);
+            }
+            None => {}
+        }
+        if over == Some(Over::NewMap) {
+            self.begin_map();
+        }
+    }
+
+    /// Turns to a page of the settings.
+    pub fn turn_to(&mut self, page: Page) {
+        if page != self.page {
+            self.pages_before.push(std::mem::replace(&mut self.page, page));
+            self.pages_after.clear();
+        }
+    }
+
+    /// Goes back to the page of the settings before, or forward again.
+    pub fn turn(&mut self, is_back: bool) {
+        let (from, to) = if is_back {
+            (&mut self.pages_before, &mut self.pages_after)
+        } else {
+            (&mut self.pages_after, &mut self.pages_before)
+        };
+        if let Some(page) = from.pop() {
+            to.push(std::mem::replace(&mut self.page, page));
+        }
+    }
+
+    /// Changes how some letters are.
+    pub fn change_letters(&mut self, it: Use, change: impl Fn(&mut Letters), tx: &mut Tx) {
+        change(it.letters_mut(&mut self.settings));
+        self.use_fonts(tx);
+        self.keep_settings();
+    }
+
+    /// Gives the window the fonts that were chosen.
+    fn use_fonts(&self, tx: &mut Tx) {
+        let (interface, code) = fonts::families(&self.settings);
+        tx.set_font_families(interface, code);
+    }
+
+    /// The folder that a new game is made in.
+    pub fn games_folder(&self) -> PathBuf {
+        let beside = || Some(self.settings.games.first()?.parent()?.to_owned());
+        self.settings.games_folder.clone().or_else(beside).or_else(home).unwrap_or_default()
+    }
+
+    /// Looks whether a game can have the name that is typed.
+    pub fn check_name(&mut self) {
+        let is_typed = !self.typed.text.trim().is_empty();
+        self.no_game = why_not(&self.games_folder(), &self.typed.text).filter(|_| is_typed);
+    }
+
+    /// Makes the new game, and opens it.
+    pub fn make_game(&mut self, tx: &mut Tx) {
+        match new_game(&self.games_folder(), &self.typed.text, self.start) {
+            Ok(folder) => {
+                self.show_over(None, tx);
+                self.open_project(&folder);
+            }
+            Err(why) => self.no_game = Some(why),
+        }
+    }
+
+    /// The file that is seen, with what was read of it.
+    pub fn opened(&self) -> Option<&Opened> {
+        self.tabs.shown().map(|shown| &shown.opened)
+    }
+
+    /// Where the picture that is seen is looked at from.
+    pub fn camera(&self) -> Option<&Camera> {
+        self.tabs.shown()?.camera.as_ref()
+    }
+
+    pub fn camera_mut(&mut self) -> Option<&mut Camera> {
+        self.tabs.shown_mut()?.camera.as_mut()
+    }
+
+    /// Whether the Markdown that is seen is shown as it was written.
+    pub fn is_source(&self) -> bool {
+        self.tabs.shown().is_some_and(|shown| shown.is_source)
+    }
+
+    pub fn show_source(&mut self, is_source: bool) {
+        if let Some(shown) = self.tabs.shown_mut() {
+            shown.is_source = is_source;
+        }
+    }
+
+    /// Shows a file, in its tab if it has one.
+    pub fn open_file(&mut self, file: &File) {
+        if self.opened().is_some_and(|opened| opened.file == *file) {
+            if let Some(shown) = self.tabs.shown_mut() {
+                shown.line = None;
+            }
+            return;
+        }
+        if self.tabs.every().any(|it| it.path() == file.path) {
+            self.go_to_tab(&file.path);
+            self.problem = None;
+        } else if let Some(shown) = self.read_file(file) {
+            self.show_tab(shown);
+        }
+    }
+
+    /// Shows something in its tab, or in a new one.
+    pub fn show_tab(&mut self, shown: Shown) {
+        let path = shown.path().to_owned();
+        self.put_all_aside();
+        // Another page can have a new tab as well, and this one is asked for here.
+        let is_there = self.tabs.all().iter().any(|it| it.path() == path) || !shown.is_new();
+        if !is_there || !self.tabs.go_to(&path) {
+            let has_bar = shown.is_changed();
+            self.tabs.open(shown);
+            if has_bar {
+                self.tabs.keep(&path);
+            }
+        }
+        self.hold_hidden();
+        self.problem = None;
+        self.turn_to_shown();
+    }
+
+    /// Shows a file that is open.
+    pub fn go_to_tab(&mut self, path: &str) {
+        if self.tabs.shown().is_some_and(|shown| shown.path() != path) {
+            self.change_tabs(|tabs| _ = tabs.go_to(path));
+        }
+    }
+
+    /// Shows a file of the game by its path. Nothing makes way for it any more.
+    pub fn open_and_keep(&mut self, path: &str) {
+        let files = self.project.iter().flat_map(|it| &it.files);
+        if let Some(file) = files.into_iter().find(|it| it.path == path).cloned() {
+            self.open_file(&file);
+            self.tabs.keep(path);
+        }
+    }
+
+    /// Lists what can be done.
+    pub fn find_command(&mut self, tx: &mut Tx) {
+        self.show_over(Some(Over::Palette), tx);
+        self.typed = TextEdit::new(">");
+    }
+
+    /// Makes the letters of code larger or smaller by so much, or as large as at first.
+    pub fn change_size(&mut self, by: i32, tx: &mut Tx) {
+        let now = Use::Code.style(&self.settings).size;
+        let change = |it: &mut Letters| {
+            it.size = (by != 0).then(|| (now + by as f32).clamp(SIZES[0], SIZES[1]));
+        };
+        self.change_letters(Use::Code, change, tx);
+    }
+
+    /// Goes to the next file that is open, or the one before.
+    pub fn step(&mut self, is_forward: bool) {
+        self.change_tabs(|tabs| tabs.step(is_forward));
+    }
+
+    pub fn close_file(&mut self, path: &str) {
+        self.close_files(vec![path.to_owned()]);
+    }
+
+    /// Closes files, whatever is in them.
+    pub fn close_now(&mut self, paths: &[String]) {
+        self.change_tabs(|tabs| paths.iter().for_each(|it| tabs.close(it)));
+    }
+
+    /// Closes the file that is seen.
+    pub fn close_shown(&mut self) {
+        if let Some(path) = self.tabs.shown().map(|shown| shown.path().to_owned()) {
+            self.close_file(&path);
+        }
+    }
+
+    pub fn close_others(&mut self, path: &str) {
+        self.close_all_but(Some(path));
+    }
+
+    /// Closes those that are to the right of a file.
+    pub fn close_after(&mut self, path: &str) {
+        let after = self.tabs.all().iter().skip_while(|shown| shown.path() != path).skip(1);
+        let after: Vec<String> = after.map(|shown| shown.path().to_owned()).collect();
+        self.close_files(after);
+    }
+
+    pub fn close_all(&mut self) {
+        self.close_all_but(None);
+    }
+
+    fn close_all_but(&mut self, path: Option<&str>) {
+        let all = self.tabs.all().iter().map(|shown| shown.path().to_owned());
+        let others: Vec<String> = all.filter(|it| Some(&**it) != path).collect();
+        self.close_files(others);
+    }
+
+    /// Opens the file again that was closed last, if it is still there.
+    pub fn open_closed(&mut self) {
+        while let Some((path, at)) = self.tabs.take_closed() {
+            let is_open = self.tabs.every().any(|shown| shown.path() == path);
+            if let Some(shown) = new_tab::open_own(&path).filter(|_| !is_open) {
+                return self.change_tabs(|tabs| tabs.open_again(shown, at));
+            }
+            let Some(project) = self.project.as_ref().filter(|_| !is_open) else { continue };
+            if let Some(file) = project.files.iter().find(|file| file.path == path) {
+                let Some(shown) = self.read_file(file) else { return };
+                return self.change_tabs(|tabs| tabs.open_again(shown, at));
+            }
+        }
+    }
+
+    /// Changes which files are open or which one is seen.
+    pub fn change_tabs(&mut self, change: impl FnOnce(&mut Tabs)) {
+        let path = |tabs: &Tabs| tabs.shown().map(|shown| shown.path().to_owned());
+        let before = path(&self.tabs);
+        // What isn't saved is safe, and nothing plays behind another page.
+        self.put_all_aside();
+        change(&mut self.tabs);
+        self.hold_hidden();
+        if path(&self.tabs) != before {
+            self.problem = None;
+            self.turn_to_shown();
+        }
+    }
+
+    /// Gets the rest of the window ready for the file that is seen now.
+    pub fn turn_to_shown(&mut self) {
+        let file = self.opened().map(|opened| opened.file.clone());
+        self.copied = None;
+        if let Some(file) = file.as_ref().filter(|it| !new_tab::is_own(&it.path)) {
+            self.folders.extend(folders_of(&file.path).map(str::to_owned));
+            self.reveal = Some(file.path.clone());
+        }
+        self.pictures.turn_to(self.project.clone());
+        // What was found is of another text.
+        self.finding.within = None;
+        self.finding.line = None;
+        self.check_soon();
+        self.lend_pictures();
+    }
+
+    /// Opens a folder of the tree, or closes it.
+    pub fn toggle_folder(&mut self, path: &str) {
+        if !self.folders.remove(path) {
+            self.folders.insert(path.to_owned());
+        }
+    }
+
+    /// Goes where a link of the open page leads.
+    pub fn follow(&mut self, link: &str, tx: &mut Tx) {
+        if link.contains("://") || link.starts_with("mailto:") {
+            if let Err(why) = tx.open_url(link) {
+                self.problem = Some(format!("can't open `{link}`: {why}"));
+            }
+            return;
+        }
+        if self.follow_doc(link, tx) {
+            return;
+        }
+        let from = self.project.as_ref().zip(self.opened());
+        match from.and_then(|(project, opened)| project.linked(&opened.file, link)).cloned() {
+            Some(file) => self.open_file(&file),
+            None => self.problem = Some(format!("there is no file at `{link}`")),
+        }
+    }
+
+    /// Reads the folder again, and the file that is open.
+    pub fn read_again(&mut self) {
+        self.read_folder(true);
+    }
+
+    /// Reads what somebody has changed in another app, when they come back from it.
+    pub fn catch_up(&mut self) {
+        self.read_folder(false);
+    }
+
+    fn read_folder(&mut self, is_all: bool) {
+        let Some(old) = &self.project else { return };
+        let project = match Project::open(&old.folder) {
+            Ok(project) => project,
+            Err(why) => return self.problem = Some(why),
+        };
+        let is_same = !is_all && project.files == old.files;
+        if is_same && project.folders == old.folders {
+            return;
+        }
+        let now = |path: &str| {
+            let file = || project.files.iter().find(|file| file.path == path).cloned();
+            new_tab::own_file(path).or_else(file)
+        };
+        self.tabs.read_again(is_all, now, |file| files::open(&project, file));
+        self.project = Some(project);
+        self.used = None;
+        self.turn_to_shown();
+        self.problem = None;
+    }
+
+    /// Asks for a folder to open.
+    pub fn ask_for_project(&mut self, tx: &mut Tx) {
+        self.ask_for_folder("Open a game", tx, |app, folder| app.open_project(&folder));
+    }
+
+    /// Asks for the folder that new games are made in.
+    pub fn ask_for_games_folder(&mut self, tx: &mut Tx) {
+        self.ask_for_folder("Choose a folder for your games", tx, |app, folder| {
+            app.settings.games_folder = Some(folder);
+            app.check_name();
+            app.keep_settings();
+        });
+    }
+
+    fn ask_for_folder(&mut self, title: &str, tx: &mut Tx, act: fn(&mut App, PathBuf)) {
+        let options = FileDialogOptions {
+            title: title.to_owned(),
+            directory: Some(self.games_folder()),
+            ..FileDialogOptions::default()
+        };
+        tx.open_folder(options, move |app: &mut App, answer, _| match answer {
+            Ok(Some(folder)) => act(app, folder),
+            Ok(None) => {}
+            Err(why) => app.problem = Some(format!("can't ask for a folder: {why}")),
+        });
+    }
+
+    /// Asks where Lumen is.
+    pub fn ask_for_lumen(&mut self, tx: &mut Tx) {
+        let options = FileDialogOptions {
+            title: "Choose Lumen".to_owned(),
+            directory: self.settings.lumen.as_ref().and_then(|it| it.parent()).map(PathBuf::from),
+            ..FileDialogOptions::default()
+        };
+        tx.open_file(options, |app: &mut App, answer, _| match answer {
+            Ok(Some(lumen)) => app.choose_lumen(Some(lumen)),
+            Ok(None) => {}
+            Err(why) => app.problem = Some(format!("can't ask for a file: {why}")),
+        });
+    }
+
+    /// Takes another Lumen to run games with, or the one that is a part of this program again.
+    pub fn choose_lumen(&mut self, lumen: Option<PathBuf>) {
+        self.settings.lumen = lumen;
+        self.keep_settings();
+    }
+
+    /// Opens a file of the game in the app that the system has for it.
+    pub fn open_file_outside(&mut self, path: &str, tx: &mut Tx) {
+        if let Some(path) = self.project.as_ref().map(|project| project.folder.join(path)) {
+            self.open_outside(&path, tx);
+        }
+    }
+
+    /// Opens a file or folder as the system does.
+    pub fn open_outside(&mut self, path: &Path, tx: &mut Tx) {
+        if let Err(why) = tx.open_path(path) {
+            self.problem = Some(format!("can't open `{}`: {why}", path.display()));
+        }
+    }
+
+    /// Dark, or light, or what the system is.
+    pub fn change_theme(&mut self, is_dark: Option<bool>, tx: &mut Tx) {
+        self.settings.is_dark = is_dark;
+        self.dress(tx);
+        self.keep_settings();
+    }
+
+    /// Gives what the system draws of the window the same theme.
+    fn dress(&self, tx: &mut Tx) {
+        tx.set_color_scheme(match self.settings.is_dark {
+            Some(true) => ColorScheme::Dark,
+            Some(false) => ColorScheme::Light,
+            None => ColorScheme::System,
+        });
+    }
+
+    /// The keys that work everywhere.
+    pub fn on_key(&mut self, key: &KeyEvent, tx: &mut Tx) -> bool {
+        let command = Command::of(key, self, tx);
+        if self.closing.is_some() {
+            return false;
+        }
+        if self.over.is_some() {
+            // The key that opened the palette closes it too, and the one that closes a file.
+            let finds = matches!(command, Some(Command::Find | Command::Commands));
+            let is_done =
+                finds && self.over == Some(Over::Palette) || command == Some(Command::CloseFile);
+            if is_done {
+                self.show_over(None, tx);
+            }
+            return is_done;
+        }
+        if let Some(command) = command {
+            // With no file left to close, a Mac closes the window.
+            if command == Command::CloseFile && !command.can(self) {
+                return false;
+            }
+            command.run(self, tx);
+            return true;
+        }
+        // The tabs by their numbers, and the last one with a 9, as in a browser.
+        if let Key::Command(it @ '1'..='9') = key.key
+            && !key.mods.shift
+            && !key.mods.alt
+        {
+            let all = self.tabs.all();
+            let at =
+                if it == '9' { all.len().checked_sub(1) } else { Some(it as usize - '1' as usize) };
+            if let Some(path) = at.and_then(|at| all.get(at)).map(|it| it.path().to_owned()) {
+                self.go_to_tab(&path);
+            }
+            return true;
+        }
+        if let Some(sound) = self.sound_mut() {
+            let step = match &key.key {
+                Key::Text(it) if it == " " => {
+                    sound.play_or_pause();
+                    return true;
+                }
+                Key::Left => -0.05,
+                Key::Right => 0.05,
+                _ => return false,
+            };
+            sound.go_to(sound.place() / sound.length().max(f64::MIN_POSITIVE) + step);
+            return true;
+        }
+        if self.reading().is_some() && view::docs::on_key(self, key, tx) {
+            return true;
+        }
+        if self.text().is_some() && text_act::on_key(self, key, tx) {
+            return true;
+        }
+        if self.sprite().is_some() && act::on_key(self, key, tx) {
+            return true;
+        }
+        if self.song().is_some() && song_act::on_key(self, key, tx) {
+            return true;
+        }
+        if self.map().is_some() && map_act::on_key(self, key, tx) {
+            return true;
+        }
+        if self.tiles().is_some() && map_act::on_tiles_key(self, key, tx) {
+            return true;
+        }
+        self.camera_mut().is_some_and(|camera| preview::on_key(camera, key))
+    }
+
+    /// Shows the first file whose path ends so, for a picture of the window.
+    /// The page of a sheet, with its first tile that has a shape of its own or that moves.
+    fn show_marks(&mut self, mark: crate::tiles::Mark) {
+        self.show(".tiles");
+        self.change_tiles(|editor, tools, _| {
+            let set = editor.document.set();
+            editor.chosen = match mark {
+                crate::tiles::Mark::Moving => set.moving.keys().next().copied(),
+                crate::tiles::Mark::Depth => set.depth.keys().next().copied(),
+                _ => set.shapes.keys().next().copied(),
+            };
+            tools.shape = editor.chosen.and_then(|it| set.shape(it)).unwrap_or_default();
+            tools.mark = mark;
+        });
+    }
+
+    /// The picture of a sheet, at a tile that moves.
+    fn show_sheet(&mut self) {
+        self.show_marks(crate::tiles::Mark::Moving);
+        self.draw_tiles();
+        self.art.tools.again.tiles_across = true;
+        self.art.tools.again.tiles_down = true;
+        if let Some((_, _, camera)) = self.at_work() {
+            camera.zoom_to(12.0, None);
+        }
+    }
+
+    fn show(&mut self, end: &str) {
+        let files = self.project.iter().flat_map(|project| &project.files);
+        if let Some(file) = files.into_iter().find(|file| file.path.ends_with(end)).cloned() {
+            self.open_file(&file);
+        }
+    }
+}
+
+impl App {
+    /// Opens a file beside the page that has the keys, for a picture of the window.
+    fn show_beside(&mut self, end: &str, edge: Edge) {
+        let files = self.project.iter().flat_map(|project| &project.files);
+        let path = files.into_iter().find(|it| it.path.ends_with(end)).map(|it| it.path.clone());
+        if let Some(path) = path {
+            self.put_at(&path, To::Own { pane: self.tabs.here(), edge });
+        }
+    }
+
+    /// Looks for something in all files, for a picture of the window.
+    fn search_for(&mut self, words: &str, with: Option<&str>) {
+        self.show("player.gs");
+        self.searching.is_open = true;
+        self.searching.is_replacing = with.is_some();
+        self.searching.words = TextEdit::new(words);
+        self.searching.with = TextEdit::new(with.unwrap_or_default());
+        self.search_typed();
+        self.search_here();
+        self.reveal(Panel::Search);
+    }
+
+    /// Has a game say what it has, for a picture of the window.
+    fn sample_game(&mut self) {
+        self.live = live::sample();
+        self.turn_to_game();
+        self.printed.add([Said::read("Loaded the world", false)]);
+    }
+
+    #[cfg(test)]
+    pub fn sample(&mut self) {
+        self.sample_sprite(0);
+    }
+
+    /// Shows a sprite that is in no game, for a picture of the window.
+    fn sample_sprite(&mut self, frame: usize) {
+        let file = File {
+            path: "resources/slime.sprite".to_owned(),
+            kind: Kind::Picture,
+            size: 4_213,
+            changed: None,
+        };
+        let mut editor = Editor::of_file(art::sample());
+        editor.document.go_to_frame(frame);
+        editor.refresh(&self.art);
+        editor.hover = Some([22.5, 9.5]);
+        let content = Content::Sprite(Box::new(editor));
+        self.tabs.open(Shown::new(Opened { file, content }));
+        self.tabs.keep("resources/slime.sprite");
+        self.turn_to_shown();
+    }
+
+    /// Shows a song that is in no game while it plays, for a picture of the window.
+    fn sample_song(&mut self, song: lumen::synth::Song, seconds: f32) {
+        let is_sound = song.tracks.len() == 1;
+        let name = if is_sound { "power-up.sound" } else { "meadow.song" };
+        let path = format!("resources/{name}");
+        let file = File { path: path.clone(), kind: Kind::Sound, size: 9_310, changed: None };
+        let mut editor = song::SongEditor::new(song, is_sound);
+        editor.stand_at(seconds);
+        let content = Content::Song(Box::new(editor));
+        self.tabs.open(Shown::new(Opened { file, content }));
+        self.tabs.keep(&path);
+        self.turn_to_shown();
+    }
+
+    /// Shows a program that is in no game, for a picture of the window. It has a mistake in it.
+    fn sample_text(&mut self, change: impl FnOnce(&mut TextEditor)) {
+        const PATH: &str = "player.gs";
+        let text = include_str!("sample.gs");
+        let file = File {
+            path: PATH.to_owned(),
+            kind: Kind::Code,
+            size: text.len() as u64,
+            changed: None,
+        };
+        let mut editor = TextEditor::new(text, PATH);
+        let texts = [(PATH.to_owned(), text.to_owned())].into();
+        let folder = std::path::Path::new("");
+        let mut found = studio_core::code::check(folder, &[], &texts, lumen::modules::describe);
+        editor.set_problems(text, found.remove(PATH).unwrap_or_default());
+        let at = editor.text().find("let step").unwrap_or_default();
+        editor.go_to(at + 4..at + 4);
+        change(&mut editor);
+        self.tabs.open(Shown::new(Opened { file, content: Content::Text(Box::new(editor)) }));
+        self.tabs.keep(PATH);
+        self.turn_to_shown();
+    }
+
+    /// Has somebody type the name of a new file, for a picture of the window.
+    fn sample_naming(&mut self, name: &str) {
+        self.explorer.naming = Some(Naming::New { folder: String::new(), is_folder: false });
+        self.explorer.typed = TextEdit::new(name);
+        self.check_naming();
+    }
+
+    /// Shows the menu of a text, for a picture of the window.
+    fn sample_text_menu(&mut self) {
+        let point = PointerPress { x: 470.0, y: 330.0 };
+        let item = |id: &str, name: &str, keys: &str| {
+            let item = PopupItem::new(id, name);
+            keys.parse().map_or(item.clone(), |keys| item.key_equivalent(keys))
+        };
+        let own = PopupMenu::new()
+            .item(item("cut", "Cut", "mod+x"))
+            .item(item("copy", "Copy", "mod+c"))
+            .item(item("paste", "Paste", "mod+v"));
+        self.field_menu = Some((point, menus::with_own(self, &own)));
+    }
+
+    /// Shows a page of the documentation beside a program, for a picture of the window.
+    fn sample_doc(&mut self, path: &str) {
+        self.show("main.gs");
+        if let Some(shown) = docs::open(path) {
+            self.show_tab(shown);
+        }
+    }
+
+    /// Writes something over a line of the example, and suggests what could follow.
+    fn sample_suggesting(&mut self, line: &str, words: &str, ask: Ask) {
+        self.sample_text(|it| {
+            let at = it.text().find(line).unwrap_or_default();
+            let from = it.text()[..at].rfind('\n').map_or(0, |it| it + 1);
+            let to = from + it.text()[from..].lines().next().map_or(0, str::len);
+            let change = Change { range: from..to, text: words.to_owned() };
+            it.write(&[change], from + words.len());
+            it.edit.focused = true;
+        });
+        self.suggest_now(ask);
+    }
+
+    /// Has a game print something, for a picture of the window. A `^` begins a colour.
+    fn print(&mut self, lines: &[&str], report: &str) {
+        self.printed.add(lines.iter().map(|line| Said::read(line, false)));
+        let report = report.replace('^', "\u{1b}[");
+        self.printed.add(report.lines().map(|line| Said::read(line, true)));
+        self.reveal(Panel::Output);
+        self.output = 430.0;
+    }
+}
+
+/// What this program is told when it is to be Lumen, and run a game.
+pub const PLAY: &str = "--play";
+
+/// A name, and what is done to show it.
+type Scene = (&'static str, fn(&mut App));
+
+/// What `--scene` can show, for pictures of the window.
+pub const SCENES: &[Scene] = &[
+    ("code", |app| app.show(".gs")),
+    ("text", |app| app.sample_text(|_| {})),
+    ("sound", |app| app.sample_song(song::make::make(song::make::Sort::PowerUp, 4), 0.42)),
+    ("sound-laser", |app| {
+        app.sample_song(song::make::make(song::make::Sort::Laser, 5), 0.1);
+    }),
+    ("song", |app| {
+        app.sample_song(song::demo::meadow(), 11.2);
+        app.change_song(|it| it.choose_track(3));
+    }),
+    ("song-drums", |app| app.sample_song(song::demo::meadow(), 3.3)),
+    ("new-sound", |app| app.over = Some(Over::NewSound)),
+    ("new-song", |app| app.over = Some(Over::NewSong)),
+    ("sound-envelope", |app| {
+        app.sample_song(song::make::make(song::make::Sort::Coin, 3), 0.12);
+        app.song_art.part = song::Part::Section(2);
+    }),
+    ("sound-echo", |app| {
+        app.sample_song(song::make::make(song::make::Sort::PowerUp, 4), 0.42);
+        app.song_art.part = song::Part::Effect(lumen::synth::Kind::Echo);
+    }),
+    ("sound-reverb", |app| {
+        app.sample_song(song::make::make(song::make::Sort::Explosion, 4), 0.3);
+        app.song_art.part = song::Part::Effect(lumen::synth::Kind::Reverb);
+        app.change_song(|it| {
+            if !it.is_on(song::Part::Effect(lumen::synth::Kind::Reverb)) {
+                it.switch(song::Part::Effect(lumen::synth::Kind::Reverb));
+            }
+        });
+    }),
+    ("song-instrument", |app| {
+        app.sample_song(song::demo::meadow(), 11.2);
+        app.song_art.lower = song::Lower::Instrument;
+        app.song_art.part = song::Part::Section(3);
+        app.change_song(|it| {
+            it.choose_track(1);
+        });
+    }),
+    ("new-tab", |app| {
+        app.sample_text(|_| {});
+        if let Some(shown) = new_tab::open_own(new_tab::PLACE) {
+            app.show_tab(shown);
+        }
+    }),
+    ("new-tab-found", |app| {
+        app.sample_text(|_| {});
+        if let Some(shown) = new_tab::open_own(new_tab::PLACE) {
+            app.show_tab(shown);
+        }
+        app.new_tab.typed = TextEdit::new("tile");
+    }),
+    ("files-menu", |app| {
+        app.sample_text(|_| {});
+        let first = app.project.as_ref().and_then(|it| it.files.last()).map(|it| it.path.clone());
+        let spot = explorer::Spot::file(&first.unwrap_or_default());
+        app.explorer.menu = Some((spot, PointerPress { x: 90.0, y: 150.0 }));
+    }),
+    ("files-new", |app| {
+        app.sample_text(|_| {});
+        app.sample_naming("enemies/slime");
+    }),
+    ("files-taken", |app| {
+        app.sample_text(|_| {});
+        app.sample_naming("main");
+    }),
+    ("text-menu", |app| {
+        app.sample_text(|_| {});
+        app.sample_text_menu();
+    }),
+    ("panels", |app| {
+        app.sample_text(|_| {});
+        let files = Spot::Own { dock: Dock::Right, at: 1 };
+        app.settings.panels.put(Panel::Files, files);
+        app.reveal(Panel::Problems);
+    }),
+    ("preview-program", |app| {
+        app.sample_text(|_| {});
+        if let Some(editor) = app.text_mut() {
+            let at = editor.text().find("characters.png").unwrap_or(0);
+            editor.set_carets(&[[at, at]]);
+        }
+    }),
+    ("panels-menu", |app| {
+        app.sample_text(|_| {});
+        app.moving.menu = Some((Panel::Outline, PointerPress { x: 960.0, y: 60.0 }));
+    }),
+    ("panels-tight", |app| {
+        app.show("player.gs");
+        app.sample_game();
+        app.panel.set_width(200.0);
+        let outline = Spot::Own { dock: Dock::Bottom, at: 1 };
+        app.settings.panels.put(Panel::Files, outline);
+        app.set_open(Dock::Bottom, true);
+    }),
+    ("panels-moving", |app| {
+        app.sample_text(|_| {});
+        app.moving.held = Some(Panel::Files);
+        app.moving.spot = Some(Spot::Own { dock: Dock::Right, at: 1 });
+    }),
+    ("text-problem", |app| app.sample_text(|it| it.open_problem(0))),
+    ("text-find", |app| {
+        app.sample_text(|_| {});
+        let finding = &mut app.finding;
+        (finding.is_open, finding.is_replacing) = (true, true);
+        finding.words = TextEdit::new("speed");
+        finding.with = TextEdit::new("pace");
+        finding.search.words = "speed".to_owned();
+    }),
+    ("text-line", |app| {
+        app.sample_text(|it| {
+            it.set_carets(&[[260, 260], [283, 283]]);
+        });
+        app.finding.line = Some(TextEdit::new("13"));
+        app.settings.code.wraps = true;
+    }),
+    ("text-folded", |app| {
+        app.sample_text(|it| {
+            let at = it.text().find("walk(village, dx").unwrap_or_default();
+            let line = it.known().line_of(at);
+            it.turn_fold(line);
+        });
+    }),
+    ("text-names", |app| app.sample_suggesting("let step = ", "    this.wa", Ask::Names)),
+    ("text-module", |app| app.sample_suggesting("let step = ", "    canvas.", Ask::Names)),
+    ("text-import", |app| {
+        app.sample_suggesting("let step = ", "    let town = new Ma", Ask::Names);
+    }),
+    ("text-call", |app| {
+        app.sample_suggesting("let step = ", "    this.walk(village, 1, ", Ask::Call);
+    }),
+    ("text-card", |app| {
+        app.sample_text(|it| {
+            let at = it.text().find("walk(village, step").unwrap_or_default() + 2;
+            it.set_carets(&[[at, at]]);
+        });
+        app.suggest_now(Ask::Name);
+        app.sample_held();
+    }),
+    ("text-outline", |app| {
+        app.sample_text(|_| {});
+        app.over = Some(Over::Palette);
+        app.typed = TextEdit::new("@");
+        app.chosen = 2;
+    }),
+    ("docs", |app| app.sample_doc("docs:")),
+    ("docs-module", |app| app.sample_doc("docs:lumen/reference/modules/canvas.md")),
+    ("docs-part", |app| app.sample_doc("docs:lumen/reference/modules/canvas.md#5")),
+    ("docs-class", |app| app.sample_doc("docs:lumen/reference/classes/sprite.md")),
+    ("docs-guide", |app| app.sample_doc("docs:lumen/guides/first-game.md")),
+    ("docs-tour", |app| app.sample_doc("docs:ghost/tour.md")),
+    ("docs-search", |app| {
+        app.sample_text(|_| {});
+        app.over = Some(Over::Palette);
+        app.typed = TextEdit::new("?rot");
+    }),
+    ("docs-card", |app| {
+        app.sample_text(|it| {
+            let at = it.text().find("isDown").unwrap_or_default() + 2;
+            it.set_carets(&[[at, at]]);
+        });
+        app.suggest_now(Ask::Name);
+    }),
+    ("picture", |app| app.show(".png")),
+    ("colors", |app| {
+        app.show(".png");
+        app.reveal(Panel::Colors);
+    }),
+    ("sprite", |app| app.sample_sprite(0)),
+    ("sprite-move", |app| {
+        app.sample_sprite(2);
+        app.art.take(Tool::Move);
+        app.change_sprite(|editor, art| {
+            art.onion = Some([1, 1]);
+            editor.document.go_to_layer(1);
+            let area = Area::new(7, 5, 18, 20);
+            editor
+                .document
+                .choose(Some(Mask::from_fn(area, |at| editor.document.color_at(at, false)[3] > 0)));
+        });
+    }),
+    ("sprite-adjust", |app| {
+        app.sample_sprite(0);
+        app.change_sprite(|editor, art| {
+            let adjust = Adjust { hue: 120.0, saturation: 0.1, ..Adjust::default() };
+            art.asking = Some(Asking::Adjust(adjust));
+            act::try_out(editor, art);
+        });
+    }),
+    ("sprite-size", |app| {
+        app.sample_sprite(0);
+        app.art.asking = Some(Asking::Size([48, 48], [1, 2]));
+    }),
+    ("sprite-brush", |app| {
+        app.sample_sprite(0);
+        app.art.tools.brush.size = 7;
+        app.art.popup = Some(Popup::Brush);
+    }),
+    ("sprite-found", |app| {
+        app.sample_sprite(0);
+        app.change_sprite(|editor, _| {
+            editor.document.set_unsaved();
+            editor.upkeep.bar = Some(Bar::Found);
+        });
+    }),
+    ("sprite-close", |app| {
+        app.sample_sprite(0);
+        app.change_sprite(|editor, _| editor.document.set_unsaved());
+        app.close_shown();
+    }),
+    ("map", |app| app.show(".map")),
+    ("map-draw", |app| {
+        app.show(".map");
+        app.map_art.shows_solid = true;
+        app.change_map(|it| {
+            let cells = [0, 1, 50, 51].map(|it| map::Cell::new(it + 1)).to_vec();
+            it.tools.tools.stamp = Stamp { w: 2, h: 2, cells };
+            it.camera.zoom_to(2.0, None);
+            it.editor.hover = Some([400.0, 400.0]);
+        });
+    }),
+    ("map-objects", |app| {
+        app.show(".map");
+        app.map_art.tools.tool = MapTool::Object;
+        app.change_map(|it| {
+            let map = it.editor.map();
+            let at = map.layers.iter().position(|it| !it.has_tiles()).unwrap_or_default();
+            it.editor.document.go_to_layer(at);
+            it.editor.document.choose_object(Some(0));
+            it.camera.zoom_to(2.0, None);
+        });
+    }),
+    ("map-new", |app| {
+        app.begin_map();
+        app.over = Some(Over::NewMap);
+    }),
+    ("tiles", |app| app.show(".tiles")),
+    ("sheet", |app| app.show_sheet()),
+    ("new-tiles", |app| {
+        app.over = Some(Over::NewTiles);
+        app.typed = TextEdit::new("town");
+    }),
+    ("tiles-shape", |app| app.show_marks(crate::tiles::Mark::Solid)),
+    ("tiles-flags", |app| app.show_marks(crate::tiles::Mark::Flags)),
+    ("tiles-terrains", |app| app.show_marks(crate::tiles::Mark::Terrain)),
+    ("tiles-made", |app| {
+        app.show_marks(crate::tiles::Mark::Terrain);
+        app.make_auto_tiles();
+    }),
+    ("tiles-depth", |app| app.show_marks(crate::tiles::Mark::Depth)),
+    ("tiles-moving", |app| app.show_marks(crate::tiles::Mark::Moving)),
+    ("sprite-animation", |app| {
+        app.sample_sprite(3);
+        app.art.timeline = 260.0;
+        app.change_sprite(|editor, art| art.ask_animation(editor.sprite(), 1));
+    }),
+    ("new-sprite", |app| {
+        app.over = Some(Over::NewSprite);
+        app.typed = TextEdit::new("slime");
+    }),
+    ("tabs", |app| {
+        for end in ["main.gs", "player.gs", "README.md", "chime.wav"] {
+            app.show(end);
+            app.tabs.keep(end);
+        }
+        app.show("player.gs");
+    }),
+    ("split-docs", |app| {
+        app.show("player.gs");
+        app.show_beside("README.md", Edge::Right);
+    }),
+    ("split-map", |app| {
+        app.show("player.gs");
+        app.show_beside(".map", Edge::Right);
+        app.show_beside("hero.sprite", Edge::Bottom);
+    }),
+    ("split-code", |app| {
+        app.show("main.gs");
+        app.show_beside("player.gs", Edge::Bottom);
+    }),
+    ("split-moving", |app| {
+        app.show("player.gs");
+        app.show_beside("README.md", Edge::Right);
+        app.moving.page = Some(To::Own { pane: app.tabs.here(), edge: Edge::Bottom });
+    }),
+    ("split-tab-moving", |app| {
+        app.show("main.gs");
+        app.show_beside("README.md", Edge::Right);
+        app.moving.page = Some(To::Tab { pane: app.tabs.here(), at: 0 });
+    }),
+    ("split-new", |app| {
+        app.show("player.gs");
+        let shown = new_tab::open_own(new_tab::PLACE);
+        let to = To::Own { pane: app.tabs.here(), edge: Edge::Right };
+        app.change_tabs(|tabs| shown.into_iter().for_each(|it| tabs.open_at(it, to)));
+    }),
+    ("search", |app| app.search_for("player", None)),
+    ("search-replace", |app| app.search_for("sheet", Some("picture"))),
+    ("search-done", |app| {
+        app.search_for("picture", Some("sheet"));
+        app.searching.done =
+            Some(crate::searching::Done { count: 12, files: crate::searching::sample() });
+    }),
+    ("many-tabs", |app| {
+        let files = app.project.iter().flat_map(|project| &project.files);
+        for file in files.cloned().collect::<Vec<_>>() {
+            app.open_file(&file);
+            app.tabs.keep(&file.path);
+        }
+        app.show("characters.png");
+    }),
+    ("closer", |app| {
+        app.show(".png");
+        if let Some(camera) = app.camera_mut() {
+            camera.zoom_to(12.0, None);
+            camera.move_by([300.0, 800.0]);
+        }
+    }),
+    ("page", |app| app.show(".md")),
+    ("source", |app| {
+        app.show(".md");
+        app.show_source(true);
+    }),
+    ("shader", |app| app.show(".wgsl")),
+    ("data", |app| app.show(".json")),
+    ("kinds", |app| {
+        app.settings.is_by_type = true;
+        app.show(".png");
+    }),
+    ("order", |app| app.is_order_open = true),
+    ("sound", |app| app.show(".wav")),
+    ("menu", |app| app.is_menu_open = true),
+    ("welcome", |app| {
+        app.project = None;
+        app.tabs = Tabs::default();
+    }),
+    ("palette", |app| app.over = Some(Over::Palette)),
+    ("finding", |app| {
+        app.over = Some(Over::Palette);
+        app.typed = TextEdit::new("pl");
+        app.chosen = 1;
+    }),
+    ("new", |app| {
+        app.over = Some(Over::NewGame);
+        app.typed = TextEdit::new("Lamp and Moth");
+    }),
+    ("settings", |app| {
+        app.over = Some(Over::Settings);
+    }),
+    ("appearance", |app| {
+        app.over = Some(Over::Settings);
+        app.page = Page::Appearance;
+    }),
+    ("fonts", |app| {
+        app.over = Some(Over::Settings);
+        app.turn_to(Page::Fonts);
+    }),
+    ("font", |app| {
+        app.over = Some(Over::Settings);
+        app.turn_to(Page::Fonts);
+        app.turn_to(Page::Font(Use::Code));
+    }),
+    ("letters", |app| {
+        app.settings.interface_letters.family = Some("DejaVu Sans".to_owned());
+        app.settings.code_letters = Letters {
+            family: Some("DejaVu Sans Mono".to_owned()),
+            size: Some(14.0),
+            ..Letters::default()
+        };
+        app.settings.output_letters =
+            Letters { family: Some("FreeMono".to_owned()), size: Some(15.0), ..Letters::default() };
+        app.show("main.gs");
+        app.print(&["Loaded 6 sounds", "Loaded the world"], include_str!("report.txt"));
+    }),
+    ("writing", |app| {
+        app.over = Some(Over::Settings);
+        app.page = Page::Code;
+    }),
+    ("playing", |app| {
+        app.over = Some(Over::Settings);
+        app.page = Page::Playing;
+    }),
+    ("keyboard", |app| {
+        app.over = Some(Over::Settings);
+        app.page = Page::Keyboard;
+    }),
+    ("about", |app| {
+        app.over = Some(Over::Settings);
+        app.page = Page::About;
+    }),
+    ("output", |app| {
+        app.show("main.gs");
+        app.end = Some(End::Failed);
+        if let Some(shown) = app.tabs.shown_mut() {
+            shown.line = Some(3);
+        }
+        app.print(&["Loaded 6 sounds", "Loaded the world"], include_str!("report.txt"));
+    }),
+    ("problems", |app| {
+        app.show("main.gs");
+        app.end = Some(End::Failed);
+        app.print(&[], include_str!("problems.txt"));
+    }),
+    ("tuned", |app| {
+        app.show("player.gs");
+        app.sample_game();
+        app.printed.note(NoteKind::Good, "Reloaded player.gs");
+        app.printed.note(NoteKind::Typed, "player.speed * 2");
+        app.printed.note(NoteKind::Answer, "300");
+        app.reveal(Panel::Output);
+    }),
+    ("color", |app| {
+        app.show("player.gs");
+        app.sample_game();
+        if let Some(live) = &mut app.live {
+            live.picking = Some(("control Player/5".to_owned(), Hsv::from_srgb8([249, 176, 76])));
+        }
+    }),
+    ("ended", |app| {
+        app.show("player.gs");
+        app.sample_game();
+        app.end = Some(End::Well);
+        if let Some(live) = &mut app.live {
+            live.end();
+        }
+    }),
+    ("alone", |app| {
+        app.show(".png");
+        app.sidebar.set_open(false);
+        app.panel.set_open(false);
+    }),
+];

@@ -2,8 +2,8 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-This is Lumen's editor, an app for making games. It was called Studio, and only
-this repository still is: the app, the program and everything in the code say Lumen. `docs/plan.md` is the plan, with what was
+This is Lumen's editor, an app for making games. Whoever uses it only ever sees Lumen: the app, the
+program and every text in it. The crates are `studio` and `studio-core`, so that `lumen` is the engine. `docs/plan.md` is the plan, with what was
 decided, the order to build in, and how far it is. Read it first, and keep it true.
 
 ## Commands
@@ -28,20 +28,20 @@ what it has to look like.
 
 ## Where things are
 
-- `crates/editor-core` knows of games and their files and has no interface. Documents,
+- `crates/studio-core` knows of games and their files and has no interface. Documents,
   tools, undo and file formats go here, with tests.
-- `crates/editor` is the app. `app.rs` is its state and what can be done to it,
+- `crates/studio` is the app. `app.rs` is its state and what can be done to it,
   `view/` the toolbar, page, panels and dialogs, `parts.rs` the small things they are made of, and
   `files.rs` reads what is shown.
 - `tabs.rs` has the files that are open: which one is seen, and how each was left. `App` asks it,
   and `view/tabs.rs` draws it. Files can be seen beside each other, each page with tabs of its own:
-  `editor-core/pages.rs` says where the pages are, `view/pages.rs` draws them and takes what is dropped.
+  `studio-core/pages.rs` says where the pages are, `view/pages.rs` draws them and takes what is dropped.
   One page has the keys. `Tabs` answers about the page that is *meant*, which is that one unless
   `App::within` says another: so drawing, `poll` and answers from threads go through `within` or `on_any`,
   and a handler for a wheel or a pointer that only passes by is wrapped in `on_page`. A press needs
   neither, as it gives its page the keys first. Read a size with `cx.layout_size_in(&app.tabs.scope(), …)`,
   as a key stands once in each page. What is about all files that are open asks `every()`, not `all()`.
-- `editor_core::panels` has which panels there are and where each one is, which is a part of the settings.
+- `studio_core::panels` has which panels there are and where each one is, which is a part of the settings.
   `docks.rs` says which have something to show now, and opens the sides; ask it (`is_in_sight`, `reveal`) and never
   a side. `view/panels/mod.rs` draws the groups, their tabs, and where one that is dragged would go; what is in a
   panel is in a file of its own there. A new one needs an entry in each of the three, and in `docs/panels.md`.
@@ -49,19 +49,19 @@ what it has to look like.
   that a program names. `view/panels/preview.rs` draws it.
 - `commands.rs` has everything that can be done from anywhere, once. The keys, menus, tooltips,
   the palette and the settings' page of keys are made from it.
-- Lumen is a crate that the app is built with. `editor_core::run` runs a game as a process of its own: the
-  app itself, started again with `--play`, which `main.rs` hands to `lumen::cli`, and `editor_core::print` reads what
+- Lumen is a crate that the app is built with. `studio_core::run` runs a game as a process of its own: the
+  app itself, started again with `--play`, which `main.rs` hands to `lumen::cli`, and `studio_core::print` reads what
   it prints: lines, and Ghost's reports. It asks for the colours of a terminal and takes the
   drawing apart. If Ghost draws them another way (`render/drawn.rs` there), look here.
   `view/report.rs` draws one, and `report.txt` and `problems.txt` are real ones, for pictures and
   tests, with `^` for the letter that begins a colour.
 - `view/settings.rs` has a page for each thing. A new setting is a field of `Settings` in
-  `editor_core`, a row there, and a word in `Page::words` so that it is found.
+  `studio_core`, a row there, and a word in `Page::words` so that it is found.
 - `explorer.rs` is what is done to files in the list of them: made, renamed, moved, copied, thrown
-  away. `editor_core::moves` finds what names a file, and writes it anew. Whatever keeps the path of an open file has to hear of it in `Shown::goes_to`.
+  away. `studio_core::moves` finds what names a file, and writes it anew. Whatever keeps the path of an open file has to hear of it in `Shown::goes_to`.
 - `new_tab.rs` is the page of a new tab, which stands in `Tabs` under a path that no file can have (`is_own`).
 - `menus.rs` makes the menu bar of a Mac from the commands, and the menu of a text. A new command belongs in one of its menus.
-- `sound.rs` reads and plays the open sound, in a thread, and `editor_core::wave` measures it.
+- `sound.rs` reads and plays the open sound, in a thread, and `studio_core::wave` measures it.
 - `song.rs` is a `.song` or a `.sound` that is open, a `SongEditor`: a sound is a song with one track and
   one pattern. What it is, what it sounds like and how it is written is Lumen's (`lumen::synth`), so a
   game plays the same as the editor. `song/document.rs` has its undo, `song/desk.rs` plays it,
@@ -72,24 +72,24 @@ what it has to look like.
 - `camera.rs` is how large a preview is drawn and which part of it is seen. It knows nothing
   of Rune, and every editor that has something to zoom uses it. `view/preview.rs` gives it
   the wheel, the drags, the keys and the buttons.
-- The colours of code come from `editor_core::code` for Ghost, which uses Ghost's own scanner,
+- The colours of code come from `studio_core::code` for Ghost, which uses Ghost's own scanner,
   and from Rune's highlighter for the rest.
 - `text.rs` is a text that is open, a `TextEditor`: Rune's `TextEdit` holds the text, the carets and what
   can be undone, and `Known` what was found out about the text as it is, once for each change. What is
-  done to a text without a window is in `editor_core::code`, each in a file of its own.
+  done to a text without a window is in `studio_core::code`, each in a file of its own.
   `text_act.rs` has everything that can be done to one, with its keys. `finding.rs` finds and replaces,
-  and `searching.rs` does so in every file of the game, in a thread, with `editor_core::code::look_through`.
+  and `searching.rs` does so in every file of the game, in a thread, with `studio_core::code::look_through`.
   `view/code.rs` draws it: whatever lies over the text is placed with the layout of the same frame.
 - `checking.rs` looks for what is wrong, in a thread, with Ghost's `Checker` and
   `lumen::modules::describe`, which knows what the `lumen:` modules have. Problems move with the text
   until it has looked again.
 - `suggesting.rs` has what is suggested, what a name means and what a call takes. A thread keeps one
-  `Checker::for_editing` and answers, and `editor_core::code::answer` puts the question. An answer is
+  `Checker::for_editing` and answers, and `studio_core::code::answer` puts the question. An answer is
   used only if it is still about what is at the caret: `App::names`, `card` and `call` say so, and
   `view/suggesting.rs` draws nothing else.
 - `docs.rs` has the documentation: Ghost's pages (`ghost_lang::reference::PAGES`), Lumen's
   (`lumen::modules::PAGES`) and five of our own from `docs/`. They are Markdown in the repository of what
-  they are about, and tests there hold them to it, so correct one there and never here. `editor_core::docs`
+  they are about, and tests there hold them to it, so correct one there and never here. `studio_core::docs`
   puts them in order, searches them and follows their links, and `view/docs.rs` draws the first page and the
   others. A page is open in a tab like a file, as `docs:` and its place.
 - `view/document.rs` sets a page of Markdown, in the manner of Tailwind's typography.
