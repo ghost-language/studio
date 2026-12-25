@@ -1,0 +1,76 @@
+name: Release
+
+on:
+  # `published` rather than `created`: a draft release fires `created` too, and
+  # a draft is exactly the state where binaries should not be built yet.
+  release:
+    types: [published]
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+
+  # A program that says it is another version than it was released as would have
+  # install.sh and everybody's bug reports disagree.
+  verify:
+    name: Verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+
+    - name: Check out Lumen
+      uses: actions/checkout@v4
+      with:
+        ref: ${{ github.event.release.tag_name }}
+
+    - name: Check that the tag is the version in Cargo.toml
+      env:
+        TAG: ${{ github.event.release.tag_name }}
+      run: |
+        version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)
+        if [ "$TAG" != "v$version" ]; then
+          echo "::error file=Cargo.toml::the tag is $TAG, but Cargo.toml says $version"
+          exit 1
+        fi
+
+  build:
+    name: Build
+    needs: verify
+    uses: ./.github/workflows/build.yml
+    with:
+      ref: ${{ github.event.release.tag_name }}
+      # Keep in step with ci.yml.
+      ghost-ref: "1.0"
+
+  publish:
+    name: Publish
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      # To attach the archives to the release.
+      contents: write
+    steps:
+
+    - name: Download the archives
+      uses: actions/download-artifact@v4
+      with:
+        path: dist
+        merge-multiple: true
+
+    # install.sh checks what it downloads against this file.
+    - name: Write the checksums
+      working-directory: dist
+      run: sha256sum lumen_* | tee checksums.txt
+
+    - name: Attach them to the release
+      working-directory: dist
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        TAG: ${{ github.event.release.tag_name }}
+      run: gh release upload "$TAG" ./* --clobber --repo "$GITHUB_REPOSITORY"
