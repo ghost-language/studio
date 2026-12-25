@@ -44,8 +44,6 @@ jobs:
     uses: ./.github/workflows/build.yml
     with:
       ref: ${{ github.event.release.tag_name }}
-      # Keep in step with ci.yml.
-      ghost-ref: "1.0"
 
   publish:
     name: Publish

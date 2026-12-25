@@ -137,7 +137,7 @@ fn examples_can_be_played() {
 fn every_example() {
     let frames = std::env::var("FRAMES").map_or(3000, |frames| frames.parse().unwrap());
     let seeds = std::env::var("SEEDS").map_or(2, |seeds| seeds.parse().unwrap());
-    let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples");
+    let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
     std::thread::scope(|threads| {
         for example in std::fs::read_dir(examples).unwrap() {
             let folder = example.unwrap().path();

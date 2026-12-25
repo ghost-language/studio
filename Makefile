@@ -1,13 +1,17 @@
-.PHONY: build run examples fmt lint test check go clean
+.PHONY: build run editor examples fmt lint test check go clean
 
+# What runs games: target/release/lumen.
 build:
-	cargo build --release
+	cargo build --release -p lumen
 
 # make run EXAMPLE=60_rpg
 EXAMPLE ?= 60_rpg
 
 run: build
 	./target/release/lumen examples/$(EXAMPLE)
+
+editor:
+	cargo run --release -p studio -- examples/$(EXAMPLE)
 
 # Runs every example for a few seconds without a window. One that is still running
 # then has not failed, and is stopped, which `timeout` answers with 124.
@@ -18,19 +22,19 @@ examples: build
 		else echo "FAIL  {}"; echo "$$output"; exit 1; fi'
 
 fmt:
-	cargo fmt --check
+	cargo fmt --all --check
 
 lint:
-	cargo clippy --all-targets -- -D warnings
+	cargo clippy --workspace --all-targets -- -D warnings
 
 test:
-	cargo test --release
+	cargo test --workspace --release
 
 check: fmt lint test examples
 
-# The Go version, which needs SDL2.
+# The Go version, which needs SDL2, and Ghost in ../ghost.
 go:
-	go build -o dist/lumen ./cmd
+	cd go && go build -o ../dist/lumen ./cmd
 
 clean:
 	rm -rf target dist

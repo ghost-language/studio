@@ -1,2 +1,6 @@
 target/
+dist/
+# What the Build workflow makes.
+stage/
+dist-archive/
 .DS_Store

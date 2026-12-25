@@ -2,30 +2,48 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-This is Lumen's editor, an app for making games. It was called Studio, which is still in the names of
-the crates, but nobody who uses it is to read that: it says Lumen. `docs/plan.md` is the plan, with what was
-decided, the order to build in, and how far it is. Read it first, and keep it true.
+This is Lumen: an engine that runs games written in Ghost, and an editor, an app for making them.
+
+- `crates/lumen` is the engine and the `lumen` command. **Its own `CLAUDE.md` is about it**; what follows here is
+  about all of it, and about the editor.
+- `crates/studio` and `crates/studio-core` are the editor. It was called Studio, which is still in the names of
+  the crates, but nobody who uses it is to read that: it says Lumen. `docs/plan.md` is its plan, with what was
+  decided, the order to build in, and how far it is. Read it first, and keep it true.
+- `docs/` has what people read, `examples/` games to look at and to test with.
+- `go/` is the engine as it was in Go, only to compare with. It has a `CLAUDE.md` too. Change it only when asked.
+
+All crates have one version, and get Ghost and Rune at the commits that the `Cargo.toml` at the top names.
 
 ## Commands
 
 ```bash
-cargo run -- ../lumen/examples/60_rpg    # open a game
+cargo run -- examples/60_rpg             # open a game in the editor
+cargo run -p lumen -- examples/60_rpg    # only play it
 cargo test --workspace
 cargo fmt --all && cargo clippy --workspace --all-targets -- -D warnings
+make check                               # those, and every example without a window
 ```
+
+To build with a Ghost that is being worked on, beside this repository, without changing `Cargo.toml`:
+
+```bash
+cargo --config 'patch."https://github.com/ghost-language/ghost".ghost-lang.path="../ghost/crates/ghost-lang"' build
+```
+
+Cargo writes that into `Cargo.lock`, so don't commit it then.
 
 Take a picture of the window without having one, and look at it, after changing anything
 that is seen. Do it in both themes:
 
 ```bash
-cargo run -- --snap window.png --settle --theme dark --size 1200x760 --scale 2 --scene picture ../lumen/examples/60_rpg
+cargo run -- --snap window.png --settle --theme dark --size 1200x760 --scale 2 --scene picture examples/60_rpg
 ```
 
 `--list-scenes` says which scenes there are (`SCENES` in `studio.rs`), and `--tree tree.json`
-writes where everything is. Lumen's `docs/error-window.png` and `error-window-light.png` are
+writes where everything is. `docs/error-window.png` and `docs/error-window-light.png` are
 what it has to look like.
 
-## Where things are
+## Where things are in the editor
 
 - `crates/studio-core` knows of games and their files and has no interface. Documents,
   tools, undo and file formats go here, with tests.
@@ -69,8 +87,8 @@ what it has to look like.
   used only if it is still about what is at the caret: `Studio::names`, `card` and `call` say so, and
   `view/suggesting.rs` draws nothing else.
 - `docs.rs` has the documentation: Ghost's pages (`ghost_lang::reference::PAGES`), Lumen's
-  (`lumen::modules::PAGES`) and four of our own from `docs/`. They are Markdown in the repository of what
-  they are about, and tests there hold them to it, so correct one there and never here. `studio_core::docs`
+  (`lumen::modules::PAGES`) and four about the editor, both from `docs/`. They are Markdown, and tests hold
+  them to what they are about. Ghost's are in its own repository, so correct one there. `studio_core::docs`
   puts them in order, searches them and follows their links, and `view/docs.rs` draws the first page and the
   others. A page is open in a tab like a file, as `docs:` and its place.
 - `view/document.rs` sets a page of Markdown, in the manner of Tailwind's typography.
@@ -88,8 +106,8 @@ what it has to look like.
 
 - The folder is the project. The editor adds no file to a game that the game couldn't have had
   without it.
-- Rune and Ghost are pinned to the commits that Lumen pins, and Lumen to one of its own. Change them
-  together, or two of them are compiled into one program.
+- Rune and Ghost are pinned once, in the `Cargo.toml` at the top. Every crate of Rune has the same commit,
+  or two of it are compiled into one program.
 - `unsafe` is forbidden. Add no dependency without asking.
 - Affect UI is an inspiration and a paid kit: use none of its source, icons or logo. Don't
   improvise Wisp, Ghost's mascot.

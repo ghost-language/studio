@@ -1,8 +1,7 @@
 # Lumen's editor: the plan
 
-A clean, minimal app for making games with [Lumen](https://github.com/ghost-language/lumen),
-with tools for sprites, maps, sounds and code. This is the plan it is built by, which began
-as `docs/editor.md` in Lumen. §9 says what is built.
+A clean, minimal app for making games with Lumen, with tools for sprites, maps, sounds and
+code. This is the plan it is built by. §9 says what is built.
 
 What was asked for:
 
@@ -19,8 +18,9 @@ What was asked for:
 In December 2026:
 
 1. **Rust on Rune.**
-2. **This repository**, which starts afresh: the Ghost version of Studio is in the history,
-   and neither its code nor its design is carried over. Its name went with number 6.
+2. **One repository with the engine.** It was Studio's, and has the history of both. The Ghost
+   version of Studio is in there, and neither its code nor its design is carried over. Its name
+   went with number 6.
 3. **A format of our own for maps**, around what our games need. Tiled's JSON is an
    inspiration for it, not something to stay compatible with.
 4. **Lumen's logo**, shared.
@@ -53,8 +53,7 @@ another platform than the one it runs on.
 ## 2. What it is built with
 
 Rust, on [Rune](https://github.com/anomalyco/rune)'s interface library, with Lumen as a
-crate once a game runs inside the app. Facts about Rune, at the commit that `Cargo.toml`
-pins, which is the one Lumen does:
+crate. Facts about Rune, at the commit that `Cargo.toml` pins:
 
 - `rune-kit-core` has a code editor with folding, several carets and highlighting that can
   be replaced; a timeline; zooming and panning; a tree; tables; menus; a colour picker; a
@@ -75,8 +74,8 @@ formats are in `studio-core`, which knows of no interface at all.
 ## 3. How it looks and feels
 
 The error window is the reference. Run a game that fails, or see
-`docs/error-window.png` and `docs/error-window-light.png` in Lumen.
-Its code is the specification, all of it in Lumen's repository:
+[error-window.png](error-window.png) and [error-window-light.png](error-window-light.png).
+Its code is the specification, all of it in `crates/lumen`:
 
 | What | Where |
 |---|---|
@@ -221,7 +220,7 @@ As in Godot, all of it is in the editor, and what somebody writes leads there: F
 on its card, and F12 on what is not made in the game. A page has a list of what is on it, links to others,
 and examples that can be copied. One search goes through everything.
 
-The pages are Markdown and nothing else. Each is kept beside what it is about, in Ghost, in Lumen or here,
+The pages are Markdown and nothing else. Each is kept with what it is about, in Ghost or here,
 and is as readable on GitHub. In Ghost and in Lumen a test fails when something has no entry, when an entry
 is of something that isn't there, and when an example has a mistake. What an editor says while somebody
 writes comes from the same entries. Pages for a game's own classes, from its `///` comments, are left.
@@ -238,7 +237,7 @@ the app               windows, panels, the Kit, input           → Rune
 **One app called Lumen.** Somebody installs one thing. Opening it gives the editor, and
 `lumen` on a terminal does what it does today.
 
-- **Lumen is a part of the editor.** It is a crate that the app is built with, at a fixed commit.
+- **Lumen is a part of the editor.** It is a crate that the app is built with.
   To play a game the app starts itself once more with `--play <folder>`, and is Lumen then. So
   Lumen is never missing, and a game still has a process of its own.
 - The settings can name another `lumen` to run games with, for whoever works on it.
@@ -246,9 +245,9 @@ the app               windows, panels, the Kit, input           → Rune
   into the game, so with everything in one program every game would carry the editor. The small
   `lumen` has to come along for that, as a second program in the app or as something to fetch.
   It is also what `lumen` on a terminal would be.
-- **The code stays in this repository for now**, and moves to Lumen's later, with the engine,
-  `studio-core` and the app as three crates of one workspace: one version, one commit of Rune,
-  one release. Until then a new Lumen comes in here by its commit in `Cargo.toml`.
+- **The engine, `studio-core` and the app are three crates of one workspace**: one version, one
+  commit of Rune, one release. A release has only the small `lumen` so far, until what is above
+  is decided.
 
 - **`studio-core` has no interface**, so that all of it is tested without one: a list of
   strokes in, a file out.
@@ -265,8 +264,7 @@ the app               windows, panels, the Kit, input           → Rune
 
 ## 6. What Lumen may have to add
 
-Lumen is worked on in its own session. Ask for these there when a phase needs them, and add
-nothing to Lumen that is only for the editor.
+Nothing is added to the engine that is only for the editor.
 
 | What | For | When |
 |---|---|---|

@@ -23,8 +23,8 @@ runs:
   using: composite
   steps:
 
-    # go.mod carries `replace ghostlang.org/x/ghost => ../ghost`, so Ghost has
-    # to exist as a sibling directory or nothing builds at all. Checking both
+    # go.mod carries `replace ghostlang.org/x/ghost => ../../ghost`, so Ghost has
+    # to exist beside Lumen or nothing builds at all. Checking both
     # repositories out under the workspace keeps that relative path valid.
     - name: Check out Ghost
       uses: actions/checkout@v4
@@ -87,5 +87,5 @@ runs:
     - name: Set up Go
       uses: actions/setup-go@v5
       with:
-        go-version-file: ${{ inputs.lumen-path }}/go.mod
-        cache-dependency-path: ${{ inputs.lumen-path }}/go.sum
+        go-version-file: ${{ inputs.lumen-path }}/go/go.mod
+        cache-dependency-path: ${{ inputs.lumen-path }}/go/go.sum

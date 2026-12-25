@@ -16,23 +16,29 @@ permissions:
 
 jobs:
 
-  # rustup installs the toolchain that rust-toolchain.toml names.
+  # Formatting, lints, and every example without a window.
   check:
     name: Check
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
     - uses: actions/checkout@v4
-    # Lumen is a part of the app, and needs it for gamepads.
-    - name: Install libudev
-      run: sudo apt-get update && sudo apt-get install --no-install-recommends -y libudev-dev pkg-config
+    - uses: ./.github/actions/setup-rust
     - name: Check formatting
-      run: cargo fmt --all --check
+      run: make fmt
     - name: Lint
       run: cargo clippy --workspace --all-targets --locked -- -D warnings
+    - name: Run every example
+      run: make examples
 
+  # The `lumen` command, built, tested and archived as for a release.
   build:
-    name: ${{ matrix.os }}
+    name: Build
+    uses: ./.github/workflows/build.yml
+
+  # The app. `build` tests the engine that is in it.
+  editor:
+    name: Editor on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     strategy:
@@ -42,11 +48,47 @@ jobs:
         os: [ubuntu-latest, macos-latest, windows-latest]
     steps:
     - uses: actions/checkout@v4
-    # Lumen is a part of the app, and needs it for gamepads.
-    - name: Install libudev
-      if: runner.os == 'Linux'
-      run: sudo apt-get update && sudo apt-get install --no-install-recommends -y libudev-dev pkg-config
+    - uses: ./.github/actions/setup-rust
     - name: Build
-      run: cargo build --workspace --release --locked
+      run: cargo build --release --locked -p studio
     - name: Test
-      run: cargo test --workspace --release --locked
+      run: cargo test --release --locked -p studio -p studio-core
+
+  installer:
+    name: Installer
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+    - uses: actions/checkout@v4
+    - name: Lint
+      if: runner.os == 'Linux'
+      run: shellcheck install.sh install_test.sh
+    - name: Test
+      run: ./install_test.sh
+
+  # The Go version, which stays until the Rust one has replaced it. It looks for Ghost
+  # in a folder beside this repository.
+  go:
+    name: Go
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        path: lumen
+    - name: Set up the build environment
+      uses: ./lumen/.github/actions/setup-sdl2
+      with:
+        ghost-ref: "1.0"
+    - name: Vet
+      working-directory: lumen/go
+      run: go vet ./...
+    - name: Test
+      working-directory: lumen/go
+      env:
+        SDL_VIDEODRIVER: dummy
+        SDL_AUDIODRIVER: dummy
+      run: go test ./...

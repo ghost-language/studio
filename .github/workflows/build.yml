@@ -1,7 +1,8 @@
 name: Build
 
-# Builds, tests and archives Lumen for every platform. CI does it for each change,
-# so that a release does nothing for the first time.
+# Builds, tests and archives the `lumen` command for every platform. CI does it for
+# each change, so that a release does nothing for the first time. The editor is not
+# in a release yet: ci.yml builds and tests it.
 on:
   workflow_call:
     inputs:
@@ -9,10 +10,6 @@ on:
         description: The Lumen ref to build.
         type: string
         default: ""
-      ghost-ref:
-        description: The Ghost ref to build against.
-        type: string
-        required: true
 
 permissions:
   contents: read
@@ -46,31 +43,27 @@ jobs:
     defaults:
       run:
         shell: bash
-        working-directory: lumen
     steps:
 
     - name: Check out Lumen
       uses: actions/checkout@v4
       with:
         ref: ${{ inputs.ref }}
-        path: lumen
 
     - name: Set up Rust
-      uses: ./lumen/.github/actions/setup-rust
-      with:
-        ghost-ref: ${{ inputs.ghost-ref }}
+      uses: ./.github/actions/setup-rust
 
     # Windows would otherwise ask players for the Visual C++ runtime.
     - name: Build
       env:
         RUSTFLAGS: ${{ runner.os == 'Windows' && '-C target-feature=+crt-static' || '' }}
-      run: cargo build --release --locked
+      run: cargo build --release --locked -p lumen
 
     # These package a game and build one, and run both.
     - name: Test
       env:
         RUSTFLAGS: ${{ runner.os == 'Windows' && '-C target-feature=+crt-static' || '' }}
-      run: cargo test --release --locked
+      run: cargo test --release --locked -p lumen
 
     # install.sh takes `lumen` from the top of lumen_<version>_<platform>.tar.gz.
     - name: Archive
@@ -82,7 +75,7 @@ jobs:
         mkdir -p stage dist-archive
         cp LICENSE README.md stage
         # The fonts and icons inside Lumen ask for theirs to be there too.
-        cat resources/*-LICENSE.txt resources/icons/LICENSE.txt > stage/NOTICES.txt
+        cat crates/lumen/resources/*-LICENSE.txt crates/lumen/resources/icons/LICENSE.txt > stage/NOTICES.txt
         if [ "$RUNNER_OS" = Windows ]; then
           cp target/release/lumen.exe stage
           (cd stage && 7z a -tzip "../dist-archive/$archive.zip" ./* >/dev/null)
@@ -96,6 +89,6 @@ jobs:
       uses: actions/upload-artifact@v4
       with:
         name: ${{ matrix.name }}
-        path: lumen/dist-archive/*
+        path: dist-archive/*
         if-no-files-found: error
         retention-days: 7

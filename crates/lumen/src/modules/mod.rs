@@ -28,7 +28,7 @@ use std::rc::Rc;
 
 macro_rules! pages {
     ($($path:literal),* $(,)?) => {
-        &[$(($path, include_str!(concat!("../../docs/", $path)))),*]
+        &[$(($path, include_str!(concat!("../../../../docs/", $path)))),*]
     };
 }
 

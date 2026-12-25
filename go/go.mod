@@ -7,4 +7,4 @@ require (
 	github.com/veandco/go-sdl2 v0.4.35
 )
 
-replace ghostlang.org/x/ghost => ../ghost
+replace ghostlang.org/x/ghost => ../../ghost
