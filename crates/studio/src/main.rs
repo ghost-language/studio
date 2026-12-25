@@ -40,6 +40,15 @@ mod view;
 use rune::{App, AppSpec, Chrome};
 use studio::Studio;
 
+/// What the app looks like in the Dock and in the taskbar: the logo, in the colour of the text, on
+/// a dark tile. Both were drawn from `lumen.svg`. On a Mac an icon has room around it, as
+/// Apple's grid has, which would only make it small elsewhere.
+const ICON: &[u8] = if cfg!(target_os = "macos") {
+    include_bytes!("../../../resources/app/lumen.icns")
+} else {
+    include_bytes!("../../../resources/app/window.png")
+};
+
 fn main() {
     // To play a game, the editor starts itself once more, and is Lumen then. The game has a
     // process of its own, so one that crashes or never ends takes nothing of the editor with it.
@@ -63,5 +72,8 @@ fn main() {
         traffic_lights: cfg!(target_os = "macos").then_some((14.0, 11.0)),
         drag_regions: true,
     };
+    if let Err(why) = rune::set_app_icon(ICON) {
+        eprintln!("the icon can't be shown: {why}");
+    }
     App::new(spec).chrome(chrome).on_close(|studio, _| studio.close()).run();
 }

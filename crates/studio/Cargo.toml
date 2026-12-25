@@ -19,3 +19,9 @@ studio-core = { path = "../studio-core" }
 
 [lints]
 workspace = true
+
+# What `rune bundle` makes an app of.
+[package.metadata.rune.bundle]
+name = "Lumen"
+icon = "../../resources/app/lumen.icns"
+category = "public.app-category.developer-tools"
