@@ -83,7 +83,7 @@ Its code is the specification, all of it in `crates/lumen`:
 | Colours of both themes, type sizes, radii | `src/report/pen.rs`: `DARK`, `LIGHT`, the `Style`s |
 | Icons: [Lucide](https://lucide.dev/icons/), with lines 1.75 thick on their grid of 24 | `src/report/icons.rs` and `resources/icons/`. Keep its licence beside them. |
 | Sidebar, page, panel, drawer, and at which widths they change | `src/report/shell.rs` |
-| Fonts: Inter, and JetBrains Mono for code | `resources/`. Those are cut down to few letters: the editor needs the whole fonts. Inter is whole here, and JetBrains Mono is not yet. |
+| Fonts: Inter, and JetBrains Mono for code | `resources/`. Those are cut down to few letters, so the editor has whole ones of its own. |
 
 Rules that come with it:
 
@@ -326,7 +326,7 @@ needs the game to be inside the editor.
 - A line that only runs when the game starts, such as in `load()`, is named, as playing again is
   the only way to see it.
 - A game that wants to know has a function `reloaded(files)`.
-- Shaders and fonts are not read again yet.
+- Shaders and fonts are read again like pictures. A shader keeps the numbers that the game sent it.
 
 **Panels that a game makes:**
 
@@ -379,8 +379,7 @@ A game is changed while it runs, by saving a file or in the panel (§8).
 
 The editor for sprites is built as well. Phase 2 is done when the hero of a new example was drawn in
 it, which nobody has done yet. The editor for maps is built too, the ones for sounds and music, the one for code
-and the documentation. Lumen's cut-down JetBrains Mono still stands in for the whole one, so
-letters that it lacks come from another font.
+and the documentation.
 
 Sprites come before maps because a map needs tiles, and code comes late because everybody
 has an editor for it already.

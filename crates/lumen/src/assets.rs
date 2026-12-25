@@ -3,8 +3,10 @@
 use crate::engine::Engine;
 use ghost_lang::fault::{Fault, Kind};
 use ghost_lang::host::{Answer, Call, nearest};
+use std::cell::RefCell;
 use std::io;
 use std::path::{Component, Path, PathBuf};
+use std::rc::{Rc, Weak};
 
 /// What a failure to read a file says, without the path, which the message has.
 pub fn reason(why: &io::Error) -> String {
@@ -48,6 +50,19 @@ pub fn is_same(one: &Path, other: &Path) -> bool {
     one == other
         || one.file_name() == other.file_name()
             && matches!((one.canonicalize(), other.canonicalize()), (Ok(a), Ok(b)) if a == b)
+}
+
+/// Remembers what was made from a file, for as long as something uses it.
+pub fn remember<T>(known: &RefCell<Vec<(PathBuf, Weak<T>)>>, path: PathBuf, made: &Rc<T>) {
+    let mut known = known.borrow_mut();
+    known.retain(|(_, it)| it.strong_count() > 0);
+    known.push((path, Rc::downgrade(made)));
+}
+
+/// What was made from a file and is still used.
+pub fn made_from<T>(known: &RefCell<Vec<(PathBuf, Weak<T>)>>, path: &Path) -> Vec<Rc<T>> {
+    let known = known.borrow();
+    known.iter().filter(|(of, _)| is_same(of, path)).filter_map(|(_, it)| it.upgrade()).collect()
 }
 
 /// Where the file is that an argument names.

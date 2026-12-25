@@ -20,7 +20,8 @@ class Player {
 | `const GRAVITY = 900` to `700` | gravity is 700, and so is every `const` worked out from it |
 | `speed = 100` to `150` | every `Player` that is there has a speed of 150 |
 | anything else in the file | `score` stays what it was |
-| a picture or a sound | everything that uses it has the new one |
+| a picture, a sound, a map or a font | everything that uses it has the new one |
+| a shader | what is drawn with it has the new one, and it keeps the numbers that it was sent |
 | any other file | `reloaded(files)` is called, so that the game can read it again |
 
 `reloaded(files)` is called each time, with the paths of what was saved. It is the place to

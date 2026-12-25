@@ -9,7 +9,7 @@ use lumen::paint::software::Software;
 use lumen::panel::{Control, ControlKind};
 use lumen::sound::Sound;
 use std::cell::RefCell;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -348,6 +348,76 @@ function draw() { town.draw(); window.setTitle(`${town.isSolid(1, 1)}`); }
 
     assert_eq!(played.change("town.map", "{}").refused, ["town.map"]);
     assert_eq!(look(&mut played), [green; 3]);
+}
+
+#[test]
+fn a_shader_is_read_again_and_keeps_its_numbers() {
+    let folder = Folder::new("shader");
+    let old = "struct Numbers { much: f32, tint: vec4f }
+fn paint(pixel: Pixel) -> vec4f { return numbers.tint * numbers.much; }";
+    folder.save("glow.wgsl", old);
+    folder.save(
+        "main.gs",
+        r#"
+import canvas, { Shader } from "lumen:canvas";
+let glow = new Shader("glow.wgsl");
+glow.send("much", 0.5);
+glow.send("tint", [0.25, 0.5, 0.75, 1]);
+function draw() { canvas.setShader(glow); canvas.rectangle("fill", 0, 0, 10, 10); }
+"#,
+    );
+    let mut played = Played::new(folder);
+    played.frame();
+    let numbers = |played: &Played| {
+        let shaders = played.engine.shaders.borrow();
+        let program = shaders[0].1.upgrade().unwrap();
+        let bytes = program.borrow().numbers();
+        bytes.chunks(4).map(|it| f32::from_ne_bytes(it.try_into().unwrap())).collect::<Vec<_>>()
+    };
+    let before = numbers(&played);
+    assert_eq!((before[0], &before[4..]), (0.5, &[0.25, 0.5, 0.75, 1.0][..]));
+    let new = "struct Numbers { more: f32, tint: vec4f, much: f32 }
+fn paint(pixel: Pixel) -> vec4f { return numbers.tint * numbers.much * numbers.more; }";
+    assert_eq!(played.change("glow.wgsl", new), went_on(&["glow.wgsl"]));
+    let after = numbers(&played);
+    assert_eq!((after[0], &after[4..9]), (0.0, &[0.25, 0.5, 0.75, 1.0, 0.5][..]));
+
+    // One with a mistake changes nothing.
+    let refused = played.change("glow.wgsl", "fn paint(pixel: Pixel) -> vec4f { return no; }");
+    assert_eq!(refused.refused, ["glow.wgsl"]);
+    assert_eq!(numbers(&played), after);
+    played.frame();
+}
+
+#[test]
+fn a_font_is_read_again_for_what_is_written_in_it() {
+    let folder = Folder::new("font");
+    let fonts = Path::new(env!("CARGO_MANIFEST_DIR")).join("resources");
+    let copy = |folder: &Folder, name: &str| {
+        std::fs::copy(fonts.join(name), folder.0.join("mine.ttf")).unwrap();
+    };
+    copy(&folder, "mono.ttf");
+    folder.save(
+        "main.gs",
+        r#"
+import { Font } from "lumen:font";
+import "lumen:window";
+let font = new Font("mine.ttf", 20);
+function draw() {
+    font.print("Hi", 0, 0);
+    window.setTitle(`${font.getWidth("il")} ${font.getWidth("WW")} ${font.getSize()}`);
+}
+"#,
+    );
+    let mut played = Played::new(folder);
+    played.frame();
+    assert_eq!(played.title(), "24 24 20");
+    copy(&played.folder, "inter.ttf");
+    assert_eq!(played.follow(&["mine.ttf"]), went_on(&["mine.ttf"]));
+    played.frame();
+    let title = played.title();
+    let sizes: Vec<i32> = title.split(' ').map(|it| it.parse().unwrap()).collect();
+    assert!(sizes[0] < 15 && sizes[1] > 30 && sizes[2] == 20, "{title}");
 }
 
 #[test]
