@@ -187,6 +187,20 @@ impl Project {
         Ok(Project { folder, name, files, folders: inside })
     }
 
+    /// The programs, the maps and the sheets that name a file, each with the first line that does,
+    /// from 1.
+    pub fn uses(&self, file: &File) -> Vec<(File, usize)> {
+        let can = |it: &&File| {
+            let has_names = it.kind == Kind::Code || it.is_map() || it.is_tiles();
+            has_names && it.size <= MOST_READ && it.path != file.path
+        };
+        let used = |it: &File| {
+            let text = fs::read_to_string(self.place(it)).ok()?;
+            Some((it.clone(), line_naming(&text, &file.path)?))
+        };
+        self.files.iter().filter(can).filter_map(used).collect()
+    }
+
     /// Where a file of it is on the disk.
     pub fn place(&self, file: &File) -> PathBuf {
         self.folder.join(&file.path)
@@ -211,9 +225,44 @@ impl Project {
     }
 }
 
+/// Files larger than this aren't searched.
+const MOST_READ: u64 = 4_000_000;
+
+/// The first line of a text with a string that names a file. A program is named without its
+/// ending, and anything can be named without its folder.
+fn line_naming(text: &str, path: &str) -> Option<usize> {
+    let is_code = Kind::of(path) == Kind::Code;
+    let path = if is_code { path.rsplit_once('.').map_or(path, |it| it.0) } else { path };
+    let names = |words: &str| {
+        let words = words.trim_start_matches("./").trim_start_matches("../");
+        let rest = path.strip_suffix(words);
+        !words.is_empty() && rest.is_some_and(|it| it.is_empty() || it.ends_with('/'))
+    };
+    let has = |line: &str| {
+        // Every second part is between quotes.
+        ['"', '\'', '`'].iter().any(|quote| line.split(*quote).skip(1).step_by(2).any(names))
+    };
+    let mut lines = text.lines().enumerate();
+    let found = lines.find(|(_, it)| {
+        let is_import = it.trim_start().starts_with("import") || it.contains(" from ");
+        (!is_code || is_import) && !it.trim_start().starts_with("//") && has(it)
+    });
+    found.map(|(at, _)| at + 1)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_file_is_named_with_its_folder_or_without() {
+        let text = "// 'hero.png'\nlet it = new Sprite('art/hero.png');\nimport { a } from \"./player\";\n";
+        assert_eq!(line_naming(text, "art/hero.png"), Some(2));
+        assert_eq!(line_naming("\"picture\": \"hero.png\"", "art/hero.png"), Some(1));
+        assert_eq!(line_naming("\"o.png\"", "art/hero.png"), None);
+        assert_eq!(line_naming(text, "player.gs"), Some(3));
+        assert_eq!(line_naming("let it = \"player\";", "player.gs"), None);
+    }
 
     /// A folder that is there for one test.
     struct Folder(PathBuf);

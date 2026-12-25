@@ -1,54 +1,19 @@
-//! The output: what the game that runs has printed, under the page.
+//! The output: what the game that runs has printed.
 
 use std::borrow::Cow;
 
-use rune::{
-    Cursor, Drag, El, GrowthSpec, Key, KeyEvent, Phase, ScrollSpec, Span, Tx, col, el, icon, row,
-    text,
-};
+use rune::{Cursor, El, GrowthSpec, Key, KeyEvent, ScrollSpec, Span, Tx, col, el, icon, row, text};
 use rune_kit::TextInput;
 use studio_core::End;
 use studio_core::print::{Item, Note, NoteKind, Said, place_in};
 
-use super::{EDGE, report};
+use super::Inside;
 use crate::icons;
 use crate::studio::Studio;
 use crate::theme::*;
+use crate::view::report;
 
-/// The least and the most that it is tall.
-const RANGE: [f32; 2] = [110.0, 560.0];
-/// How tall the window is over the output at least, so that a page is left of it.
-const ABOVE: f32 = 230.0;
-
-pub fn output(studio: &Studio, look: &Look) -> El {
-    let card = look.card(col().key("output").w_full().h_full());
-    let left = if studio.sidebar.is_open() { 0.0 } else { EDGE };
-    el().key("output-room").w_full().h(studio.output).pl(left).pr(EDGE).pb(EDGE).child(
-        card.padding(1.0)
-            .child(head(studio, look))
-            .child(lines(studio, look))
-            .children(typed(studio, look))
-            .child(grip()),
-    )
-}
-
-/// Its upper edge, which makes it taller.
-fn grip() -> El {
-    el().key("output-grip")
-        .pin(Some(0.0), Some(0.0), Some(0.0), None)
-        .h(6.0)
-        .cursor(Cursor::ResizeNs)
-        .hit()
-        .on_drag(|studio: &mut Studio, drag: &mut Drag, _: &mut Tx| {
-            if matches!(drag.phase, Phase::Down) {
-                drag.data = studio.output;
-            }
-            let most = studio.height.get() - ABOVE;
-            studio.output = (drag.data - drag.dy).clamp(RANGE[0], RANGE[1].min(most).max(RANGE[0]));
-        })
-}
-
-fn head(studio: &Studio, look: &Look) -> El {
+pub fn output(studio: &Studio, look: &Look) -> Inside {
     let (state, color) = match (&studio.end, studio.is_running()) {
         (_, true) => ("Running", look.green.ink),
         (Some(End::Well), _) => ("Ended", look.faint),
@@ -57,28 +22,21 @@ fn head(studio: &Studio, look: &Look) -> El {
         (None, _) => ("", look.faint),
     };
     let has_lines = !studio.printed.is_empty();
-    let name = text("Output").font(BODY).color(look.ink);
-    look.head()
-        .key("output-head")
-        .pr(5.0)
-        .child(look.tab(&icons::OUTPUT, name, look.ink, true, true).label("Output").mr(12.0))
-        .child(text(state).font(SMALL).color(color).key("run-state"))
-        .child(el().grow(1.0))
-        .child(
-            look.icon_button("copy-output", &icons::COPY, "Copy all of it", |studio, tx| {
-                tx.copy(studio.printed.text());
-            })
-            .disabled(!has_lines),
-        )
-        .child(
-            look.icon_button("clear-output", &icons::CLEAR, "Clear", |studio, _| {
-                studio.printed.clear();
-            })
-            .disabled(!has_lines),
-        )
-        .child(look.icon_button("close-output", &icons::CLOSE, "Hide the output", |studio, _| {
-            studio.toggle_output();
-        }))
+    let copy = look.icon_button("copy-output", &icons::COPY, "Copy all of it", |studio, tx| {
+        tx.copy(studio.printed.text());
+    });
+    let clear = look.icon_button("clear-output", &icons::CLEAR, "Clear", |studio, _| {
+        studio.printed.clear();
+    });
+    let state = text(state).font(SMALL).color(color).key("run-state").mr(6.0);
+    let body = col()
+        .key("output")
+        .w_full()
+        .h_full()
+        .child(lines(studio, look))
+        .children(typed(studio, look));
+    let buttons = vec![state, copy.disabled(!has_lines), clear.disabled(!has_lines)];
+    Inside { buttons, wide: 170.0, body }
 }
 
 fn lines(studio: &Studio, look: &Look) -> El {

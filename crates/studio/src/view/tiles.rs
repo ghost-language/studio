@@ -639,27 +639,32 @@ fn moving(studio: &Studio, editor: &TilesEditor, look: &Look) -> El {
 /// The tiles that move together as they are at a time, large.
 fn together(editor: &TilesEditor, size: [i32; 2], time: u64, look: &Look) -> Option<El> {
     let set = editor.document.set();
-    let chosen = editor.chosen? as i32;
-    let columns = editor.grid()[0].max(1);
+    let chosen = editor.chosen?;
     let [wide, tall] = set.tile;
     let most = (wide * size[0]).max(tall * size[1]).max(1) as f32;
     let zoom = if size == [1, 1] { SHOWN } else { LARGE * 0.7 } / most;
     // Whole pixels, or there would be seams between the tiles.
     let zoom = if zoom >= 1.0 { zoom.floor() } else { zoom };
     let [across, down] = [wide as f32 * zoom, tall as f32 * zoom];
-    let one = |[x, y]: [i32; 2]| {
-        let tile = set.shown((chosen + y * columns + x) as u32, time);
-        let picture = tile_picture(editor, tile, zoom)?;
-        Some(picture.absolute(x as f32 * across, y as f32 * down))
-    };
     editor.picture.as_ref().ok()?;
     Some(
         el().size(across * size[0] as f32, down * size[1] as f32)
             .fill(look.block)
             .radius(6.0)
             .clip_rounded(6.0)
-            .children(Area::new(0, 0, size[0], size[1]).pixels().filter_map(one)),
+            .children(block(editor, chosen, size, time, zoom)),
     )
+}
+
+/// The pictures of some tiles that are beside each other, from the first one on, at a time.
+pub fn block(editor: &TilesEditor, first: u32, size: [i32; 2], time: u64, zoom: f32) -> Vec<El> {
+    let (set, columns) = (editor.document.set(), editor.grid()[0].max(1));
+    let one = |[x, y]: [i32; 2]| {
+        let tile = set.shown((first as i32 + y * columns + x) as u32, time);
+        let [left, top] = [x * set.tile[0], y * set.tile[1]].map(|it| it as f32 * zoom);
+        Some(tile_picture(editor, tile, zoom)?.absolute(left, top))
+    };
+    Area::new(0, 0, size[0], size[1]).pixels().filter_map(one).collect()
 }
 
 fn of_tile(studio: &Studio, editor: &TilesEditor, look: &Look) -> El {
@@ -1018,7 +1023,7 @@ fn status(studio: &Studio, editor: &TilesEditor, look: &Look) -> El {
 impl Studio {
     /// Goes on with the tile whose animation is seen.
     pub fn go_on_with_tiles(&self, tx: &mut Tx) -> bool {
-        let is_seen = self.map_art.mark == Mark::Moving;
+        let is_seen = self.map_art.mark == Mark::Moving || self.art.is_previewed;
         let Some(editor) = self.tiles().filter(|_| is_seen) else { return false };
         let set = editor.document.set();
         let is_moving = editor.chosen.is_some_and(|it| set.moving.contains_key(&it));

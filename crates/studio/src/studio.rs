@@ -1,7 +1,7 @@
 //! What the app remembers while it is open, and what can be done to it.
 
 use std::cell::Cell;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -9,13 +9,13 @@ use lumen::live::link::{self, ADDRESS, ToEditor};
 use rune::{ColorScheme, FileDialogOptions, Key, KeyEvent, PointerPress, TextEdit, Tx, Waker};
 use rune_kit::shell::PaneState;
 use rune_kit::{CopyButton, CopyButtonState, Hsv, SelectState};
-use studio_core::code::{Ask, Change};
+use studio_core::code::{Ask, Change, Problem};
 use studio_core::map::{self, MapTool, Stamp};
 use studio_core::print::{NoteKind, Output, Place, Said, place_in};
 use studio_core::sprite::{Adjust, Area, Mask, Tool};
 use studio_core::{
-    End, File, Kind, Letters, OpenTab, Player, Project, Run, Settings, Side, Start, folders_of,
-    home, new_game, why_not,
+    Dock, End, File, Kind, Letters, OpenTab, Panel, Player, Project, Run, Settings, Side, Spot,
+    Start, folders_of, home, new_game, why_not,
 };
 
 use crate::act;
@@ -23,6 +23,7 @@ use crate::art::{self, Art, Asking, Editor, Popup};
 use crate::camera::Camera;
 use crate::checking::Checking;
 use crate::commands::Command;
+use crate::docks::Moving;
 use crate::docs;
 use crate::files::{self, Content, Opened};
 use crate::finding::Finding;
@@ -31,6 +32,7 @@ use crate::live::{self, Live};
 use crate::map_act;
 use crate::maps::MapArt;
 use crate::pictures::Pictures;
+use crate::previewing::Previewing;
 use crate::saving::Bar;
 use crate::sound::Sound;
 use crate::suggesting::Suggesting;
@@ -38,28 +40,18 @@ use crate::tabs::{Shown, Tabs};
 use crate::text::TextEditor;
 use crate::text_act;
 use crate::view::code::CODE_FIELD;
+use crate::view::panels::output;
 use crate::view::settings::Page;
-use crate::view::{self, EDGE, output, preview};
+use crate::view::{self, preview};
 
-/// How wide the sidebar and the panel are to begin with, and how tall the output is.
+/// How wide the sides are to begin with, and how tall what is under the page is.
 const SIDEBAR: Side = Side { is_open: true, size: 232.0 };
-const PANEL: Side = Side { is_open: true, size: 256.0 };
+const PANEL: Side = Side { is_open: true, size: 264.0 };
 const OUTPUT: Side = Side { is_open: true, size: 280.0 };
-/// The least room a page needs. The panel makes way for it when a window is narrow.
-const LEAST_PAGE: f32 = 320.0;
 /// How often something that changes by itself is looked at.
 const SOON: Duration = Duration::from_millis(33);
 /// For how long after a report there can be more of what was printed before it.
 const LATE: Duration = Duration::from_secs(1);
-
-/// What the panel shows.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Tab {
-    Details,
-    Colors,
-    /// The game that runs.
-    Game,
-}
 
 /// What lies over the window until it is done with.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -88,17 +80,24 @@ pub struct Studio {
     /// The folders that are open in the tree.
     pub folders: HashSet<String>,
     pub is_menu_open: bool,
+    /// The left side, the right one and what is under the page, as somebody has set them. `left`,
+    /// `right` and `is_open` say what is seen of them.
     pub sidebar: PaneState,
-    /// Whether the panel is open. `shown_panel` says whether there is room for it.
     pub panel: PaneState,
     pub is_output_open: bool,
-    /// How tall the output is.
+    /// How tall what is under the page is.
     pub output: f32,
+    /// The panel that is being moved.
+    pub moving: Moving,
+    pub previewing: Previewing,
+    /// The files that name the one that is seen, and which that is.
+    pub used: Option<(String, Vec<(File, usize)>)>,
+    /// The panel that was seen where the game is now.
+    pub before_game: Option<Panel>,
     /// How large the window was when it was drawn last, and whether it was dark.
     pub width: Cell<f32>,
     pub height: Cell<f32>,
     pub was_dark: Cell<bool>,
-    pub tab: Tab,
     /// The example of a page that was copied last, and for how long that is said.
     pub example: (String, CopyButtonState),
     /// The colour that was copied last.
@@ -119,6 +118,8 @@ pub struct Studio {
     /// What is looked for in the text that is seen, and what is wrong in the programs.
     pub finding: Finding,
     pub checking: Checking,
+    /// What is wrong in every program of the game, by their paths.
+    pub problems: BTreeMap<String, Vec<Problem>>,
     pub suggesting: Suggesting,
     /// The tiles that were copied last.
     pub clip: Option<Stamp>,
@@ -202,7 +203,10 @@ impl Studio {
             width: Cell::new(f32::INFINITY),
             height: Cell::new(f32::INFINITY),
             was_dark: Cell::new(false),
-            tab: Tab::Details,
+            moving: Moving::default(),
+            previewing: Previewing::default(),
+            used: None,
+            before_game: None,
             example: Default::default(),
             copied: None,
             over: None,
@@ -216,6 +220,7 @@ impl Studio {
             finding: Finding::default(),
             suggesting: Suggesting::default(),
             checking: Checking::default(),
+            problems: BTreeMap::new(),
             clip: None,
             run: None,
             printed: Output::default(),
@@ -364,7 +369,8 @@ impl Studio {
                 }
                 self.turn_to_shown();
                 self.problem = None;
-                self.tab = Tab::Details;
+                self.before_game = None;
+                self.problems.clear();
                 self.keep_settings();
             }
             Err(why) => self.problem = Some(why),
@@ -412,7 +418,7 @@ impl Studio {
 
     /// Reads what the game says of itself, and asks for what is seen of it.
     fn follow_game(&mut self, tx: &mut Tx) -> bool {
-        let is_seen = self.tab == Tab::Game && self.shown_panel().is_open();
+        let is_seen = self.is_in_sight(Panel::Game);
         let Some(live) = &mut self.live else { return false };
         let heard = live.listen();
         live.look(is_seen);
@@ -423,7 +429,7 @@ impl Studio {
         let printed = self.printed.len();
         for message in heard {
             match message {
-                ToEditor::Began(_) => self.tab = Tab::Game,
+                ToEditor::Began(_) => self.turn_to_game(),
                 ToEditor::Reloaded(files, later) => {
                     self.printed.note(NoteKind::Good, format!("Reloaded {}", files.join(", ")));
                     for (file, line) in later {
@@ -508,8 +514,8 @@ impl Studio {
         if self.live.as_ref().is_some_and(|live| live.has_ended() && !live.has_unkept()) {
             self.live = None;
         }
-        if self.live.is_none() && self.tab == Tab::Game {
-            self.tab = Tab::Details;
+        if self.live.is_none() {
+            self.turn_from_game();
         }
     }
 
@@ -534,12 +540,16 @@ impl Studio {
         // Asked first, or what is printed in between is lost.
         let is_silent = run.is_silent();
         let lines = run.take_lines();
+        let end = is_silent.then(|| run.end());
         let is_report = |said: &Said| said.is_error && place_in(&said.line.words).is_some();
         let mut is_new = !lines.is_empty();
         let has_place = lines.iter().any(is_report);
+        let is_hidden = self.panels().find(Panel::Output).is_none();
+        let opens = self.wants_output && self.printed.is_empty() && !is_hidden;
         let report = self.printed.add(lines);
-        if is_new && (self.wants_output || has_place || report.is_some()) {
-            self.is_output_open = true;
+        // Whoever has gone to another panel since is only called back for a report.
+        if is_new && (opens || has_place || report.is_some()) {
+            self.reveal(Panel::Output);
         }
         if let Some(at) = report {
             self.last_report = Some((at, Instant::now()));
@@ -551,8 +561,8 @@ impl Studio {
             self.led_to = Some((at, 2));
             tx.wake_after(Duration::ZERO);
         }
-        if is_silent {
-            match run.end() {
+        if let Some(end) = end {
+            match end {
                 Some(end) => {
                     self.end = Some(end);
                     self.run = None;
@@ -566,12 +576,6 @@ impl Studio {
             }
         }
         is_new
-    }
-
-    /// Shows what the game prints, or hides it.
-    pub fn toggle_output(&mut self) {
-        self.is_output_open = !self.is_output_open;
-        self.wants_output = self.is_output_open;
     }
 
     /// The report with that number, as it was printed.
@@ -849,9 +853,6 @@ impl Studio {
     /// Gets the rest of the window ready for the file that is seen now.
     pub fn turn_to_shown(&mut self) {
         let file = self.opened().map(|opened| opened.file.clone());
-        if self.camera().is_none() && self.tab == Tab::Colors {
-            self.tab = Tab::Details;
-        }
         self.copied = None;
         if let Some(file) = file.as_ref().filter(|it| !docs::is_doc(&it.path)) {
             self.folders.extend(folders_of(&file.path).map(str::to_owned));
@@ -915,6 +916,7 @@ impl Studio {
         };
         self.tabs.read_again(is_all, now, |file| files::open(&project, file));
         self.project = Some(project);
+        self.used = None;
         self.turn_to_shown();
         self.problem = None;
     }
@@ -977,35 +979,6 @@ impl Studio {
     pub fn open_outside(&mut self, path: &Path, tx: &mut Tx) {
         if let Err(why) = tx.open_path(path) {
             self.problem = Some(format!("can't open `{}`: {why}", path.display()));
-        }
-    }
-
-    /// The panel, closed if nothing is open or the window has no room for it.
-    pub fn shown_panel(&self) -> PaneState {
-        let mut panel = self.panel;
-        let beside = if self.sidebar.is_open() { self.sidebar.width() } else { 0.0 };
-        let has_room = self.width.get() - beside - panel.width() >= LEAST_PAGE;
-        panel.set_open(panel.is_open() && self.has_details() && has_room);
-        panel
-    }
-
-    /// Whether the panel has something to show.
-    pub fn has_details(&self) -> bool {
-        self.opened().is_some() || self.live.is_some()
-    }
-
-    /// How wide the page is.
-    pub fn page_width(&self) -> f32 {
-        let side = |pane: PaneState| if pane.is_open() { pane.width() } else { EDGE };
-        self.width.get() - side(self.sidebar) - side(self.shown_panel())
-    }
-
-    /// Closes the panel, or opens it. The sidebar makes way if there isn't room for both.
-    pub fn toggle_panel(&mut self) {
-        let is_shown = self.shown_panel().is_open();
-        self.panel.set_open(!is_shown);
-        if !is_shown && !self.shown_panel().is_open() && self.has_details() {
-            self.sidebar.set_open(false);
         }
     }
 
@@ -1118,7 +1091,7 @@ impl Studio {
     /// Has a game say what it has, for a picture of the window.
     fn sample_game(&mut self) {
         self.live = live::sample();
-        self.tab = Tab::Game;
+        self.turn_to_game();
         self.printed.add([Said::read("Loaded the world", false)]);
     }
 
@@ -1194,7 +1167,7 @@ impl Studio {
         self.printed.add(lines.iter().map(|line| Said::read(line, false)));
         let report = report.replace('^', "\u{1b}[");
         self.printed.add(report.lines().map(|line| Said::read(line, true)));
-        self.is_output_open = true;
+        self.reveal(Panel::Output);
         self.output = 430.0;
     }
 }
@@ -1209,6 +1182,36 @@ type Scene = (&'static str, fn(&mut Studio));
 pub const SCENES: &[Scene] = &[
     ("code", |studio| studio.show(".gs")),
     ("text", |studio| studio.sample_text(|_| {})),
+    ("panels", |studio| {
+        studio.sample_text(|_| {});
+        let files = Spot::Own { dock: Dock::Right, at: 1 };
+        studio.settings.panels.put(Panel::Files, files);
+        studio.reveal(Panel::Problems);
+    }),
+    ("preview-program", |studio| {
+        studio.sample_text(|_| {});
+        if let Some(editor) = studio.text_mut() {
+            let at = editor.text().find("characters.png").unwrap_or(0);
+            editor.set_carets(&[[at, at]]);
+        }
+    }),
+    ("panels-menu", |studio| {
+        studio.sample_text(|_| {});
+        studio.moving.menu = Some((Panel::Outline, PointerPress { x: 960.0, y: 60.0 }));
+    }),
+    ("panels-tight", |studio| {
+        studio.show("player.gs");
+        studio.sample_game();
+        studio.panel.set_width(200.0);
+        let outline = Spot::Own { dock: Dock::Bottom, at: 1 };
+        studio.settings.panels.put(Panel::Files, outline);
+        studio.set_open(Dock::Bottom, true);
+    }),
+    ("panels-moving", |studio| {
+        studio.sample_text(|_| {});
+        studio.moving.held = Some(Panel::Files);
+        studio.moving.spot = Some(Spot::Own { dock: Dock::Right, at: 1 });
+    }),
     ("text-problem", |studio| studio.sample_text(|it| it.open_problem(0))),
     ("text-find", |studio| {
         studio.sample_text(|_| {});
@@ -1274,7 +1277,7 @@ pub const SCENES: &[Scene] = &[
     ("picture", |studio| studio.show(".png")),
     ("colors", |studio| {
         studio.show(".png");
-        studio.tab = Tab::Colors;
+        studio.reveal(Panel::Colors);
     }),
     ("sprite", |studio| studio.sample_sprite(0)),
     ("sprite-move", |studio| {
@@ -1282,7 +1285,6 @@ pub const SCENES: &[Scene] = &[
         studio.art.take(Tool::Move);
         studio.change_sprite(|editor, art| {
             art.onion = Some([1, 1]);
-            art.is_preview_open = true;
             editor.document.go_to_layer(1);
             let area = Area::new(7, 5, 18, 20);
             editor
@@ -1482,7 +1484,7 @@ pub const SCENES: &[Scene] = &[
         studio.printed.note(NoteKind::Good, "Reloaded player.gs");
         studio.printed.note(NoteKind::Typed, "player.speed * 2");
         studio.printed.note(NoteKind::Answer, "300");
-        studio.is_output_open = true;
+        studio.reveal(Panel::Output);
     }),
     ("color", |studio| {
         studio.show("player.gs");

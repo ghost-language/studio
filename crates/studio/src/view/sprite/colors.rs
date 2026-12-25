@@ -5,7 +5,7 @@ use rune_kit::{ColorPicker, Hsv, MenuItem, Slider, TextInput};
 use studio_core::sprite::palette::{self, Order};
 use studio_core::sprite::{Rgba, color, hex};
 
-use super::{act_button, popup_menu, srgb};
+use super::{popup_menu, srgb};
 use crate::act::Act;
 use crate::art::{Editor, Popup};
 use crate::icons;
@@ -68,65 +68,7 @@ pub fn colors(studio: &Studio, editor: &Editor, look: &Look, layer: &mut Vec<El>
                 .scroll(ScrollSpec::default())
                 .child(rows.pb(8.0)),
         )
-        .children(tile(studio, editor, look))
         .child(chosen(studio, look))
-}
-
-/// The tile that is drawn in: beside itself if it is repeated, and moving.
-fn tile(studio: &Studio, editor: &Editor, look: &Look) -> Option<El> {
-    let sheet = editor.sheet.as_ref().filter(|_| studio.art.is_tile_open)?;
-    let whole = editor.sprite().area();
-    let tile = sheet.shown(whole.w);
-    let columns = sheet.set.grid([whole.w, whole.h])[0];
-    let area = sheet.set.place(tile, columns);
-    let again = &studio.art.tools.again;
-    let times = [again.tiles_across, again.tiles_down].map(|it| if it { 3 } else { 1 });
-    let most = (area.w * times[0]).max(area.h * times[1]).max(1) as f32;
-    let zoom = (WIDE - 1.0 - 2.0 * PAD) / most;
-    let zoom = if zoom >= 1.0 { zoom.floor() } else { zoom };
-    let [across, down] = [area.w, area.h].map(|it| it as f32 * zoom);
-    let one = |x: i32, y: i32| {
-        let picture = el()
-            .absolute(-area.x as f32 * zoom, -area.y as f32 * zoom)
-            .size(whole.w as f32 * zoom, whole.h as f32 * zoom)
-            .pixels(&editor.pixels)
-            .image_filter(ImageFilter::Nearest);
-        el().absolute(x as f32 * across, y as f32 * down)
-            .size(across, down)
-            .clip_rounded(0.0)
-            .child(picture)
-    };
-    let size = [across * times[0] as f32, down * times[1] as f32];
-    let all = (0..times[1]).flat_map(|y| (0..times[0]).map(move |x| (x, y)));
-    let ground = el()
-        .absolute(0.0, 0.0)
-        .size(size[0], size[1])
-        .pixels_tile(&look.checks, [16.0, 16.0])
-        .image_filter(ImageFilter::Nearest);
-    let shown = el()
-        .size(size[0], size[1])
-        .radius(5.0)
-        .clip_rounded(5.0)
-        .child(ground)
-        .children(all.map(|(x, y)| one(x, y)));
-    let name = format!("Tile {}", sheet.number(whole.w));
-    let close = look.icon_button("close-tile", &icons::CLOSE, "Hide the tile", |studio, tx| {
-        Act::Preview.run(studio, tx);
-    });
-    let is_on = again.tiles_across || again.tiles_down;
-    let head = row()
-        .w_full()
-        .h(32.0)
-        .pl(PAD + 1.0)
-        .pr(4.0)
-        .items_center()
-        .child(text(name).font(HEADING).color(look.muted))
-        .child(el().grow(1.0))
-        .child(act_button(studio, look, "tile-again", Act::Tiles, is_on))
-        .child(close);
-    let shown = row().key("small").w_full().justify_center().child(shown);
-    let all = col().w_full().pb(8.0).border_sides([1.0, 0.0, 0.0, 0.0], look.line);
-    Some(all.child(head).child(shown))
 }
 
 fn swatch(studio: &Studio, look: &Look, at: usize, it: Rgba, is_front: bool, side: f32) -> El {

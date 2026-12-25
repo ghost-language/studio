@@ -44,7 +44,7 @@ runs. These follow from that, and every feature is measured against them:
    Lumen has callbacks, and a map or a sprite is a file that they load.
 4. A file that was changed elsewhere, in VS Code or Aseprite, shows up at once. Nobody has
    to use all of its tools to use one.
-5. One thing is seen at a time, with few panels. The other files that are open are tabs over
+5. One thing is worked on at a time. A panel that has nothing to say about it isn't there. The other files that are open are tabs over
    the page. What is used rarely is in the command palette and not on the screen.
 
 **Not in it:** 3D, visual scripting, an asset store, accounts, plug-ins, building for
@@ -89,9 +89,10 @@ Rules that come with it:
 
 - **One `Look`** is made from those values (`crates/studio/src/theme.rs`), with the `Kit` that
   Rune's widgets read, and nothing else names a colour.
-- A dark shell, with a rounded page on it. The sidebar on the left has the files, and the
-  panel on the right has what belongs to the open one. Both can be closed, and what was
-  open is remembered.
+- A dark shell, with rounded cards on it: the page, and panels on its left, on its right and
+  under it. At first the files are on the left, what belongs to the open one is on the right with
+  the preview at its lower end, and the output is under the page. Every panel can be dragged to another
+  place, every side can be closed, and all of that is remembered. `docs/panels.md` has the rest.
 - The toolbar goes over the page and the panel, and nothing in it moves when a side opens.
   Its buttons are icons, with their names in the tooltips.
 - Over the page, the panel and the output is a band with tabs. The one that is seen is one with
@@ -209,7 +210,8 @@ formatting and what is wrong while somebody writes; and then what could be writt
 when it is pointed at, what a call takes, going to where it is made, and what a file declares. Ghost
 answers those (`Checker::for_editing`), so the editor has no idea of its own of what a program means.
 Renaming is left of that. The third is finding in every file with results that can be edited where they
-are found, problems counted in the sidebar, and colours and pictures shown where a program names them.
+are found, and colours shown where a program names them. The problems
+of every file have a panel, and so has the outline, and the preview shows the pictures that a program names.
 
 From VS Code are its keys, folding and the headings at the top. From Zed are the calm page, and problems
 said at the end of their line. That the whole report opens under it is ours.
@@ -285,18 +287,18 @@ didn't, from its manual as it was in December 2026. All of it was agreed to.
 | Tabs, and little room between things | Tabs over the page, which look and work as in VS Code, and a tighter shell | **Built** |
 | [Hot reload](https://defold.com/manuals/hot-reload/): a changed file is run again in the game that runs, which keeps what it has, and `on_reload` is called | Saving a file changes the running game, see §8 | **Built** |
 | A field to type into under the console, which works in the call that is stopped | A line under the output that runs Ghost in the running game: `player.health = 100;` | **Built** |
-| [Search in all files](https://defold.com/manuals/editor/), with the results beside the console | The same, as a second tab of the output | 4 |
+| [Search in all files](https://defold.com/manuals/editor/), with the results beside the console | The same, as a panel beside the output | 4 |
 | Two pages beside each other | For a map and its code | 4 |
 | Changed Files: what is new, changed or gone since the last commit, with its difference | A mark on a file in the tree that was changed, and no more than that | 4 |
 | [The tile map](https://defold.com/manuals/tilemap/): Space shows the tiles over the map, Shift picks a tile or a block of them from it, X and Y flip the brush, and Z turns it | The same keys. They are quick, and the map stays large. | 3 |
-| Outline: what is in the open file, with an eye to hide a part | The layers of a sprite are in its timeline. **Built.** The objects of a map and the functions of a file, in the panel | 3, 4 |
+| Outline: what is in the open file, with an eye to hide a part | The layers of a sprite are in its timeline. **Built.** The functions of a file have a panel. **Built.** The objects of a map, there too | 4 |
 | New files from templates in the project | *New sprite* is a command. Code and maps from a menu on the tree | 3 |
 | Breakpoints, stepping, and what each name holds | Later. Ghost's machine has nothing to stop at yet. | after 5 |
 
 ## 8. A game that is changed while it runs
 
 **Built.** Save a file, in whichever app, and the game that runs has it, with the player where they
-were. The *Game* tab of the panel shows what the game has while it does, and changes it. Neither
+were. The *Game* panel shows what the game has while it does, and changes it. Neither
 needs the game to be inside the editor.
 
 **What Godot does, and what this does.**

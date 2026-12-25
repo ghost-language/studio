@@ -10,6 +10,8 @@ use rune_kit::{
 };
 
 use crate::icons;
+use studio_core::Panel;
+
 use crate::live::{Live, Shown, ShownKind, Unkept, control_key, key, number, value_of};
 use crate::parts::line;
 use crate::studio::Studio;
@@ -434,7 +436,7 @@ fn control(
             named(select.mr(-6.0))
         }
         (ControlKind::Color(_), Some(Value::String(hex))) => {
-            let width = studio.panel.width() - BESIDE;
+            let width = studio.panel_width(Panel::Game) - BESIDE;
             let (swatch, picker) = color(live, &key, label, hex, width, look, change);
             col().w_full().child(named(swatch)).children(picker)
         }

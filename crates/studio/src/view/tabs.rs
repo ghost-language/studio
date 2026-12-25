@@ -6,7 +6,7 @@ use std::rc::Rc;
 use rune::{Cx, Drag, El, Phase, PointerPress, ScrollFade, TextStyle, Tx, col, el, icon, row};
 use rune_kit::{MenuItem, SegmentedControl, context_menu};
 
-use super::sidebar::icon_of;
+use super::panels::files::icon_of;
 use super::{docs, preview};
 use crate::commands::Command;
 use crate::icons;

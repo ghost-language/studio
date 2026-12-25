@@ -2,6 +2,7 @@
 //! and the keys, the menus and the tooltips are made from it as well.
 
 use rune::{Icon, Key, KeyEvent, Tx};
+use studio_core::Panel;
 use studio_core::sprite::{
     Adjust, Animation, Begin, Brush, Outline, Picked, Place, Tip, Tool, Way, palette,
 };
@@ -358,6 +359,7 @@ impl Act {
             Act::ExportSheet => return studio.export_sheet(tx),
             Act::MarkTiles => return studio.mark_picture(),
             Act::ExportGif => return studio.export_gif(tx),
+            Act::Preview => return studio.show_or_hide(Panel::Preview),
             _ => {}
         }
         studio.change_sprite(|editor, art| {
@@ -487,8 +489,6 @@ impl Act {
             Act::ToStart => document.go_to_frame(0),
             Act::ToEnd => document.go_to_frame(document.sprite().frames.len() - 1),
             Act::Onion => art.onion = if art.onion.is_some() { None } else { Some([1, 1]) },
-            Act::Preview if editor.sheet.is_some() => art.is_tile_open = !art.is_tile_open,
-            Act::Preview => art.is_preview_open = !art.is_preview_open,
             Act::InTile => art.tools.is_in_tile = !art.tools.is_in_tile,
             Act::Timeline => art.is_timeline_open = !art.is_timeline_open,
             Act::Grid => art.has_grid = !art.has_grid,
@@ -535,7 +535,7 @@ impl Act {
                 }
                 document.edit("Palette", |sprite| sprite.palette = colors);
             }
-            Act::ExportSheet | Act::ExportGif | Act::MarkTiles => {}
+            Act::ExportSheet | Act::ExportGif | Act::MarkTiles | Act::Preview => {}
         }
         Ok(())
     }

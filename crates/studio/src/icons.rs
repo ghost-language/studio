@@ -77,6 +77,7 @@ icons! {
     KEYBOARD = "keyboard";
     LASSO = "lasso";
     LAST = "skip-forward";
+    INFO = "info";
     LEFT = "arrow-left";
     LINE = "slash";
     LIST = "list-filter";

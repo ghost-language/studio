@@ -4,8 +4,9 @@ use std::path::PathBuf;
 
 use rune::{Cx, El, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant};
+use studio_core::Dock;
 
-use super::sidebar::{icon_of, name_of};
+use super::panels::files::{icon_of, name_of};
 use super::toolbar::TALL;
 use super::{EDGE, code, docs, document, map, preview, sound, sprite, tabs, tiles};
 use crate::commands::Command;
@@ -34,8 +35,8 @@ pub fn page(studio: &Studio, look: &Look, cx: &mut Cx<Studio>, layer: &mut Vec<E
         Some(shown) => body(studio, shown, look, cx, layer),
         None => welcome(studio, look),
     });
-    let left = if studio.sidebar.is_open() { 0.0 } else { EDGE };
-    let right = if studio.shown_panel().is_open() { 0.0 } else { EDGE };
+    let left = if studio.is_open(Dock::Left) { 0.0 } else { EDGE };
+    let right = if studio.is_open(Dock::Right) { 0.0 } else { EDGE };
     row().w_full().h_full().pb(EDGE).pl(left).pr(right).child(look.card(card).h_full())
 }
 

@@ -64,6 +64,11 @@ impl Studio {
     /// Goes on with what moves by itself on the canvas.
     pub fn go_on(&mut self, tx: &mut Tx) -> bool {
         self.look_after(tx);
+        let is_other = self.go_on_with_preview(tx);
+        is_other | self.go_on_with_page(tx)
+    }
+
+    fn go_on_with_page(&mut self, tx: &mut Tx) -> bool {
         if self.map().is_some() {
             return self.go_on_with_map(tx);
         }

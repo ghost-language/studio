@@ -30,10 +30,16 @@ what it has to look like.
 - `crates/studio-core` knows of games and their files and has no interface. Documents,
   tools, undo and file formats go here, with tests.
 - `crates/studio` is the app. `studio.rs` is its state and what can be done to it,
-  `view/` the toolbar, sidebar, page, panel, output and dialogs, `parts.rs` the small things they are made of, and
+  `view/` the toolbar, page, panels and dialogs, `parts.rs` the small things they are made of, and
   `files.rs` reads what is shown.
 - `tabs.rs` has the files that are open: which one is seen, and how each was left. `Studio` asks it,
   and `view/tabs.rs` draws it.
+- `studio_core::panels` has which panels there are and where each one is, which is a part of the settings.
+  `docks.rs` says which have something to show now, and opens the sides; ask it (`is_in_sight`, `reveal`) and never
+  a side. `view/panels/mod.rs` draws the groups, their tabs, and where one that is dragged would go; what is in a
+  panel is in a file of its own there. A new one needs an entry in each of the three, and in `docs/panels.md`.
+- `previewing.rs` is what the preview has beside what is open: its camera, its ground, and the file
+  that a program names. `view/panels/preview.rs` draws it.
 - `commands.rs` has everything that can be done from anywhere, once. The keys, menus, tooltips,
   the palette and the settings' page of keys are made from it.
 - Lumen is a crate that the app is built with. `studio_core::run` runs a game as a process of its own: the
@@ -63,7 +69,7 @@ what it has to look like.
   used only if it is still about what is at the caret: `Studio::names`, `card` and `call` say so, and
   `view/suggesting.rs` draws nothing else.
 - `docs.rs` has the documentation: Ghost's pages (`ghost_lang::reference::PAGES`), Lumen's
-  (`lumen::modules::PAGES`) and three of our own from `docs/`. They are Markdown in the repository of what
+  (`lumen::modules::PAGES`) and four of our own from `docs/`. They are Markdown in the repository of what
   they are about, and tests there hold them to it, so correct one there and never here. `studio_core::docs`
   puts them in order, searches them and follows their links, and `view/docs.rs` draws the first page and the
   others. A page is open in a tab like a file, as `docs:` and its place.

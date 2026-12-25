@@ -154,7 +154,7 @@ pub fn options(studio: &Studio, editor: &Editor, look: &Look, layer: &mut Vec<El
                 .as_ref()
                 .map(|_| act_button(studio, look, "mark-tiles", Act::MarkTiles, false)),
         )
-        .child(more_menu(studio, editor, look, layer));
+        .child(more_menu(studio, look, layer));
     row()
         .key("options")
         .w_full()
@@ -481,7 +481,7 @@ fn turn(studio: &Studio, look: &Look, key: &'static str, act: Act) -> El {
 }
 
 /// Everything else that can be done to the sprite.
-fn more_menu(studio: &Studio, editor: &Editor, look: &Look, layer: &mut Vec<El>) -> El {
+fn more_menu(studio: &Studio, look: &Look, layer: &mut Vec<El>) -> El {
     let trigger = look.icon_button("more", &icons::MORE, "More", |_: &mut Studio, _: &mut Tx| {});
     let mut menu = popup_menu(studio, "more-menu", Popup::More, trigger)
         .label("The sprite")
@@ -502,7 +502,7 @@ fn more_menu(studio: &Studio, editor: &Editor, look: &Look, layer: &mut Vec<El>)
         for act in group {
             let mut item = act_item(studio, *act);
             if *act == Act::Preview {
-                item = item.checked(editor.has_small(&studio.art));
+                item = item.checked(studio.art.is_previewed);
             }
             menu = menu.item(item);
         }

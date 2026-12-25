@@ -37,9 +37,9 @@ in the settings.
 | ⌘W | Close the file |
 | ⇧⌘T | Open what was closed |
 | ⌃Tab and ⌃⇧Tab | Go to the next file that is open, or the one before |
-| ⌘B | Show or hide the files |
-| ⌘I | Show or hide what is known about the file, or the game that runs |
-| ⌘J | Show or hide what the game prints |
+| ⌘B | Show or hide the left side, with the files |
+| ⌘I | Show or hide the right side, with the outline, the details, the preview and the game that runs |
+| ⌘J | Show or hide the bottom, with what the game prints and what is wrong |
 | ⌘E | Show Markdown as a page or as it was written |
 | Space | Play a sound, or pause it |
 | ← and → | Go back or forward in it |
@@ -92,10 +92,17 @@ written is suggested with what is known of it, F12 goes to where something is ma
 whole file. There are several carets, folding, finding with patterns, and the keys that you know from VS
 Code. [docs/code.md](docs/code.md) lists them.
 
+## Panels
+
+The files, the outline, the details, the preview, the output and the others are panels. Drag one by its tab
+to another side, between other tabs, or above or under them, and right-click it for more. The preview plays the
+sprite that is drawn, shows a map whole, and has the picture that a line of code names.
+[docs/panels.md](docs/panels.md) has all of it.
+
 ## Documentation
 
 All of it is in the editor and needs no connection: guides, everything in Lumen and in Ghost, and
-the editor itself. The book at the bottom of the sidebar opens it. ⇧F1, or a `?` in the palette,
+the editor itself. The book under the files opens it. ⇧F1, or a `?` in the palette,
 searches it, and F1 in a program opens the page about what the caret is on.
 
 ## Using it

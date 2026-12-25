@@ -72,6 +72,7 @@ pub fn docs() -> &'static Docs {
             ("code", include_str!("../../../docs/code.md")),
             ("sprites", include_str!("../../../docs/sprites.md")),
             ("maps", include_str!("../../../docs/maps.md")),
+            ("panels", include_str!("../../../docs/panels.md")),
         ];
         let own = own.map(|(name, text)| (format!("editor/{name}.md"), Shelf::Editor, text));
         Docs::new(of_lumen.chain(of_ghost).chain(own))

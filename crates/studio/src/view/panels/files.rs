@@ -1,4 +1,4 @@
-//! The sidebar: the files of the game, what finds one, and the game's own menu.
+//! The files of the game, what finds one, and the game's own menu.
 
 use std::borrow::Cow;
 use std::path::Path;
@@ -8,37 +8,32 @@ use rune::{Cx, El, GrowthSpec, Icon, ScrollFade, ScrollSpec, Tx, col, el, icon, 
 use rune_kit::{Menu, MenuItem, Placement};
 use studio_core::{File, Kind, Project, Row};
 
-use super::toolbar::{TALL, after_button};
+use super::Inside;
 use crate::commands::Command;
 use crate::docs;
 use crate::icons;
 use crate::parts::line;
 use crate::studio::Studio;
 use crate::theme::*;
+use crate::view::toolbar::{TALL, after_button};
 
 /// How tall a row is, and how far one is in for each folder.
 const ROW: f32 = 26.0;
 const STEP: f32 = 15.0;
 
-pub fn sidebar(studio: &Studio, look: &Look, cx: &Cx<Studio>, layer: &mut Vec<El>) -> El {
-    col()
-        .key("sidebar")
+/// How wide the button for the order is in the head.
+const BUTTON: f32 = 28.0;
+
+pub fn files(studio: &Studio, look: &Look, layer: &mut Vec<El>) -> Inside {
+    let find = el().w_full().px(7.0).py(7.0).child(find(studio, look));
+    let body = col()
+        .key("files-panel")
         .w_full()
         .h_full()
-        .child(top(look, cx))
-        .child(
-            row()
-                .w_full()
-                .pl(8.0)
-                .pr(5.0)
-                .pb(6.0)
-                .gap(3.0)
-                .items_center()
-                .child(el().grow(1.0).min_w(0.0).child(find(studio, look)))
-                .child(order(studio, look, layer)),
-        )
+        .child(find)
         .child(list(studio, look))
-        .child(foot(studio, look, layer))
+        .child(foot(studio, look, layer));
+    Inside { buttons: vec![order(studio, look, layer)], wide: BUTTON, body }
 }
 
 /// What opens the palette. It looks like a field, as that is where typing goes next.
@@ -66,7 +61,7 @@ fn find(studio: &Studio, look: &Look) -> El {
 }
 
 /// The logo and the name, after the button that hides all this.
-fn top(look: &Look, cx: &Cx<Studio>) -> El {
+pub fn top(look: &Look, cx: &Cx<Studio>) -> El {
     row()
         .key("top")
         .w_full()

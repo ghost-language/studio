@@ -533,6 +533,10 @@ fn the_missing_tiles_are_drawn_into_the_picture() {
 
     // Another tile stands for them, until it is the middle again.
     assert_eq!(set.terrains[0].face(), Some(7));
+    let (x, _) = window.find("choose-face").unwrap();
+    window.pointer_move(x, 400.0);
+    window.wheel(x, 400.0, -2_000.0);
+    settle(&mut window);
     press(&mut window, "choose-face");
     tiles(&mut window, [1, 0], [1, 0]);
     assert_eq!(tiles_now(&window).terrains[0].shown, Some(1));

@@ -447,7 +447,7 @@ pub fn contents(reading: Reading, look: &Look) -> El {
                 .label(it.title())
                 .w_full()
                 .h(26.0)
-                .px(6.0)
+                .px(8.0)
                 .gap(8.0)
                 .radius(CONTROL)
                 .items_center()
@@ -457,7 +457,7 @@ pub fn contents(reading: Reading, look: &Look) -> El {
                 .child(line(it.title(), BODY, look.soft));
             row.on_press(move |_: &mut Studio, tx: &mut Tx| tx.scroll_key_to(it.title(), 24.0))
         };
-        return col().key("contents").w_full().mx(-6.0).children(Shelf::ALL.map(shelf));
+        return col().key("contents").w_full().children(Shelf::ALL.map(shelf));
     };
     let entry = |(at, part): (usize, &Part)| {
         let is_wide = doc.is_wide(at);
@@ -493,8 +493,8 @@ pub fn contents(reading: Reading, look: &Look) -> El {
             .w_full()
             .h(25.0)
             .mt(if is_wide && at > 0 { 8.0 } else { 0.0 })
-            .pl(if has_above { 14.0 } else { 6.0 })
-            .pr(6.0)
+            .pl(if has_above { 16.0 } else { 8.0 })
+            .pr(8.0)
             .gap(7.0)
             .radius(CONTROL)
             .items_center()
@@ -504,7 +504,7 @@ pub fn contents(reading: Reading, look: &Look) -> El {
         leads(it, Spot { doc: at_doc, part: Some(at) })
     };
     let all = doc.page.parts.iter().enumerate().map(entry);
-    col().key("contents").w_full().mx(-6.0).children(all)
+    col().key("contents").w_full().children(all)
 }
 
 #[cfg(test)]

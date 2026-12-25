@@ -5,15 +5,13 @@ use std::rc::Rc;
 
 use rune::{
     Color, Cursor, Cx, Drag, El, ImageFilter, LineCap, Phase, Pixels, PointerButton, PointerEvent,
-    Shape, Tx, col, el, row,
+    Shape, Tx, el, row,
 };
 use studio_core::sprite::{Area, Brush, Grip, Lattice, Mask, Rgba, Tip, Tool};
 
 use super::srgb;
-use crate::act::Act;
 use crate::art::{Editor, touch, touch_of};
 use crate::camera::Camera;
-use crate::icons;
 use crate::studio::Studio;
 use crate::theme::*;
 use crate::view::marks::{Seen, ants, grid, over, seen_line};
@@ -23,8 +21,6 @@ use crate::view::preview;
 const GRID_FROM: f32 = 8.0;
 /// How large a grip is that a piece is pulled by.
 const GRIP: f32 = 7.0;
-/// How large the small window is at most.
-const PREVIEW: f32 = 132.0;
 
 /// What a press on the canvas has begun, as it is kept in the drag.
 const DRAWS: f32 = 0.0;
@@ -112,11 +108,7 @@ pub fn canvas(
         stage = stage.children(axis(studio, seen, whole, true, look));
         stage = stage.children(axis(studio, seen, whole, false, look));
     }
-    el().key(format!("canvas {}", studio.shown_path()))
-        .w_full()
-        .h_full()
-        .child(stage)
-        .children(small(editor, look))
+    el().key(format!("canvas {}", studio.shown_path())).w_full().h_full().child(stage)
 }
 
 fn cursor(studio: &Studio, editor: &Editor, camera: &Camera) -> Cursor {
@@ -398,29 +390,4 @@ fn home(shape: Shape, area: Area, seen: Seen, look: &Look) -> Shape {
     shape
         .stroke_with(corners.clone(), true, 3.5, LineCap::Square, Color::WHITE.alpha(0.85))
         .stroke_with(corners, true, 2.0, LineCap::Square, look.blue.ink)
-}
-
-/// The small window in the corner, which plays what is worked on.
-fn small(editor: &Editor, look: &Look) -> Option<El> {
-    let (_, pixels) = editor.preview.as_ref()?;
-    let area = editor.sprite().area();
-    let zoom = PREVIEW / area.w.max(area.h) as f32;
-    let zoom = if zoom >= 1.0 { zoom.floor() } else { zoom };
-    let (across, down) = (area.w as f32 * zoom, area.h as f32 * zoom);
-    let filter = if zoom >= 1.0 { ImageFilter::Nearest } else { ImageFilter::Linear };
-    let layer = || el().absolute(0.0, 0.0).size(across, down);
-    let shown = el()
-        .size(across, down)
-        .radius(5.0)
-        .clip_rounded(5.0)
-        .child(layer().pixels_tile(&look.checks, [16.0, 16.0]).image_filter(ImageFilter::Nearest))
-        .child(layer().pixels(pixels).image_filter(filter));
-    let close = look.icon_button("close-small", &icons::CLOSE, "Hide the preview", |studio, tx| {
-        Act::Preview.run(studio, tx);
-    });
-    let name = rune::text("Preview").font(HEADING).color(look.muted);
-    let head = row().w_full().h(26.0).pl(6.0).items_center().child(name);
-    let head = head.child(el().grow(1.0)).child(close);
-    let card = col().key("small").padding(5.0).child(head).child(shown);
-    Some(look.raise(card, CARD).pin(None, Some(10.0), Some(10.0), None))
 }

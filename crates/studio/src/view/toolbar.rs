@@ -34,7 +34,7 @@ fn before_button(cx: &Cx<Studio>) -> f32 {
 /// The button that shows and hides the files. It lies over the window, in the same place
 /// whether they are shown or not.
 pub fn sidebar_button(studio: &Studio, look: &Look, cx: &Cx<Studio>) -> El {
-    look.command_button("toggle-sidebar", Command::Files, studio)
+    look.command_button("toggle-sidebar", Command::Left, studio)
         .absolute(before_button(cx), (TALL - BUTTON) / 2.0)
 }
 
@@ -73,8 +73,8 @@ pub fn toolbar(studio: &Studio, look: &Look) -> El {
         .child(play(studio, look))
         .child(el().w(6.0))
         .child(look.command_button("open-outside", Command::OpenOutside, studio))
-        .child(look.command_button("toggle-output", Command::Output, studio))
-        .child(look.command_button("toggle-panel", Command::Details, studio))
+        .child(look.command_button("toggle-output", Command::Bottom, studio))
+        .child(look.command_button("toggle-panel", Command::Right, studio))
 }
 
 /// The button that runs the game, and stops it. It has nothing around it, as the logo has not: it

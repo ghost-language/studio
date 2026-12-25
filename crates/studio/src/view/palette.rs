@@ -10,7 +10,7 @@ use studio_core::code::{Entry, fit};
 use studio_core::docs::Spot;
 use studio_core::{File, rank};
 
-use super::sidebar::{icon_of, name_of};
+use super::panels::files::{icon_of, name_of};
 use super::{docs as pages, suggesting};
 use crate::commands::Command;
 use crate::docs::{SOUGHT, docs};
