@@ -107,7 +107,10 @@ look at them after changing it.
 
 ### Releases
 
-`.github/workflows/build.yml` builds, tests and archives the `lumen` command for every
-platform, for CI and for a release. The editor is in no release yet. Players install with `install.sh`, which `install_test.sh` tests, and which
-depends on the names of the archives. There is no Homebrew cask and no crate. Before
-tagging, change the version in the `Cargo.toml` at the top.
+`.github/workflows/build.yml` builds, tests and packs the `lumen` command and the app for every
+platform, for CI and for a release. `package.sh` puts the app together, with `lumen` in it as a second
+program, and `package_test.sh` tries what came of it. People install with `install.sh`, which
+`install_test.sh` tests, and which depends on the names of the archives: `lumen_<version>_<platform>`
+and `lumen-studio_<version>_<platform>`. It takes the latest release, or the newest beta while there
+has been nothing else. There is no Homebrew cask and no crate. Before tagging, change the version in the
+`Cargo.toml` at the top.

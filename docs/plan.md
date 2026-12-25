@@ -246,13 +246,12 @@ the app               windows, panels, the Kit, input           → Rune
   To play a game the app starts itself once more with `--play <folder>`, and is Lumen then. So
   Lumen is never missing, and a game still has a process of its own.
 - The settings can name another `lumen` to run games with, for whoever works on it.
-- *Still to be decided: what a shipped game is made of.* `lumen build` copies the program it is
-  into the game, so with everything in one program every game would carry the editor. The small
-  `lumen` has to come along for that, as a second program in the app or as something to fetch.
-  It is also what `lumen` on a terminal would be.
+- **A game that is given to others is made of the small `lumen`**, which is a second program in the
+  app. `lumen build` copies the program it is into the game, so with everything in one program every
+  game would carry the editor. It is also what `lumen` on a terminal is: the installer puts it there.
 - **The engine, `studio-core` and the app are three crates of one workspace**: one version, one
-  commit of Rune, one release. A release has only the small `lumen` so far, until what is above
-  is decided.
+  commit of Rune, one release. `package.sh` makes what is downloaded, on every change, and
+  `package_test.sh` tries it. Nothing is signed by a developer whom Apple or Microsoft know yet.
 
 - **`studio-core` has no interface**, so that all of it is tested without one: a list of
   strokes in, a file out.

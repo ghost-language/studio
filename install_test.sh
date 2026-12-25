@@ -7,11 +7,19 @@ folder=$(mktemp -d)
 trap 'rm -rf "$folder"' EXIT
 mkdir "$folder/fake" "$folder/files" "$folder/made"
 
-# A release for every platform. Its program says which one it is for.
+# A release for every platform, with the app and without. Its program says which one it is for.
 for name in linux_amd64 linux_arm64 darwin_amd64 darwin_arm64; do
 	printf '#!/bin/sh\necho "%s"\n' "$name" >"$folder/made/lumen"
 	chmod +x "$folder/made/lumen"
 	tar -czf "$folder/files/lumen_1.2.3_$name.tar.gz" -C "$folder/made" lumen
+	app="lumen-studio"
+	inside="$app"
+	case "$name" in darwin_*) app="Lumen Studio.app" inside="$app/Contents/MacOS" ;; esac
+	mkdir -p "$folder/made/$inside"
+	cp "$folder/made/lumen" "$folder/made/$inside/lumen"
+	cp "$folder/made/lumen" "$folder/made/$inside/Lumen-Studio"
+	tar -czf "$folder/files/lumen-studio_1.2.3_$name.tar.gz" -C "$folder/made" "$app"
+	rm -r "${folder:?}/made/$app"
 done
 sums() {
 	(cd "$folder/files" && if command -v sha256sum >/dev/null; then sha256sum ./*.gz; else shasum -a 256 ./*.gz; fi) |
@@ -29,7 +37,8 @@ while [ $# -gt 0 ]; do
 	shift
 done
 case "$url" in
-	*/releases/latest) printf 'https://github.com/ghost-language/lumen/releases/tag/v1.2.3' ;;
+	*/releases/latest) printf 'https://github.com/ghost-language/studio/releases%s' "${LATEST-/tag/v1.2.3}" ;;
+	*/releases.atom) printf '%b' "${FEED:-}" ;;
 	*/download/v1.2.3/*) cp "$FILES/${url##*/}" "$to" 2>/dev/null || exit 22 ;;
 	*) exit 22 ;;
 esac
@@ -51,7 +60,8 @@ install() {
 	number=$((number + 1))
 	home="$folder/home $number"
 	status=0
-	said=$(env FILES="$folder/files" PATH="$folder/fake:$PATH" HOME="$home" SYSTEM=Linux MACHINE=x86_64 "$@" \
+	said=$(env -u XDG_DATA_HOME FILES="$folder/files" PATH="$folder/fake:$PATH" HOME="$home" SYSTEM=Linux MACHINE=x86_64 \
+		LUMEN_APPS="$home/Apps" LUMEN_STUDIO=no "$@" \
 		sh <install.sh 2>&1) || status=$?
 }
 wrong() {
@@ -87,6 +97,35 @@ installs linux_amd64 LUMEN_VERSION=1.2.3
 
 install LUMEN_HOME="$folder/else where"
 [ "$("$folder/else where/bin/lumen")" = linux_amd64 ] || wrong "another folder"
+
+# With the app, twice, as the second time replaces it.
+installs_app() {
+	what=$1
+	app=$2
+	shift 2
+	install LUMEN_STUDIO=yes "$@"
+	[ "$status" = 0 ] || wrong "the app for $what"
+	[ "$("$home/.lumen/bin/lumen")" = "$what" ] || wrong "the command of $what"
+	[ "$("$home/$app/Lumen-Studio")" = "$what" ] || wrong "the app for $what"
+	set -- "$home"/.lumen/.install.*
+	[ ! -e "$1" ] || wrong "the app for $what leaves something behind"
+}
+installs_app linux_amd64 .lumen/studio
+[ "$("$home/.lumen/bin/lumen-studio")" = linux_amd64 ] || wrong "the command of the app"
+grep -q "^Exec=\"$home/.lumen/studio/Lumen-Studio\"$" "$home/.local/share/applications/lumen-studio.desktop" ||
+	wrong "the menu of the desktop"
+touch "$home/.lumen/studio/old"
+install LUMEN_STUDIO=yes HOME="$home"
+[ "$status" = 0 ] && [ ! -e "$folder/home $((number - 1))/.lumen/studio/old" ] || wrong "an update"
+installs_app darwin_arm64 "Apps/Lumen Studio.app/Contents/MacOS" SYSTEM=Darwin MACHINE=arm64
+installs_app darwin_amd64 "Apps/Lumen Studio.app/Contents/MacOS" SYSTEM=Darwin
+
+# Until there is a latest release, the newest beta is taken.
+feed='<link rel="self" href="https://github.com/ghost-language/studio/releases.atom"/>\n'
+one='<link rel="alternate" type="text/html" href="https://github.com/ghost-language/studio/releases/tag/v%s"/>\n'
+# shellcheck disable=SC2059 # `$one` is a format.
+installs linux_amd64 LATEST= FEED="$feed$(printf "$one$one" 1.2.3 1.0.0-beta.1)"
+refuses "no release yet" LATEST= FEED="$feed"
 
 refuses "no installer for MINGW64_NT" SYSTEM=MINGW64_NT
 refuses "no build of Lumen for riscv64" MACHINE=riscv64

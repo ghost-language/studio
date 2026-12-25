@@ -64,7 +64,7 @@ jobs:
     # install.sh checks what it downloads against this file.
     - name: Write the checksums
       working-directory: dist
-      run: sha256sum lumen_* | tee checksums.txt
+      run: sha256sum -- * | tee /tmp/checksums.txt && mv /tmp/checksums.txt .
 
     - name: Attach them to the release
       working-directory: dist

@@ -36,24 +36,32 @@ cargo run -- examples/60_rpg
 ```
 
 A game is a folder with a `main.gs` in it, with or without Lumen Studio: it adds nothing that a game
-has to have. [docs/editor.md](docs/editor.md) says what is in it, and its keys. It isn't part of a
-release yet, so for now it has to be built.
+has to have. [docs/editor.md](docs/editor.md) says what is in it, and its keys.
 
 ## Installation
 
-On macOS and Linux:
+On macOS and Linux, this installs Lumen Studio and the `lumen` command:
 
 ```bash
-curl -fsSL https://github.com/ghost-language/lumen/raw/HEAD/install.sh | sh
+curl -fsSL https://github.com/ghost-language/studio/raw/HEAD/install.sh | sh
 ```
 
-This puts `lumen` in `~/.lumen/bin`, and says how to add that folder to your
-`PATH`. Run it again to update. `LUMEN_VERSION` picks a version and `LUMEN_HOME`
-another folder. To uninstall, delete the folder.
+The app goes in Applications on a Mac, and in the menu of the desktop on Linux. The command goes in
+`~/.lumen/bin`, and the installer says how to add that folder to your `PATH`. Run it again to update.
 
-On Windows, download the archive for the
-[latest release](https://github.com/ghost-language/lumen/releases/latest) and put
-`lumen.exe` somewhere in your `PATH`.
+| | |
+|---|---|
+| `LUMEN_STUDIO=no` | installs only the command |
+| `LUMEN_VERSION=0.3.0` | installs another version than the latest |
+| `LUMEN_HOME=/opt/lumen` | uses another folder than `~/.lumen` |
+
+They go before `sh`: `curl … | LUMEN_STUDIO=no sh`. To uninstall, delete the folder and the app.
+
+On Windows, download the archive from the
+[releases](https://github.com/ghost-language/studio/releases), unpack it, and start `Lumen Studio.exe`.
+There are images for a Mac too. A Mac doesn't open an app that a browser downloaded until you allow it, as
+Lumen Studio isn't signed by an Apple developer yet: try to open it, then press *Open Anyway* in System
+Settings, under *Privacy & Security*. With the installer there is no need for that.
 
 If you installed Lumen with Homebrew, remove that one first with
 `brew uninstall --cask lumen`: the tap no longer gets new versions.
