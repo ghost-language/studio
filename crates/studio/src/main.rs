@@ -9,6 +9,7 @@ mod art;
 mod camera;
 mod checking;
 mod commands;
+mod comparing;
 mod docks;
 mod docs;
 mod explorer;

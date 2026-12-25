@@ -5,11 +5,11 @@ use std::path::Path;
 use std::rc::Rc;
 
 use rune::{
-    Cx, El, GrowthSpec, Icon, Key, KeyEvent, PayloadHover, PayloadHoverPhase, PointerPress,
+    Color, Cx, El, GrowthSpec, Icon, Key, KeyEvent, PayloadHover, PayloadHoverPhase, PointerPress,
     ScrollFade, ScrollSpec, Tx, col, el, icon, row, text,
 };
 use rune_kit::{Menu, MenuEntry, MenuItem, Placement, TextInput, context_menu};
-use studio_core::{File, Kind, Project, Row};
+use studio_core::{Changed, File, Kind, Project, Row};
 
 use super::Inside;
 use crate::app::{App, Over};
@@ -515,6 +515,7 @@ fn folder_row(app: &App, path: &str, depth: usize, is_open: bool, look: &Look) -
     let name = path.rsplit_once('/').map_or(path, |(_, name)| name);
     let arrow = if is_open { &icons::CHEVRON_DOWN } else { &icons::CHEVRON_RIGHT };
     let image = if is_open { &icons::FOLDER_OPEN } else { &icons::FOLDER };
+    let changed = app.comparing.within(path).map(|it| mark(it, look));
     let (folder, path) = (path, path.to_owned());
     let it = row()
         .role("treeitem")
@@ -531,9 +532,18 @@ fn folder_row(app: &App, path: &str, depth: usize, is_open: bool, look: &Look) -
         .child(branch(depth, look))
         .child(row().w(STEP).center().child(icon(arrow, 13.0).color(look.muted)))
         .child(icon(image, 15.0).color(look.soft).ml(3.0).mr(7.0).a11y_hidden())
-        .child(line(name, BODY, look.soft))
+        .child(line(name, BODY, changed.map_or(look.soft, |it| it.0)))
         .on_press(move |app: &mut App| app.toggle_folder(&path));
     takes(handled(app, it, &spot, look), folder)
+}
+
+/// How something is written that was changed since the last commit, and what it is called.
+fn mark(changed: Changed, look: &Look) -> (Color, &'static str, &'static str) {
+    match changed {
+        Changed::New => (look.green.ink, "U", "Untracked"),
+        Changed::Modified => (look.amber.ink, "M", "Modified"),
+        Changed::Conflict => (look.red.ink, "!", "Conflict"),
+    }
 }
 
 /// A file, at its place in the tree or with the folder it is in.
@@ -545,6 +555,8 @@ fn file_row(app: &App, file: &File, depth: Option<usize>, look: &Look) -> El {
     let is_chosen = app.opened().is_some_and(|opened| opened.file.path == file.path);
     let (style, color) = if is_chosen { (TITLE, look.ink) } else { (BODY, look.soft) };
     let image = icon(icon_of(file), 15.0).color(color).a11y_hidden();
+    let changed = app.comparing.of(&file.path).map(|it| mark(it, look));
+    let color = changed.map_or(color, |it| it.0);
     let mut it = row()
         .role(if depth.is_some() { "treeitem" } else { "listitem" })
         .label(file.path.clone())
@@ -561,13 +573,17 @@ fn file_row(app: &App, file: &File, depth: Option<usize>, look: &Look) -> El {
             .level(depth as u32 + 1)
             .child(branch(depth, look))
             .child(image.ml(STEP + 3.0).mr(7.0))
-            .child(line(file.name(), style, color)),
+            .child(line(file.name(), style, color).grow(1.0)),
         None => it
             .child(image.ml(2.0).mr(7.0))
             .child(line(file.name(), style, color))
             .child(el().grow(1.0).min_w(8.0))
             .child(line(file.folder(), SMALL, look.faint).mr(2.0)),
     };
+    if let Some((color, letter, name)) = changed {
+        let letter = text(letter).font(SMALL).color(color).a11y_hidden();
+        it = it.help(name).child(row().w(16.0).center().child(letter));
+    }
     it = if is_chosen { it.fill(look.select) } else { it.hover(look.hover) };
     let (file, path) = (file.clone(), file.path.clone());
     let it = it

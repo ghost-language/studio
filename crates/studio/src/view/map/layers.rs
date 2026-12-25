@@ -314,17 +314,26 @@ fn of_tiles(
     ))
 }
 
+/// What stands for an object: a point or a box, in the color of its kind.
+pub fn dot(it: &MapObject, look: &Look) -> El {
+    let color = color_of(if it.kind.is_empty() { &it.name } else { &it.kind }, look);
+    el().size(8.0, 8.0).radius(if it.is_point() { 4.0 } else { 2.0 }).fill(color)
+}
+
+/// What an object is called where they are listed.
+pub fn called(it: &MapObject) -> &str {
+    match (it.name.as_str(), it.kind.as_str()) {
+        ("", "") => "Object",
+        ("", kind) => kind,
+        (name, _) => name,
+    }
+}
+
 fn of_objects(editor: &MapEditor, look: &Look, layer: &MapLayer) -> El {
     let (document, objects) = (&editor.document, layer.objects());
     let entry = |(at, it): (usize, &MapObject)| {
         let is_it = document.object() == Some(at);
-        let color = color_of(if it.kind.is_empty() { &it.name } else { &it.kind }, look);
-        let dot = el().size(8.0, 8.0).radius(if it.is_point() { 4.0 } else { 2.0 }).fill(color);
-        let name = match (it.name.as_str(), it.kind.as_str()) {
-            ("", "") => "Object",
-            ("", kind) => kind,
-            (name, _) => name,
-        };
+        let (dot, name) = (dot(it, look), called(it));
         row()
             .key(format!("object {at}"))
             .role("button")
@@ -590,7 +599,7 @@ pub fn asking(app: &App, editor: &MapEditor, look: &Look) -> Option<El> {
 
 impl App {
     /// Brings an object into the middle of what is seen.
-    fn go_to_object(&mut self, at: usize) {
+    pub fn go_to_object(&mut self, at: usize) {
         self.change_map(|it| {
             it.editor.document.choose_object(Some(at));
             let Some(object) = it.editor.document.at_object() else { return };

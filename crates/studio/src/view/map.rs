@@ -2,7 +2,7 @@
 //! the tools to its right, and the tiles under it.
 
 mod canvas;
-mod layers;
+pub mod layers;
 mod options;
 mod sheet;
 

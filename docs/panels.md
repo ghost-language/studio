@@ -7,7 +7,7 @@ anywhere, and where they are is the same for every game. It is Ctrl in place of 
 |---|---|
 | Files | The files of the game, and the buttons for its menu, this documentation and the settings |
 | Search | What was found in every file of the game. ⇧⌘F opens it. |
-| Outline | What a program declares, or the headings of a page. Press one to go there. The one that the caret is in is marked. |
+| Outline | What a program declares, the headings of a page, or the objects of a map. Press one to go there. The one that the caret is in is marked. |
 | Details | What is known about the open file, and which other files use it |
 | Colours | The colours of a picture that can only be looked at. Press one to copy it. |
 | Game | The values of the game that runs, which can be changed there |

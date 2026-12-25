@@ -93,6 +93,8 @@ impl App {
                 let is_told = |it: &TextEditor| it.is_ghost() || it.has_page();
                 self.reading().is_some()
                     || matches!(content, Some(Content::Text(editor)) if is_told(editor))
+                    // Its other layers are beside it already.
+                    || self.map().is_some_and(|it| it.map().layers.iter().any(|it| !it.objects().is_empty()))
             }
             Panel::Details => {
                 content.is_some_and(|it| !matches!(it, Content::Doc(_) | Content::New))

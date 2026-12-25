@@ -293,9 +293,9 @@ didn't, from its manual as it was in December 2026. All of it was agreed to.
 | A field to type into under the console, which works in the call that is stopped | A line under the output that runs Ghost in the running game: `player.health = 100;` | **Built** |
 | [Search in all files](https://defold.com/manuals/editor/), with the results beside the console | The same, as a panel beside the output, which also replaces | **Built** |
 | Two pages beside each other | For a map and its code, or any two files, beside or under each other | **Built** |
-| Changed Files: what is new, changed or gone since the last commit, with its difference | A mark on a file in the tree that was changed, and no more than that | Left |
+| Changed Files: what is new, changed or gone since the last commit, with its difference | Marks in the tree on files that are new, changed or in conflict, and on their folders. The difference is for Git's own tools | **Built** |
 | [The tile map](https://defold.com/manuals/tilemap/): Space shows the tiles over the map, Shift picks a tile or a block of them from it, X and Y flip the brush, and Z turns it | X, Y and Z are the same. Space moves what is open, as everywhere here, and the tiles are under the map. | **Built** |
-| Outline: what is in the open file, with an eye to hide a part | The layers of a sprite are in its timeline. **Built.** The functions of a file have a panel. **Built.** The objects of a map, there too | Left |
+| Outline: what is in the open file, with an eye to hide a part | The layers of a sprite are in its timeline. **Built.** The functions of a file have a panel, and so do the objects of a map | **Built** |
 | New files from templates in the project | Files of every kind from the menu of the tree, a new tab or the palette, without templates of a project | **Built** |
 | Breakpoints, stepping, and what each name holds | Later. Ghost's machine has nothing to stop at yet. | After 5 |
 

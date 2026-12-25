@@ -125,7 +125,7 @@ pub fn export_game(lumen: &Path, folder: &Path, target: &Path) -> Result<(), Str
 }
 
 /// Has Windows open no terminal beside the window.
-fn hide_terminal(command: &mut Command) {
+pub(crate) fn hide_terminal(command: &mut Command) {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;

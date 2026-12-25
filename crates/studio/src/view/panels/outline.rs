@@ -6,10 +6,13 @@ use studio_core::{Heading, headings};
 
 use crate::app::App;
 use crate::files::Content;
+use crate::icons;
+use crate::maps::MapEditor;
 use crate::parts::line;
 use crate::text::TextEditor;
 use crate::theme::*;
 use crate::view::document::heading_key;
+use crate::view::map::layers::{called, dot};
 use crate::view::{docs, suggesting};
 
 /// How tall a row is, and how far one is in for each that it is in.
@@ -19,6 +22,9 @@ const STEP: f32 = 13.0;
 pub fn outline(app: &App, look: &Look) -> El {
     if let Some(reading) = app.reading() {
         return docs::contents(reading, app, look);
+    }
+    if let Some(editor) = app.map() {
+        return of_map(editor, look);
     }
     let Some(Content::Text(editor)) = app.opened().map(|it| &it.content) else {
         return col();
@@ -61,6 +67,71 @@ fn entry(key: String, name: &str, depth: usize, is_here: bool, look: &Look) -> E
         .items_center()
         .focusable(true);
     if is_here { it.fill(look.select) } else { it.hover(look.hover) }
+}
+
+/// The objects of a map under the layers they are on, the uppermost first. What has tiles is
+/// beside the map.
+fn of_map(editor: &MapEditor, look: &Look) -> El {
+    let (document, map) = (&editor.document, editor.map());
+    let mut rows = Vec::new();
+    for (at, layer) in map.layers.iter().enumerate().rev().filter(|it| !it.1.has_tiles()) {
+        let is_here = document.layer() == at;
+        let ink = if layer.is_visible { look.ink } else { look.faint };
+        let (eye, name) = if layer.is_visible {
+            (icon(&icons::EYE, 14.0).color(look.muted), "Hide Layer")
+        } else {
+            (icon(&icons::EYE_OFF, 14.0).color(look.faint), "Show Layer")
+        };
+        let eye = row()
+            .key("eye")
+            .role("button")
+            .label(name)
+            .help(name)
+            .size(20.0, 20.0)
+            .center()
+            .radius(5.0)
+            .hover(look.select)
+            .child(eye)
+            .on_press(move |app: &mut App| {
+                app.change_map(|it| {
+                    let document = &mut it.editor.document;
+                    document.edit_layer("Show or hide", at, |it| it.is_visible = !it.is_visible);
+                });
+            });
+        let is_it = is_here && document.object().is_none();
+        rows.push(
+            entry(format!("outline layer {at}"), &layer.name, 0, is_it, look)
+                .child(icon(&icons::OBJECTS, 14.0).color(look.muted).a11y_hidden())
+                .child(line(&layer.name, BODY, ink).grow(1.0))
+                .child(eye)
+                .on_press(move |app: &mut App| {
+                    app.change_map(|it| {
+                        it.editor.document.settle();
+                        it.editor.document.go_to_layer(at);
+                    });
+                }),
+        );
+        for (object, it) in layer.objects().iter().enumerate() {
+            let is_it = is_here && document.object() == Some(object);
+            let ink = if layer.is_visible { look.soft } else { look.faint };
+            let has_both = !it.name.is_empty() && !it.kind.is_empty();
+            let kind = has_both.then(|| line(&it.kind, SMALL, look.faint));
+            rows.push(
+                entry(format!("outline object {at} {object}"), called(it), 1, is_it, look)
+                    .child(row().w(14.0).center().child(dot(it, look)))
+                    .child(line(called(it), BODY, ink).grow(1.0))
+                    .children(kind)
+                    .on_press(move |app: &mut App| {
+                        app.change_map(|it| {
+                            it.editor.document.settle();
+                            it.editor.document.go_to_layer(at);
+                        });
+                        app.go_to_object(object);
+                    }),
+            );
+        }
+    }
+    col().key("outline").role("tree").label("Outline").focus_group().w_full().children(rows)
 }
 
 /// Something that a program declares, with what it takes.

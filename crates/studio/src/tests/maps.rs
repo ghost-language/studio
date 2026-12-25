@@ -548,3 +548,21 @@ fn the_missing_tiles_are_drawn_into_the_picture() {
     press(&mut window, "trial");
     assert_eq!(tiles_now(&window), set);
 }
+
+#[test]
+fn the_outline_of_a_map_has_its_objects() {
+    let game = game("map-outline");
+    let mut window = with_map(&game);
+    assert!(!window.state.has(Panel::Outline), "it has no objects yet");
+    type_key(&mut window, Key::Text("o".to_owned()));
+    tiles(&mut window, [2, 1], [4, 2]);
+    settle(&mut window);
+    let layer = window.state.map().unwrap().document.layer();
+    press(&mut window, &format!("outline layer {layer}"));
+    window.update(|app, _| {
+        app.change_map(|it| it.editor.document.choose_object(None));
+    });
+    press(&mut window, &format!("outline object {layer} 0"));
+    let document = &window.state.map().unwrap().document;
+    assert_eq!((document.layer(), document.object()), (layer, Some(0)));
+}

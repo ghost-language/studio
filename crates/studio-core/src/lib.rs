@@ -1,6 +1,7 @@
 //! What the editor knows of games and their files. It has no interface, so that all of it can
 //! be tested without one.
 
+mod changed;
 pub mod code;
 pub mod docs;
 mod edit;
@@ -22,6 +23,7 @@ mod tree;
 pub mod wave;
 pub mod zip;
 
+pub use changed::{Changed, Changes, changes};
 pub use edit::{Edit, write_edits, write_file};
 pub use find::rank;
 pub use moves::{Move, edits_of};

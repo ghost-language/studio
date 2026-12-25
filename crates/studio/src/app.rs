@@ -19,8 +19,8 @@ use studio_core::map::{self, MapTool, Stamp};
 use studio_core::print::{NoteKind, Output, Place, Said, place_in};
 use studio_core::sprite::{Adjust, Area, Mask, Tool};
 use studio_core::{
-    Dock, Edge, End, File, Kind, Letters, OpenTab, Panel, Player, Project, Run, Settings, Side,
-    Spot, Start, folders_of, home, new_game, why_not,
+    Changed, Dock, Edge, End, File, Kind, Letters, OpenTab, Panel, Player, Project, Run, Settings,
+    Side, Spot, Start, folders_of, home, new_game, why_not,
 };
 
 use crate::act;
@@ -28,6 +28,7 @@ use crate::art::{self, Art, Asking, Editor, Popup};
 use crate::camera::Camera;
 use crate::checking::Checking;
 use crate::commands::Command;
+use crate::comparing::Comparing;
 use crate::docks::Moving;
 use crate::docs;
 use crate::explorer::{self, Explorer, Naming};
@@ -152,6 +153,8 @@ pub struct App {
     /// The colour in the code that is being changed.
     pub picking: Option<Picking>,
     pub checking: Checking,
+    /// Which files were changed since the last commit.
+    pub comparing: Comparing,
     /// What is wrong in every program of the game, by their paths.
     pub problems: BTreeMap<String, Vec<Problem>>,
     pub suggesting: Suggesting,
@@ -269,6 +272,7 @@ impl App {
             picking: None,
             suggesting: Suggesting::default(),
             checking: Checking::default(),
+            comparing: Comparing::default(),
             problems: BTreeMap::new(),
             lent: Vec::new(),
             clip: None,
@@ -344,6 +348,7 @@ impl App {
         let has_heard = self.listen(tx)
             | has_told
             | self.follow_checking(tx)
+            | self.follow_comparing()
             | self.follow_export()
             | self.follow_searching(tx)
             | self.follow_renaming(tx)
@@ -425,6 +430,7 @@ impl App {
                 let files = project.files.clone();
                 self.project = Some(project);
                 self.read_game_docs();
+                self.compare_anew();
                 for tab in was.iter().filter(|_| is_last) {
                     let file = || files.iter().find(|file| file.path == tab.path);
                     let read = || {
@@ -1002,6 +1008,8 @@ impl App {
     }
 
     fn read_folder(&mut self, is_all: bool) {
+        // A commit changes none of the files.
+        self.compare();
         let Some(old) = &self.project else { return };
         let project = match Project::open(&old.folder) {
             Ok(project) => project,
@@ -1636,6 +1644,12 @@ pub const SCENES: &[Scene] = &[
         app.close_shown();
     }),
     ("map", |app| app.show(".map")),
+    ("changed-files", |app| {
+        let all = [("main.gs", Changed::Modified), ("npc.gs", Changed::New)];
+        let more = [("resources/hero.png", Changed::Modified), ("ui.gs", Changed::Conflict)];
+        let all = all.into_iter().chain(more).map(|(path, it)| (path.to_owned(), it));
+        app.comparing.sample(all.collect());
+    }),
     ("map-draw", |app| {
         app.show(".map");
         app.map_art.shows_solid = true;
