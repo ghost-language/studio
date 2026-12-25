@@ -28,7 +28,7 @@ const fn tone(start: f32, does: &'static str) -> Dial {
 }
 
 const DRIVE: &[Dial] = &[
-    Dial::choice("kind", "Type", &["Soft", "Hard", "Fold", "Tube"], "The shape of the distortion."),
+    Dial::choice("type", "Type", &["Soft", "Hard", "Fold", "Tube"], "The shape of the distortion."),
     part("drive", "Drive", 0.3, "The amount of distortion."),
     tone(12_000.0, "Cuts frequencies above this value."),
     Dial::new("level", "Level", [-18.0, 0.0, 12.0], Unit::Decibels, "The output level."),
@@ -51,20 +51,20 @@ const CRUSH: &[Dial] = &[
         "The sample rate. Lower values are duller and grittier.",
     )
     .bent(3.0),
-    part("shake", "Jitter", 0.0, "Random variation in the sample rate."),
+    part("jitter", "Jitter", 0.0, "Random variation in the sample rate."),
     part("mix", "Mix", 1.0, "The balance between the dry and processed sound."),
 ];
 
 const TAPE: &[Dial] = &[
     part("wobble", "Wobble", 0.35, "The amount of pitch drift."),
     part("age", "Age", 0.3, "Adds hiss and dulls the high end."),
-    part("warm", "Warmth", 0.4, "The amount of tape saturation."),
+    part("warmth", "Warmth", 0.4, "The amount of tape saturation."),
     part("mix", "Mix", 1.0, "The balance between the dry and processed sound."),
 ];
 
 const ECHO: &[Dial] = &[
     Dial::choice(
-        "way",
+        "mode",
         "Mode",
         &["Normal", "Ping-pong"],
         "Ping-pong alternates between the left and right speakers.",
@@ -76,7 +76,7 @@ const ECHO: &[Dial] = &[
         Unit::Beats,
         "The time between echoes, in beats.",
     ),
-    part("back", "Feedback", 0.4, "How much of each echo is fed back."),
+    part("feedback", "Feedback", 0.4, "How much of each echo is fed back."),
     tone(6_000.0, "Cuts high frequencies from each echo."),
     part("mix", "Mix", 0.3, "The level of the effect."),
 ];
@@ -91,7 +91,7 @@ const REVERB: &[Dial] = &[
         "How long the reverb takes to fade out.",
     )
     .bent(2.5),
-    part("soft", "Damping", 0.4, "How quickly high frequencies fade."),
+    part("damping", "Damping", 0.4, "How quickly high frequencies fade."),
     part("mix", "Mix", 0.25, "The level of the effect."),
 ];
 

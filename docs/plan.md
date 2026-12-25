@@ -380,7 +380,8 @@ A game is changed while it runs, by saving a file or in the panel (§8).
 
 What the editor says follows what other editors say: names of commands, tools and panels are those of
 VS Code, Unity, Godot and macOS where they have one, in title case, and settings and fields are in
-sentence case. A name of our own needs a reason.
+sentence case. A name of our own needs a reason. The files use the same names as the screen and the
+modules: a tileset has `autoTiles`, and a filter a `resonance`.
 
 The editor for sprites is built as well. Phase 2 is done when the hero of a new example was drawn in
 it, which nobody has done yet. The editor for maps is built too, the ones for sounds and music, the one for code

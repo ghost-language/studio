@@ -225,14 +225,14 @@ function draw() {
 fn a_layer_moves_at_its_own_speed() {
     let folder = Folder::new("parallax");
     folder.paint("land.png", [8, 8], [255; 4]);
-    let tiles = r#"{ "version": 1, "picture": "land.png", "width": 8, "height": 8 }"#;
+    let tiles = r#"{ "version": 1, "image": "land.png", "tileWidth": 8, "tileHeight": 8 }"#;
     folder.save("land.tiles", tiles);
     folder.save(
         "land.map",
         r##"{ "version": 1, "width": 9, "height": 1, "tileWidth": 8, "tileHeight": 8, "layers": [
-            { "name": "hills", "kind": "tiles", "tiles": "land.tiles", "tint": "#ff0000",
+            { "name": "hills", "type": "tiles", "tileset": "land.tiles", "tint": "#ff0000",
               "parallax": [0.5, 1], "rows": [". . . . 0"] },
-            { "name": "ground", "kind": "tiles", "tiles": "land.tiles", "rows": ["0 . . . 0"] }
+            { "name": "ground", "type": "tiles", "tileset": "land.tiles", "rows": ["0 . . . 0"] }
         ] }"##,
     );
     folder.save(
@@ -268,7 +268,7 @@ fn a_sprite_goes_on_with_the_frames_that_it_has_now() {
         std::fs::write(folder.0.join("hero.sprite"), file).unwrap();
     };
     let folder = Folder::new("sprite");
-    let (short, long) = (r#"{ "time": 50 }"#, r#"{ "time": 5000 }"#);
+    let (short, long) = (r#"{ "duration": 50 }"#, r#"{ "duration": 5000 }"#);
     sprite(&folder, 8, &[RED, GREEN], &format!("{short}, {long}"), "walk");
     folder.save(
         "main.gs",
@@ -314,13 +314,13 @@ fn a_map_goes_on_with_its_new_tiles_and_what_the_game_has_changed() {
     folder.paint("green.png", [8, 8], GREEN);
     let tiles = |picture: &str, solid: &str| {
         format!(
-            r#"{{ "version": 1, "picture": "{picture}", "width": 8, "height": 8, "solid": [{solid}] }}"#
+            r#"{{ "version": 1, "image": "{picture}", "tileWidth": 8, "tileHeight": 8, "solid": [{solid}] }}"#
         )
     };
     let map = |rows: &str| {
         format!(
             r#"{{ "version": 1, "width": 3, "height": 1, "tileWidth": 8, "tileHeight": 8, "layers": [
-                {{ "name": "ground", "kind": "tiles", "tiles": "a.tiles", "rows": ["{rows}"] }}] }}"#
+                {{ "name": "ground", "type": "tiles", "tileset": "a.tiles", "rows": ["{rows}"] }}] }}"#
         )
     };
     folder.save("a.tiles", &tiles("red.png", ""));

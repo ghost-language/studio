@@ -113,7 +113,7 @@ fn write_effects(effects: &[Effect], deep: usize) -> Option<String> {
 }
 
 fn write_note(note: &Note) -> String {
-    let slides = if note.slides { ", \"slides\"" } else { "" };
+    let slides = if note.slides { ", \"slide\"" } else { "" };
     format!("[{}, {}, {}, {}{slides}]", note.at, note.length, note.key, number(note.touch))
 }
 
@@ -135,7 +135,7 @@ fn write_track(track: &Track) -> String {
                     let mut parts = vec![
                         format!("\"name\": {}", quoted(&pad.name)),
                         format!("\"key\": {}", pad.key),
-                        format!("\"sounds\": {}", pad.sounds),
+                        format!("\"pitch\": {}", pad.sounds),
                     ];
                     if pad.choke > 0 {
                         parts.push(format!("\"choke\": {}", pad.choke));
@@ -185,7 +185,7 @@ pub fn write(song: &Song) -> String {
         format!("\"tempo\": {}", number(song.tempo)),
     ];
     if song.root != 0 || song.scale != 0 {
-        parts.push(format!("\"root\": \"{}\"", KEYS[usize::from(song.root % 12)]));
+        parts.push(format!("\"key\": \"{}\"", KEYS[usize::from(song.root % 12)]));
         let scale = SCALES.get(usize::from(song.scale)).map_or("", |(name, _)| name);
         parts.push(format!("\"scale\": {}", quoted(&Dial::key_of(scale))));
     }
@@ -193,7 +193,7 @@ pub fn write(song: &Song) -> String {
         parts.push(format!("\"volume\": {}", number(song.volume)));
     }
     if let Some([from, to]) = song.repeats {
-        parts.push(format!("\"repeats\": [{from}, {to}]"));
+        parts.push(format!("\"loop\": [{from}, {to}]"));
     }
     let tracks: Vec<_> = song.tracks.iter().map(write_track).collect();
     parts.push(format!("\"tracks\": {}", lines(&tracks, 1)));
@@ -264,7 +264,7 @@ fn read_note(of: &Value) -> Option<Note> {
     let parts = of.as_array()?;
     let mut note = Note::new(tick(parts.first())?, tick(parts.get(1))?.max(1), key(parts.get(2))?);
     note.touch = parts.get(3).and_then(float).unwrap_or(note.touch).clamp(0.0, 1.0);
-    note.slides = parts.get(4).and_then(Value::as_str) == Some("slides");
+    note.slides = parts.get(4).and_then(Value::as_str) == Some("slide");
     Some(note)
 }
 
@@ -276,7 +276,7 @@ fn read_track(of: &Value) -> Track {
                 Some(Pad {
                     name: json::text(of, "name").unwrap_or_default().to_owned(),
                     key,
-                    sounds: self::key(of.get("sounds")).unwrap_or(60),
+                    sounds: self::key(of.get("pitch")).unwrap_or(60),
                     choke: self::key(of.get("choke")).unwrap_or(0),
                     patch: of.get("synth").map(read_patch).unwrap_or_default(),
                 })
@@ -317,8 +317,8 @@ pub fn read(text: &[u8]) -> Result<Song, String> {
     }
     let named = |name: &str, of: &str| Dial::key_of(name) == of;
     let scale = json::text(&of, "scale").unwrap_or("every-key");
-    let root = json::text(&of, "root").unwrap_or("C");
-    let repeats = match json::list(&of, "repeats") {
+    let root = json::text(&of, "key").unwrap_or("C");
+    let repeats = match json::list(&of, "loop") {
         [from, to] => tick(Some(from)).zip(tick(Some(to))).filter(|(from, to)| from < to),
         _ => None,
     };
@@ -375,7 +375,7 @@ mod tests {
         let text = write(&song);
         assert_eq!(read(text.as_bytes()).as_ref(), Ok(&song), "{text}");
         assert_eq!(write(&read(text.as_bytes()).unwrap()), text);
-        assert!(text.contains(r#""echo": { "on": true, "way": "ping-pong", "time": "1/8t" }"#));
+        assert!(text.contains(r#""echo": { "on": true, "mode": "ping-pong", "time": "1/8t" }"#));
         assert!(is_one("a/b.song") && is_one("jump.SOUND") && !is_one("song.wav"));
     }
 
@@ -398,7 +398,7 @@ mod tests {
         );
         let song = read(
             br#"{"format": "lumen-song", "version": 1, "tempo": 9999, "tracks": [{
-                "synth": {"filter": {"cutoff": "loud", "peak": 7}, "tea": 4},
+                "synth": {"filter": {"cutoff": "loud", "resonance": 7}, "tea": 4},
                 "effects": {"tea": {}, "crush": {"on": true, "bits": 3}},
                 "patterns": [{"notes": [[0, 24], [0, 24, 60], [0, 24, 200]]}],
                 "clips": [[5, 0, 96], [0, 0, 96]]

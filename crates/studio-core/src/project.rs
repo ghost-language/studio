@@ -265,7 +265,7 @@ mod tests {
     fn a_file_is_named_with_its_folder_or_without() {
         let text = "// 'hero.png'\nlet it = new Sprite('art/hero.png');\nimport { a } from \"./player\";\n";
         assert_eq!(line_naming(text, "art/hero.png"), Some(2));
-        assert_eq!(line_naming("\"picture\": \"hero.png\"", "art/hero.png"), Some(1));
+        assert_eq!(line_naming("\"image\": \"hero.png\"", "art/hero.png"), Some(1));
         assert_eq!(line_naming("\"o.png\"", "art/hero.png"), None);
         assert_eq!(line_naming(text, "player.gs"), Some(3));
         assert_eq!(line_naming("let it = \"player\";", "player.gs"), None);

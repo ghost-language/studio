@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "picture": "island.png",
-  "width": 16,
-  "height": 16,
+  "image": "island.png",
+  "tileWidth": 16,
+  "tileHeight": 16,
   "solid": [5, 8, 9, 10, 11, 16, 17, 18, 19, 24, 25, 26, 27, 32, 42, 43, 44, 45, 46],
   "shapes": {
     "42": "5,4 11,4 11,16 5,16",
@@ -25,10 +25,10 @@
     { "name": "reeds", "color": "#2fa75a", "tiles": [38] }
   ],
   "animations": [
-    { "tile": 3, "frames": [3, 4], "time": 500 },
-    { "tile": 5, "frames": [5, 6, 7, 6], "time": 260 }
+    { "tile": 3, "frames": [3, 4], "duration": 500 },
+    { "tile": 5, "frames": [5, 6, 7, 6], "duration": 260 }
   ],
-  "terrains": [
+  "autoTiles": [
     {
       "name": "Water",
       "color": "#3f86cf",

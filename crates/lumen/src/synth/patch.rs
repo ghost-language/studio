@@ -39,7 +39,7 @@ pub mod wave {
     pub const MIX: usize = 6;
 }
 
-const KIND: Dial = Dial::choice("kind", "Wave", WAVES, "The waveform.");
+const KIND: Dial = Dial::choice("type", "Wave", WAVES, "The waveform.");
 const SHAPE: Dial =
     part("shape", "Shape", 0.0, "Changes the waveform, such as the width of a square wave.");
 const TUNE: Dial =
@@ -73,10 +73,10 @@ pub mod filter {
 pub const FILTERS: &[&str] = &["Low", "Band", "High"];
 
 const FILTER: &[Dial] = &[
-    Dial::choice("kind", "Type", FILTERS, "The frequencies that pass through the filter."),
+    Dial::choice("type", "Type", FILTERS, "The frequencies that pass through the filter."),
     Dial::new("cutoff", "Cutoff", [20.0, 2_000.0, 20_000.0], Unit::Hertz, "The cutoff frequency.")
         .bent(4.0),
-    part("peak", "Resonance", 0.2, "Boosts frequencies around the cutoff."),
+    part("resonance", "Resonance", 0.2, "Boosts frequencies around the cutoff."),
     Dial::new(
         "sweep",
         "Sweep",
@@ -119,7 +119,7 @@ pub mod motion {
 pub const MOVES: &[&str] = &["Pitch", "Volume", "Filter", "Shape"];
 
 const MOTION: &[Dial] = &[
-    Dial::choice("moves", "Target", MOVES, "What is modulated."),
+    Dial::choice("target", "Target", MOVES, "What is modulated."),
     Dial::new(
         "slide",
         "Slide",
@@ -128,8 +128,8 @@ const MOTION: &[Dial] = &[
         "How far from its pitch a note starts, in semitones.",
     ),
     time("time", "Time", 0.1, "How long the slide takes."),
-    part("wobble", "Depth", 0.0, "The amount of modulation."),
-    Dial::new("speed", "Rate", [0.2, 6.0, 40.0], Unit::Hertz, "The speed of the modulation.")
+    part("depth", "Depth", 0.0, "The amount of modulation."),
+    Dial::new("rate", "Rate", [0.2, 6.0, 40.0], Unit::Hertz, "The speed of the modulation.")
         .bent(2.0),
     Dial::switch("on", "On", false, "Turns modulation on or off."),
 ];
@@ -149,13 +149,13 @@ pub const MOTION_AT: usize = 4;
 pub const SECTIONS: [Section; 5] = [
     Section { key: "wave", name: "Wave", does: "The main waveform.", dials: WAVE },
     Section {
-        key: "second",
+        key: "wave2",
         name: "Wave 2",
         does: "A second waveform, layered with the first or modulating it.",
         dials: SECOND,
     },
     Section {
-        key: "loudness",
+        key: "envelope",
         name: "Envelope",
         does: "The volume of a note over time.",
         dials: LOUDNESS,
@@ -166,7 +166,12 @@ pub const SECTIONS: [Section; 5] = [
         does: "Removes high or low frequencies.",
         dials: FILTER,
     },
-    Section { key: "motion", name: "Modulation", does: "Pitch slide and vibrato.", dials: MOTION },
+    Section {
+        key: "modulation",
+        name: "Modulation",
+        does: "Pitch slide and vibrato.",
+        dials: MOTION,
+    },
 ];
 
 const OFFSETS: [usize; SECTIONS.len() + 1] = {
@@ -254,6 +259,7 @@ pub fn swept(dials: &[f32], seconds: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::synth::Kind;
 
     #[test]
     fn every_section_has_four_knobs() {
@@ -268,10 +274,24 @@ mod tests {
     }
 
     #[test]
+    fn a_file_calls_everything_what_the_screen_does() {
+        let short = |name: &str| Dial::key_of(name).replace('-', "");
+        for section in &SECTIONS {
+            assert_eq!(section.key, short(section.name));
+        }
+        let patch = SECTIONS.iter().map(|section| section.dials);
+        for dial in patch.chain(Kind::ALL.map(Kind::dials)).flatten() {
+            // The word that says which wave it is has the name of its section on the screen.
+            let name = if dial.name == "Wave" { "Type" } else { dial.name };
+            assert_eq!(dial.key, short(name));
+        }
+    }
+
+    #[test]
     fn dials_are_where_they_should_be() {
         let mut patch = Patch::default();
         assert_eq!(patch.get(LOUDNESS_AT, loudness::SUSTAIN), 0.7);
-        assert_eq!(SECTIONS.iter().position(|it| it.key == "motion"), Some(MOTION_AT));
+        assert_eq!(SECTIONS.iter().position(|it| it.key == "modulation"), Some(MOTION_AT));
         let on: Vec<_> = (0..SECTIONS.len()).map(|at| patch.is_on(at)).collect();
         assert_eq!(on, [true, false, true, false, false]);
         patch.set(FILTER_AT, filter::ON, 1.0);

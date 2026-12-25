@@ -56,7 +56,7 @@ impl Way {
         match self {
             Way::Forward => "forward",
             Way::Back => "backward",
-            Way::PingPong => "pingpong",
+            Way::PingPong => "ping-pong",
         }
     }
 

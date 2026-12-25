@@ -97,17 +97,17 @@ impl Coding {
     /// Each of them, with its name in the file.
     fn all(&mut self) -> [(&'static str, &mut bool); 11] {
         [
-            ("write-wrap", &mut self.wraps),
-            ("write-format", &mut self.is_formatted),
-            ("write-pairs", &mut self.closes_pairs),
-            ("write-guides", &mut self.has_guides),
-            ("write-headings", &mut self.has_headings),
-            ("write-map", &mut self.has_map),
-            ("write-suggest", &mut self.suggests),
-            ("write-calls", &mut self.shows_calls),
-            ("write-explain-all", &mut self.explains),
-            ("write-problems", &mut self.says_problems),
-            ("write-colors", &mut self.has_colors),
+            ("code-word-wrap", &mut self.wraps),
+            ("code-format-on-save", &mut self.is_formatted),
+            ("code-auto-close", &mut self.closes_pairs),
+            ("code-indent-guides", &mut self.has_guides),
+            ("code-sticky-scroll", &mut self.has_headings),
+            ("code-minimap", &mut self.has_map),
+            ("code-suggestions", &mut self.suggests),
+            ("code-parameter-hints", &mut self.shows_calls),
+            ("code-hover-documentation", &mut self.explains),
+            ("code-inline-problems", &mut self.says_problems),
+            ("code-color-swatches", &mut self.has_colors),
         ]
     }
 }
@@ -162,8 +162,7 @@ impl Settings {
         } else {
             var("XDG_CONFIG_HOME").or_else(|| Some(var("HOME")?.join(".config")))?
         };
-        // The name that the app had at first, so that nobody loses theirs.
-        Some(folder.join("Lumen").join("settings"))
+        Some(folder.join("Lumen Studio").join("settings"))
     }
 
     /// Reads them. What can't be read is as it is at the first start.
@@ -198,12 +197,12 @@ impl Settings {
             let Some((name, value)) = line.split_once(' ') else { continue };
             match name {
                 "theme" => settings.is_dark = Some(value == "dark"),
-                "list" => settings.is_by_type = value == "types",
+                "group-files" => settings.is_by_type = value == "type",
                 "start" => settings.is_starting_empty = value == "empty",
-                "play" => settings.plays_in_tab = value == "tab",
-                "sidebar" => settings.sidebar = side(value),
-                "panel" => settings.panel = side(value),
-                "output" => settings.output = side(value),
+                "run" => settings.plays_in_tab = value == "tab",
+                "left-side" => settings.sidebar = side(value),
+                "right-side" => settings.panel = side(value),
+                "bottom-side" => settings.output = side(value),
                 "lumen" => settings.lumen = Some(value.into()),
                 "games-folder" => settings.games_folder = Some(value.into()),
                 "game" if settings.games.len() < MOST_GAMES => settings.games.push(value.into()),
@@ -231,12 +230,12 @@ impl Settings {
         settings
     }
 
-    /// Reads a line such as `code-font Menlo` or `output-size 13`.
+    /// Reads a line such as `code-font Menlo` or `console-size 13`.
     fn read_letters(&mut self, name: &str, value: &str) {
         let letters = match name.split_once('-') {
             Some(("interface", what)) => Some((&mut self.interface_letters, what)),
             Some(("code", what)) => Some((&mut self.code_letters, what)),
-            Some(("output", what)) => Some((&mut self.output_letters, what)),
+            Some(("console", what)) => Some((&mut self.output_letters, what)),
             _ => None,
         };
         let number = || value.parse().ok().filter(|it: &f32| it.is_finite());
@@ -261,12 +260,12 @@ impl Settings {
             add("theme", if is_dark { "dark" } else { "light" });
         }
         if self.is_by_type {
-            add("list", "types");
+            add("group-files", "type");
         }
         for (name, letters) in [
             ("interface", &self.interface_letters),
             ("code", &self.code_letters),
-            ("output", &self.output_letters),
+            ("console", &self.output_letters),
         ] {
             if let Some(family) = &letters.family {
                 add(&format!("{name}-font"), family);
@@ -289,10 +288,10 @@ impl Settings {
             add("start", "empty");
         }
         if self.plays_in_tab {
-            add("play", "tab");
+            add("run", "tab");
         }
         for (name, side) in
-            [("sidebar", self.sidebar), ("panel", self.panel), ("output", self.output)]
+            [("left-side", self.sidebar), ("right-side", self.panel), ("bottom-side", self.output)]
         {
             if let Some(Side { is_open, size }) = side {
                 add(name, &format!("{} {size}", if is_open { "open" } else { "closed" }));
@@ -378,7 +377,8 @@ mod tests {
 
     #[test]
     fn what_makes_no_sense_is_left_out() {
-        let text = "sidebar open NaN\npanel wide\nmoon full\n\noutput open 200\ngame /one\n";
+        let text =
+            "left-side open NaN\nright-side wide\nmoon full\n\nbottom-side open 200\ngame /one\n";
         let expected = Settings {
             output: Some(Side { is_open: true, size: 200.0 }),
             games: vec!["/one".into()],

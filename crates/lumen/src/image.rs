@@ -55,7 +55,7 @@ enum Mode {
 }
 
 const MODES: [(&str, Mode); 3] =
-    [("loop", Mode::Loop), ("once", Mode::Once), ("pingpong", Mode::Pingpong)];
+    [("loop", Mode::Loop), ("once", Mode::Once), ("ping-pong", Mode::Pingpong)];
 
 const OTHER_MODES: [(&str, Mode); 2] = [("pingPong", Mode::Pingpong), ("bounce", Mode::Pingpong)];
 

@@ -235,8 +235,8 @@ impl Map {
                 }),
                 collision: match json::text(it, "collision") {
                     Some("all") => Collision::All,
-                    Some("nothing") => Collision::Nothing,
-                    Some("open") => Collision::Open,
+                    Some("none") => Collision::Nothing,
+                    Some("walkable") => Collision::Open,
                     _ => Collision::Tiles,
                 },
                 sheet: None,
@@ -245,9 +245,9 @@ impl Map {
                 objects: json::list(it, "objects").iter().map(Object::read).collect(),
                 name,
             };
-            if json::text(it, "kind") == Some("tiles") {
+            if json::text(it, "type") == Some("tiles") {
                 layer.read_tiles(it, size)?;
-                let sheet = json::text(it, "tiles").unwrap_or_default();
+                let sheet = json::text(it, "tileset").unwrap_or_default();
                 // One that nothing was drawn on yet may be without.
                 if !sheet.is_empty() {
                     let at = map.sheet(canvas, &folder.join(sheet), sheet)?;
@@ -273,17 +273,17 @@ impl Map {
 impl Sheet {
     fn read(canvas: &mut Canvas, path: &Path) -> Result<Sheet, String> {
         let from = open(path)?;
-        let name = json::text(&from, "picture").ok_or("it doesn't say which picture it is for")?;
+        let name = json::text(&from, "image").ok_or("it doesn't name its image")?;
         let place = path.parent().unwrap_or(Path::new("")).join(name);
         let load = |place: &PathBuf| {
             let bytes = std::fs::read(place).map_err(|why| assets::reason(&why));
             let decoded = bytes.and_then(|it| picture::decode(&it));
-            decoded.map_err(|why| format!("its picture `{name}`: {why}"))
+            decoded.map_err(|why| format!("its image `{name}`: {why}"))
         };
         let moving = json::list(&from, "animations").iter().filter_map(|it| {
             let frames: Vec<u32> =
                 json::list(it, "frames").iter().filter_map(tile_number).collect();
-            let time = json::whole(it, "time").unwrap_or(100).max(1) as f64 / 1000.0;
+            let time = json::whole(it, "duration").unwrap_or(100).max(1) as f64 / 1000.0;
             let tile = it.get("tile").and_then(tile_number).filter(|_| !frames.is_empty());
             Some((tile?, (frames, time)))
         });
@@ -300,12 +300,12 @@ impl Sheet {
         Ok(Sheet {
             path: path.to_owned(),
             picture: canvas.picture(place, load)?,
-            size: [side(&from, "width")?, side(&from, "height")?],
+            size: [side(&from, "tileWidth")?, side(&from, "tileHeight")?],
             margin: gap("margin"),
             spacing: gap("spacing"),
             solid: tiles(&from, "solid"),
             shapes: shapes.filter_map(|(it, of)| Some((it.parse().ok()?, corners(of)?))).collect(),
-            platforms: tiles(&from, "platforms"),
+            platforms: tiles(&from, "oneWay"),
             flags: flags.collect(),
             moving: moving.collect(),
             depth: depth
@@ -383,7 +383,7 @@ impl Object {
         let place = |name| from.get(name).and_then(Json::as_f64).unwrap_or(0.0);
         let at = [place("x"), place("y")];
         let size = [place("width"), place("height")];
-        let shape = match from.get("corners").and_then(corners) {
+        let shape = match from.get("points").and_then(corners) {
             Some(corners) => corners,
             None if size == [0.0; 2] => vec![[0.0; 2]],
             None => vec![[0.0; 2], [size[0], 0.0], size, [0.0, size[1]]],
@@ -874,7 +874,7 @@ fn with_tiles(class: Bound<Class<Tilemap>>) -> Bound<Class<Tilemap>> {
             }
             let Some(sheet) = layer.sheet.map(|it| &map.sheets[it]) else {
                 let message = format!("can't put a tile on `{}`, which has none", layer.name);
-                return bind::wrong(call, 0, message, "it has objects, or no picture yet");
+                return bind::wrong(call, 0, message, "it has objects, or no tileset yet");
             };
             let mut tile = Tile::default();
             if !call.is_null(3) {

@@ -130,8 +130,8 @@ hero.sprite
   "height": 32,
   "sheet": "sheet.png",
   "columns": 2,
-  "exports": "hero.png",
-  "frames": [{ "time": 240 }, { "time": 90 }],
+  "export": "hero.png",
+  "frames": [{ "duration": 240 }, { "duration": 90 }],
   "animations": [
     { "name": "hop", "from": 0, "to": 1, "direction": "forward", "color": "#3e63dd" }
   ],
@@ -139,19 +139,19 @@ hero.sprite
     {
       "id": 1,
       "name": "body",
-      "kind": "layer",
+      "type": "layer",
       "visible": true,
       "locked": false,
       "opacity": 255,
       "blend": "normal",
       "linked": false,
-      "cels": [{ "frame": 0, "x": 6, "y": 11, "picture": "cels/1.png" }]
+      "cels": [{ "frame": 0, "x": 6, "y": 11, "image": "cels/1.png" }]
     }
   ],
   "palette": ["#1a1c2c", "#5d275d"]
 }
 ```
 
-Frames count from 0, times are in milliseconds, and layers are listed from bottom to top. Cels with the same
+Frames count from 0, durations are in milliseconds, and layers are listed from bottom to top. Cels with the same
 picture are linked. `slices` has the `name`, `x`, `y`, `width` and `height` of each slice, and `reference` describes the
 reference image. Fields from newer versions are kept when the file is saved.

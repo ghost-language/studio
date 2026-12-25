@@ -20,17 +20,17 @@ pub const TILES_ENDING: &str = "tiles";
 const VERSION: i64 = 1;
 const KNOWN: [&str; 14] = [
     "version",
-    "picture",
-    "width",
-    "height",
+    "image",
+    "tileWidth",
+    "tileHeight",
     "margin",
     "spacing",
     "solid",
     "shapes",
-    "platforms",
+    "oneWay",
     "flags",
     "animations",
-    "terrains",
+    "autoTiles",
     "depth",
     "values",
 ];
@@ -211,9 +211,9 @@ impl TileSet {
     pub fn write(&self) -> String {
         let mut all = vec![
             entry("version", VERSION),
-            entry("picture", self.picture.as_str()),
-            entry("width", self.tile[0]),
-            entry("height", self.tile[1]),
+            entry("image", self.picture.as_str()),
+            entry("tileWidth", self.tile[0]),
+            entry("tileHeight", self.tile[1]),
         ];
         for (name, it) in [("margin", self.margin), ("spacing", self.spacing)] {
             all.extend((it > 0).then(|| entry(name, it)));
@@ -229,7 +229,7 @@ impl TileSet {
             all.push(entry("shapes", shapes.collect::<Vec<_>>()));
         }
         if !self.platforms.is_empty() {
-            all.push(entry("platforms", numbers(self.platforms.iter())));
+            all.push(entry("oneWay", numbers(self.platforms.iter())));
         }
         if !self.flags.is_empty() {
             let flags = self.flags.iter().map(|it| {
@@ -246,7 +246,7 @@ impl TileSet {
                 Value::from(vec![
                     entry("tile", *tile),
                     entry("frames", numbers(it.frames.iter())),
-                    entry("time", it.time),
+                    entry("duration", it.time),
                 ])
             });
             all.push(entry("animations", moving.collect::<Vec<_>>()));
@@ -261,20 +261,20 @@ impl TileSet {
                     entry("tiles", tiles.collect::<Vec<_>>()),
                 ];
                 if !it.often.is_empty() {
-                    all.push(entry("often", by_tile(&it.often)));
+                    all.push(entry("probability", by_tile(&it.often)));
                 }
                 if !it.joins.is_empty() {
                     let names = it.joins.iter().map(|it| Value::from(it.as_str()));
-                    all.push(entry("joins", names.collect::<Vec<_>>()));
+                    all.push(entry("connectsTo", names.collect::<Vec<_>>()));
                 }
                 if !it.made.is_empty() {
-                    all.push(entry("made", numbers(it.made.iter())));
+                    all.push(entry("generated", numbers(it.made.iter())));
                 }
-                all.extend(it.maker.map(|it| entry("maker", it)));
-                all.extend(it.shown.map(|it| entry("shown", it)));
+                all.extend(it.maker.map(|it| entry("rpgMaker", it)));
+                all.extend(it.shown.map(|it| entry("thumbnail", it)));
                 Value::from(all)
             });
-            all.push(entry("terrains", terrains.collect::<Vec<_>>()));
+            all.push(entry("autoTiles", terrains.collect::<Vec<_>>()));
         }
         if !self.depth.is_empty() {
             all.push(entry("depth", by_tile(&self.depth)));
@@ -296,12 +296,12 @@ impl TileSet {
         let side = |name: &str| {
             whole(&from, name, 1..=1024).ok_or_else(|| format!("its `{name}` can't be right"))
         };
-        let picture = word(&from, "picture").ok_or("it doesn't name its image")?;
-        let mut set = TileSet::new(picture, [side("width")?, side("height")?]);
+        let picture = word(&from, "image").ok_or("it doesn't name its image")?;
+        let mut set = TileSet::new(picture, [side("tileWidth")?, side("tileHeight")?]);
         set.margin = whole(&from, "margin", 0..=1024).unwrap_or(0);
         set.spacing = whole(&from, "spacing", 0..=1024).unwrap_or(0);
         set.solid = tiles(list(&from, "solid")).collect();
-        set.platforms = tiles(list(&from, "platforms")).collect();
+        set.platforms = tiles(list(&from, "oneWay")).collect();
         for it in list(&from, "flags") {
             set.flags.push(Flag {
                 name: word(it, "name").unwrap_or("flag").to_owned(),
@@ -311,7 +311,7 @@ impl TileSet {
         }
         for it in list(&from, "animations") {
             let frames: Vec<u32> = tiles(list(it, "frames")).collect();
-            let time = whole(it, "time", 1..=i32::MAX).unwrap_or(100) as u32;
+            let time = whole(it, "duration", 1..=i32::MAX).unwrap_or(100) as u32;
             if let Some(tile) = it.get("tile").and_then(tile_of).filter(|_| !frames.is_empty()) {
                 set.moving.insert(tile, Moving { frames, time });
             }
@@ -325,20 +325,20 @@ impl TileSet {
                 set.shapes.insert(tile, corners);
             }
         }
-        for it in list(&from, "terrains") {
+        for it in list(&from, "autoTiles") {
             let color = word(it, "color").and_then(color).unwrap_or([128, 128, 128, 255]);
             let mut terrain = Terrain::new(word(it, "name").unwrap_or("Terrain"), color);
             let sides = |it: &Value| Sides::named(it.as_str().unwrap_or_default());
             terrain.tiles =
                 named(it.get("tiles")).into_iter().map(|(tile, it)| (tile, sides(&it))).collect();
             let often = |it: Value| it.as_i64().map(|it| it.clamp(1, 1000) as u32);
-            let all = named(it.get("often")).into_iter();
+            let all = named(it.get("probability")).into_iter();
             terrain.often = all.filter_map(|(tile, it)| Some((tile, often(it)?))).collect();
-            let names = list(it, "joins").iter().filter_map(Value::as_str);
+            let names = list(it, "connectsTo").iter().filter_map(Value::as_str);
             terrain.joins = names.map(str::to_owned).collect();
-            terrain.made = tiles(list(it, "made")).collect();
-            terrain.maker = it.get("maker").and_then(tile_of);
-            terrain.shown = it.get("shown").and_then(tile_of);
+            terrain.made = tiles(list(it, "generated")).collect();
+            terrain.maker = it.get("rpgMaker").and_then(tile_of);
+            terrain.shown = it.get("thumbnail").and_then(tile_of);
             set.terrains.push(terrain);
         }
         for (tile, it) in named(from.get("depth")) {

@@ -7,11 +7,11 @@
   "layers": [
     {
       "name": "ground",
-      "kind": "tiles",
+      "type": "tiles",
       "visible": true,
       "opacity": 255,
-      "tiles": "town.tiles",
-      "collision": "tiles",
+      "tileset": "town.tiles",
+      "collision": "tileset",
       "rows": [
         "  0   1   2   .",
         "  0   1  4x   .",
@@ -20,22 +20,22 @@
     },
     {
       "name": "things",
-      "kind": "objects",
+      "type": "objects",
       "objects": [
         { "name": "start", "kind": "", "x": 4, "y": 3 },
         { "name": "inn", "kind": "door", "x": 8, "y": 0, "width": 8, "height": 6.5, "values": { "to": "inn.map", "locked": true } },
-        { "name": "pond", "kind": "", "x": 16, "y": 2, "width": 8, "height": 8, "corners": "0,0 8,0 0,8", "values": { "by": { "object": "inn" } } }
+        { "name": "pond", "kind": "", "x": 16, "y": 2, "width": 8, "height": 8, "points": "0,0 8,0 0,8", "values": { "by": { "object": "inn" } } }
       ]
     },
     {
       "name": "bridge",
-      "kind": "tiles",
+      "type": "tiles",
       "visible": false,
       "opacity": 128,
       "tint": "#ff8000",
       "parallax": [0.5, 1],
-      "tiles": "town.tiles",
-      "collision": "open",
+      "tileset": "town.tiles",
+      "collision": "walkable",
       "rows": ["  .   .   .   .", "  .   3   .   ."]
     }
   ]

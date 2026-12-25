@@ -101,14 +101,14 @@ pub fn read(bytes: &[u8]) -> Result<(Pixels, About), String> {
     }
     let bytes = take(json::text(&about, "sheet").unwrap_or("sheet.png"))?;
     if archive::is_zip(&bytes) {
-        return Err("what should be its picture is another archive".to_owned());
+        return Err("its image is another archive".to_owned());
     }
     let sheet = picture::decode(&bytes)?;
     let about = About::read(&about).map_err(wrong)?;
     let [across, down] = [sheet.0 as usize, sheet.1 as usize];
     let [width, height] = about.size.map(|side| side as usize);
     if (across / width) * (down / height) < about.times.len() {
-        return Err("its picture has fewer frames than it says".to_owned());
+        return Err("its image has fewer frames than it says".to_owned());
     }
     Ok((sheet, about))
 }
@@ -119,7 +119,8 @@ impl About {
             let side = json::whole(from, name).and_then(|side| i32::try_from(side).ok());
             side.filter(|side| *side > 0).ok_or_else(|| format!("its `{name}` can't be right"))
         };
-        let time = |frame: &Json| json::whole(frame, "time").unwrap_or(USUAL_TIME).max(1) as f64;
+        let time =
+            |frame: &Json| json::whole(frame, "duration").unwrap_or(USUAL_TIME).max(1) as f64;
         let times: Vec<f64> =
             json::list(from, "frames").iter().map(|frame| time(frame) / 1000.0).collect();
         if times.is_empty() {
@@ -163,7 +164,7 @@ impl Named {
         if way == Some("backward") {
             frames.reverse();
         }
-        let returns = way == Some("pingpong") && frames.len() > 1;
+        let returns = way == Some("ping-pong") && frames.len() > 1;
         if returns {
             // The last one isn't shown twice in a row.
             frames.extend(frames.clone().into_iter().rev().skip(1));
@@ -412,9 +413,9 @@ mod tests {
 
     const HERO: &str = r##"{
         "version": 1, "width": 4, "height": 3, "columns": 2, "sheet": "sheet.png",
-        "frames": [{ "time": 240 }, { "time": 90 }, {}],
+        "frames": [{ "duration": 240 }, { "duration": 90 }, {}],
         "animations": [
-            { "name": "hop", "from": 0, "to": 2, "direction": "pingpong", "color": "#3e63dd" },
+            { "name": "hop", "from": 0, "to": 2, "direction": "ping-pong", "color": "#3e63dd" },
             { "name": "back", "from": 1, "to": 2, "direction": "backward" },
             { "name": "gone", "from": 1, "to": 9 }
         ],
@@ -453,10 +454,7 @@ mod tests {
         );
         assert_eq!(why("\"frames\"", "\"other\""), format!("{start}it has no frames"));
         assert!(why("{", "[").starts_with(start));
-        assert_eq!(
-            why("\"width\": 4", "\"width\": 8"),
-            "its picture has fewer frames than it says"
-        );
+        assert_eq!(why("\"width\": 4", "\"width\": 8"), "its image has fewer frames than it says");
         assert_eq!(why("sheet.png", "other.png"), "there is no `other.png` in it");
         assert!(read(b"nothing").is_err());
     }

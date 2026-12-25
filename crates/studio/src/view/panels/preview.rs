@@ -298,7 +298,7 @@ fn of_sheet(app: &App, editor: &TilesEditor, key: &str, look: &Look, cx: &Cx<App
     let time = editor.since.elapsed().as_millis() as u64;
     let size = [set.tile[0] * times[0], set.tile[1] * times[1]];
     let stage = stage(app, key, size, look, cx, |zoom| tiles::block(editor, at, times, time, zoom));
-    let moves = set.moving.get(&at).map(|it| format!(" · {} pictures", it.frames.len()));
+    let moves = set.moving.get(&at).map(|it| format!(" · {} frames", it.frames.len()));
     let words = format!("Tile {at}{}", moves.unwrap_or_default());
     let foot = foot(app, key, size, line(&words, SMALL, look.soft), look);
     Inside { wide: BUTTON, buttons: vec![ground(app, look)], body: whole(stage, foot) }

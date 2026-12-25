@@ -130,7 +130,7 @@ pub fn meadow() -> Song {
     }
     lead.patterns = vec![tune];
     lead.clips = vec![clip(0, 4, 4)];
-    lead.effects[Kind::Echo as usize] = with(Kind::Echo, &[("back", 0.45), ("mix", 0.3)]);
+    lead.effects[Kind::Echo as usize] = with(Kind::Echo, &[("feedback", 0.45), ("mix", 0.3)]);
     lead.effects[Kind::Reverb as usize] = with(Kind::Reverb, &[("size", 0.7), ("mix", 0.2)]);
     song
 }

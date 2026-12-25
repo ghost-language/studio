@@ -7,12 +7,12 @@
   "layers": [
     {
       "name": "Ground",
-      "kind": "tiles",
+      "type": "tiles",
       "visible": true,
       "locked": false,
       "opacity": 255,
-      "tiles": "tilesheet.tiles",
-      "collision": "nothing",
+      "tileset": "tilesheet.tiles",
+      "collision": "none",
       "rows": [
         "  0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0",
         "  0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0   0",
@@ -68,12 +68,12 @@
     },
     {
       "name": "Terrain",
-      "kind": "tiles",
+      "type": "tiles",
       "visible": true,
       "locked": false,
       "opacity": 255,
-      "tiles": "tilesheet.tiles",
-      "collision": "nothing",
+      "tileset": "tilesheet.tiles",
+      "collision": "none",
       "rows": [
         "  .   .   .   .   .   1   1   1   1   1   1   1   1   1   1   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   1   1   1   .   .   .   .   .",
         "  .   .   .   .   .   1   1   1   1   1   1   1   1   1   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   1   1   .   .   .   .   .",
@@ -129,11 +129,11 @@
     },
     {
       "name": "Water",
-      "kind": "tiles",
+      "type": "tiles",
       "visible": true,
       "locked": false,
       "opacity": 255,
-      "tiles": "tilesheet.tiles",
+      "tileset": "tilesheet.tiles",
       "collision": "all",
       "rows": [
         "  .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .",
@@ -190,12 +190,12 @@
     },
     {
       "name": "Paths",
-      "kind": "tiles",
+      "type": "tiles",
       "visible": true,
       "locked": false,
       "opacity": 255,
-      "tiles": "tilesheet.tiles",
-      "collision": "open",
+      "tileset": "tilesheet.tiles",
+      "collision": "walkable",
       "rows": [
         "  .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .",
         "  .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .",
@@ -251,12 +251,12 @@
     },
     {
       "name": "Grass",
-      "kind": "tiles",
+      "type": "tiles",
       "visible": true,
       "locked": false,
       "opacity": 255,
-      "tiles": "tilesheet.tiles",
-      "collision": "nothing",
+      "tileset": "tilesheet.tiles",
+      "collision": "none",
       "rows": [
         "  .   .   .   .   .   6   6   5   .   5   .   .   .   5   .   5   .   .   .   .   7   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .",
         "  .   .   .   5   .   .   6   .   .   .   5   5   .   .   .   .   .   5   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   5   .   .   .   .   .   .   .   .",
@@ -312,12 +312,12 @@
     },
     {
       "name": "Decor",
-      "kind": "tiles",
+      "type": "tiles",
       "visible": true,
       "locked": false,
       "opacity": 255,
-      "tiles": "tilesheet.tiles",
-      "collision": "nothing",
+      "tileset": "tilesheet.tiles",
+      "collision": "none",
       "rows": [
         "  .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .",
         "  .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .",
@@ -373,11 +373,11 @@
     },
     {
       "name": "Trees",
-      "kind": "tiles",
+      "type": "tiles",
       "visible": true,
       "locked": false,
       "opacity": 255,
-      "tiles": "tilesheet.tiles",
+      "tileset": "tilesheet.tiles",
       "collision": "all",
       "rows": [
         " 50  50  50  49 101   .   .   .   .   .   .   .   .   .   .   .   .  49  49  50   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .",
@@ -434,11 +434,11 @@
     },
     {
       "name": "Props",
-      "kind": "tiles",
+      "type": "tiles",
       "visible": true,
       "locked": false,
       "opacity": 255,
-      "tiles": "tilesheet.tiles",
+      "tileset": "tilesheet.tiles",
       "collision": "all",
       "rows": [
         "  .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .",
@@ -495,11 +495,11 @@
     },
     {
       "name": "Structures",
-      "kind": "tiles",
+      "type": "tiles",
       "visible": true,
       "locked": false,
       "opacity": 255,
-      "tiles": "tilesheet.tiles",
+      "tileset": "tilesheet.tiles",
       "collision": "all",
       "rows": [
         "  .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .",
@@ -556,7 +556,7 @@
     },
     {
       "name": "People",
-      "kind": "objects",
+      "type": "objects",
       "visible": true,
       "locked": false,
       "opacity": 255,

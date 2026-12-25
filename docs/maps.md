@@ -126,28 +126,28 @@ Save the map or its tileset while the game runs to update it there. See the refe
 ```json
 {
   "version": 1,
-  "picture": "island.png",
-  "width": 16,
-  "height": 16,
+  "image": "island.png",
+  "tileWidth": 16,
+  "tileHeight": 16,
   "solid": [5, 8, 42],
   "shapes": { "42": "5,4 11,4 11,16 5,16" },
-  "platforms": [9],
+  "oneWay": [9],
   "flags": [{ "name": "water", "color": "#2379ea", "tiles": [5, 8] }],
-  "animations": [{ "tile": 5, "frames": [5, 6, 7, 6], "time": 260 }],
-  "terrains": [{ "name": "Path", "color": "#c79a62", "tiles": { "12": "e se s" } }],
+  "animations": [{ "tile": 5, "frames": [5, 6, 7, 6], "duration": 260 }],
+  "autoTiles": [{ "name": "Path", "color": "#c79a62", "tiles": { "12": "e se s" } }],
   "depth": { "32": 16, "42": 0 },
   "values": { "46": { "says": "Welcome" } }
 }
 ```
 
 Tiles count from 0, left to right and top to bottom. A solid tile without a shape blocks as a whole, and a shape is
-a list of corners in pixels. A terrain lists the sides and corners on which each tile connects. Its optional fields are `often`
-(probability), `joins` (the terrains it connects to), `made` (generated tiles), `maker` (the first RPG Maker tile) and `shown`
-(the thumbnail). `depth` is how many pixels the base of a tile is below its bottom edge, and can be negative. `margin` and
+a list of corners in pixels. An auto tile lists the sides and corners on which each tile connects. Its optional fields are
+`probability`, `connectsTo`, `generated` (the tiles that Lumen Studio created), `rpgMaker` (the first RPG Maker tile) and
+`thumbnail`. `depth` is how many pixels the base of a tile is below its bottom edge, and can be negative. `margin` and
 `spacing` are there if the image has space around or between its tiles.
 
-In a `.map`, each layer has a `name`, `visible`, `locked` and `opacity`. A tile layer names its tileset, has a `collision` of `tiles`,
-`all`, `nothing` or `open`, and has one string for each row, with a number for each tile and `.` for empty cells. An object layer
-has a list of objects, with `corners` relative to the object for a polygon. `tint` and `parallax` are left out when they have
-their default values, and a link is `{ "object": "gate" }`. `brushes` has the saved brushes with their `tiles` and `rows`. Fields from newer
+In a `.map`, each layer has a `name`, a `type` of `tiles` or `objects`, `visible`, `locked` and `opacity`. A tile layer names its
+`tileset`, has a `collision` of `tileset`, `all`, `none` or `walkable`, and has one string for each row, with a number for each tile and `.` for empty cells. An object layer
+has a list of objects, with `points` relative to the object for a polygon. `tint` and `parallax` are left out when they have
+their default values, and a link is `{ "object": "gate" }`. `brushes` has the saved brushes with their `tileset` and `rows`. Fields from newer
 versions are kept when a file is saved.

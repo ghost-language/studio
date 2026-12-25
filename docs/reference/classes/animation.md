@@ -23,7 +23,7 @@ Import it from `lumen:image`. For sprites from the sprite editor, use a `Sprite`
 
 ### `new Animation(sheet: Spritesheet, frames: list, seconds: number, mode = "loop")`
 
-Creates an animation from frame numbers, each shown for the given number of seconds. `mode` is `"loop"` to repeat, `"pingpong"` to play back and forth, or `"once"` to stop at the last frame.
+Creates an animation from frame numbers, each shown for the given number of seconds. `mode` is `"loop"` to repeat, `"ping-pong"` to play back and forth, or `"once"` to stop at the last frame.
 
 ### `update(seconds?: number)`
 
@@ -81,11 +81,11 @@ Sets the playback speed. 2 is twice as fast, and a negative speed plays backward
 
 ### `getMode(): string`
 
-Returns the playback mode: `"loop"`, `"pingpong"` or `"once"`.
+Returns the playback mode: `"loop"`, `"ping-pong"` or `"once"`.
 
 ### `setMode(mode: string)`
 
-Sets the playback mode: `"loop"`, `"pingpong"` or `"once"`.
+Sets the playback mode: `"loop"`, `"ping-pong"` or `"once"`.
 
 ## State
 

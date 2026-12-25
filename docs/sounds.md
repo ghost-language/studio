@@ -94,7 +94,7 @@ Lumen Studio didn't create.
 
 ## The file format
 
-Both types use the same JSON. Values that have their default are left out. Each note is a line with its start, length,
+Both types use the same JSON. The names are those in the editor, and values that have their default are left out. Each note is a line with its start, length,
 pitch and velocity. A beat has 96 ticks, and pitch 60 is middle C.
 
 ```json
@@ -106,7 +106,7 @@ pitch and velocity. A beat has 96 ticks, and pitch 60 is middle C.
     {
       "name": "Sound",
       "color": 0,
-      "synth": { "loudness": { "decay": 0.58, "sustain": 0, "release": 0.58 } },
+      "synth": { "envelope": { "decay": 0.58, "sustain": 0, "release": 0.58 } },
       "patterns": [
         {
           "name": "",

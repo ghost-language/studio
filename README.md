@@ -125,8 +125,7 @@ whose names start with a dot, such as `.git`, are left out. In Lumen Studio use 
 
 A `.lumen` file is a zip of the game's sources and assets with `main.gs` at
 the root. `build` appends that archive to a copy of the Lumen binary, so the
-result is one file with both the engine and the game in it. `lumen fuse` is an
-older name for the same command and still works.
+result is one file with both the engine and the game in it.
 
 On macOS a built binary is re-signed with an ad-hoc signature as the last step,
 because appending anything to an executable invalidates its existing signature
