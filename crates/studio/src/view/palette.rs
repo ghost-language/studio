@@ -6,13 +6,16 @@ use std::rc::Rc;
 
 use rune::{El, GrowthSpec, Icon, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row, text};
 use rune_kit::{Dialog, TextInput};
+use studio_core::code::{Entry, fit};
 use studio_core::{File, rank};
 
 use super::sidebar::{icon_of, name_of};
+use super::suggesting;
 use crate::commands::Command;
 use crate::icons;
 use crate::parts::line;
 use crate::studio::Studio;
+use crate::text::TextEditor;
 use crate::theme::*;
 
 const ROW: f32 = 36.0;
@@ -25,6 +28,8 @@ pub enum Found {
     Command(Command),
     File(File),
     Game(PathBuf),
+    /// Something that the program declares that is open, by its place among all of that.
+    Name(usize, Rc<Vec<Entry>>),
 }
 
 impl Found {
@@ -34,6 +39,7 @@ impl Found {
             Found::Command(_) => "Commands",
             Found::File(_) => "Files",
             Found::Game(_) => "Games",
+            Found::Name(..) => "In this file",
         }
     }
 
@@ -42,6 +48,7 @@ impl Found {
             Found::Command(command) => format!("do {command:?}"),
             Found::File(file) => format!("open {}", file.path),
             Found::Game(folder) => format!("play {}", folder.display()),
+            Found::Name(at, _) => format!("go to {at}"),
         }
     }
 }
@@ -49,6 +56,9 @@ impl Found {
 /// What fits what is typed, the best first.
 pub fn found(studio: &Studio) -> Vec<Found> {
     let typed = &studio.typed.text;
+    if let Some(typed) = typed.strip_prefix('@') {
+        return names(studio, typed);
+    }
     let mut all = Vec::new();
     let mut add = |rank: Option<u8>, make: &dyn Fn() -> Found| {
         if let Some(rank) = rank {
@@ -59,7 +69,7 @@ pub fn found(studio: &Studio) -> Vec<Found> {
     let can = |it: &Command| *it != Command::Find && it.can(studio);
     let (acts, commands): (Vec<_>, Vec<_>) = Command::all()
         .filter(can)
-        .partition(|it| matches!(it, Command::Sprite(_) | Command::Map(_)));
+        .partition(|it| matches!(it, Command::Sprite(_) | Command::Map(_) | Command::Text(_)));
     let command = |it: Command| (rank(typed, it.name(studio), ""), Found::Command(it));
     for (rank, found) in commands.into_iter().map(command) {
         add(rank, &|| found.clone());
@@ -79,6 +89,17 @@ pub fn found(studio: &Studio) -> Vec<Found> {
     all.into_iter().take(MOST).map(|(_, found)| found).collect()
 }
 
+/// What the program declares that is open.
+fn names(studio: &Studio, typed: &str) -> Vec<Found> {
+    let Some(all) = studio.text().map(TextEditor::outline) else { return Vec::new() };
+    let fits = |(at, entry): (usize, &Entry)| Some((fit(typed.trim(), &entry.meaning.name)?.0, at));
+    let mut found: Vec<(u32, usize)> = all.iter().enumerate().filter_map(fits).collect();
+    if !typed.trim().is_empty() {
+        found.sort_by_key(|it| it.0);
+    }
+    found.into_iter().map(|it| Found::Name(it.1, Rc::clone(&all))).collect()
+}
+
 fn choose(studio: &mut Studio, found: Option<Found>, tx: &mut Tx) {
     let Some(found) = found else { return };
     studio.show_over(None, tx);
@@ -86,6 +107,10 @@ fn choose(studio: &mut Studio, found: Option<Found>, tx: &mut Tx) {
         Found::Command(command) => command.run(studio, tx),
         Found::File(file) => studio.open_file(&file),
         Found::Game(folder) => studio.open_project(&folder),
+        Found::Name(at, all) => {
+            let (path, range) = all[at].meaning.at.clone().unwrap_or_default();
+            studio.go_and_remember(&path, range, tx);
+        }
     }
 }
 
@@ -151,7 +176,8 @@ pub fn palette(studio: &Studio, look: &Look, layer: &mut Vec<El>) {
                     let entry = entry(studio, it, at == studio.chosen.min(rows.len() - 1), &look);
                     // What fits best is first once something is typed, whatever it is.
                     let is_first = at == 0 || rows[at - 1].kind() != it.kind();
-                    let is_told = is_first && studio.typed.text.is_empty();
+                    let is_told =
+                        is_first && (studio.typed.text.is_empty() || studio.typed.text == "@");
                     let kind = is_told.then(|| {
                         let kind = text(it.kind()).font(HEADING).color(look.muted).a11y_hidden();
                         kind.key("kind").px(10.0).pt(if at == 0 { 6.0 } else { 14.0 }).pb(6.0)
@@ -218,11 +244,43 @@ fn hints(look: &Look) -> El {
         .a11y_hidden()
 }
 
+/// Something that the program declares, as far in as it is there.
+fn declared(studio: &Studio, found: &Found, entry: &Entry, is_chosen: bool, look: &Look) -> El {
+    let (meaning, found) = (&entry.meaning, found.clone());
+    let (image, color) = suggesting::kind(meaning.sort, look);
+    // What fits what is typed isn't in order any more, so that nothing would say what it is in.
+    let is_listed = studio.typed.text.trim() == "@";
+    let indent = if is_listed { entry.depth as f32 * 20.0 } else { 0.0 };
+    let at = meaning.at.as_ref().map_or(0, |it| it.1.start);
+    let number = studio.text().map_or(0, |it| it.known().line_of(at)) + 1;
+    let more = if is_listed { String::new() } else { meaning.of.clone() };
+    let words = if meaning.written.is_empty() { &meaning.name } else { &meaning.written };
+    let it = row()
+        .role("option")
+        .label(meaning.name.clone())
+        .checked(is_chosen)
+        .w_full()
+        .h(ROW)
+        .pl(12.0 + indent)
+        .pr(10.0)
+        .gap(10.0)
+        .radius(CONTROL)
+        .items_center()
+        .child(icon(image, 15.0).color(color).a11y_hidden())
+        .child(line(words, CODE, look.ink))
+        .child(el().grow(1.0).min_w(8.0))
+        .child(line(&more, SMALL, look.muted))
+        .child(text(number.to_string()).font(SMALL).color(look.faint));
+    let it = if is_chosen { it.fill(look.select) } else { it.hover(look.hover) };
+    it.on_press(move |studio: &mut Studio, tx: &mut Tx| choose(studio, Some(found.clone()), tx))
+}
+
 fn entry(studio: &Studio, found: &Found, is_chosen: bool, look: &Look) -> El {
     let (image, name, more, keys) = match found {
         Found::Command(it) => (it.icon(), it.name(studio).to_owned(), String::new(), it.keys()),
         Found::File(it) => (icon_of(it), it.name().to_owned(), it.folder().to_owned(), None),
         Found::Game(it) => (&icons::GAME, name_of(it), "Game".to_owned(), None),
+        Found::Name(at, all) => return declared(studio, found, &all[*at], is_chosen, look),
     };
     let found = found.clone();
     let mut it = row()

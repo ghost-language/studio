@@ -33,6 +33,7 @@ use crate::view::output;
 use crate::view::settings::Page;
 
 mod maps;
+mod texts;
 
 /// A small game, which is there for one test.
 struct Game(PathBuf);
@@ -128,12 +129,16 @@ fn starts_with_main_and_opens_what_is_pressed() {
     let mut window = window(Some(&game));
     assert_eq!(opened(&window), "main.gs");
     let content = &window.state.opened().unwrap().content;
-    let Content::Text { lines, page: None, .. } = content else { panic!() };
-    assert_eq!(lines[0].words, "let x = 1;");
-    let parts = [(0..3, Syntax::Keyword), (8..9, Syntax::Number), (9..10, Syntax::Punctuation)];
-    assert!(parts.iter().all(|part| lines[0].parts.contains(part)));
-    assert_eq!(lines[1].words, "    print(x);");
-    assert!(lines[1].parts.contains(&(4..9, Syntax::Function)));
+    let Content::Text(editor) = content else { panic!() };
+    assert!(!editor.has_page());
+    assert!(editor.text().starts_with("let x = 1;\n\tprint(x);"), "{:?}", editor.text());
+    let parts = [
+        (0..3, Syntax::Keyword),
+        (8..9, Syntax::Number),
+        (9..10, Syntax::Punctuation),
+        (12..17, Syntax::Function),
+    ];
+    assert!(parts.iter().all(|part| editor.known().colors.contains(part)));
 
     // Its folder is closed to begin with.
     assert!(window.find("resources/still.gif").is_none());
@@ -207,10 +212,12 @@ fn the_folders_of_a_file_that_is_opened_are_open() {
 /// No two commands have the same key, and each key does what the list says it does.
 #[test]
 fn every_command_has_a_key_of_its_own() {
-    // What is done to a picture and what is done to a map are never there together.
+    // What is done to a picture, to a map and to a text are never there together.
     let of_maps = |it: &Command| matches!(it, Command::Map(_));
     let of_sprites = |it: &Command| matches!(it, Command::Sprite(_));
-    for others in [of_maps, of_sprites] {
+    let of_texts = |it: &Command| matches!(it, Command::Text(_));
+    for those in [of_maps, of_sprites, of_texts] {
+        let others = |it: &Command| (of_maps(it) || of_sprites(it) || of_texts(it)) && !those(it);
         let mut keys: Vec<String> = Command::all()
             // The key that saves keeps what was changed in a game when there is nothing to save.
             .filter(|it| *it != Command::Keep && !others(it))
@@ -301,8 +308,8 @@ fn what_is_changed_in_another_app_is_read_and_the_rest_stays() {
     window.update(|studio, _| studio.catch_up());
     settle(&mut window);
     let content = &window.state.opened().unwrap().content;
-    let Content::Text { lines, .. } = content else { panic!() };
-    assert_eq!(lines[0].words, "let much = \"longer than before\";");
+    let Content::Text(editor) = content else { panic!() };
+    assert_eq!(editor.text(), "let much = \"longer than before\";\n");
 }
 
 #[test]
@@ -414,18 +421,17 @@ fn plays_a_game_and_leads_to_what_went_wrong() {
         ("resources/world.gs", Some(39))
     );
     // It isn't only open, the line is to be seen: the first one is out of sight.
-    let rows = |at: &str| window.find(&format!("lines/{at}"));
-    assert!(rows("39").is_some() && rows("0").is_none());
+    assert!((10..39).contains(&top_line(&window)), "{}", top_line(&window));
 
     // It leads there too where the file is open already, and was left somewhere else.
     press_twice(&mut window, "tab resources/world.gs");
     let (x, y) = window.find("body").unwrap();
     window.wheel(x, y, 9_000.0);
     settle(&mut window);
-    assert!(window.find("lines/0").is_some());
+    assert_eq!(top_line(&window), 0);
     press(&mut window, "main.gs");
     press(&mut window, "go resources/world.gs:40");
-    assert!(window.find("lines/39").is_some() && window.find("lines/0").is_none());
+    assert!((10..39).contains(&top_line(&window)), "{}", top_line(&window));
 
     press(&mut window, "clear-output");
     assert!(window.state.printed.is_empty());
@@ -843,6 +849,11 @@ fn the_tab_that_is_seen_is_in_sight() {
     assert!(left > 0.0 && left < body);
 }
 
+/// The number of the first line of a text that is seen, from 0.
+fn top_line(window: &Runtime<Studio>) -> usize {
+    window.state.text().unwrap().top.get()
+}
+
 /// Whoever comes back to a file finds it as it was left.
 #[test]
 fn a_file_is_as_it_was_left() {
@@ -857,9 +868,9 @@ fn a_file_is_as_it_was_left() {
     window.pointer_move(x, y);
     window.wheel(x, y, -2_000.0);
     settle(&mut window);
-    let place = |window: &Runtime<Studio>| window.find("lines/110");
+    let place = |window: &Runtime<Studio>| (window.find("lines"), top_line(window));
     let was = place(&window);
-    assert!(was.is_some() && window.find("lines/0").is_none());
+    assert!(was.1 > 50, "{was:?}");
     press(&mut window, "tab resources/still.gif");
     assert_eq!(camera(&window).zoom(), zoom);
     press(&mut window, "tab long.gs");

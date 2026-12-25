@@ -70,6 +70,7 @@ impl Content {
             Content::Sprite(it) => Some(&**it),
             Content::Map(it) => Some(&**it),
             Content::Tiles(it) => Some(&**it),
+            Content::Text(it) => Some(&**it),
             _ => None,
         }
     }
@@ -79,6 +80,7 @@ impl Content {
             Content::Sprite(it) => Some(&mut **it),
             Content::Map(it) => Some(&mut **it),
             Content::Tiles(it) => Some(&mut **it),
+            Content::Text(it) => Some(&mut **it),
             _ => None,
         }
     }
@@ -194,6 +196,13 @@ impl Studio {
                 let written = put(editor.document.set().write());
                 makes_in = editor.makes_in.take();
                 written.map(|()| editor.document.set_saved(true)).map(|()| path.to_owned())
+            }
+            Content::Text(editor) => {
+                if self.settings.code.is_formatted {
+                    // One with a mistake in it is saved as it is.
+                    _ = editor.format();
+                }
+                put(editor.whole()).map(|()| editor.set_saved()).map(|()| path.to_owned())
             }
             _ => return false,
         };
@@ -314,7 +323,7 @@ impl Studio {
         // A picture has layers as soon as somebody has drawn some.
         let ending = match Kind::of(path) {
             Kind::Picture => ENDING,
-            _ => path.rsplit_once('.')?.1,
+            _ => path.rsplit_once('.').map_or("text", |it| it.1),
         };
         Some(folder.join(format!("{name}-{sum:016x}.{ending}")))
     }
@@ -495,6 +504,10 @@ fn go_on_with(content: &mut Content, kept: &[u8]) -> bool {
             let Some(set) = text().and_then(|it| TileSet::read(it).ok()) else { return false };
             editor.document = TileDocument::new(set);
             editor.document.set_saved(false);
+        }
+        Content::Text(editor) => {
+            let Some(text) = text() else { return false };
+            editor.set_whole(text);
         }
         _ => return false,
     }

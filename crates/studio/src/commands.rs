@@ -5,11 +5,12 @@ use rune::{Icon, Key, KeyEvent, Tx};
 use rune_kit::MenuItem;
 
 use crate::act::{self, Act};
-use crate::files::Content;
 use crate::icons;
 use crate::live::Live;
 use crate::map_act::{self, MapAct};
 use crate::studio::{Over, Studio};
+use crate::tabs::Shown;
+use crate::text_act::{self, TextAct};
 
 /// Something that can be done.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -49,6 +50,8 @@ pub enum Command {
     Sprite(Act),
     /// Something that is done to the map that is seen, or to the tiles of a sheet.
     Map(MapAct),
+    /// Something that is done to the text that is seen.
+    Text(TextAct),
 }
 
 use Command::*;
@@ -86,7 +89,9 @@ impl Command {
     /// Every one, in the order they are listed.
     pub fn all() -> impl Iterator<Item = Command> {
         let of_maps = map_act::ALL.iter().map(|it| Map(it.0));
-        Command::OWN.into_iter().chain(act::ALL.iter().map(|it| Sprite(it.0))).chain(of_maps)
+        let of_texts = text_act::ALL.iter().map(|it| Text(it.0));
+        let of_sprites = act::ALL.iter().map(|it| Sprite(it.0));
+        Command::OWN.into_iter().chain(of_sprites).chain(of_maps).chain(of_texts)
     }
 
     /// What it is called. Some do the opposite when they are used again.
@@ -103,6 +108,7 @@ impl Command {
             FromTiled | MarkTiles => self.title(),
             Sprite(act) => act.title(),
             Map(act) => act.title(),
+            Text(act) => act.title(),
             New => "New game…",
             Open => "Open a game…",
             Find => "Find a file or a command",
@@ -150,6 +156,7 @@ impl Command {
             MarkTiles => "Use the picture for tiles",
             Sprite(act) => act.title(),
             Map(act) => act.title(),
+            Text(act) => act.title(),
             Find => "Find a file or a command",
             ReadAgain => "Read the folder again",
             ShowFolder => "Show the folder",
@@ -168,6 +175,7 @@ impl Command {
             MarkTiles => &icons::EDIT_TILES,
             Sprite(act) => act.icon(),
             Map(act) => act.icon(),
+            Text(act) => act.icon(),
             New => &icons::NEW,
             Open => &icons::FOLDER_OPEN,
             Find => &icons::SEARCH,
@@ -211,7 +219,7 @@ impl Command {
             NewSprite => return Some(('n', true)),
             NewMap => return Some(('m', true)),
             // Its keys are in the list of what can be done to one.
-            Sprite(_) | Map(_) | ShowFolder | OpenOutside | Theme => return None,
+            Sprite(_) | Map(_) | Text(_) | ShowFolder | OpenOutside | Theme => return None,
             FromTiled | MarkTiles | NewTiles => return None,
         };
         Some((key, false))
@@ -223,6 +231,9 @@ impl Command {
             return act.keys();
         }
         if let Map(act) = self {
+            return act.keys();
+        }
+        if let Text(act) = self {
             return act.keys();
         }
         let (key, is_shifted) = self.key()?;
@@ -273,14 +284,13 @@ impl Command {
             Save => studio.is_changed(),
             Sprite(act) => act.can(studio),
             Map(act) => act.can(studio),
+            Text(act) => act.can(studio),
             CloseFile => studio.opened().is_some(),
             OpenClosed => studio.tabs.has_closed(),
             NextFile | LastFile => studio.tabs.all().len() > 1,
             OpenOutside => studio.opened().is_some(),
             Details => studio.has_details(),
-            Source => studio
-                .opened()
-                .is_some_and(|it| matches!(it.content, Content::Text { page: Some(_), .. })),
+            Source => studio.tabs.shown().is_some_and(Shown::has_page),
             New | Open | Find | Files | Output | Theme | Settings => true,
         }
     }
@@ -302,6 +312,7 @@ impl Command {
             MarkTiles => studio.mark_picture(),
             Sprite(act) => act.run(studio, tx),
             Map(act) => act.run(studio, tx),
+            Text(act) => act.run(studio, tx),
             New => studio.show_over(Some(Over::NewGame), tx),
             Open => studio.ask_for_project(tx),
             Find => studio.show_over(Some(Over::Palette), tx),

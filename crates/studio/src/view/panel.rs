@@ -57,7 +57,9 @@ fn tab(studio: &Studio, look: &Look, tab: Tab, image: &'static Icon, label: &'st
 fn details(Opened { file, content }: &Opened, look: &Look) -> El {
     let mut facts = vec![("Kind", file.what().to_owned()), ("Size", file.size())];
     match content {
-        Content::Text { lines, .. } => facts.push(("Lines", lines.len().to_string())),
+        Content::Text(editor) => {
+            facts.push(("Lines", editor.known().starts.len().to_string()));
+        }
         Content::Picture { width, height, colors, .. } => {
             facts.push(("Pixels", format!("{width} × {height}")));
             facts.push(("Colours", colors.len().to_string()));

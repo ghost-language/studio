@@ -49,7 +49,19 @@ what it has to look like.
   of Rune, and every editor that has something to zoom uses it. `view/preview.rs` gives it
   the wheel, the drags, the keys and the buttons.
 - The colours of code come from `studio_core::code` for Ghost, which uses Ghost's own scanner,
-  and from Rune's highlighter for the rest. `files.rs` finds them once, as a file is opened.
+  and from Rune's highlighter for the rest.
+- `text.rs` is a text that is open, a `TextEditor`: Rune's `TextEdit` holds the text, the carets and what
+  can be undone, and `Known` what was found out about the text as it is, once for each change. What is
+  done to a text without a window is in `studio_core::code`, each in a file of its own.
+  `text_act.rs` has everything that can be done to one, with its keys. `finding.rs` finds and replaces.
+  `view/code.rs` draws it: whatever lies over the text is placed with the layout of the same frame.
+- `checking.rs` looks for what is wrong, in a thread, with Ghost's `Checker` and
+  `lumen::modules::describe`, which knows what the `lumen:` modules have. Problems move with the text
+  until it has looked again.
+- `suggesting.rs` has what is suggested, what a name means and what a call takes. A thread keeps one
+  `Checker::for_editing` and answers, and `studio_core::code::answer` puts the question. An answer is
+  used only if it is still about what is at the caret: `Studio::names`, `card` and `call` say so, and
+  `view/suggesting.rs` draws nothing else.
 - `view/document.rs` sets a page of Markdown, in the manner of Tailwind's typography.
   `pictures.rs` has the pictures in it.
 - `theme.rs` has every colour, letter size and radius, taken from Lumen's error window. It

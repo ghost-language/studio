@@ -12,7 +12,7 @@ use rune::{
 };
 use rune_kit::syntax::Syntax;
 use rune_kit::{Button, ButtonVariant, Dialog, SegmentedControl, Select, SelectOption, TextInput};
-use studio_core::{Letters, shown};
+use studio_core::{Coding, Letters, shown};
 
 use crate::commands::Command;
 use crate::files;
@@ -20,6 +20,7 @@ use crate::fonts::{self, LINES, SIZES, Use};
 use crate::icons;
 use crate::parts::line;
 use crate::studio::Studio;
+use crate::text_act;
 use crate::theme::*;
 
 /// What it is made of, and where somebody can say what is wrong with it.
@@ -45,6 +46,8 @@ pub enum Page {
     Fonts,
     /// The fonts to choose from. It isn't in the list, as it belongs to the page before.
     Font(Use),
+    /// How code is written in.
+    Code,
     Playing,
     Keyboard,
     About,
@@ -53,7 +56,7 @@ pub enum Page {
 impl Page {
     /// Those in the list, by what belongs together.
     pub const GROUPS: [&[Page]; 3] = [
-        &[Page::General, Page::Appearance, Page::Fonts],
+        &[Page::General, Page::Appearance, Page::Fonts, Page::Code],
         &[Page::Playing, Page::Keyboard],
         &[Page::About],
     ];
@@ -63,6 +66,7 @@ impl Page {
             Page::General => "General",
             Page::Appearance => "Appearance",
             Page::Fonts => "Fonts",
+            Page::Code => "Code",
             Page::Font(Use::Interface) => "Font of the interface",
             Page::Font(Use::Code) => "Font of code",
             Page::Font(Use::Output) => "Font of the output",
@@ -90,6 +94,9 @@ impl Page {
             Page::Fonts | Page::Font(_) => {
                 "letters size weight line height typography interface code editor output terminal"
             }
+            Page::Code => {
+                "editor write text wrap long lines format save brackets quotes pairs guides indent headings sticky minimap problems errors"
+            }
             Page::Playing => "lumen run output prints choose engine",
             Page::Keyboard => "keys shortcuts commands",
             Page::About => "version source ghost problem report issue",
@@ -101,6 +108,7 @@ impl Page {
             Page::General => (&icons::GENERAL, GREY),
             Page::Appearance => (&icons::CONTRAST, BLUE),
             Page::Fonts | Page::Font(_) => (&icons::FONT, RED),
+            Page::Code => (&icons::SOURCE, TEAL),
             Page::Playing => (&icons::PLAY, GREEN),
             Page::Keyboard => (&icons::KEYBOARD, PURPLE),
             Page::About => (&icons::LOGO, ORANGE),
@@ -133,6 +141,7 @@ pub fn settings(studio: &Studio, look: &Look, layer: &mut Vec<El>) {
                 Page::General => general(studio, look),
                 Page::Appearance => appearance(studio, look),
                 Page::Fonts | Page::Font(_) => letters(studio, look, &mut over),
+                Page::Code => writing(studio, look),
                 Page::Playing => playing(studio, look),
                 Page::Keyboard => keyboard(look),
                 Page::About => about(look),
@@ -340,6 +349,88 @@ fn appearance(studio: &Studio, look: &Look) -> Vec<El> {
     vec![
         part("Theme", look, look.group([themes])),
         part("Files", look, look.group([setting("List files by", "", look, list)])),
+    ]
+}
+
+/// How code is written in.
+fn writing(studio: &Studio, look: &Look) -> Vec<El> {
+    let it = &studio.settings.code;
+    let one = |name: &str, more: &str, is_on: bool, of: fn(&mut Coding) -> &mut bool| {
+        let act = move |studio: &mut Studio| {
+            let it = of(&mut studio.settings.code);
+            *it = !*it;
+        };
+        setting(name, more, look, switch(name, is_on, look, act))
+    };
+    vec![
+        part(
+            "Writing",
+            look,
+            look.group([
+                one(
+                    "Close brackets and quotes",
+                    "The other half is written with the first.",
+                    it.closes_pairs,
+                    |it| &mut it.closes_pairs,
+                ),
+                one(
+                    "Format a program when it is saved",
+                    "One with a mistake in it is saved as it is.",
+                    it.is_formatted,
+                    |it| &mut it.is_formatted,
+                ),
+            ]),
+        ),
+        part(
+            "Help",
+            look,
+            look.group([
+                one(
+                    "Suggest while typing",
+                    "What fits is listed at the caret. Tab or Enter writes it.",
+                    it.suggests,
+                    |it| &mut it.suggests,
+                ),
+                one(
+                    "Show what a call takes",
+                    "Its arguments are over it while you write them.",
+                    it.shows_calls,
+                    |it| &mut it.shows_calls,
+                ),
+                one(
+                    "Explain what the pointer is over",
+                    "What a name is, and what is written about it.",
+                    it.explains,
+                    |it| &mut it.explains,
+                ),
+            ]),
+        ),
+        part(
+            "Reading",
+            look,
+            look.group([
+                one("Wrap long lines", "", it.wraps, |it| &mut it.wraps),
+                one("Lines for what is in a block", "", it.has_guides, |it| &mut it.has_guides),
+                one(
+                    "Keep headings at the top",
+                    "The class and the method that you are in stay in sight.",
+                    it.has_headings,
+                    |it| &mut it.has_headings,
+                ),
+                one(
+                    "Minimap",
+                    "The whole file beside the text. Press or pull to go somewhere.",
+                    it.has_map,
+                    |it| &mut it.has_map,
+                ),
+                one(
+                    "Say problems beside their line",
+                    "They are underlined all the same.",
+                    it.says_problems,
+                    |it| &mut it.says_problems,
+                ),
+            ]),
+        ),
     ]
 }
 
@@ -675,7 +766,7 @@ fn keyboard(look: &Look) -> Vec<El> {
         ("Files", &[NextFile, LastFile, CloseFile, OpenClosed, Source]),
         ("Window", &[Find, Files, Details, Output, Settings]),
     ];
-    let group = |(name, commands): (&str, &[Command])| {
+    let group = |(name, commands): (&str, &[Command])| -> El {
         let entry = |command: &Command| {
             row()
                 .w_full()
@@ -691,6 +782,9 @@ fn keyboard(look: &Look) -> Vec<El> {
         part(name, look, look.group(commands.iter().map(entry)))
     };
     let mut parts: Vec<El> = groups.into_iter().map(group).collect();
+    let of_code = text_act::ALL.iter().map(|it| Command::Text(it.0));
+    let of_code: Vec<Command> = of_code.filter(|it| it.keys().is_some()).collect();
+    parts.push(group(("Code", &of_code)));
     let other = [
         ("Play a sound, or pause it", "Space"),
         ("Go back or forward in a sound", "← →"),

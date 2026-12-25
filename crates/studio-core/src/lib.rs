@@ -24,5 +24,5 @@ pub use page::{Pictured, pictures_in_tables};
 pub use picture::{Picture, palette};
 pub use project::{File, Kind, Project};
 pub use run::{End, Player, Run, home, shown};
-pub use settings::{Letters, OpenTab, Settings, Side};
+pub use settings::{Coding, Letters, OpenTab, Settings, Side};
 pub use tree::{Row, folders_of};

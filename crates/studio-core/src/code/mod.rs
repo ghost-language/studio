@@ -1,4 +1,25 @@
-//! Which part of a Ghost program is what, for showing it in colour.
+//! What the editor for code knows: which part of a Ghost program is what, for showing it in
+//! colour, and what can be done to a text. It never holds a text itself. What it is asked comes
+//! with one, and what it answers is a list of changes.
+
+mod around;
+mod asking;
+mod folds;
+mod lines;
+mod problems;
+mod search;
+mod style;
+
+pub use around::{Pair, larger, pairs, smaller, words_like};
+pub use asking::{
+    Answer, Ask, Entry, Meaning, Question, Sort, accept, answer, fit, is_code, outline, parameters,
+    path_before, word_before,
+};
+pub use folds::folds;
+pub use lines::{Caret, LineAct, act, indent_of, line_at, starts};
+pub use problems::{Problem, check};
+pub use search::{Finder, Search};
+pub use style::{after_format, formatted};
 
 use std::ops::Range;
 
@@ -104,9 +125,75 @@ pub fn parts(program: &str) -> Vec<(Range<usize>, Part)> {
     parts
 }
 
+/// A piece of a text that becomes another.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Change {
+    /// Where the piece is, in bytes.
+    pub range: Range<usize>,
+    /// What is there afterwards.
+    pub text: String,
+}
+
+/// A text with changes made to it, which are in order and don't touch each other.
+pub fn changed(text: &str, changes: &[Change]) -> String {
+    let (mut made, mut at) = (String::with_capacity(text.len()), 0);
+    for Change { range, text: new } in changes {
+        made.push_str(&text[at..range.start]);
+        made.push_str(new);
+        at = range.end;
+    }
+    made + &text[at..]
+}
+
+/// The one change that makes a text into another. What is the same at both ends isn't in it.
+pub fn difference(text: &str, new: &str) -> Option<Change> {
+    if text == new {
+        return None;
+    }
+    let same = |a: &mut dyn Iterator<Item = (char, char)>| -> usize {
+        a.take_while(|(a, b)| a == b).map(|it| it.0.len_utf8()).sum()
+    };
+    let start = same(&mut text.chars().zip(new.chars()));
+    let (old_rest, new_rest) = (&text[start..], &new[start..]);
+    let end = same(&mut old_rest.chars().rev().zip(new_rest.chars().rev()));
+    Some(Change {
+        range: start..text.len() - end,
+        text: new_rest[..new_rest.len() - end].to_owned(),
+    })
+}
+
+/// Where a place in a text is after changes. One that is where something is put in is after it.
+pub fn moved(changes: &[Change], at: usize) -> usize {
+    let mut by = 0_isize;
+    for Change { range, text } in changes {
+        if at < range.start {
+            break;
+        }
+        if at < range.end {
+            // It was in what is no more.
+            let inside = (at - range.start).min(text.len());
+            return range.start.saturating_add_signed(by) + inside;
+        }
+        by += text.len() as isize - range.len() as isize;
+    }
+    at.saturating_add_signed(by)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn changes_are_made_and_places_go_with_them() {
+        let change = |range, text: &str| Change { range, text: text.to_owned() };
+        let all = [change(0..1, "xy"), change(3..3, "-"), change(4..6, "")];
+        assert_eq!(changed("abcdefg", &all), "xybc-dg");
+        assert_eq!([0, 1, 2, 3, 4, 5, 6].map(|at| moved(&all, at)), [0, 2, 3, 5, 6, 6, 6]);
+        assert_eq!(difference("one two", "one two"), None);
+        assert_eq!(difference("a é b", "a è b"), Some(change(2..4, "è")));
+        assert_eq!(difference("aa", "aaa"), Some(change(2..2, "a")));
+        assert_eq!(difference("", "a"), Some(change(0..0, "a")));
+    }
 
     fn told(program: &str) -> Vec<(&str, Part)> {
         parts(program).into_iter().map(|(range, part)| (&program[range], part)).collect()

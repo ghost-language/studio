@@ -39,6 +39,66 @@ pub struct Letters {
     pub line: Option<f32>,
 }
 
+/// How code is written in.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Coding {
+    /// Whether a line that is too long goes on in the next one.
+    pub wraps: bool,
+    /// Whether a program is formatted when it is saved.
+    pub is_formatted: bool,
+    /// Whether a bracket or a quote that is typed gets its other half.
+    pub closes_pairs: bool,
+    /// Whether lines go down from what begins a block to what ends it.
+    pub has_guides: bool,
+    /// Whether the lines that a part is in stay at the top.
+    pub has_headings: bool,
+    /// Whether the whole text is beside itself, as small as it can be.
+    pub has_map: bool,
+    /// Whether it is suggested what could be written, while somebody does.
+    pub suggests: bool,
+    /// Whether what a call takes is shown while it is written.
+    pub shows_calls: bool,
+    /// Whether it is said what a name is that the pointer rests on.
+    pub explains: bool,
+    /// Whether what is wrong is said at the end of its line.
+    pub says_problems: bool,
+}
+
+impl Default for Coding {
+    fn default() -> Coding {
+        Coding {
+            wraps: false,
+            is_formatted: false,
+            closes_pairs: true,
+            has_guides: true,
+            has_headings: true,
+            has_map: true,
+            suggests: true,
+            shows_calls: true,
+            explains: true,
+            says_problems: true,
+        }
+    }
+}
+
+impl Coding {
+    /// Each of them, with its name in the file.
+    fn all(&mut self) -> [(&'static str, &mut bool); 10] {
+        [
+            ("write-wrap", &mut self.wraps),
+            ("write-format", &mut self.is_formatted),
+            ("write-pairs", &mut self.closes_pairs),
+            ("write-guides", &mut self.has_guides),
+            ("write-headings", &mut self.has_headings),
+            ("write-map", &mut self.has_map),
+            ("write-suggest", &mut self.suggests),
+            ("write-calls", &mut self.shows_calls),
+            ("write-explain", &mut self.explains),
+            ("write-problems", &mut self.says_problems),
+        ]
+    }
+}
+
 /// Everything that is remembered.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Settings {
@@ -52,6 +112,8 @@ pub struct Settings {
     pub code_letters: Letters,
     /// The letters of what a game prints.
     pub output_letters: Letters,
+    /// How code is written in.
+    pub code: Coding,
     /// Whether it starts without the last game.
     pub is_starting_empty: bool,
     /// The files.
@@ -125,7 +187,12 @@ impl Settings {
                     let is_shown = name == "shown-tab";
                     settings.tabs.push(OpenTab { path: value.to_owned(), is_shown });
                 }
-                _ => settings.read_letters(name, value),
+                _ => {
+                    settings.read_letters(name, value);
+                    for (_, is_on) in settings.code.all().into_iter().filter(|it| it.0 == name) {
+                        *is_on = value == "on";
+                    }
+                }
             }
         }
         settings
@@ -179,6 +246,12 @@ impl Settings {
                 }
             }
         }
+        let (mut code, mut first) = (self.code, Coding::default());
+        for ((name, is_on), (_, was_on)) in code.all().into_iter().zip(first.all()) {
+            if is_on != was_on {
+                add(name, if *is_on { "on" } else { "off" });
+            }
+        }
         if self.is_starting_empty {
             add("start", "empty");
         }
@@ -225,6 +298,7 @@ mod tests {
                 line: Some(1.5),
             },
             output_letters: Letters { size: Some(11.0), ..Letters::default() },
+            code: Coding { wraps: true, has_guides: false, ..Coding::default() },
             is_starting_empty: true,
             sidebar: Some(Side { is_open: false, size: 256.5 }),
             lumen: Some("/a folder/lumen".into()),

@@ -580,7 +580,8 @@ impl Studio {
 
     /// Whether what is seen is a map of Tiled.
     pub fn is_tiled(&self) -> bool {
-        self.opened().is_some_and(|it| matches!(it.content, Content::Text { is_tiled: true, .. }))
+        self.opened()
+            .is_some_and(|it| matches!(&it.content, Content::Text(editor) if editor.is_tiled))
     }
 
     /// Makes a map of the one of Tiled that is seen, with its sheets. The old one stays.

@@ -9,6 +9,7 @@ use lumen::live::link::{self, ADDRESS, ToEditor};
 use rune::{ColorScheme, FileDialogOptions, Key, KeyEvent, PointerPress, TextEdit, Tx, Waker};
 use rune_kit::shell::PaneState;
 use rune_kit::{Hsv, SelectState};
+use studio_core::code::{Ask, Change};
 use studio_core::map::{self, MapTool, Stamp};
 use studio_core::print::{NoteKind, Output, Place, Said, place_in};
 use studio_core::sprite::{Adjust, Area, Mask, Tool};
@@ -20,8 +21,10 @@ use studio_core::{
 use crate::act;
 use crate::art::{self, Art, Asking, Editor, Popup};
 use crate::camera::Camera;
+use crate::checking::Checking;
 use crate::commands::Command;
 use crate::files::{self, Content, Opened};
+use crate::finding::Finding;
 use crate::fonts::{self, Use};
 use crate::live::{self, Live};
 use crate::map_act;
@@ -29,7 +32,11 @@ use crate::maps::MapArt;
 use crate::pictures::Pictures;
 use crate::saving::Bar;
 use crate::sound::Sound;
+use crate::suggesting::Suggesting;
 use crate::tabs::{Shown, Tabs};
+use crate::text::TextEditor;
+use crate::text_act;
+use crate::view::code::CODE_FIELD;
 use crate::view::settings::Page;
 use crate::view::{EDGE, output, preview};
 
@@ -106,6 +113,10 @@ pub struct Studio {
     /// How the tools for sprites are set, and those for maps.
     pub art: Art,
     pub map_art: MapArt,
+    /// What is looked for in the text that is seen, and what is wrong in the programs.
+    pub finding: Finding,
+    pub checking: Checking,
+    pub suggesting: Suggesting,
     /// The tiles that were copied last.
     pub clip: Option<Stamp>,
     /// The game that runs, what it printed, and how the last one ended.
@@ -198,6 +209,9 @@ impl Studio {
             closing: None,
             art: Art::default(),
             map_art: MapArt::default(),
+            finding: Finding::default(),
+            suggesting: Suggesting::default(),
+            checking: Checking::default(),
             clip: None,
             run: None,
             printed: Output::default(),
@@ -230,6 +244,11 @@ impl Studio {
         self.waker = Some(waker);
     }
 
+    /// What a thread is to call when it has something new.
+    pub fn waker(&self) -> Option<Waker> {
+        self.waker.clone()
+    }
+
     /// Looks at what changes by itself: a game that runs, and a sound that plays.
     pub fn poll(&mut self, _: f64, tx: &mut Tx) -> bool {
         if !self.is_dressed {
@@ -258,7 +277,8 @@ impl Studio {
         }
         // First what the game says of itself, so that its last words aren't lost when it ends.
         let has_told = self.follow_game(tx);
-        let has_heard = self.listen(tx) | has_told;
+        let has_heard =
+            self.listen(tx) | has_told | self.follow_checking(tx) | self.follow_suggesting(tx);
         let is_moving = self.sound().is_some_and(|it| it.heard().is_none() || it.is_playing());
         if is_moving {
             tx.wake_after(SOON);
@@ -568,10 +588,16 @@ impl Studio {
         self.open_file(&file);
         let Some(shown) = self.tabs.shown_mut() else { return };
         shown.line = Some(place.line - 1);
+        shown.is_source = true;
         if !was_seen {
             shown.forget_scroll();
         }
-        tx.scroll_center_unless_visible_in_instant(shown.key(), (place.line - 1).to_string());
+        if let Some(editor) = self.text_mut() {
+            let at = editor.line_start(place.line - 1);
+            editor.go_to(at..at);
+        }
+        self.follow_spot(tx);
+        tx.focus_when_shown(CODE_FIELD, false);
     }
 
     /// The sound that is open.
@@ -810,6 +836,10 @@ impl Studio {
             self.folders.extend(folders_of(&file.path).map(str::to_owned));
         }
         self.pictures.turn_to(self.project.clone().zip(file));
+        // What was found is of another text.
+        self.finding.within = None;
+        self.finding.line = None;
+        self.check_soon();
         self.lend_pictures();
     }
 
@@ -909,7 +939,6 @@ impl Studio {
         self.keep_settings();
     }
 
-    /// Opens a file or folder as the system does.
     /// Opens a file of the game in the app that the system has for it.
     pub fn open_file_outside(&mut self, path: &str, tx: &mut Tx) {
         if let Some(path) = self.project.as_ref().map(|project| project.folder.join(path)) {
@@ -917,6 +946,7 @@ impl Studio {
         }
     }
 
+    /// Opens a file or folder as the system does.
     pub fn open_outside(&mut self, path: &Path, tx: &mut Tx) {
         if let Err(why) = tx.open_path(path) {
             self.problem = Some(format!("can't open `{}`: {why}", path.display()));
@@ -1004,6 +1034,9 @@ impl Studio {
             sound.go_to(sound.place() / sound.length().max(f64::MIN_POSITIVE) + step);
             return true;
         }
+        if self.text().is_some() && text_act::on_key(self, key, tx) {
+            return true;
+        }
         if self.sprite().is_some() && act::on_key(self, key, tx) {
             return true;
         }
@@ -1082,6 +1115,42 @@ impl Studio {
         self.turn_to_shown();
     }
 
+    /// Shows a program that is in no game, for a picture of the window. It has a mistake in it.
+    fn sample_text(&mut self, change: impl FnOnce(&mut TextEditor)) {
+        const PATH: &str = "player.gs";
+        let text = include_str!("sample.gs");
+        let file = File {
+            path: PATH.to_owned(),
+            kind: Kind::Code,
+            size: text.len() as u64,
+            changed: None,
+        };
+        let mut editor = TextEditor::new(text, PATH);
+        let texts = [(PATH.to_owned(), text.to_owned())].into();
+        let folder = std::path::Path::new("");
+        let mut found = studio_core::code::check(folder, &[], &texts, lumen::modules::describe);
+        editor.set_problems(text, found.remove(PATH).unwrap_or_default());
+        let at = editor.text().find("let step").unwrap_or_default();
+        editor.go_to(at + 4..at + 4);
+        change(&mut editor);
+        self.tabs.open(Shown::new(Opened { file, content: Content::Text(Box::new(editor)) }));
+        self.tabs.keep(PATH);
+        self.turn_to_shown();
+    }
+
+    /// Writes something over a line of the example, and suggests what could follow.
+    fn sample_suggesting(&mut self, line: &str, words: &str, ask: Ask) {
+        self.sample_text(|it| {
+            let at = it.text().find(line).unwrap_or_default();
+            let from = it.text()[..at].rfind('\n').map_or(0, |it| it + 1);
+            let to = from + it.text()[from..].lines().next().map_or(0, str::len);
+            let change = Change { range: from..to, text: words.to_owned() };
+            it.write(&[change], from + words.len());
+            it.edit.focused = true;
+        });
+        self.suggest_now(ask);
+    }
+
     /// Has a game print something, for a picture of the window. A `^` begins a colour.
     fn print(&mut self, lines: &[&str], report: &str) {
         self.printed.add(lines.iter().map(|line| Said::read(line, false)));
@@ -1101,6 +1170,51 @@ type Scene = (&'static str, fn(&mut Studio));
 /// What `--scene` can show, for pictures of the window.
 pub const SCENES: &[Scene] = &[
     ("code", |studio| studio.show(".gs")),
+    ("text", |studio| studio.sample_text(|_| {})),
+    ("text-problem", |studio| studio.sample_text(|it| it.open_problem(0))),
+    ("text-find", |studio| {
+        studio.sample_text(|_| {});
+        let finding = &mut studio.finding;
+        (finding.is_open, finding.is_replacing) = (true, true);
+        finding.words = TextEdit::new("speed");
+        finding.with = TextEdit::new("pace");
+        finding.search.words = "speed".to_owned();
+    }),
+    ("text-line", |studio| {
+        studio.sample_text(|it| {
+            it.set_carets(&[[260, 260], [283, 283]]);
+        });
+        studio.finding.line = Some(TextEdit::new("13"));
+        studio.settings.code.wraps = true;
+    }),
+    ("text-folded", |studio| {
+        studio.sample_text(|it| {
+            let at = it.text().find("walk(village, dx").unwrap_or_default();
+            let line = it.known().line_of(at);
+            it.turn_fold(line);
+        });
+    }),
+    ("text-names", |studio| studio.sample_suggesting("let step = ", "    this.wa", Ask::Names)),
+    ("text-module", |studio| studio.sample_suggesting("let step = ", "    canvas.", Ask::Names)),
+    ("text-import", |studio| {
+        studio.sample_suggesting("let step = ", "    let town = new Ma", Ask::Names);
+    }),
+    ("text-call", |studio| {
+        studio.sample_suggesting("let step = ", "    this.walk(village, 1, ", Ask::Call);
+    }),
+    ("text-card", |studio| {
+        studio.sample_text(|it| {
+            let at = it.text().find("walk(village, step").unwrap_or_default() + 2;
+            it.set_carets(&[[at, at]]);
+        });
+        studio.suggest_now(Ask::Name);
+    }),
+    ("text-outline", |studio| {
+        studio.sample_text(|_| {});
+        studio.over = Some(Over::Palette);
+        studio.typed = TextEdit::new("@");
+        studio.chosen = 2;
+    }),
     ("picture", |studio| studio.show(".png")),
     ("colors", |studio| {
         studio.show(".png");
@@ -1276,6 +1390,10 @@ pub const SCENES: &[Scene] = &[
             Letters { family: Some("FreeMono".to_owned()), size: Some(15.0), ..Letters::default() };
         studio.show("main.gs");
         studio.print(&["Loaded 6 sounds", "Loaded the world"], include_str!("report.txt"));
+    }),
+    ("writing", |studio| {
+        studio.over = Some(Over::Settings);
+        studio.page = Page::Code;
     }),
     ("playing", |studio| {
         studio.over = Some(Over::Settings);

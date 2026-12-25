@@ -1,11 +1,14 @@
 //! What is in the window.
 
 mod auto;
+pub mod code;
 mod document;
 mod field;
+mod finding;
 mod game;
 mod map;
 mod marks;
+mod minimap;
 mod new_game;
 mod new_map;
 mod new_sprite;
@@ -19,6 +22,7 @@ pub mod settings;
 mod sidebar;
 mod sound;
 mod sprite;
+mod suggesting;
 mod tabs;
 mod tiles;
 mod toolbar;

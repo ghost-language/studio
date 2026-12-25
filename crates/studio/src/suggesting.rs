@@ -1,0 +1,592 @@
+//! What is suggested while somebody writes, what a name means that the pointer is over, what a
+//! call takes, and going to where something is made. Ghost answers all of it, in a thread of
+//! its own, so that typing never waits.
+
+use std::ops::Range;
+use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use ghost_lang::Checker;
+use rune::{Key, KeyEvent, Tx, Waker};
+use studio_core::Kind;
+use studio_core::code::{self, Answer, Ask, Meaning, Question, Sort, accept, fit};
+
+use crate::files::Content;
+use crate::studio::Studio;
+use crate::text::TextEditor;
+use crate::view::code::CODE_FIELD;
+
+/// How long the pointer rests on a name before it is said what that is.
+const REST: Duration = Duration::from_millis(350);
+/// How long that stays once the pointer has left it, so that it can go to what is said.
+const LEAVE: Duration = Duration::from_millis(250);
+/// More than this isn't kept of where somebody has been.
+const MOST_PLACES: usize = 100;
+/// How many rows a page of the list is.
+const PAGE: usize = 8;
+/// What typing adds at once: a letter, and the bracket that is closed with it.
+const TYPED: usize = 8;
+
+/// Why something is asked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Why {
+    /// To say it.
+    Say,
+    /// To go to where it is made.
+    Go,
+}
+
+/// What was asked, and about which text.
+struct Asked {
+    number: u64,
+    why: Why,
+    /// The text when it was asked, as an answer about another one is of no use.
+    revision: u64,
+    question: Question,
+}
+
+/// What came of an answer.
+enum Took {
+    Nothing,
+    Seen,
+    /// It says where to go.
+    Go(String, Range<usize>),
+}
+
+/// The list of what could be written.
+#[derive(Debug, Default)]
+pub struct Names {
+    path: String,
+    /// Where the word begins that is typed, and what is.
+    pub from: usize,
+    typed: String,
+    all: Vec<Meaning>,
+    /// Those that fit, the best first, with the letters that are the same.
+    pub found: Vec<(usize, Vec<usize>)>,
+    pub at: usize,
+}
+
+impl Names {
+    fn fit(&mut self, typed: &str) {
+        let mut found: Vec<(u32, usize, Vec<usize>)> = Vec::new();
+        for (index, meaning) in self.all.iter().enumerate() {
+            let Some((rank, letters)) = fit(typed, &meaning.name) else { continue };
+            // What is there already comes before what has to be imported first.
+            let is_module = matches!(meaning.sort, Sort::Module | Sort::File);
+            let is_other = is_module && typed.starts_with(char::is_uppercase);
+            let more = 30 * u32::from(meaning.import.is_some()) + 350 * u32::from(is_other);
+            found.push((rank + more + 200 * u32::from(meaning.is_guess), index, letters));
+        }
+        // What fits as well stays in the order that Ghost gave it, the nearest first.
+        found.sort_by_key(|it| (it.0, it.1));
+        self.found = found.into_iter().map(|it| (it.1, it.2)).collect();
+        typed.clone_into(&mut self.typed);
+        self.at = 0;
+    }
+
+    pub fn meaning(&self, row: usize) -> Option<&Meaning> {
+        self.all.get(self.found.get(row)?.0)
+    }
+
+    pub fn row_key(row: usize) -> String {
+        format!("name {row}")
+    }
+}
+
+/// What a name means, while the pointer is on it.
+#[derive(Debug)]
+pub struct Card {
+    path: String,
+    revision: u64,
+    /// The byte that was asked about.
+    pub at: usize,
+    pub meaning: Option<Box<Meaning>>,
+    /// What is wrong there, by its place among the problems.
+    pub problem: Option<usize>,
+}
+
+/// The function that a call is of, and which of its arguments is typed.
+#[derive(Debug)]
+pub struct Call {
+    path: String,
+    /// Where the caret was.
+    pub at: usize,
+    pub meaning: Meaning,
+    pub argument: usize,
+}
+
+/// Where questions go to, and where their answers come from.
+type Thread = (Sender<Asked>, Receiver<(Asked, Answer)>);
+
+#[derive(Default)]
+pub struct Suggesting {
+    thread: Option<Thread>,
+    /// The last question of each sort, as only that one still matters.
+    number: u64,
+    last: [u64; 3],
+    names: Option<Names>,
+    card: Option<Card>,
+    call: Option<Call>,
+    /// How long the text was before the last key.
+    was: usize,
+    /// Where the pointer rests, and when that is long enough.
+    rests: Option<(usize, Instant)>,
+    /// When the card is to go, and whether the pointer is on it.
+    leaves: Option<Instant>,
+    is_on_card: bool,
+    /// Where somebody was before going somewhere, and where they came back from.
+    been: Vec<(String, usize)>,
+    ahead: Vec<(String, usize)>,
+}
+
+fn slot(ask: Ask) -> usize {
+    match ask {
+        Ask::Names => 0,
+        Ask::Name | Ask::Whole => 1,
+        Ask::Call => 2,
+    }
+}
+
+/// Answers questions as long as somebody asks. Of those that wait, only the last of each sort
+/// is still answered.
+fn answers(asked: &Receiver<Asked>, tell: &Sender<(Asked, Answer)>, waker: Option<&Waker>) {
+    let mut checker = Checker::for_editing();
+    lumen::modules::describe(&mut checker);
+    while let Ok(first) = asked.recv() {
+        let mut waiting = vec![first];
+        while let Ok(more) = asked.try_recv() {
+            waiting.retain(|it| slot(it.question.ask) != slot(more.question.ask));
+            waiting.push(more);
+        }
+        for asked in waiting {
+            let answer = code::answer(&mut checker, &asked.question);
+            if tell.send((asked, answer)).is_err() {
+                return;
+            }
+            if let Some(waker) = waker {
+                waker();
+            }
+        }
+    }
+}
+
+impl Studio {
+    // What there is to see. It is only there as long as it is about what is at the caret.
+
+    pub fn names(&self) -> Option<&Names> {
+        let (editor, names) = (self.text()?, self.suggesting.names.as_ref()?);
+        let at = editor.caret()[1];
+        let is_it = names.path == editor.path
+            && editor.edit.anchor == at
+            && names.from <= at
+            && editor.text().get(names.from..at) == Some(&names.typed);
+        (is_it && !names.found.is_empty()).then_some(names)
+    }
+
+    pub fn card(&self) -> Option<&Card> {
+        let (editor, card) = (self.text()?, self.suggesting.card.as_ref()?);
+        let is_it = card.path == editor.path && card.revision == editor.edit.content_revision();
+        is_it.then_some(card)
+    }
+
+    pub fn call(&self) -> Option<&Call> {
+        let (editor, call) = (self.text()?, self.suggesting.call.as_ref()?);
+        (call.path == editor.path && editor.carets().len() == 1).then_some(call)
+    }
+
+    // Asking.
+
+    fn ask(&mut self, ask: Ask, why: Why, at: usize) {
+        let Some((path, revision)) = self
+            .text()
+            .filter(|it| it.is_ghost())
+            .map(|it| (it.path.clone(), it.edit.content_revision()))
+        else {
+            return;
+        };
+        let Some(project) = &self.project else { return };
+        let code = project.files.iter().filter(|it| it.kind == Kind::Code);
+        let question = Question {
+            folder: project.folder.clone(),
+            files: code.map(|it| it.path.clone()).collect(),
+            texts: self.programs(),
+            path,
+            at,
+            ask,
+        };
+        let waker = self.waker();
+        let it = &mut self.suggesting;
+        it.number += 1;
+        it.last[slot(ask)] = it.number;
+        let asked = Asked { number: it.number, why, revision, question };
+        let (sender, _) = it.thread.get_or_insert_with(|| {
+            let ((ask, asked), (tell, answered)) = (channel(), channel());
+            thread::spawn(move || answers(&asked, &tell, waker.as_ref()));
+            (ask, answered)
+        });
+        if sender.send(asked).is_err() {
+            // It ended, and the next question begins another one.
+            it.thread = None;
+        }
+    }
+
+    /// Takes the answers there are, and does what was to be done after a while. Answers
+    /// whether anything is to be seen of it.
+    pub fn follow_suggesting(&mut self, tx: &mut Tx) -> bool {
+        let mut is_new = false;
+        while let Some((_, answers)) = &self.suggesting.thread {
+            match answers.try_recv() {
+                Ok((asked, answer)) => match self.take_answer(&asked, answer) {
+                    Took::Nothing => {}
+                    Took::Seen => {
+                        is_new = true;
+                        if asked.question.ask == Ask::Names {
+                            tx.scroll_to_instant("names", 0.0, 0.0);
+                        }
+                    }
+                    Took::Go(path, range) => {
+                        is_new = true;
+                        self.go_and_remember(&path, range, tx);
+                    }
+                },
+                Err(TryRecvError::Empty) => break,
+                Err(TryRecvError::Disconnected) => self.suggesting.thread = None,
+            }
+        }
+        let now = Instant::now();
+        if let Some((at, due)) = self.suggesting.rests {
+            if due <= now {
+                self.suggesting.rests = None;
+                self.ask(Ask::Name, Why::Say, at);
+            } else {
+                tx.wake_after(due - now);
+            }
+        }
+        if let Some(due) = self.suggesting.leaves {
+            if due <= now {
+                self.suggesting.leaves = None;
+                is_new |= self.suggesting.card.take().is_some();
+            } else {
+                tx.wake_after(due - now);
+            }
+        }
+        is_new
+    }
+
+    /// Suggests something, and waits for the answer. This is for pictures of the window.
+    pub fn suggest_now(&mut self, ask: Ask) {
+        self.suggest(ask);
+        let Some((_, answers)) = &self.suggesting.thread else { return };
+        if let Ok((asked, answer)) = answers.recv_timeout(Duration::from_secs(20)) {
+            self.take_answer(&asked, answer);
+        }
+    }
+
+    fn take_answer(&mut self, asked: &Asked, answer: Answer) -> Took {
+        let Question { ask, at, path, .. } = &asked.question;
+        if self.suggesting.last[slot(*ask)] != asked.number {
+            return Took::Nothing;
+        }
+        let Some(editor) = self.text().filter(|it| it.path == *path) else { return Took::Nothing };
+        let is_same = editor.edit.content_revision() == asked.revision;
+        match answer {
+            Answer::Names(all) => {
+                let (text, now) = (editor.text(), editor.caret()[1]);
+                // More letters may have been typed since, of the same word.
+                let from = begin_of(text, now);
+                if from > *at || now < *at || begin_of(text, *at) != from {
+                    return Took::Nothing;
+                }
+                let typed = text[from..now].to_owned();
+                let mut names = Names { path: path.clone(), from, all, ..Names::default() };
+                names.fit(&typed);
+                self.suggesting.names = Some(names);
+                self.suggesting.card = None;
+            }
+            Answer::Name(meaning) if asked.why == Why::Go => {
+                let place = meaning.and_then(|it| it.at);
+                let place = place.filter(|_| is_same);
+                return place.map_or(Took::Nothing, |(path, range)| Took::Go(path, range));
+            }
+            Answer::Name(meaning) => {
+                let problem = editor.known().problems.iter().position(|it| it.range.contains(at));
+                if !is_same || meaning.is_none() && problem.is_none() {
+                    let was_open = self.suggesting.card.take().is_some();
+                    return if was_open { Took::Seen } else { Took::Nothing };
+                }
+                let (path, revision) = (path.clone(), asked.revision);
+                self.suggesting.leaves = None;
+                self.suggesting.card = Some(Card { path, revision, at: *at, meaning, problem });
+            }
+            Answer::Call(found) => {
+                // It stays where it was first shown as long as it is about the same call.
+                let was = self.suggesting.call.take();
+                self.suggesting.call = found.map(|it| {
+                    let (meaning, argument) = *it;
+                    let was = was.filter(|it| it.meaning == meaning && it.at <= *at);
+                    let at = was.map_or(*at, |it| it.at);
+                    Call { path: path.clone(), at, meaning, argument }
+                });
+            }
+            Answer::Whole(_) => return Took::Nothing,
+        }
+        Took::Seen
+    }
+
+    // While somebody writes.
+
+    /// What follows from something that was typed, or changed in another way.
+    pub fn suggest_after_typing(&mut self) {
+        let was = std::mem::replace(&mut self.suggesting.was, usize::MAX);
+        self.suggesting.card = None;
+        self.suggesting.rests = None;
+        let settings = self.settings.code;
+        let Some(editor) = self.text().filter(|it| it.is_ghost()) else { return };
+        let (text, at) = (editor.text(), editor.caret()[1]);
+        let from = begin_of(text, at);
+        let typed = text[from..at].to_owned();
+        // Pasting, and taking away, open nothing.
+        let is_typed = text.len() > was && text.len() <= was.saturating_add(TYPED);
+        let last = text[..at].chars().next_back();
+        let is_alone = editor.carets().len() == 1;
+        let is_path = code::path_before(text, at).is_some();
+        let is_begun = match last {
+            _ if is_path => true,
+            Some('.') => !text[..at].ends_with("..") && !is_number_before(text, at - 1),
+            _ => typed.starts_with(|it: char| it.is_alphabetic() || it == '_'),
+        };
+        let can = is_alone && (is_path || code::is_code(text, &editor.known().parts, at));
+        let begins_call = is_typed && matches!(last, Some('(' | ','));
+
+        let is_open = self.suggesting.names.as_ref().is_some_and(|it| {
+            it.from == from && self.text().is_some_and(|editor| editor.path == it.path)
+        });
+        if is_open && can {
+            if let Some(names) = &mut self.suggesting.names {
+                names.fit(&typed);
+            }
+        } else {
+            self.suggesting.names = None;
+            if settings.suggests && is_typed && can && is_begun {
+                self.ask(Ask::Names, Why::Say, at);
+            }
+        }
+        if self.suggesting.call.is_some() || settings.shows_calls && begins_call && can {
+            self.ask(Ask::Call, Why::Say, at);
+        }
+    }
+
+    /// What follows from the caret being somewhere else.
+    pub fn suggest_after_moving(&mut self) {
+        if self.suggesting.call.is_some()
+            && let Some(at) = self.text().map(|it| it.caret()[1])
+        {
+            self.ask(Ask::Call, Why::Say, at);
+        }
+    }
+
+    /// Suggests something, or says what a call takes, though nothing was typed.
+    pub fn suggest(&mut self, ask: Ask) {
+        if let Some(at) = self.text().map(|it| it.caret()[1]) {
+            self.ask(ask, Why::Say, at);
+        }
+    }
+
+    /// The keys that go through the list. Each other one is typed, and closes what is not
+    /// about it any more.
+    pub fn suggest_on_key(&mut self, key: &KeyEvent, tx: &mut Tx) -> bool {
+        self.suggesting.was = self.text().map_or(usize::MAX, |it| it.text().len());
+        if key.mods.cmd || key.mods.alt || key.mods.ctrl {
+            // Whatever that does, it isn't typing.
+            self.suggesting.was = usize::MAX;
+            return false;
+        }
+        let Some(names) = self.names() else {
+            let is_escape = key.key == Key::Escape;
+            let card = is_escape && self.suggesting.card.take().is_some();
+            return card || is_escape && self.suggesting.call.take().is_some();
+        };
+        let (at, last) = (names.at, names.found.len() - 1);
+        // One that is there already is not chosen by going to the next line.
+        let is_whole = names.meaning(at).is_some_and(|it| it.name == names.typed);
+        let to = match key.key {
+            Key::Up => at.checked_sub(1).unwrap_or(last),
+            Key::Down if at == last => 0,
+            Key::Down => at + 1,
+            Key::PageUp => at.saturating_sub(PAGE),
+            Key::PageDown => (at + PAGE).min(last),
+            Key::Escape => {
+                self.suggesting.names = None;
+                return true;
+            }
+            Key::Enter if is_whole || key.mods.shift => {
+                self.suggesting.names = None;
+                return false;
+            }
+            Key::Tab if key.mods.shift => return false,
+            Key::Enter | Key::Tab => {
+                self.accept_name(at, tx);
+                return true;
+            }
+            _ => return false,
+        };
+        if key.mods.shift {
+            return false;
+        }
+        if let Some(names) = &mut self.suggesting.names {
+            names.at = to;
+        }
+        tx.scroll_into_view_in("names", Names::row_key(to));
+        true
+    }
+
+    /// Writes one of what is suggested.
+    pub fn accept_name(&mut self, row: usize, tx: &mut Tx) {
+        let Some(names) = self.names() else { return };
+        let (Some(meaning), from) = (names.meaning(row).cloned(), names.from) else { return };
+        self.suggesting.names = None;
+        let Some(editor) = self.text_mut() else { return };
+        let (changes, at) = accept(editor.text(), from..editor.caret()[1], &meaning);
+        editor.write(&changes, at);
+        let begins_call = editor.text()[..at].ends_with('(');
+        self.suggesting.was = usize::MAX;
+        self.has_typed();
+        if begins_call && self.settings.code.shows_calls {
+            self.ask(Ask::Call, Why::Say, at);
+        }
+        tx.focus(CODE_FIELD, false);
+    }
+
+    // What the pointer is over.
+
+    pub fn point_at(&mut self, at: Option<usize>, tx: &mut Tx) {
+        let is_open = self.card().is_some();
+        let is_same = |a: usize, b: usize| {
+            let text = self.text().map_or("", TextEditor::text);
+            word_at(text, a) == word_at(text, b)
+        };
+        let at = at.filter(|_| self.settings.code.explains && self.names().is_none());
+        let now = Instant::now();
+        let is_card = at.zip(self.card()).is_some_and(|(at, card)| is_same(at, card.at));
+        match at {
+            Some(_) if is_card => {
+                self.suggesting.leaves = None;
+                self.suggesting.rests = None;
+            }
+            Some(at) => {
+                self.suggesting.rests = Some((at, now + REST));
+                self.suggesting.leaves = is_open.then_some(now + LEAVE);
+                tx.wake_after(if is_open { LEAVE } else { REST });
+            }
+            None => {
+                self.suggesting.rests = None;
+                if is_open && !self.suggesting.is_on_card {
+                    self.suggesting.leaves = Some(now + LEAVE);
+                    tx.wake_after(LEAVE);
+                }
+            }
+        }
+    }
+
+    /// The pointer comes onto the card, or leaves it.
+    pub fn point_at_card(&mut self, is_on: bool, tx: &mut Tx) {
+        self.suggesting.is_on_card = is_on;
+        self.suggesting.rests = None;
+        self.suggesting.leaves = (!is_on).then(|| Instant::now() + LEAVE);
+        if !is_on {
+            tx.wake_after(LEAVE);
+        }
+    }
+
+    // Going somewhere.
+
+    /// Goes to where what is at a place is made.
+    pub fn go_to_made(&mut self, at: usize) {
+        self.ask(Ask::Name, Why::Go, at);
+    }
+
+    /// Goes to a place, and remembers this one to come back to.
+    pub fn go_and_remember(&mut self, path: &str, range: Range<usize>, tx: &mut Tx) {
+        let here = self.place_now();
+        if self.go_to_range(path, range, tx) {
+            let it = &mut self.suggesting;
+            it.been.extend(here);
+            it.ahead.clear();
+            let more = it.been.len().saturating_sub(MOST_PLACES);
+            it.been.drain(..more);
+        }
+    }
+
+    fn place_now(&self) -> Option<(String, usize)> {
+        self.text().map(|it| (it.path.clone(), it.caret()[1]))
+    }
+
+    pub fn can_go(&self, is_back: bool) -> bool {
+        let it = &self.suggesting;
+        !(if is_back { &it.been } else { &it.ahead }).is_empty()
+    }
+
+    /// Goes back to where somebody was before, or forth again.
+    pub fn go_back(&mut self, is_back: bool, tx: &mut Tx) {
+        let here = self.place_now();
+        let it = &mut self.suggesting;
+        let Some((path, at)) = (if is_back { it.been.pop() } else { it.ahead.pop() }) else {
+            return;
+        };
+        if is_back { &mut it.ahead } else { &mut it.been }.extend(here);
+        self.go_to_range(&path, at..at, tx);
+    }
+
+    fn go_to_range(&mut self, path: &str, range: Range<usize>, tx: &mut Tx) -> bool {
+        self.suggesting.names = None;
+        self.suggesting.call = None;
+        self.suggesting.card = None;
+        if self.text().is_none_or(|it| it.path != path) {
+            let files = self.project.iter().flat_map(|project| &project.files);
+            let Some(file) = files.into_iter().find(|it| it.path == path).cloned() else {
+                return false;
+            };
+            self.open_file(&file);
+            self.show_source(true);
+            if let Some(shown) = self.tabs.shown_mut() {
+                shown.forget_scroll();
+            }
+        }
+        let Some(editor) = self.text_mut() else { return false };
+        let whole = editor.text().len();
+        let place = |at: usize| editor.text().floor_char_boundary(at.min(whole));
+        editor.go_to(place(range.start)..place(range.end));
+        self.follow_spot(tx);
+        tx.focus_when_shown(CODE_FIELD, false);
+        true
+    }
+
+    /// The programs that are open, as they are now.
+    pub fn programs(&self) -> std::collections::BTreeMap<String, String> {
+        let texts = self.tabs.all().iter().filter_map(|shown| match &shown.opened.content {
+            Content::Text(editor) if editor.is_ghost() => {
+                Some((shown.path().to_owned(), editor.text().to_owned()))
+            }
+            _ => None,
+        });
+        texts.collect()
+    }
+}
+
+/// Where what is typed begins: a name, or the path of an import.
+fn begin_of(text: &str, at: usize) -> usize {
+    code::path_before(text, at).map_or_else(|| code::word_before(text, at), |it| it.start)
+}
+
+/// Whether what is before a point is a number, as in `1.5`.
+fn is_number_before(text: &str, at: usize) -> bool {
+    text[code::word_before(text, at)..at].starts_with(|it: char| it.is_ascii_digit())
+}
+
+/// The word that a place is in.
+fn word_at(text: &str, at: usize) -> [usize; 2] {
+    let is_word = |it: char| it.is_alphanumeric() || it == '_';
+    let from = code::word_before(text, at);
+    [from, at + text[at..].find(|it| !is_word(it)).unwrap_or(text.len() - at)]
+}
