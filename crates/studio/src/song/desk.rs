@@ -4,7 +4,7 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use lumen::synth::player::Seen;
-use lumen::synth::{Player, Song};
+use lumen::synth::{self, Player, Song};
 use rune_media_av::audio::{AudioOutput, AudioOutputSpec, SampleFormat};
 
 /// How many samples a second there are.
@@ -65,6 +65,7 @@ impl Desk {
             AudioOutputSpec::new(SampleFormat::F32, RATE, 2)
                 .app_name("Lumen")
                 .stream_name("editor")
+                .target_latency(synth::AHEAD)
                 .on_render(move |out: &mut [f32], info| {
                     let channels = usize::from(info.channels()).max(1);
                     let mut both = both.lock().unwrap_or_else(PoisonError::into_inner);
