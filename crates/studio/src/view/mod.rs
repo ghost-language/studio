@@ -2,6 +2,7 @@
 
 mod auto;
 pub mod code;
+pub mod docs;
 mod document;
 mod field;
 mod finding;

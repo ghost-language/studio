@@ -38,6 +38,7 @@ pub enum TextAct {
     Explain,
     ToMade,
     ToName,
+    Read,
     Back,
     Forth,
 }
@@ -85,6 +86,7 @@ pub const ALL: &[Row] = &[
     (Explain, "Explain what is at the caret", &icons::HELP, "mod+shift+i", ""),
     (ToMade, "Go to where it is made", &icons::TEXT_SEARCH, "f12", ""),
     (ToName, "Go to something in the file…", &icons::LIST_TREE, "mod+shift+o", ""),
+    (Read, "Read about this in the documentation", &icons::PAGE, "f1", ""),
     (Back, "Go back", &icons::COME_BACK, "ctrl+-", "alt+left"),
     (Forth, "Go forth again", &icons::GO_ON, "ctrl+shift+-", "alt+right"),
 ];
@@ -109,6 +111,11 @@ impl TextAct {
         Chord::parse(keys).ok()
     }
 
+    /// Whether a key is the one that does it.
+    pub fn is_on(self, event: &KeyEvent, tx: &Tx) -> bool {
+        self.chord().is_some_and(|it| it.matches_tx(event, tx))
+    }
+
     pub fn keys(self) -> Option<String> {
         let label = self.chord()?.label();
         // Elsewhere the keys of every other command stand beside each other too.
@@ -124,7 +131,7 @@ impl TextAct {
             Line(LineAct::Comment) => editor.can_comment(),
             Fold | FoldAll => !editor.known().folds.is_empty(),
             Unfold | UnfoldAll => editor.has_folded(),
-            Format | Suggest | ShowCall | Explain | ToMade | ToName => editor.is_ghost(),
+            Format | Suggest | ShowCall | Explain | ToMade | ToName | Read => editor.is_ghost(),
             Back | Forth => studio.can_go(self == Back),
             NextProblem | LastProblem => !editor.known().problems.is_empty(),
             _ => true,
@@ -152,6 +159,7 @@ impl TextAct {
                 studio.typed = TextEdit::new("@");
                 return;
             }
+            Read => return studio.read_about_caret(tx),
             Back | Forth => return studio.go_back(self == Back, tx),
             Wrap => {
                 studio.settings.code.wraps = !studio.settings.code.wraps;
@@ -208,7 +216,7 @@ pub fn on_key(studio: &mut Studio, event: &KeyEvent, tx: &mut Tx) -> bool {
     if event.key == Key::Escape {
         return escape(studio, tx);
     }
-    let is_it = |it: &&Row| it.0.chord().is_some_and(|it| it.matches_tx(event, tx));
+    let is_it = |it: &&Row| it.0.is_on(event, tx);
     let Some((act, ..)) = ALL.iter().find(is_it) else { return false };
     // One that has nothing to do is still not typed, except where the system has its own.
     if matches!(act, Undo | Redo) && !act.can(studio) {

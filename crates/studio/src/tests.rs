@@ -32,6 +32,7 @@ use crate::view;
 use crate::view::output;
 use crate::view::settings::Page;
 
+mod docs;
 mod maps;
 mod texts;
 
@@ -220,7 +221,8 @@ fn every_command_has_a_key_of_its_own() {
         let others = |it: &Command| (of_maps(it) || of_sprites(it) || of_texts(it)) && !those(it);
         let mut keys: Vec<String> = Command::all()
             // The key that saves keeps what was changed in a game when there is nothing to save.
-            .filter(|it| *it != Command::Keep && !others(it))
+            // F1 reads about what is at the caret, and opens the list of pages elsewhere.
+            .filter(|it| *it != Command::Keep && *it != Command::Docs && !others(it))
             .filter_map(Command::keys)
             .collect();
         keys.sort();

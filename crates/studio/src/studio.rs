@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use lumen::live::link::{self, ADDRESS, ToEditor};
 use rune::{ColorScheme, FileDialogOptions, Key, KeyEvent, PointerPress, TextEdit, Tx, Waker};
 use rune_kit::shell::PaneState;
-use rune_kit::{Hsv, SelectState};
+use rune_kit::{CopyButton, CopyButtonState, Hsv, SelectState};
 use studio_core::code::{Ask, Change};
 use studio_core::map::{self, MapTool, Stamp};
 use studio_core::print::{NoteKind, Output, Place, Said, place_in};
@@ -23,6 +23,7 @@ use crate::art::{self, Art, Asking, Editor, Popup};
 use crate::camera::Camera;
 use crate::checking::Checking;
 use crate::commands::Command;
+use crate::docs;
 use crate::files::{self, Content, Opened};
 use crate::finding::Finding;
 use crate::fonts::{self, Use};
@@ -38,7 +39,7 @@ use crate::text::TextEditor;
 use crate::text_act;
 use crate::view::code::CODE_FIELD;
 use crate::view::settings::Page;
-use crate::view::{EDGE, output, preview};
+use crate::view::{self, EDGE, output, preview};
 
 /// How wide the sidebar and the panel are to begin with, and how tall the output is.
 const SIDEBAR: Side = Side { is_open: true, size: 232.0 };
@@ -98,6 +99,8 @@ pub struct Studio {
     pub height: Cell<f32>,
     pub was_dark: Cell<bool>,
     pub tab: Tab,
+    /// The example of a page that was copied last, and for how long that is said.
+    pub example: (String, CopyButtonState),
     /// The colour that was copied last.
     pub copied: Option<[u8; 4]>,
     pub over: Option<Over>,
@@ -200,6 +203,7 @@ impl Studio {
             height: Cell::new(f32::INFINITY),
             was_dark: Cell::new(false),
             tab: Tab::Details,
+            example: Default::default(),
             copied: None,
             over: None,
             typed: TextEdit::new(""),
@@ -285,7 +289,7 @@ impl Studio {
         }
         // What has just come to rest is drawn once more, and so is a report that was led to: only
         // then is it known how tall it is.
-        let is_drawn = self.go_on(tx);
+        let is_drawn = self.go_on(tx) | self.example.1.poll(tx.clock());
         led.is_some()
             | is_drawn
             | has_heard
@@ -343,8 +347,9 @@ impl Studio {
                 self.project = Some(project);
                 let mut seen = None;
                 for tab in was.iter().filter(|_| is_last) {
-                    let file = files.iter().find(|file| file.path == tab.path);
-                    let Some(shown) = file.and_then(|it| self.read_file(it)) else { continue };
+                    let file = || files.iter().find(|file| file.path == tab.path);
+                    let read = || docs::open(&tab.path).or_else(|| self.read_file(file()?));
+                    let Some(shown) = read() else { continue };
                     self.tabs.open(shown);
                     self.tabs.keep(&tab.path);
                     seen = seen.or(tab.is_shown.then_some(&tab.path));
@@ -600,6 +605,13 @@ impl Studio {
         tx.focus_when_shown(CODE_FIELD, false);
     }
 
+    /// Copies an example of a page.
+    pub fn copy_example(&mut self, code: &str, tx: &mut Tx) {
+        tx.copy(code.to_owned());
+        code.clone_into(&mut self.example.0);
+        self.example.1.trigger_tx(CopyButton::DEFAULT_DURATION, tx);
+    }
+
     /// The sound that is open.
     pub fn sound(&self) -> Option<&Sound> {
         match &self.opened()?.content {
@@ -727,18 +739,24 @@ impl Studio {
             }
             return;
         }
-        let is_open = self.tabs.all().iter().any(|it| it.path() == file.path);
-        let read = if is_open { None } else { self.read_file(file) };
+        if self.tabs.all().iter().any(|it| it.path() == file.path) {
+            self.go_to_tab(&file.path);
+            self.problem = None;
+        } else if let Some(shown) = self.read_file(file) {
+            self.show_tab(shown);
+        }
+    }
+
+    /// Shows something in its tab, or in a new one.
+    pub fn show_tab(&mut self, shown: Shown) {
+        let path = shown.path().to_owned();
         self.leave();
-        match read {
-            Some(shown) => {
-                let has_bar = shown.is_changed();
-                self.tabs.open(shown);
-                if has_bar {
-                    self.tabs.keep(&file.path);
-                }
+        if !self.tabs.go_to(&path) {
+            let has_bar = shown.is_changed();
+            self.tabs.open(shown);
+            if has_bar {
+                self.tabs.keep(&path);
             }
-            None => _ = self.tabs.go_to(&file.path),
         }
         self.problem = None;
         self.turn_to_shown();
@@ -797,6 +815,9 @@ impl Studio {
     pub fn open_closed(&mut self) {
         while let Some((path, at)) = self.tabs.take_closed() {
             let is_open = self.tabs.all().iter().any(|shown| shown.path() == path);
+            if let Some(shown) = docs::open(&path).filter(|_| !is_open) {
+                return self.change_tabs(|tabs| tabs.open_again(shown, at));
+            }
             let Some(project) = self.project.as_ref().filter(|_| !is_open) else { continue };
             if let Some(file) = project.files.iter().find(|file| file.path == path) {
                 let Some(shown) = self.read_file(file) else { return };
@@ -832,7 +853,7 @@ impl Studio {
             self.tab = Tab::Details;
         }
         self.copied = None;
-        if let Some(file) = &file {
+        if let Some(file) = file.as_ref().filter(|it| !docs::is_doc(&it.path)) {
             self.folders.extend(folders_of(&file.path).map(str::to_owned));
         }
         self.pictures.turn_to(self.project.clone().zip(file));
@@ -856,6 +877,9 @@ impl Studio {
             if let Err(why) = tx.open_url(link) {
                 self.problem = Some(format!("can't open `{link}`: {why}"));
             }
+            return;
+        }
+        if self.follow_doc(link, tx) {
             return;
         }
         let from = self.project.as_ref().zip(self.opened());
@@ -885,7 +909,10 @@ impl Studio {
         if is_same && project.folders == old.folders {
             return;
         }
-        let now = |path: &str| project.files.iter().find(|file| file.path == path).cloned();
+        let now = |path: &str| {
+            let file = || project.files.iter().find(|file| file.path == path).cloned();
+            docs::file(path).or_else(file)
+        };
         self.tabs.read_again(is_all, now, |file| files::open(&project, file));
         self.project = Some(project);
         self.turn_to_shown();
@@ -1034,6 +1061,9 @@ impl Studio {
             sound.go_to(sound.place() / sound.length().max(f64::MIN_POSITIVE) + step);
             return true;
         }
+        if self.reading().is_some() && view::docs::on_key(self, key, tx) {
+            return true;
+        }
         if self.text().is_some() && text_act::on_key(self, key, tx) {
             return true;
         }
@@ -1138,6 +1168,14 @@ impl Studio {
         self.turn_to_shown();
     }
 
+    /// Shows a page of the documentation beside a program, for a picture of the window.
+    fn sample_doc(&mut self, path: &str) {
+        self.show("main.gs");
+        if let Some(shown) = docs::open(path) {
+            self.show_tab(shown);
+        }
+    }
+
     /// Writes something over a line of the example, and suggests what could follow.
     fn sample_suggesting(&mut self, line: &str, words: &str, ask: Ask) {
         self.sample_text(|it| {
@@ -1214,6 +1252,24 @@ pub const SCENES: &[Scene] = &[
         studio.over = Some(Over::Palette);
         studio.typed = TextEdit::new("@");
         studio.chosen = 2;
+    }),
+    ("docs", |studio| studio.sample_doc("docs:")),
+    ("docs-module", |studio| studio.sample_doc("docs:lumen/reference/modules/canvas.md")),
+    ("docs-part", |studio| studio.sample_doc("docs:lumen/reference/modules/canvas.md#5")),
+    ("docs-class", |studio| studio.sample_doc("docs:lumen/reference/classes/sprite.md")),
+    ("docs-guide", |studio| studio.sample_doc("docs:lumen/guides/first-game.md")),
+    ("docs-tour", |studio| studio.sample_doc("docs:ghost/tour.md")),
+    ("docs-search", |studio| {
+        studio.sample_text(|_| {});
+        studio.over = Some(Over::Palette);
+        studio.typed = TextEdit::new("?rot");
+    }),
+    ("docs-card", |studio| {
+        studio.sample_text(|it| {
+            let at = it.text().find("isDown").unwrap_or_default() + 2;
+            it.set_carets(&[[at, at]]);
+        });
+        studio.suggest_now(Ask::Name);
     }),
     ("picture", |studio| studio.show(".png")),
     ("colors", |studio| {

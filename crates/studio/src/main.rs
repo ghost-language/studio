@@ -8,6 +8,7 @@ mod art;
 mod camera;
 mod checking;
 mod commands;
+mod docs;
 mod files;
 mod finding;
 mod fonts;

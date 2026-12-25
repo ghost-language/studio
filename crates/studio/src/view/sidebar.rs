@@ -10,6 +10,7 @@ use studio_core::{File, Kind, Project, Row};
 
 use super::toolbar::{TALL, after_button};
 use crate::commands::Command;
+use crate::docs;
 use crate::icons;
 use crate::parts::line;
 use crate::studio::Studio;
@@ -111,6 +112,7 @@ fn order(studio: &Studio, look: &Look, layer: &mut Vec<El>) -> El {
 /// The icon of a file.
 pub fn icon_of(file: &File) -> &'static Icon {
     match file.kind {
+        _ if docs::is_doc(&file.path) => &icons::PAGE,
         Kind::Code => &icons::CODE,
         Kind::Picture => &icons::PICTURE,
         Kind::Sound => &icons::SOUND,
@@ -322,6 +324,7 @@ fn foot(studio: &Studio, look: &Look, layer: &mut Vec<El>) -> El {
     if studio.project.is_some() {
         menu = menu.item(Command::ReadAgain.item(studio)).item(Command::ShowFolder.item(studio));
     }
+    let menu = menu.item(Command::Settings.item(studio)).build(&look.kit, layer);
     row()
         .key("foot")
         .w_full()
@@ -329,8 +332,9 @@ fn foot(studio: &Studio, look: &Look, layer: &mut Vec<El>) -> El {
         .px(6.0)
         .gap(2.0)
         .items_center()
-        .child(menu.item(Command::Settings.item(studio)).build(&look.kit, layer))
-        .child(el().grow(1.0))
+        // A long name makes way for the buttons.
+        .child(row().grow(1.0).w(0.0).child(menu.shrink().min_w(0.0)))
+        .child(look.command_button("docs", Command::Docs, studio))
         .child(look.command_button("theme", Command::Theme, studio))
         .child(look.command_button("settings", Command::Settings, studio))
 }

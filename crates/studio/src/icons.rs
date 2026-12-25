@@ -11,6 +11,7 @@ macro_rules! icons {
 
 icons! {
     ADD_FOLDER = "folder-plus";
+    APP = "app-window";
     AGAIN = "rotate-cw";
     ALL_LAYERS = "layers";
     ANIMATION = "film";
@@ -72,6 +73,7 @@ icons! {
     IN_TILE = "frame";
     JOIN = "squares-unite";
     JUMBLE = "shuffle";
+    HOME = "house";
     KEYBOARD = "keyboard";
     LASSO = "lasso";
     LAST = "skip-forward";
@@ -119,6 +121,7 @@ icons! {
     REPLACE = "replace";
     REPLACE_ALL = "replace-all";
     RIGHT = "arrow-right";
+    ROCKET = "rocket";
     ROTATE = "rotate-cw-square";
     ROTATE_LEFT = "rotate-ccw-square";
     ROUND = "radius";
@@ -129,6 +132,7 @@ icons! {
     SELECT_ONE = "square-dashed-mouse-pointer";
     SELECT_POLYGON = "lasso-select";
     SETTINGS = "settings";
+    SHAPES = "shapes";
     SIDE_BOTTOM = "panel-bottom";
     SIDE_LEFT = "panel-left";
     SIDE_RIGHT = "panel-right";

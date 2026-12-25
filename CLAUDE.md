@@ -62,6 +62,11 @@ what it has to look like.
   `Checker::for_editing` and answers, and `studio_core::code::answer` puts the question. An answer is
   used only if it is still about what is at the caret: `Studio::names`, `card` and `call` say so, and
   `view/suggesting.rs` draws nothing else.
+- `docs.rs` has the documentation: Ghost's pages (`ghost_lang::reference::PAGES`), Lumen's
+  (`lumen::modules::PAGES`) and three of our own from `docs/`. They are Markdown in the repository of what
+  they are about, and tests there hold them to it, so correct one there and never here. `studio_core::docs`
+  puts them in order, searches them and follows their links, and `view/docs.rs` draws the first page and the
+  others. A page is open in a tab like a file, as `docs:` and its place.
 - `view/document.rs` sets a page of Markdown, in the manner of Tailwind's typography.
   `pictures.rs` has the pictures in it.
 - `theme.rs` has every colour, letter size and radius, taken from Lumen's error window. It

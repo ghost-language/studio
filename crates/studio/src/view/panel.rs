@@ -3,7 +3,7 @@
 use rune::{Color, El, Icon, ScrollSpec, Tx, col, el, row, text};
 use studio_core::wave;
 
-use super::{EDGE, game};
+use super::{EDGE, docs, game};
 use crate::files::{Content, Opened};
 use crate::icons;
 use crate::studio::{Studio, Tab};
@@ -18,7 +18,12 @@ pub fn panel(studio: &Studio, look: &Look, layer: &mut Vec<El>) -> El {
     }
     let opened = studio.opened();
     let mut tabs = look.head().key("panel-tabs").role("tablist");
-    tabs = tabs.child(tab(studio, look, Tab::Details, &icons::CODE, "Details"));
+    let reading = studio.reading();
+    let (image, name) = match reading {
+        Some(_) => (&icons::LIST_TREE, "On this page"),
+        None => (&icons::CODE, "Details"),
+    };
+    tabs = tabs.child(tab(studio, look, Tab::Details, image, name));
     if opened.is_some_and(|it| matches!(it.content, Content::Picture { .. })) {
         tabs = tabs.child(tab(studio, look, Tab::Colors, &icons::COLORS, "Colours"));
     }
@@ -28,6 +33,9 @@ pub fn panel(studio: &Studio, look: &Look, layer: &mut Vec<El>) -> El {
     let (mut inside, mut foot) = (el(), None);
     match (studio.tab, opened) {
         (Tab::Game, _) => (inside, foot) = game::game(studio, look, layer),
+        (Tab::Details, Some(_)) if let Some(reading) = reading => {
+            inside = docs::contents(reading, look);
+        }
         (Tab::Details, Some(opened)) => inside = details(opened, look),
         (Tab::Colors, Some(opened)) => inside = colors(studio, opened, look),
         (_, None) => {}
@@ -92,7 +100,7 @@ fn details(Opened { file, content }: &Opened, look: &Look) -> El {
                 facts.push(("Animations", sprite.animations.len().to_string()));
             }
         }
-        Content::Nothing(_) => {}
+        Content::Doc(_) | Content::Nothing(_) => {}
     }
     let sprite = match content {
         Content::Sprite(editor) if !editor.is_picture => Some(editor),

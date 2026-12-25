@@ -214,6 +214,16 @@ are found, problems counted in the sidebar, and colours and pictures shown where
 From VS Code are its keys, folding and the headings at the top. From Zed are the calm page, and problems
 said at the end of their line. That the whole report opens under it is ours.
 
+### Documentation
+As in Godot, all of it is in the editor, and what somebody writes leads there: F1 on a name, *Read more*
+on its card, and F12 on what is not made in the game. A page has a list of what is on it, links to others,
+and examples that can be copied. One search goes through everything.
+
+The pages are Markdown and nothing else. Each is kept beside what it is about, in Ghost, in Lumen or here,
+and is as readable on GitHub. In Ghost and in Lumen a test fails when something has no entry, when an entry
+is of something that isn't there, and when an example has a mistake. What an editor says while somebody
+writes comes from the same entries. Pages for a game's own classes, from its `///` comments, are left.
+
 ## 5. How it is put together
 
 ```
@@ -359,9 +369,9 @@ The files that are open are tabs, which are there again next time.
 A game is changed while it runs, by saving a file or in the panel (§8).
 
 The editor for sprites is built as well. Phase 2 is done when the hero of a new example was drawn in
-it, which nobody has done yet. The editor for maps is built too,
-and the first step of the one for code. Lumen's cut-down JetBrains Mono still stands in for the whole
-one, so letters that it lacks come from another font.
+it, which nobody has done yet. The editor for maps is built too, the one for code but for its third
+step, and the documentation. Lumen's cut-down JetBrains Mono still stands in for the whole one, so
+letters that it lacks come from another font.
 
 Sprites come before maps because a map needs tiles, and code comes late because everybody
 has an editor for it already.

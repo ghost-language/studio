@@ -7,11 +7,13 @@ use std::rc::Rc;
 use rune::{El, GrowthSpec, Icon, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row, text};
 use rune_kit::{Dialog, TextInput};
 use studio_core::code::{Entry, fit};
+use studio_core::docs::Spot;
 use studio_core::{File, rank};
 
 use super::sidebar::{icon_of, name_of};
-use super::suggesting;
+use super::{docs as pages, suggesting};
 use crate::commands::Command;
+use crate::docs::{SOUGHT, docs};
 use crate::icons;
 use crate::parts::line;
 use crate::studio::Studio;
@@ -22,6 +24,9 @@ const ROW: f32 = 36.0;
 /// Nobody looks further than this.
 const MOST: usize = 200;
 
+/// How many places in the documentation are among everything else that fits.
+const FEW_PAGES: usize = 12;
+
 /// Something that can be chosen.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Found {
@@ -30,6 +35,8 @@ pub enum Found {
     Game(PathBuf),
     /// Something that the program declares that is open, by its place among all of that.
     Name(usize, Rc<Vec<Entry>>),
+    /// A page of the documentation, or something on one.
+    Doc(Spot),
 }
 
 impl Found {
@@ -40,6 +47,7 @@ impl Found {
             Found::File(_) => "Files",
             Found::Game(_) => "Games",
             Found::Name(..) => "In this file",
+            Found::Doc(spot) => docs().all[spot.doc].shelf.title(),
         }
     }
 
@@ -49,6 +57,7 @@ impl Found {
             Found::File(file) => format!("open {}", file.path),
             Found::Game(folder) => format!("play {}", folder.display()),
             Found::Name(at, _) => format!("go to {at}"),
+            Found::Doc(spot) => format!("read {}", docs().link(*spot)),
         }
     }
 }
@@ -58,6 +67,9 @@ pub fn found(studio: &Studio) -> Vec<Found> {
     let typed = &studio.typed.text;
     if let Some(typed) = typed.strip_prefix('@') {
         return names(studio, typed);
+    }
+    if let Some(typed) = typed.strip_prefix(SOUGHT) {
+        return docs().search(typed).into_iter().take(MOST).map(Found::Doc).collect();
     }
     let mut all = Vec::new();
     let mut add = |rank: Option<u8>, make: &dyn Fn() -> Found| {
@@ -86,7 +98,10 @@ pub fn found(studio: &Studio) -> Vec<Found> {
     }
     // Those that fit as well stay in this order.
     all.sort_by_key(|(rank, _)| *rank);
-    all.into_iter().take(MOST).map(|(_, found)| found).collect()
+    let all = all.into_iter().take(MOST).map(|(_, found)| found);
+    // One letter is in all of them, and says nothing of what is looked for.
+    let pages = if typed.trim().len() > 1 { docs().search(typed) } else { Vec::new() };
+    all.chain(pages.into_iter().take(FEW_PAGES).map(Found::Doc)).collect()
 }
 
 /// What the program declares that is open.
@@ -107,6 +122,7 @@ fn choose(studio: &mut Studio, found: Option<Found>, tx: &mut Tx) {
         Found::Command(command) => command.run(studio, tx),
         Found::File(file) => studio.open_file(&file),
         Found::Game(folder) => studio.open_project(&folder),
+        Found::Doc(spot) => studio.read_about(spot, tx),
         Found::Name(at, all) => {
             let (path, range) = all[at].meaning.at.clone().unwrap_or_default();
             studio.go_and_remember(&path, range, tx);
@@ -138,10 +154,12 @@ fn on_key(studio: &mut Studio, key: &KeyEvent, tx: &mut Tx) -> bool {
 }
 
 pub fn palette(studio: &Studio, look: &Look, layer: &mut Vec<El>) {
+    let is_sought = studio.typed.text.starts_with(SOUGHT);
+    let label = if is_sought { "Search the documentation" } else { "Find a file or a command" };
     let input = TextInput::new(&studio.typed)
-        .label("Find a file or a command")
-        .placeholder("Find a file or a command")
-        .leading_icon(&icons::SEARCH)
+        .label(label)
+        .placeholder(label)
+        .leading_icon(if is_sought { &icons::PAGE } else { &icons::SEARCH })
         .leading_icon_size(16.0)
         .plain()
         .width(None)
@@ -156,7 +174,8 @@ pub fn palette(studio: &Studio, look: &Look, layer: &mut Vec<El>) {
         .key("typed");
     let found = Rc::new(found(studio));
     let list = if found.is_empty() {
-        let nothing = text("Nothing is called that").font(BODY).color(look.faint);
+        let nothing = if is_sought { "Nothing is said of that" } else { "Nothing is called that" };
+        let nothing = text(nothing).font(BODY).color(look.faint);
         row().w_full().grow(1.0).px(16.0).pt(14.0).child(nothing)
     } else {
         let (keys, rows, look) = (Rc::clone(&found), Rc::clone(&found), Look::of(look.is_dark));
@@ -176,8 +195,7 @@ pub fn palette(studio: &Studio, look: &Look, layer: &mut Vec<El>) {
                     let entry = entry(studio, it, at == studio.chosen.min(rows.len() - 1), &look);
                     // What fits best is first once something is typed, whatever it is.
                     let is_first = at == 0 || rows[at - 1].kind() != it.kind();
-                    let is_told =
-                        is_first && (studio.typed.text.is_empty() || studio.typed.text == "@");
+                    let is_told = is_first && ["", "@", "?"].contains(&&*studio.typed.text);
                     let kind = is_told.then(|| {
                         let kind = text(it.kind()).font(HEADING).color(look.muted).a11y_hidden();
                         kind.key("kind").px(10.0).pt(if at == 0 { 6.0 } else { 14.0 }).pb(6.0)
@@ -230,6 +248,10 @@ fn hints(look: &Look) -> El {
             .children(keys.iter().map(key))
             .child(text(words).font(SMALL).color(look.muted).ml(2.0))
     };
+    let first = |key: &str, words: &str| {
+        let key = look.key_in(key, look.soft);
+        row().gap(6.0).items_center().child(key).child(text(words).font(SMALL).color(look.muted))
+    };
     row()
         .w_full()
         .h(38.0)
@@ -239,6 +261,8 @@ fn hints(look: &Look) -> El {
         .child(hint(&[&icons::UP, &icons::DOWN], "Choose"))
         .child(hint(&[&icons::ENTER], "Open"))
         .child(el().grow(1.0))
+        .child(first("?", "Documentation"))
+        .child(first("@", "In this file"))
         .child(look.key_in("Esc", look.soft))
         .child(text("Close").font(SMALL).color(look.muted).ml(-10.0))
         .a11y_hidden()
@@ -275,11 +299,50 @@ fn declared(studio: &Studio, found: &Found, entry: &Entry, is_chosen: bool, look
     it.on_press(move |studio: &mut Studio, tx: &mut Tx| choose(studio, Some(found.clone()), tx))
 }
 
+/// A page of the documentation, or something on one, with the start of what it says.
+fn said(spot: Spot, is_chosen: bool, look: &Look) -> El {
+    let doc = &docs().all[spot.doc];
+    let part = spot.part.map(|it| &doc.page.parts[it]);
+    let (image, color) = match part {
+        Some(part) if part.name.is_some() => suggesting::kind(pages::sort(part), look),
+        Some(_) => (&icons::LIST, look.muted),
+        None => (&icons::PAGE, look.soft),
+    };
+    let name = part.map_or_else(|| doc.page.title.clone(), |part| doc.whole(part));
+    let is_code = doc.shelf.is_reference() || part.is_some_and(|it| it.name.is_some());
+    let brief = part.map_or(&doc.page.brief, |it| &it.about);
+    // Of something under a heading of a guide it isn't clear which one that is.
+    let from = part.filter(|_| !doc.shelf.is_reference()).map(|_| &*doc.page.title);
+    let it = row()
+        .role("option")
+        .label(name.clone())
+        .checked(is_chosen)
+        .w_full()
+        .h(ROW)
+        .pl(12.0)
+        .pr(10.0)
+        .gap(10.0)
+        .radius(CONTROL)
+        .items_center()
+        .child(icon(image, 15.0).color(color).a11y_hidden())
+        .child(line(&pages::plain(&name), if is_code { CODE } else { BODY }, look.ink))
+        .child(row().grow(1.0).w(0.0).child(line(
+            &pages::plain(pages::first(brief)),
+            SMALL,
+            look.muted,
+        )))
+        .children(from.map(|it| line(it, SMALL, look.faint)));
+    let it = if is_chosen { it.fill(look.select) } else { it.hover(look.hover) };
+    let found = Found::Doc(spot);
+    it.on_press(move |studio: &mut Studio, tx: &mut Tx| choose(studio, Some(found.clone()), tx))
+}
+
 fn entry(studio: &Studio, found: &Found, is_chosen: bool, look: &Look) -> El {
     let (image, name, more, keys) = match found {
         Found::Command(it) => (it.icon(), it.name(studio).to_owned(), String::new(), it.keys()),
         Found::File(it) => (icon_of(it), it.name().to_owned(), it.folder().to_owned(), None),
         Found::Game(it) => (&icons::GAME, name_of(it), "Game".to_owned(), None),
+        Found::Doc(spot) => return said(*spot, is_chosen, look),
         Found::Name(at, all) => return declared(studio, found, &all[*at], is_chosen, look),
     };
     let found = found.clone();

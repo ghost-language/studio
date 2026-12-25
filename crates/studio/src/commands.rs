@@ -5,12 +5,17 @@ use rune::{Icon, Key, KeyEvent, Tx};
 use rune_kit::MenuItem;
 
 use crate::act::{self, Act};
+use crate::docs;
 use crate::icons;
 use crate::live::Live;
 use crate::map_act::{self, MapAct};
 use crate::studio::{Over, Studio};
 use crate::tabs::Shown;
+use crate::text::TextEditor;
 use crate::text_act::{self, TextAct};
+
+/// The key for help, F1, as a letter among the others.
+const HELP: char = '\u{f704}';
 
 /// Something that can be done.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -40,6 +45,10 @@ pub enum Command {
     OpenOutside,
     Theme,
     Settings,
+    /// Shows the documentation.
+    Docs,
+    /// Finds something in it.
+    SearchDocs,
     /// Makes a map.
     NewMap,
     /// Makes one of ours of the map of Tiled that is seen.
@@ -58,7 +67,7 @@ use Command::*;
 
 impl Command {
     /// Every one of the app itself, in the order they are listed.
-    const OWN: [Command; 25] = [
+    const OWN: [Command; 27] = [
         Play,
         Stop,
         Save,
@@ -84,6 +93,8 @@ impl Command {
         OpenOutside,
         Theme,
         Settings,
+        Docs,
+        SearchDocs,
     ];
 
     /// Every one, in the order they are listed.
@@ -105,7 +116,7 @@ impl Command {
             NewSprite => "New sprite…",
             NewTiles => "New tileset…",
             NewMap => "New map…",
-            FromTiled | MarkTiles => self.title(),
+            FromTiled | MarkTiles | Docs | SearchDocs => self.title(),
             Sprite(act) => act.title(),
             Map(act) => act.title(),
             Text(act) => act.title(),
@@ -161,6 +172,8 @@ impl Command {
             ReadAgain => "Read the folder again",
             ShowFolder => "Show the folder",
             OpenOutside => "Open the file in its own app",
+            Docs => "Documentation",
+            SearchDocs => "Search the documentation",
         }
     }
 
@@ -188,6 +201,8 @@ impl Command {
             OpenOutside => &icons::OPEN_OUTSIDE,
             Theme => &icons::CONTRAST,
             Settings => &icons::SETTINGS,
+            Docs => &icons::PAGE,
+            SearchDocs => &icons::TEXT_SEARCH,
             CloseFile => &icons::CLOSE,
             OpenClosed => &icons::BACK,
             NextFile => &icons::RIGHT,
@@ -210,6 +225,8 @@ impl Command {
             Output => 'j',
             ReadAgain => return Some(('r', true)),
             Settings => ',',
+            Docs => HELP,
+            SearchDocs => return Some((HELP, true)),
             CloseFile => 'w',
             OpenClosed => return Some(('t', true)),
             NextFile => '\t',
@@ -242,6 +259,10 @@ impl Command {
                 if cfg!(target_os = "macos") { ("⌃", "⇧") } else { ("Ctrl ", "Shift ") };
             return Some(format!("{control}{}Tab", if is_shifted { shift } else { "" }));
         }
+        if key == HELP {
+            let shift = if cfg!(target_os = "macos") { "⇧" } else { "Shift " };
+            return Some(format!("{}F1", if is_shifted { shift } else { "" }));
+        }
         let key = key.to_ascii_uppercase();
         Some(match (cfg!(target_os = "macos"), is_shifted) {
             (true, false) => format!("⌘{key}"),
@@ -257,6 +278,7 @@ impl Command {
             command.key().is_some_and(|(key, is_shifted)| {
                 let is_it = match key {
                     '\t' => event.key == Key::Tab && event.mods.ctrl,
+                    HELP => event.key == Key::Function(1),
                     key => event.key == Key::Command(key),
                 };
                 is_it && event.mods.shift == is_shifted
@@ -264,6 +286,10 @@ impl Command {
         };
         let mut those = Command::OWN.into_iter().filter(is_it);
         let first = those.next()?;
+        // In a program that key asks about what the caret is at.
+        if first == Docs && studio.text().is_some_and(TextEditor::is_ghost) {
+            return None;
+        }
         Some(if first.can(studio) {
             first
         } else {
@@ -288,10 +314,10 @@ impl Command {
             CloseFile => studio.opened().is_some(),
             OpenClosed => studio.tabs.has_closed(),
             NextFile | LastFile => studio.tabs.all().len() > 1,
-            OpenOutside => studio.opened().is_some(),
+            OpenOutside => studio.opened().is_some_and(|it| !docs::is_doc(&it.file.path)),
             Details => studio.has_details(),
             Source => studio.tabs.shown().is_some_and(Shown::has_page),
-            New | Open | Find | Files | Output | Theme | Settings => true,
+            New | Open | Find | Files | Output | Theme | Settings | Docs | SearchDocs => true,
         }
     }
 
@@ -337,6 +363,8 @@ impl Command {
             }
             Theme => studio.change_theme(Some(!studio.was_dark.get()), tx),
             Settings => studio.show_over(Some(Over::Settings), tx),
+            Docs => studio.show_docs(tx),
+            SearchDocs => studio.search_docs("", tx),
         }
     }
 

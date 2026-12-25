@@ -6,8 +6,8 @@ use std::rc::Rc;
 use rune::{Cx, Drag, El, Phase, PointerPress, ScrollFade, TextStyle, Tx, col, el, icon, row};
 use rune_kit::{MenuItem, SegmentedControl, context_menu};
 
-use super::preview;
 use super::sidebar::icon_of;
+use super::{docs, preview};
 use crate::commands::Command;
 use crate::icons;
 use crate::parts::line;
@@ -37,6 +37,9 @@ pub fn head(studio: &Studio, look: &Look, cx: &Cx<Studio>, layer: &mut Vec<El>) 
         controls =
             controls.child(preview::controls(camera, studio.page_width() < NARROW, look).ml(6.0));
     }
+    if studio.reading().is_some() {
+        controls = controls.child(docs::controls(studio, look).ml(6.0));
+    }
     if studio.tabs.shown().is_some_and(Shown::has_page) {
         controls = controls.child(page_or_source(studio, look).ml(6.0));
     }
@@ -50,7 +53,7 @@ fn tabs(studio: &Studio, look: &Look, cx: &Cx<Studio>, layer: &mut Vec<El>) -> E
     let tab = |(at, shown): (usize, &Shown)| {
         // Two files can have the same name. Then their folders say which is which.
         let is_alone = |other: &Shown| {
-            other.path() == shown.path() || other.opened.file.name() != shown.opened.file.name()
+            other.path() == shown.path() || other.opened.name() != shown.opened.name()
         };
         let is_seen = at == studio.tabs.at();
         tab(shown, is_seen, !all.iter().all(is_alone), Rc::clone(&widths), at, look)
@@ -89,7 +92,8 @@ fn tabs(studio: &Studio, look: &Look, cx: &Cx<Studio>, layer: &mut Vec<El>) -> E
     if let Some(keys) = Command::CloseFile.keys().filter(|_| is_seen) {
         close = close.shortcut(keys);
     }
-    let menu = context_menu("tab-menu", strip, Some(point))
+    let is_doc = all.get(at).is_some_and(Shown::is_doc);
+    let mut menu = context_menu("tab-menu", strip, Some(point))
         .label("The file")
         .min_width(210.0)
         .on_close(|studio: &mut Studio| studio.tab_menu = None)
@@ -104,12 +108,14 @@ fn tabs(studio: &Studio, look: &Look, cx: &Cx<Studio>, layer: &mut Vec<El>) -> E
         )
         .item(act("Close all", |studio, _, _| studio.close_all()))
         .separator()
-        .item(act("Keep open", |studio, path, _| studio.tabs.keep(path)).disabled(is_kept))
-        .separator()
-        .item(act("Copy its path", |_, path, tx| tx.copy(path.to_owned())))
-        .item(act("Open in its own app", Studio::open_file_outside))
-        .build(&look.kit, layer);
-    place.child(menu)
+        .item(act("Keep open", |studio, path, _| studio.tabs.keep(path)).disabled(is_kept));
+    if !is_doc {
+        menu = menu
+            .separator()
+            .item(act("Copy its path", |_, path, tx| tx.copy(path.to_owned())))
+            .item(act("Open in its own app", Studio::open_file_outside));
+    }
+    place.child(menu.build(&look.kit, layer))
 }
 
 fn tab(
@@ -120,7 +126,8 @@ fn tab(
     at: usize,
     look: &Look,
 ) -> El {
-    let file = &shown.opened.file;
+    let (file, title) = (&shown.opened.file, shown.opened.name());
+    let next = if shown.is_doc() { "page" } else { "file" };
     let color = match (is_seen, shown.is_kept) {
         (true, true) => look.ink,
         (true, false) => look.soft,
@@ -128,26 +135,27 @@ fn tab(
     };
     let font = TextStyle { italic: !shown.is_kept, ..BODY };
     let more = if shown.is_kept {
-        ""
+        String::new()
     } else {
-        "\nIt makes way for the next file. Double-click to keep it."
+        format!("\nIt makes way for the next {next}. Double-click to keep it.")
     };
+    let path = if shown.is_doc() { title } else { &file.path };
     let mut name = row().gap(6.0).items_center();
-    name = name.child(col().max_w(NAME).child(line(file.name(), font, color)));
-    if is_told && !file.folder().is_empty() {
+    name = name.child(col().max_w(NAME).child(line(title, font, color)));
+    if is_told && !shown.is_doc() && !file.folder().is_empty() {
         name = name.child(col().max_w(NAME).child(line(file.folder(), SMALL, look.faint)));
     }
-    let path = file.path.clone();
+    let closed = file.path.clone();
     let close = row()
         .key("close")
         .role("button")
-        .label(format!("Close {}", file.name()))
+        .label(format!("Close {title}"))
         .size(CLOSE, CLOSE)
         .center()
         .radius(5.0)
         .hover(look.select)
         .child(icon(&icons::CLOSE, 13.0).color(look.muted))
-        .on_press(move |studio: &mut Studio| studio.close_file(&path));
+        .on_press(move |studio: &mut Studio| studio.close_file(&closed));
     // Elsewhere it is there only under the pointer, and its room is kept. A dot is there instead
     // while something isn't saved.
     let is_changed = shown.is_changed();
@@ -161,8 +169,8 @@ fn tab(
     let mut it = look
         .tab(icon_of(file), name, color, is_seen, at == 0)
         .key(key(&file.path))
-        .label(file.path.clone())
-        .help(format!("{}{more}", file.path))
+        .label(path.to_owned())
+        .help(format!("{path}{more}"))
         .pr(6.0)
         .hover_group_pointer()
         .child(close);

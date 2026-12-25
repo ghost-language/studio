@@ -42,7 +42,7 @@ pub fn sidebar_button(studio: &Studio, look: &Look, cx: &Cx<Studio>) -> El {
 pub fn name(studio: &Studio, look: &Look) -> Option<El> {
     let project = studio.project.as_ref().filter(|_| studio.width.get() >= NARROW)?;
     let name = match studio.opened() {
-        Some(opened) => format!("{} — {}", opened.file.name(), project.name),
+        Some(opened) => format!("{} — {}", opened.name(), project.name),
         None => project.name.clone(),
     };
     let name = line(&name, SMALL, look.muted).key("window-name");

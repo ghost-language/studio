@@ -2,6 +2,7 @@
 //! be tested without one.
 
 pub mod code;
+pub mod docs;
 mod edit;
 mod find;
 pub mod map;

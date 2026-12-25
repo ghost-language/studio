@@ -7,7 +7,7 @@ use rune_kit::{Button, ButtonVariant};
 
 use super::sidebar::{icon_of, name_of};
 use super::toolbar::TALL;
-use super::{EDGE, code, document, map, preview, sound, sprite, tabs, tiles};
+use super::{EDGE, code, docs, document, map, preview, sound, sprite, tabs, tiles};
 use crate::commands::Command;
 use crate::files::Content;
 use crate::icons;
@@ -166,6 +166,11 @@ fn body(studio: &Studio, shown: &Shown, look: &Look, cx: &Cx<Studio>, layer: &mu
             None => el(),
         },
         Content::Sound(sound) => sound::page(sound, look, cx).key(opened.file.path.clone()),
+        Content::Doc(reading) => docs::page(*reading, studio, look)
+            .key(shown.key())
+            .on_scroll_offset(shown.hears_scroll())
+            .on_mount_any(shown.goes_back())
+            .on_mount_any(docs::goes_to(*reading)),
         Content::Nothing(why) => {
             let empty = look.empty(icon_of(&opened.file), "Nothing to show", why);
             col().key("nothing").w_full().h_full().center().pb(TALL).child(empty)

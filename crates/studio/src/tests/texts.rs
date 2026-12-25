@@ -8,7 +8,7 @@ use crate::view::code::CODE_FIELD;
 const PLAYER: &str = "import \"lumen:canvas\";\n\nclass Player {\n  speed = 90;\n\n  draw() \
                       {\n    canvas.setColor(1, 1, 1);\n  }\n}\n\nlet player = new Player();\n";
 
-fn editing(name: &str) -> (Game, Runtime<Studio>) {
+pub fn editing(name: &str) -> (Game, Runtime<Studio>) {
     let game = Game::new(name);
     fs::write(game.0.join("main.gs"), PLAYER).unwrap();
     let mut window = window(Some(&game));
@@ -16,11 +16,11 @@ fn editing(name: &str) -> (Game, Runtime<Studio>) {
     (game, window)
 }
 
-fn text(window: &Runtime<Studio>) -> &TextEditor {
+pub fn text(window: &Runtime<Studio>) -> &TextEditor {
     window.state.text().unwrap()
 }
 
-fn put_caret(window: &mut Runtime<Studio>, after: &str) {
+pub fn put_caret(window: &mut Runtime<Studio>, after: &str) {
     window.update(|studio, tx| {
         let editor = studio.text_mut().unwrap();
         let at = editor.text().find(after).unwrap() + after.len();

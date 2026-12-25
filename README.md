@@ -92,6 +92,12 @@ written is suggested with what is known of it, F12 goes to where something is ma
 whole file. There are several carets, folding, finding with patterns, and the keys that you know from VS
 Code. [docs/code.md](docs/code.md) lists them.
 
+## Documentation
+
+All of it is in the editor and needs no connection: guides, everything in Lumen and in Ghost, and
+the editor itself. The book at the bottom of the sidebar opens it. ⇧F1, or a `?` in the palette,
+searches it, and F1 in a program opens the page about what the caret is on.
+
 ## Using it
 
 Every file that is open has a tab. One that is only looked at makes way for the next: double-click

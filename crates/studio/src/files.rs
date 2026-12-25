@@ -15,6 +15,7 @@ use studio_core::sprite::{self, SpriteFile};
 use studio_core::{File, Kind, Picture, Pictured, Project, palette};
 
 use crate::art::Editor;
+use crate::docs::Reading;
 use crate::maps::MapEditor;
 use crate::sound::Sound;
 use crate::text::TextEditor;
@@ -56,8 +57,20 @@ pub enum Content {
     /// What is known of the tiles in a picture.
     Tiles(Box<TilesEditor>),
     Sound(Sound),
+    /// A page of the documentation.
+    Doc(Reading),
     /// Nothing, and why.
     Nothing(String),
+}
+
+impl Opened {
+    /// What its tab is called.
+    pub fn name(&self) -> &str {
+        match &self.content {
+            Content::Doc(reading) => reading.name(),
+            _ => self.file.name(),
+        }
+    }
 }
 
 impl Content {
