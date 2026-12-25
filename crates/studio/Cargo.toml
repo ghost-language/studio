@@ -7,8 +7,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 
-# A Mac writes the name of the program into its menu bar, unless it is in a bundle. It can have no
-# space, and `lumen` is the engine's.
+# It can have no space, and `lumen` is the engine's. `build.rs` has what a Mac shows instead.
 [[bin]]
 name = "Lumen-Studio"
 path = "src/main.rs"
@@ -32,7 +31,8 @@ studio-core = { path = "../studio-core" }
 [lints]
 workspace = true
 
-# What `rune bundle` makes an app of.
+# What `rune bundle` makes an app of. It has one name for all: `CFBundleName`, which is what the menu
+# bar shows, has to be made `Lumen` in the bundle afterwards, before it is signed.
 [package.metadata.rune.bundle]
 name = "Lumen Studio"
 icon = "../../resources/app/lumen.icns"

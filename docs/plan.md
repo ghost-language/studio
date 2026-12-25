@@ -27,8 +27,8 @@ In December 2026:
 4. **Lumen's logo**, shared.
 5. **Godot and Picotron are the inspiration for the tools**, Picotron most of all for
    sprites, sounds and maps. **Affect UI is the one for the shell and the look.**
-6. **The app is Lumen Studio, and the engine is Lumen.** At first the app was to be only Lumen
-   too. One app and one install: it is the editor, and it is the `lumen` command. How is in §5.
+6. **The app is Lumen Studio, and the engine is Lumen.** Beside the logo and in a Mac's menu bar it
+   is Lumen for short, as Visual Studio Code is Code. One app and one install: it is the editor, and it is the `lumen` command. How is in §5.
 7. **Errors look as Ghost's own do** on a terminal, and **the settings are laid out as Apple's
    are**: the pages on the left with a coloured tile each, and rows in groups.
 

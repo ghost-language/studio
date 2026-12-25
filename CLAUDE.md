@@ -3,7 +3,8 @@
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
 This is Lumen Studio, an app for making games. Its crates are `studio` and `studio-core`. *Lumen* alone is
-the engine, also in what somebody reads: a game runs with Lumen, and a file is opened in Lumen Studio. `docs/plan.md` is the plan, with what was
+the engine, also in what somebody reads: a game runs with Lumen, and a file is opened in Lumen Studio. Only beside the logo
+and in the menu bar of a Mac the app is *Lumen* for short. `docs/plan.md` is the plan, with what was
 decided, the order to build in, and how far it is. Read it first, and keep it true.
 
 ## Commands
