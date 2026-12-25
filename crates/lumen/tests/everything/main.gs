@@ -222,6 +222,7 @@ function sprites() {
     let still = new Sprite("player.png");
     still.update(3);
     is([still.getFrame(), still.getAnimation(), still.getAnimations()], [0, null, []]);
+    is([still.getSlice("hand"), still.getSlices()], [null, []]);
 }
 
 function animations() {

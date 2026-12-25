@@ -1,21 +1,23 @@
 //! What is asked before something is done to the whole sprite. The canvas shows it meanwhile.
 
-use rune::{El, Tx, col, el, row, text};
-use rune_kit::{Button, ButtonVariant, Slider};
-use studio_core::sprite::{Adjust, MOST_SIDE, Outline, Rgba};
+use rune::{El, Key, Tx, col, el, row, text};
+use rune_kit::{Button, ButtonVariant, MenuItem, Slider, TextInput};
+use studio_core::sprite::{Adjust, MOST_SIDE, Outline, Reference, Rgba};
 
 use super::colors::WIDE as WIDE_COLORS;
-use super::{Number, number, srgb};
+use super::{Number, drop_down, number, popup_menu, srgb};
 use crate::act;
 use crate::app::App;
-use crate::art::{Asking, Editor};
+use crate::art::{Asking, Editor, Popup};
+use crate::lettering::{Lettering, MOST_SIZE};
 use crate::parts::line;
+use crate::sprites::LETTERS;
 use crate::theme::*;
 
 /// How wide the card is.
 const WIDE: f32 = 236.0;
 
-pub fn asking(app: &App, editor: &Editor, look: &Look) -> Option<El> {
+pub fn asking(app: &App, editor: &Editor, look: &Look, layer: &mut Vec<El>) -> Option<El> {
     let asking = app.art.asking?;
     let (title, done) = match asking {
         Asking::Adjust(_) => ("Adjust the colours", "Change them"),
@@ -24,6 +26,8 @@ pub fn asking(app: &App, editor: &Editor, look: &Look) -> Option<El> {
         Asking::Size(..) => ("Canvas size", "Change it"),
         Asking::Scale(_) => ("Sprite size", "Scale it"),
         Asking::Split(_) => ("Frames of a sheet", "Make them"),
+        Asking::Text(_) => ("Text", "Insert"),
+        Asking::Reference => ("Reference Image", "Done"),
     };
     let body = match asking {
         Asking::Adjust(it) => adjust(it, look),
@@ -32,6 +36,8 @@ pub fn asking(app: &App, editor: &Editor, look: &Look) -> Option<El> {
         Asking::Size(size, at) => canvas_size(app, editor, size, at, look),
         Asking::Scale(size) => scale(app, editor, size, look),
         Asking::Split(size) => split(app, editor, size, look),
+        Asking::Text(it) => lettering(app, it, look, layer),
+        Asking::Reference => reference(app, editor, look)?,
     };
     // Some of it is only done to a part, and nobody has to guess to which.
     let document = &editor.document;
@@ -44,11 +50,10 @@ pub fn asking(app: &App, editor: &Editor, look: &Look) -> Option<El> {
             }
         });
     let button = |name: &str, variant| Button::new(name).variant(variant);
-    let buttons = row()
-        .w_full()
-        .gap(8.0)
-        .child(el().grow(1.0))
-        .child(
+    let buttons = row().w_full().gap(8.0).child(el().grow(1.0));
+    let is_done_at_once = asking == Asking::Reference;
+    let buttons = buttons
+        .children((!is_done_at_once).then(|| {
             button("Cancel", ButtonVariant::Neutral)
                 .on_press(|app: &mut App, _: &mut Tx| {
                     app.change_sprite(|editor, art| {
@@ -57,8 +62,8 @@ pub fn asking(app: &App, editor: &Editor, look: &Look) -> Option<El> {
                     });
                 })
                 .build(&look.kit)
-                .key("asking-cancel"),
-        )
+                .key("asking-cancel")
+        }))
         .child(
             button(done, ButtonVariant::Contrast)
                 .on_press(|app: &mut App, _: &mut Tx| {
@@ -86,7 +91,14 @@ pub fn asking(app: &App, editor: &Editor, look: &Look) -> Option<El> {
     // It is over the palette, so that the sprite it changes is seen, unless a colour can be
     // taken from there.
     let left = if asking.has_color() { WIDE_COLORS + 12.0 } else { 10.0 };
-    Some(look.raise(card, CARD).pin(Some(left), Some(10.0), None, None))
+    let card = look.raise(card, CARD);
+    // A text is seen while it is typed, so this goes where it isn't.
+    let is_below = matches!(asking, Asking::Text(it) if it.at[1] < editor.sprite().height / 2);
+    Some(if is_below {
+        card.pin(Some(left), None, None, Some(10.0))
+    } else {
+        card.pin(Some(left), Some(10.0), None, None)
+    })
 }
 
 /// Changes what is asked, and shows it.
@@ -188,6 +200,148 @@ fn replace([from, to]: [Rgba; 2], far: u8, look: &Look) -> El {
         .child(slide(look, "far", "Tolerance", far.into(), [0.0, 255.0], move |app, value| {
             set(app, Asking::Replace([from, to], value as u8));
         }))
+}
+
+fn lettering(app: &App, it: Lettering, look: &Look, layer: &mut Vec<El>) -> El {
+    let words = TextInput::new(&app.art.letters)
+        .label("Text")
+        .text_style(SMALL)
+        .height(28.0)
+        .width(None)
+        .on_edit(|app: &mut App| &mut app.art.letters)
+        .on_change(|app: &mut App, _: &mut Tx| {
+            app.change_sprite(|editor, art| act::try_out(editor, art));
+        })
+        .on_key_preview(|app: &mut App, key, tx: &mut Tx| {
+            match key.key {
+                Key::Enter => _ = app.change_sprite(act::answer),
+                Key::Escape => {
+                    app.change_sprite(|editor, art| {
+                        art.asking = None;
+                        editor.document.cancel();
+                    });
+                }
+                _ => return false,
+            }
+            tx.blur();
+            true
+        })
+        .build(&look.kit)
+        .key(LETTERS);
+    let font = app.art.fonts.get(it.font).map_or("", |it| &it.name);
+    let font = drop_down(look, font, "Font").key("font").w(120.0);
+    let mut fonts = popup_menu(app, "font-menu", Popup::Font, font).min_width(150.0);
+    for (at, font) in app.art.fonts.iter().enumerate() {
+        fonts =
+            fonts.item(MenuItem::new(&*font.name).radio(at == it.font).on_select(
+                move |app: &mut App| set(app, Asking::Text(Lettering { font: at, ..it })),
+            ));
+    }
+    let size = Number {
+        key: "letters-size",
+        name: "Size",
+        value: it.size,
+        range: [4, MOST_SIZE],
+        wide: 76.0,
+        unit: "px",
+    };
+    let size = number(app, look, size, move |app, size| {
+        // Another number may have been set since this was drawn.
+        if let Some(Asking::Text(now)) = app.art.asking {
+            set(app, Asking::Text(Lettering { size, ..now }));
+        }
+    });
+    let named = |name: &str, it: El| {
+        row()
+            .w_full()
+            .items_center()
+            .child(text(name.to_owned()).font(SMALL).color(look.soft))
+            .child(el().grow(1.0))
+            .child(it)
+    };
+    col()
+        .w_full()
+        .gap(10.0)
+        .child(words)
+        .child(named("Font", fonts.build(&look.kit, layer)))
+        .child(named("Size", size))
+        .child(switch(look, "letters-smooth", "Antialiasing", it.is_smooth, move |app| {
+            set(app, Asking::Text(Lettering { is_smooth: !it.is_smooth, ..it }));
+        }))
+}
+
+/// The picture that is drawn after. It is done as it is set.
+fn reference(app: &App, editor: &Editor, look: &Look) -> Option<El> {
+    let it = editor.sprite().reference.as_ref()?;
+    fn change(app: &mut App, name: &'static str, edit: impl FnOnce(&mut Reference)) {
+        app.change_sprite(|editor, _| {
+            editor.document.slide(name, |sprite| {
+                if let Some(it) = &mut sprite.reference {
+                    edit(it);
+                }
+            });
+        });
+    }
+    let side = |part: usize| {
+        let it = Number {
+            key: ["reference-x", "reference-y", "reference-width"][part],
+            name: ["X", "Y", "Width"][part],
+            value: [it.at[0], it.at[1], it.width][part],
+            range: if part < 2 { [-MOST_SIDE, MOST_SIDE] } else { [1, MOST_SIDE] },
+            wide: 48.0,
+            unit: "",
+        };
+        let field = number(app, look, it, move |app, value| match part {
+            2 => change(app, "Scale reference image", |it| {
+                // It grows from its middle.
+                let was = it.area();
+                it.width = value;
+                let is = it.area();
+                it.at = [was.x + (was.w - is.w) / 2, was.y + (was.h - is.h) / 2];
+            }),
+            _ => change(app, "Move reference image", |it| it.at[part] = value),
+        });
+        let name = text(["X", "Y", "W"][part]).font(SMALL).color(look.muted);
+        row().gap(5.0).items_center().child(name).child(field)
+    };
+    let opacity = f32::from(it.opacity) * 100.0 / 255.0;
+    let opacity =
+        slide(look, "reference-opacity", "Opacity", opacity.round(), [0.0, 100.0], |app, value| {
+            change(app, "Reference opacity", |it| {
+                it.opacity = (value * 255.0 / 100.0).round() as u8;
+            });
+        });
+    let button = |key, name, act: fn(&mut App, &mut Tx)| {
+        Button::new(name)
+            .variant(ButtonVariant::Neutral)
+            .on_press(act)
+            .build(&look.kit)
+            .key(key)
+            .grow(1.0)
+    };
+    let more = row()
+        .w_full()
+        .gap(8.0)
+        .child(button("reference-replace", "Replace…", |app, tx| app.open_reference(tx)))
+        .child(button("reference-remove", "Remove", |app, _| {
+            app.change_sprite(|editor, art| {
+                art.asking = None;
+                editor.document.edit("Remove reference image", |sprite| sprite.reference = None);
+            });
+        }));
+    let words = "Drag on the canvas to move it. Games never show it.";
+    Some(
+        col()
+            .w_full()
+            .gap(12.0)
+            .child(row().w_full().justify_between().children((0..3).map(side)))
+            .child(opacity)
+            .child(switch(look, "reference-shown", "Visible", it.is_visible, |app| {
+                change(app, "Reference visibility", |it| it.is_visible = !it.is_visible);
+            }))
+            .child(more)
+            .child(text(words).font(SMALL).color(look.muted).wrap()),
+    )
 }
 
 /// Two numbers beside each other.

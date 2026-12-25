@@ -18,6 +18,7 @@ mod files;
 mod finding;
 mod fonts;
 mod icons;
+mod lettering;
 mod live;
 mod map_act;
 mod maps;

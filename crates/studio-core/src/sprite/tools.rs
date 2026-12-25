@@ -48,6 +48,10 @@ pub enum Tool {
     Wand,
     /// Moves what is on a layer, or what is chosen.
     Move,
+    /// Marks a part of the sprite, which gets a name.
+    Slice,
+    /// Writes where it is clicked.
+    Text,
     /// Moves the sheet of paper, and nothing on it.
     Hand,
     /// Looks closer, or from further away.
@@ -111,6 +115,8 @@ impl Tool {
             Blur => "Blur",
             Jumble => "Jumble",
             Select | SelectEllipse | Lasso | SelectPolygon | Wand => "Selection",
+            Slice => "Slice",
+            Text => "Text",
             Picker | Move | Hand | Zoom => "Move",
         }
     }

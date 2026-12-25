@@ -10,6 +10,7 @@ use studio_core::sprite::{
 use crate::app::App;
 use crate::art::{Art, Asking, Editor};
 use crate::icons;
+use crate::lettering;
 
 /// Something that can be done to a sprite.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -67,6 +68,7 @@ pub enum Act {
     Tiles,
     InTile,
     MarkTiles,
+    Reference,
     Size,
     Scale,
     Crop,
@@ -240,12 +242,13 @@ pub const ALL: &[Row] = &[
     (Act::Onion, "See through to other frames", &icons::ONION, function(3)),
     (Act::Preview, "Show or hide the preview", &icons::PREVIEW, function(7)),
     (Act::Timeline, "Show or hide the timeline", &icons::SIDE_BOTTOM, named("Tab")),
-    (Act::Grid, "Show or hide the pixel grid", &icons::GRID, shift('g')),
+    (Act::Grid, "Show or hide the pixel grid", &icons::GRID, cmd('\'')),
     (Act::Mirror, "Mirror from left to right", &icons::MIRROR, shift('m')),
     (Act::MirrorDown, "Mirror from top to bottom", &icons::MIRROR_DOWN, None),
     (Act::Tiles, "Repeat it as a tile", &icons::TILES, shift('t')),
     (Act::InTile, "Stay in the tile that is drawn in", &icons::IN_TILE, shift('i')),
     (Act::MarkTiles, "Collision, flags and more of its tiles", &icons::EDIT_TILES, None),
+    (Act::Reference, "Reference Image…", &icons::PICTURE, None),
     (Act::Size, "Canvas size…", &icons::CROP, key('c')),
     (Act::Scale, "Sprite size…", &icons::FIT, None),
     (Act::Crop, "Crop to the selection", &icons::CROP, None),
@@ -271,13 +274,15 @@ pub const TOOLS: &[(Tool, &str, &Icon, Option<Keys>)] = &[
     (Tool::Eraser, "Eraser", &icons::CLEAR, key('e')),
     (Tool::Picker, "Pick a colour", &icons::PICKER, key('i')),
     (Tool::Fill, "Fill", &icons::BUCKET, key('g')),
-    (Tool::Gradient, "Gradient", &icons::GRADIENT, key('t')),
+    (Tool::Gradient, "Gradient", &icons::GRADIENT, shift('g')),
     (Tool::Line, "Line", &icons::LINE, key('l')),
     (Tool::Curve, "Curve", &icons::CURVE, shift('l')),
     (Tool::Rectangle, "Rectangle", &icons::RECTANGLE, key('u')),
     (Tool::Ellipse, "Ellipse", &icons::CIRCLE, shift('u')),
     (Tool::Contour, "Contour", &icons::CONTOUR, key('d')),
     (Tool::Polygon, "Polygon", &icons::POLYGON, shift('d')),
+    (Tool::Text, "Text", &icons::FONT, key('t')),
+    (Tool::Slice, "Slice", &icons::SLICE, shift('c')),
     (Tool::Blur, "Blur", &icons::BLUR, key('r')),
     (Tool::Jumble, "Jumble", &icons::JUMBLE, key('j')),
     (Tool::Hand, "Move the canvas", &icons::HAND, key('h')),
@@ -361,12 +366,16 @@ impl Act {
             Act::MarkTiles => return app.mark_picture(),
             Act::ExportGif => return app.export_gif(tx),
             Act::Preview => return app.show_or_hide(Panel::Preview),
+            Act::Reference => return app.ask_reference(tx),
             _ => {}
         }
         app.change_sprite(|editor, art| {
             (art.note, art.said) = (None, None);
             // What was asked before is not answered by doing something else.
-            if art.asking.take().is_some() {
+            let is_step = matches!(self, Act::Undo | Act::Redo);
+            if is_step && art.asking == Some(Asking::Reference) {
+                // What is set there is done already, and can be undone from there.
+            } else if art.asking.take().is_some() {
                 editor.document.cancel();
             }
             if let Err(why) = self.act(editor, art) {
@@ -396,7 +405,11 @@ impl Act {
                     }
                 }
             }
-            Act::Delete => document.delete()?,
+            Act::Delete => {
+                if art.tools.tool != Tool::Slice || !document.delete_slice() {
+                    document.delete()?;
+                }
+            }
             Act::ChooseAll => document.choose_all(),
             Act::ChooseNone => document.choose(None),
             Act::ChooseAgain => document.choose_again(),
@@ -536,7 +549,7 @@ impl Act {
                 }
                 document.edit("Palette", |sprite| sprite.palette = colors);
             }
-            Act::ExportSheet | Act::ExportGif | Act::MarkTiles | Act::Preview => {}
+            Act::ExportSheet | Act::ExportGif | Act::MarkTiles | Act::Preview | Act::Reference => {}
         }
         Ok(())
     }
@@ -676,6 +689,18 @@ fn arrow(editor: &mut Editor, art: &mut Art, by: [i32; 2]) -> bool {
 pub fn try_out(editor: &mut Editor, art: &Art) {
     let document = &mut editor.document;
     match art.asking {
+        Some(Asking::Text(it)) => {
+            let (layer, frame) = (document.layer(), document.frame());
+            let clip = lettering::written(&art.letters.text, it, &art.fonts, art.tools.front);
+            document.try_edit(|sprite, _, _| {
+                let is_free = sprite.is_free(layer) && !sprite.layers[layer].is_group;
+                if let Some(clip) = clip.filter(|_| is_free) {
+                    let cel = sprite.cel(layer, frame).map(|it| &**it);
+                    let cel = lettering::over(cel, &clip, sprite.area());
+                    sprite.put(layer, frame, cel);
+                }
+            });
+        }
         Some(Asking::Adjust(adjust)) => document.try_out(&|_, was| adjust.apply(was)),
         Some(Asking::Outline(outline)) => document.try_edit(|sprite, places, _| {
             places.iter().for_each(|(layer, frame)| outline.draw(sprite, *layer, *frame));
@@ -713,7 +738,19 @@ pub fn answer(editor: &mut Editor, art: &mut Art) {
         Some(Asking::Split([w, h])) => {
             document.edit("Make frames", |sprite| _ = sprite.split(w, h));
         }
-        None => {}
+        Some(Asking::Text(it)) => {
+            art.lettering = it;
+            document.cancel();
+            let clip = lettering::written(&art.letters.text, it, &art.fonts, art.tools.front);
+            // It is a piece of its own at first, to be moved to where it belongs.
+            if let Some(clip) = clip {
+                match document.paste(&clip) {
+                    Ok(()) => art.take(Tool::Move),
+                    Err(why) => art.note = Some(why),
+                }
+            }
+        }
+        Some(Asking::Reference) | None => {}
     }
 }
 

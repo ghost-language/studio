@@ -28,7 +28,7 @@ pub fn strip(app: &App, look: &Look, layer: &mut Vec<El>) -> El {
         .scroll(rune::ScrollSpec::default());
     for (at, group) in GROUPS.iter().enumerate() {
         // Choosing, drawing and looking are apart.
-        if matches!(at, 2 | 5 | 10) {
+        if matches!(at, 2 | 5 | 11 | 12) {
             strip = strip.child(el().w(18.0).h(1.0).my(3.0).fill(look.line).a11y_hidden());
         }
         strip = strip.child(tool(app, look, at, group, layer));

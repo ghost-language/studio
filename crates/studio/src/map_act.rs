@@ -65,7 +65,7 @@ pub const ALL: &[Row] = &[
     (MapAct::DeleteLayer, "Delete the layer", &icons::DELETE, None),
     (MapAct::HideLayer, "Show or hide the layer", &icons::EYE_OFF, shift('x')),
     (MapAct::CopyObject, "Copy the object", &icons::COPY, cmd_shift('d')),
-    (MapAct::Grid, "Show or hide the grid", &icons::GRID, shift('g')),
+    (MapAct::Grid, "Show or hide the grid", &icons::GRID, cmd('\'')),
     (MapAct::Solid, "Show what is in the way", &icons::SOLID, shift('s')),
     (MapAct::Moving, "Play the tiles that move", &icons::PLAY, None),
     (MapAct::Tiles, "Show or hide what is under the map", &icons::SIDE_BOTTOM, named("Tab")),

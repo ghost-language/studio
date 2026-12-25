@@ -83,7 +83,7 @@ The layout is shown under the pointer before it is pressed, and the right button
 | O | Object | A point, a box or a polygon with a name, a kind and values |
 | H | Move the map | Space, or the middle button, does it with every tool. |
 
-X, Y and Z flip and turn the brush, and R picks from it at random. ⇧G shows the grid, ⇧S what is in the
+X, Y and Z flip and turn the brush, and R picks from it at random. ⌘' shows the grid, ⇧S what is in the
 way, and Tab hides the tiles.
 
 **Brushes** that are needed again and again, such as a house, are saved with the bookmark over the map.

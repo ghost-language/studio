@@ -17,7 +17,7 @@ use studio_core::code::{Ask, Change, Problem};
 use studio_core::docs::Docs;
 use studio_core::map::{self, MapTool, Stamp};
 use studio_core::print::{NoteKind, Output, Place, Said, place_in};
-use studio_core::sprite::{Adjust, Area, Mask, Tool};
+use studio_core::sprite::{Adjust, Area, Image, Mask, Reference, Slice, Tool};
 use studio_core::{
     Changed, Dock, Edge, End, File, Kind, Letters, OpenTab, Panel, Player, Project, Run, Settings,
     Side, Spot, Start, folders_of, home, new_game, why_not,
@@ -36,6 +36,7 @@ use crate::exporting::Exported;
 use crate::files::{self, Content, Opened};
 use crate::finding::Finding;
 use crate::fonts::{self, SIZES, Use};
+use crate::lettering::{self, Lettering};
 use crate::live::{self, Live};
 use crate::map_act;
 use crate::maps::{MapArt, MapPopup};
@@ -1620,6 +1621,48 @@ pub const SCENES: &[Scene] = &[
             let adjust = Adjust { hue: 120.0, saturation: 0.1, ..Adjust::default() };
             art.asking = Some(Asking::Adjust(adjust));
             act::try_out(editor, art);
+        });
+    }),
+    ("sprite-slices", |app| {
+        app.sample_sprite(0);
+        app.art.take(Tool::Slice);
+        app.change_sprite(|editor, _| {
+            let slice = |name: &str, area| Slice { name: name.to_owned(), area };
+            let slices =
+                [slice("body", Area::new(6, 11, 20, 17)), slice("face", Area::new(11, 18, 10, 6))];
+            editor.document.edit("Sample", |sprite| sprite.slices.extend(slices));
+            editor.document.choose_slice(Some(1));
+        });
+    }),
+    ("sprite-text", |app| {
+        app.sample_sprite(0);
+        app.art.take(Tool::Text);
+        app.art.fonts = lettering::fonts(app.project.as_ref());
+        app.change_sprite(|editor, art| {
+            art.letters = TextEdit::new("Hop!");
+            art.asking = Some(Asking::Text(Lettering::new([1, -3])));
+            act::try_out(editor, art);
+        });
+    }),
+    ("sprite-reference", |app| {
+        app.sample_sprite(0);
+        let sky = |[x, y]: [i32; 2]| {
+            let far = f64::from((x - 260).pow(2) + (y - 120).pow(2)).sqrt();
+            let hill = 250.0 + 40.0 * (f64::from(x) / 60.0).sin();
+            let light = (y / 4) as u8;
+            match () {
+                _ if f64::from(y) > hill => [38, 110 - light / 2, 84, 255],
+                _ if far < 60.0 => [255, 214, 120, 255],
+                _ => [255 - light, 150 - light / 2, 120 + light, 255],
+            }
+        };
+        let area = Area::new(0, 0, 32, 32);
+        let picture = Reference::new(Image::from_fn(400, 340, sky), area);
+        app.change_sprite(|editor, art| {
+            editor.document.edit("Sample", |sprite| {
+                sprite.reference = Some(Reference { opacity: 170, ..picture });
+            });
+            art.asking = Some(Asking::Reference);
         });
     }),
     ("sprite-size", |app| {

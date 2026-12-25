@@ -13,6 +13,7 @@ mod image;
 mod lattice;
 mod model;
 pub mod palette;
+mod slices;
 mod stroke;
 mod tools;
 
@@ -27,5 +28,6 @@ pub use lattice::Lattice;
 pub use model::{
     Animation, Begin, Cel, Frame, Id, Layer, MOST_SIDE, Spot, Sprite, USUAL_TIME, Way,
 };
+pub use slices::{Reference, Slice};
 pub use stroke::{Again, Chance, Ink, Paint, Stroke};
 pub use tools::{Tool, Tools};

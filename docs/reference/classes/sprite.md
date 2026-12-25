@@ -101,6 +101,25 @@ The name of the animation that plays, or `null` if the file has none.
 
 The names of all of them.
 
+### `getSlice(name: string): map?`
+
+A part of the sprite that was marked in the editor, with `name`, `x`, `y`, `width` and `height`. It is `null` if there is none with that name. The numbers are pixels from the upper left corner of a frame.
+
+```ghost
+import { Sprite } from "lumen:image";
+
+let hero = new Sprite("hero.sprite");
+
+function getSwordArea(x, y) {
+    let blade = hero.getSlice("blade");
+    return { "x": x + blade.x, "y": y + blade.y, "width": blade.width, "height": blade.height };
+}
+```
+
+### `getSlices(): list`
+
+All of them.
+
 ### `getFrame(): number`
 
 Which frame of the file is shown, from 0.

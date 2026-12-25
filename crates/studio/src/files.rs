@@ -191,7 +191,7 @@ pub fn picture(project: &Project, file: &File) -> Option<Picture> {
 }
 
 /// Reads a PNG, a JPEG or the first frame of a GIF.
-fn decode(bytes: &[u8]) -> Result<Picture, String> {
+pub fn decode(bytes: &[u8]) -> Result<Picture, String> {
     if bytes.starts_with(b"\x89PNG") {
         let it =
             png::decode_rgba8(bytes, DecodeLimits::default()).map_err(|why| why.to_string())?;

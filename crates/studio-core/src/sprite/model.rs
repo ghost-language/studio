@@ -9,6 +9,7 @@ use std::rc::Rc;
 
 use super::blend::Blend;
 use super::image::{Area, CLEAR, Image, Rgba};
+use super::slices::{Reference, Slice};
 
 /// How long a frame is seen that nobody has said anything about, in thousandths of a second.
 pub const USUAL_TIME: u32 = 100;
@@ -182,6 +183,10 @@ pub struct Sprite {
     pub animations: Vec<Animation>,
     /// The colours to draw with.
     pub palette: Vec<Rgba>,
+    /// The parts of a frame that have names.
+    pub slices: Vec<Slice>,
+    /// The picture it is drawn after.
+    pub reference: Option<Reference>,
     /// How many frames are beside each other in a sheet, or 0 for all of them.
     pub columns: usize,
     pub(super) cels: BTreeMap<Id, Rc<Cel>>,
@@ -198,6 +203,8 @@ impl Sprite {
             frames: vec![Frame { time: USUAL_TIME }],
             animations: Vec::new(),
             palette: Vec::new(),
+            slices: Vec::new(),
+            reference: None,
             columns: 0,
             cels: BTreeMap::new(),
             next: 1,
@@ -593,6 +600,8 @@ impl Sprite {
         let is_usual = !layer.is_group && layer.is_visible && layer.opacity == 255;
         self.frames.len() == 1
             && self.animations.is_empty()
+            && self.slices.is_empty()
+            && self.reference.is_none()
             && is_usual
             && layer.blend == Blend::Normal
     }
@@ -693,6 +702,7 @@ impl Sprite {
         let old: Vec<_> = (0..self.layers.len()).map(|at| self.cel(at, 0).cloned()).collect();
         self.frames = vec![self.frames[0]; count as usize];
         (self.width, self.height, self.columns) = (width, height, columns as usize);
+        self.every_slice(|it| it);
         for (layer, cel) in old.into_iter().enumerate() {
             self.layers[layer].cels = vec![None; count as usize];
             let Some(cel) = cel else { continue };
@@ -728,6 +738,10 @@ impl Sprite {
             Cel { at: [part.x - area.x, part.y - area.y], image, opacity: cel.opacity }
         });
         (self.width, self.height) = (area.w, area.h);
+        self.every_slice(|it| it.moved([-area.x, -area.y]));
+        if let Some(it) = &mut self.reference {
+            it.at = [it.at[0] - area.x, it.at[1] - area.y];
+        }
     }
 
     /// The smallest part of it that shows everything in every frame.
@@ -745,6 +759,15 @@ impl Sprite {
             Cel { at: [0, 0], image: image.scaled(width, height), opacity: cel.opacity }
         });
         (self.width, self.height) = (width, height);
+        let scaled = |[x, y]: [i32; 2]| [x * width / whole.w, y * height / whole.h];
+        self.every_slice(|it| {
+            let ([x, y], [right, bottom]) =
+                (scaled([it.x, it.y]), scaled([it.right(), it.bottom()]));
+            Area::new(x, y, (right - x).max(1), (bottom - y).max(1))
+        });
+        if let Some(it) = &mut self.reference {
+            (it.at, it.width) = (scaled(it.at), scaled([it.width, 0])[0].max(1));
+        }
     }
 
     /// Turns everything by a quarter, clockwise.
@@ -756,6 +779,7 @@ impl Sprite {
             opacity: cel.opacity,
         });
         (self.width, self.height) = (self.height, self.width);
+        self.every_slice(|it| Area::new(height - it.bottom(), it.x, it.h, it.w));
     }
 
     /// Has everything the other way around, from left to right or upside down.
@@ -769,6 +793,13 @@ impl Sprite {
                 ([x, height - y - cel.image.height()], cel.image.flipped_down())
             };
             Cel { at, image, opacity: cel.opacity }
+        });
+        self.every_slice(|it| {
+            if is_across {
+                Area { x: width - it.right(), ..it }
+            } else {
+                Area { y: height - it.bottom(), ..it }
+            }
         });
     }
 }

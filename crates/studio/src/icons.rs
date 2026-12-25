@@ -155,6 +155,7 @@ icons! {
     SOLID = "brick-wall";
     SOUND = "audio-lines";
     SOURCE = "code";
+    SLICE = "slice";
     SPRAY = "spray-can";
     SQUARE = "square";
     STAMP = "stamp";

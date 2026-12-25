@@ -60,7 +60,7 @@ pub fn page(
                 .child(colors::colors(app, editor, look, layer))
                 .child(stage)
                 .child(strip::strip(app, look, layer))
-                .children(asking::asking(app, editor, look)),
+                .children(asking::asking(app, editor, look, layer)),
         )
         .children(timeline)
         .child(status(app, editor, look))
@@ -286,7 +286,7 @@ pub fn drop_down(look: &Look, words: &str, label: &str) -> El {
         .radius(6.0)
         .border(1.0, look.line)
         .hover(look.hover)
-        .child(line(words, SMALL, look.soft))
+        .child(line(words, SMALL, look.soft).grow(1.0))
         .child(icon(&icons::CHEVRON_DOWN, 11.0).color(look.faint).a11y_hidden())
 }
 

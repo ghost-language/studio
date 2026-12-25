@@ -13,7 +13,7 @@ use rune_kit::syntax::Syntax;
 use lumen::panel::{Control, ControlKind};
 #[cfg(unix)]
 use studio_core::print::{Item, Note, NoteKind, Report};
-use studio_core::sprite::{Begin, SpriteFile, Tool, from_png, gif};
+use studio_core::sprite::{Begin, Image, SpriteFile, Tool, from_png, gif, png};
 use studio_core::{Dock, End, Panel, Settings, Side};
 
 use crate::act::Act;
@@ -120,6 +120,10 @@ fn press(window: &mut Runtime<App>, key: &str) {
     window.pointer_down(x, y);
     window.pointer_up(x, y);
     settle(window);
+}
+
+fn letters(window: &mut Runtime<App>, words: &str) {
+    words.chars().for_each(|it| type_key(window, Key::Text(it.to_string())));
 }
 
 fn opened(window: &Runtime<App>) -> &str {
@@ -1648,9 +1652,102 @@ fn the_keys_take_tools_and_do_things() {
 
 /// Everything that can be done is done, and none of it fails or leaves anything broken.
 #[test]
+fn a_part_of_a_sprite_gets_a_name() {
+    let game = Game::new("slices");
+    let mut window = sprite(&game);
+    window.update(|app, _| app.art.take(Tool::Slice));
+    window.update(|app, _| {
+        app.change_sprite(|editor, _| editor.document.edit("Size", |it| it.scale(16, 16)));
+    });
+    settle(&mut window);
+    drag(&mut window, [1, 1], [2, 3]);
+    press(&mut window, "slice-name 0");
+    letters(&mut window, "hand");
+    type_key(&mut window, Key::Enter);
+    type_key(&mut window, Key::Command('s'));
+    let file = on_disk(&game, "resources/hero.sprite").sprite;
+    let it = file.slice("hand").unwrap();
+    assert_eq!((it.area.x, it.area.y, it.area.w, it.area.h), (1, 1, 2, 3));
+    // The key that deletes takes the slice, and not what is drawn.
+    type_key(&mut window, Key::Delete);
+    let is = window.state.sprite().unwrap().sprite();
+    assert!(is.slices.is_empty());
+    assert_eq!(is.flatten(0, is.area()), file.flatten(0, file.area()));
+}
+
+#[test]
+fn text_is_typed_on_a_sprite() {
+    let game = Game::new("lettering");
+    let mut window = sprite(&game);
+    window.update(|app, _| {
+        app.change_sprite(|editor, art| {
+            editor.document.edit("Clear", |it| {
+                it.scale(48, 24);
+                it.take(0, 0);
+            });
+            art.set_color([200, 10, 10, 255], false);
+            art.take(Tool::Text);
+        });
+    });
+    settle(&mut window);
+    let red = |window: &Runtime<App>| {
+        let sprite = window.state.sprite().unwrap().sprite();
+        let image = sprite.flatten(0, sprite.area());
+        let bounds = image.bounds();
+        let is_red =
+            image.area().pixels().all(|at| [[0; 4], [200, 10, 10, 255]].contains(&image.get(at)));
+        assert!(is_red);
+        (bounds.x, bounds.w)
+    };
+    let (x, y) = pixel(&window, [4, 2]);
+    window.pointer_down(x, y);
+    window.pointer_up(x, y);
+    settle(&mut window);
+    letters(&mut window, "Hi");
+    let first = red(&window);
+    assert!(first.0 >= 4 && first.1 > 2, "{first:?}");
+    // A click somewhere else takes it there.
+    let (x, y) = pixel(&window, [14, 2]);
+    window.pointer_down(x, y);
+    window.pointer_up(x, y);
+    settle(&mut window);
+    assert_eq!(red(&window), (first.0 + 10, first.1));
+    type_key(&mut window, Key::Enter);
+    assert_eq!(red(&window), (first.0 + 10, first.1));
+    let document = &window.state.sprite().unwrap().document;
+    assert!(document.is_lifted() && window.state.art.asking.is_none());
+    type_key(&mut window, Key::Command('z'));
+    let sprite = window.state.sprite().unwrap().sprite();
+    assert!(sprite.flatten(0, sprite.area()).is_clear());
+}
+
+#[test]
+fn a_reference_image_is_moved_and_never_in_the_picture() {
+    let game = Game::new("reference");
+    let mut window = sprite(&game);
+    let was = window.state.sprite().unwrap().sprite().sheet();
+    let photo = Image::from_fn(40, 20, |_| [9, 200, 9, 255]);
+    fs::write(game.0.join("photo.png"), png(&photo).unwrap()).unwrap();
+    window.update(|app, _| app.take_reference(&game.0.join("photo.png")));
+    settle(&mut window);
+    let area = |window: &Runtime<App>| {
+        window.state.sprite().unwrap().sprite().reference.as_ref().unwrap().area()
+    };
+    let before = area(&window);
+    drag(&mut window, [1, 1], [3, 2]);
+    assert_eq!(area(&window), before.moved([2, 1]));
+    type_key(&mut window, Key::Command('z'));
+    assert_eq!(area(&window), before);
+    press(&mut window, "asking-done");
+    type_key(&mut window, Key::Command('s'));
+    let file = on_disk(&game, "resources/hero.sprite").sprite;
+    assert_eq!((file.sheet(), file.reference.unwrap().area()), (was, before));
+}
+
+#[test]
 fn everything_in_the_list_can_be_done_to_a_sprite() {
     for act in crate::act::ALL.iter().map(|it| it.0) {
-        if matches!(act, Act::ExportGif | Act::ExportSheet) {
+        if matches!(act, Act::ExportGif | Act::ExportSheet | Act::Reference) {
             continue;
         }
         let mut app = App::new(Settings::default(), None);

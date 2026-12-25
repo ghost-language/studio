@@ -25,10 +25,6 @@ fn act(window: &mut Runtime<App>, act: SongAct) {
     settle(window);
 }
 
-fn letters(window: &mut Runtime<App>, words: &str) {
-    words.chars().for_each(|it| type_key(window, Key::Text(it.to_string())));
-}
-
 fn command(window: &mut Runtime<App>, key: char, shift: bool) {
     let mods = Mods { shift, cmd: true, ..Mods::default() };
     window.key(KeyEvent { key: Key::Command(key), mods });

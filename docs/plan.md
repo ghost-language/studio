@@ -167,7 +167,8 @@ Aseprite's manual, and nobody read its source for it.
 - **Colours are colours.** There is no mode with numbered colours as in a GIF. What it is good for is
   there without one: replacing a colour everywhere, using the palette's colours only, and shading
   through a row of them.
-- Later, as games ask for them: slices, tiles in a sprite, text, and pictures to draw after.
+- Slices with names for a game, text, and a reference image to draw after.
+- Later, as games ask for it: a layer of tiles in a sprite. Sheets of tiles are drawn as they are.
 
 ### Maps
 Tiles from a sheet, several layers, stamp, erase, fill, rectangle, automatic edges between

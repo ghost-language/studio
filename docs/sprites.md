@@ -16,11 +16,13 @@ the menu at the right end of the band over the canvas.
 | E | Eraser | |
 | I | Pick a colour | Alt does it with every tool that draws. |
 | G | Fill | How different a colour can be, whether it has to touch, and whether all layers count |
-| T | Gradient | Along a line or in a circle, smooth or in a pattern of dots |
+| ⇧G | Gradient | Along a line or in a circle, smooth or in a pattern of dots |
 | L, ⇧L | Line, curve | Shift keeps to even angles. |
 | U, ⇧U | Rectangle, ellipse | Shift for a square or a circle, ⌘ from the middle. Space moves it while it is drawn. |
 | D, ⇧D | Contour, polygon | A shape that is filled when it is closed, or only its line |
+| T | Text | Click where it begins and type. It is a piece of its own at first, so it can be moved. The fonts are Silver, which games have too, and those in the folder of the game. |
 | R, J | Blur, jumble | |
+| ⇧C | Slice | Drag to mark a part of the sprite and give it a name. |
 | M, ⇧S | Select a rectangle or an ellipse | Shift adds and Alt takes away. With both held, only what overlaps stays. |
 | Q, ⇧Q | Lasso, polygonal lasso | |
 | W | Magic wand | |
@@ -62,8 +64,25 @@ a blend mode and an opacity, and can be hidden, locked or in a group.
 | F7 | Show or hide the preview, which always plays |
 | Tab | Hide the timeline |
 
-⇧M mirrors whatever is drawn, ⇧T repeats the sprite as a tile while you draw, ⇧G hides the lines between
+⇧M mirrors whatever is drawn, ⇧T repeats the sprite as a tile while you draw, ⌘' hides the lines between
 the pixels, and C changes the size of the canvas.
+
+## Slices
+
+A slice is a rectangle with a name, the same in every frame. A game asks for it: where a sword hits, or
+where a hat goes. Take the Slice tool and drag to make one. Click one to choose it, pull its sides, and
+set its name and numbers over the canvas. ⌫ deletes it.
+
+```ghost
+let hand = hero.getSlice("hand");
+sword.draw(x + hand.x, y + hand.y);
+```
+
+## Reference image
+
+*Reference Image…* in the menu over the canvas puts a picture under the sprite, to draw after. It keeps
+its own size, so a photo stays sharp. Drag it to where it belongs, and set how large it is and how much of
+it is seen. It is in the `.sprite`, and never in the picture or in the game.
 
 ## Tiles
 
@@ -105,6 +124,7 @@ hero.sprite
   sheet.png        every frame as it is seen, in a grid
   cels/1.png       what is drawn on one layer in one frame, and no larger than it has to be
   cels/2.png
+  editor/reference.png  the picture to draw after, if there is one
 ```
 
 ```json
@@ -136,5 +156,6 @@ hero.sprite
 }
 ```
 
-Frames count from 0, times are in milliseconds, and the lowest layer is the first. Two cels with the
+`slices` are there if the sprite has any, each with `name`, `x`, `y`, `width` and `height`, and so is
+`reference`. Frames count from 0, times are in milliseconds, and the lowest layer is the first. Two cels with the
 same picture are linked. What a newer version has added stays in the file when it is saved here.

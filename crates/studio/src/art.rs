@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use rune::{Drag, Mods, Pixels, PointerPress, TextEdit};
@@ -12,6 +13,7 @@ use studio_core::sprite::{
 };
 
 use crate::camera::Camera;
+use crate::lettering::{Font, Lettering};
 use crate::saving::{Upkeep, Work};
 use crate::sheets::OnSheet;
 
@@ -24,7 +26,7 @@ const AFTER: [u8; 3] = [70, 130, 255];
 const REACH: f32 = 7.0;
 
 /// Tools that share a place in the strip. The one that was used last is seen there.
-pub const GROUPS: [&[Tool]; 11] = [
+pub const GROUPS: [&[Tool]; 13] = [
     &[Tool::Select, Tool::SelectEllipse, Tool::Lasso, Tool::SelectPolygon, Tool::Wand],
     &[Tool::Move],
     &[Tool::Pencil, Tool::Spray],
@@ -34,7 +36,9 @@ pub const GROUPS: [&[Tool]; 11] = [
     &[Tool::Line, Tool::Curve],
     &[Tool::Rectangle, Tool::Ellipse],
     &[Tool::Contour, Tool::Polygon],
+    &[Tool::Text],
     &[Tool::Blur, Tool::Jumble],
+    &[Tool::Slice],
     &[Tool::Hand, Tool::Zoom],
 ];
 
@@ -47,6 +51,7 @@ pub enum Popup {
     Ink,
     Palette,
     Blend,
+    Font,
     More,
 }
 
@@ -71,6 +76,10 @@ pub enum Asking {
     Scale([i32; 2]),
     /// How large the frames of a sheet are.
     Split([i32; 2]),
+    /// A text, whose words are in `Art::letters`.
+    Text(Lettering),
+    /// The picture that is drawn after. What is set of it is done at once.
+    Reference,
 }
 
 /// How the tools are set. It belongs to the app, and is the same for every sprite.
@@ -92,6 +101,11 @@ pub struct Art {
     /// The name or code that is being typed, by its key, and what is typed.
     pub typing: Option<String>,
     pub words: TextEdit,
+    /// The text that is written on a sprite, and the fonts that can be used for it.
+    pub letters: TextEdit,
+    pub fonts: Vec<Font>,
+    /// How the last one was written.
+    pub lettering: Lettering,
     /// The colour that is drawn with, as it was picked. A grey has no hue, and it would jump.
     pub picked: Hsv,
     /// The colours of the palette that are marked, by their places.
@@ -115,6 +129,8 @@ pub struct Art {
     pub numbers: HashMap<String, NumberFieldState>,
     /// How far the line around what is chosen has gone.
     pub ants: u8,
+    /// How far the corner of the reference image is from the pointer that moves it.
+    pub shift: [i32; 2],
     /// Whether Space is held, which moves the sheet or the shape that is drawn.
     pub is_space: bool,
 }
@@ -134,6 +150,9 @@ impl Default for Art {
             asking: None,
             typing: None,
             words: TextEdit::new(""),
+            letters: TextEdit::new(""),
+            fonts: Vec::new(),
+            lettering: Lettering::new([0, 0]),
             picked: Hsv::from_srgb8([front[0], front[1], front[2]]),
             marked: Vec::new(),
             has_grid: true,
@@ -146,6 +165,7 @@ impl Default for Art {
             menu: None,
             numbers: HashMap::new(),
             ants: 0,
+            shift: [0, 0],
             is_space: false,
         }
     }
@@ -154,7 +174,7 @@ impl Default for Art {
 impl Asking {
     /// Whether it is about the colour that is drawn with.
     pub fn has_color(self) -> bool {
-        matches!(self, Asking::Outline(_) | Asking::Replace(..))
+        matches!(self, Asking::Outline(_) | Asking::Replace(..) | Asking::Text(_))
     }
 }
 
@@ -250,6 +270,8 @@ pub struct Editor {
     pub pixels: Pixels,
     /// The frames that are seen through, tinted.
     pub onion: Option<Pixels>,
+    /// The picture that is drawn after.
+    pub reference: Option<(Rc<Image>, Pixels)>,
     onion_of: Option<(u64, usize, [usize; 2])>,
     /// Where the pointer is, on the sprite.
     pub hover: Option<[f32; 2]>,
@@ -319,6 +341,7 @@ impl Editor {
             size: [0, 0],
             pixels: Pixels::from_rgba(1, 1, vec![0; 4]),
             onion: None,
+            reference: None,
             onion_of: None,
             hover: None,
             sight: [[0, 64], [0, 32]],
@@ -382,8 +405,23 @@ impl Editor {
             }
             self.pixels = Pixels::from_rgba(whole.w as u32, whole.h as u32, self.bytes.clone());
         }
+        self.show_reference();
         self.see_through(art);
         self.show_preview(art);
+    }
+
+    fn show_reference(&mut self) {
+        let image = self.document.sprite().reference.as_ref().map(|it| &it.image);
+        let is_same = match (&self.reference, image) {
+            (Some((was, _)), Some(is)) => Rc::ptr_eq(was, is),
+            (was, is) => was.is_none() && is.is_none(),
+        };
+        if !is_same {
+            self.reference = image.map(|it| {
+                let size = [it.width(), it.height()].map(|it| it as u32);
+                (Rc::clone(it), Pixels::from_rgba(size[0], size[1], it.bytes()))
+            });
+        }
     }
 
     /// Makes the picture of the frames before and after. While something is drawn they stay.

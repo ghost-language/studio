@@ -25,10 +25,6 @@ fn window_of(game: &Game) -> Runtime<App> {
     window
 }
 
-fn letters(window: &mut Runtime<App>, words: &str) {
-    words.chars().for_each(|it| type_key(window, Key::Text(it.to_string())));
-}
-
 /// Makes a map of 10 by 8 tiles through the dialog.
 fn with_map(game: &Game) -> Runtime<App> {
     let mut window = window_of(game);

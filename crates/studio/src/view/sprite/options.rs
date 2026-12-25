@@ -2,7 +2,7 @@
 
 use rune::{El, Icon, Shape, Tx, col, el, icon, row, text};
 use rune_kit::{MenuItem, Placement, Popover, SegmentedControl, Slider};
-use studio_core::sprite::{Brush, Ink, Join, MOST_SIZE, Tip, Tool};
+use studio_core::sprite::{Area, Brush, Ink, Join, MOST_SIZE, Slice, Tip, Tool};
 
 use super::{FIELD, Number, act_button, act_item, divider, drop_down, number, popup_menu, toggle};
 use crate::act::{Act, tip_name};
@@ -11,6 +11,7 @@ use crate::art::{Editor, Popup};
 use crate::commands::Command;
 use crate::icons;
 use crate::theme::*;
+use crate::view::field::field;
 
 /// How tall the band is.
 const TALL: f32 = 38.0;
@@ -115,15 +116,18 @@ pub fn options(app: &App, editor: &Editor, look: &Look, layer: &mut Vec<El>) -> 
             turn(app, look, "turn-right", Act::TurnRight),
         ],
         Tool::Picker => vec![all_layers(app, look)],
+        Tool::Slice => slice(app, editor, look),
         _ => vec![],
     };
     left = left.children(more);
-    if matches!(tool, Tool::Hand | Tool::Zoom) {
-        let words = if tool == Tool::Hand {
-            "Drag to move the canvas. Space does it with every tool."
-        } else {
-            "Click to get closer, and right-click to go further away."
-        };
+    let words = match tool {
+        Tool::Hand => "Drag to move the canvas. Hold Space to do it with any tool.",
+        Tool::Zoom => "Click to zoom in, right-click to zoom out.",
+        Tool::Text => "Click where the text begins.",
+        Tool::Slice if editor.document.slice().is_none() => "Drag to create a slice.",
+        _ => "",
+    };
+    if !words.is_empty() {
         left = left.child(text(words).font(SMALL).color(look.muted).pl(4.0));
     }
     let again = &tools.again;
@@ -167,6 +171,48 @@ pub fn options(app: &App, editor: &Editor, look: &Look, layer: &mut Vec<El>) -> 
         .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
         .child(left)
         .child(right)
+}
+
+/// The slice that is chosen.
+fn slice(app: &App, editor: &Editor, look: &Look) -> Vec<El> {
+    let Some(it) = editor.document.at_slice() else { return Vec::new() };
+    let change = |app: &mut App, name, edit: &dyn Fn(&mut Slice)| {
+        app.change_sprite(|editor, _| editor.document.change_slice(name, edit));
+    };
+    let key = format!("slice-name {}", editor.document.slice().unwrap_or(0));
+    let name = field(app, look, &key, "Name", &it.name, move |app, words| {
+        change(app, "Rename slice", &|it| it.name = words.to_owned());
+    });
+    let side = |part: usize| {
+        let Area { x, y, w, h } = it.area;
+        let whole = editor.sprite().area();
+        let size = [whole.w, whole.h][part % 2];
+        let it = Number {
+            key: ["slice-x", "slice-y", "slice-width", "slice-height"][part],
+            name: ["X", "Y", "Width", "Height"][part],
+            value: [x, y, w, h][part],
+            range: if part < 2 { [0, size - 1] } else { [1, size] },
+            wide: 46.0,
+            unit: "",
+        };
+        let number = number(app, look, it, move |app, value| {
+            let name = if part < 2 { "Move slice" } else { "Resize slice" };
+            change(app, name, &|it| {
+                let area = &mut it.area;
+                *[&mut area.x, &mut area.y, &mut area.w, &mut area.h][part] = value;
+            });
+        });
+        named(look, ["X", "Y", "W", "H"][part], number)
+    };
+    let delete = look
+        .icon_button("delete-slice", &icons::DELETE, "Delete Slice", |app, _| {
+            app.change_sprite(|editor, _| editor.document.delete_slice());
+        })
+        .help_keys(Act::Delete.keys());
+    let mut all = vec![row().w(120.0).child(name), divider(look)];
+    all.extend((0..4).map(side));
+    all.extend([divider(look), delete]);
+    all
 }
 
 /// Whether whole tiles are chosen.
@@ -491,7 +537,7 @@ fn more_menu(app: &App, look: &Look, layer: &mut Vec<El>) -> El {
         &[Act::Size, Act::Scale, Act::Crop, Act::Trim, Act::Turn, Act::Flip],
         &[Act::Adjust, Act::Replace, Act::Outline, Act::Colors],
         &[Act::ChooseAll, Act::Invert, Act::Grow, Act::Shrink, Act::Border, Act::ToBrush],
-        &[Act::Onion, Act::Preview, Act::Timeline],
+        &[Act::Reference, Act::Onion, Act::Preview, Act::Timeline],
         &[Act::Split, Act::MarkTiles],
         &[Act::ExportSheet, Act::ExportGif],
     ];

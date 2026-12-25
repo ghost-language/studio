@@ -12,8 +12,9 @@ use rune_codecs::png::{decode_rgba8, encode_rgba8};
 use rune_json::{Value, parse_owned};
 
 use super::blend::Blend;
-use super::image::{Image, Rgba};
+use super::image::{Area, Image, Rgba};
 use super::model::{Animation, Cel, Frame, Id, Layer, MOST_SIDE, Sprite, USUAL_TIME, Way};
+use super::slices::{Reference, Slice};
 use crate::zip;
 
 /// How the files of a sprite end.
@@ -25,6 +26,8 @@ const VERSION: u64 = 1;
 const ABOUT: &str = "sprite.json";
 const SHEET: &str = "sheet.png";
 const CELS: &str = "cels/";
+/// In a folder, so that a game leaves it alone.
+const REFERENCE: &str = "editor/reference.png";
 
 /// What a file has.
 #[derive(Clone, Debug, PartialEq)]
@@ -46,7 +49,7 @@ struct Rest {
     files: Vec<zip::Entry>,
 }
 
-const KNOWN: [&str; 10] = [
+const KNOWN: [&str; 12] = [
     "version",
     "width",
     "height",
@@ -57,6 +60,8 @@ const KNOWN: [&str; 10] = [
     "animations",
     "layers",
     "palette",
+    "slices",
+    "reference",
 ];
 const KNOWN_OF_LAYER: [&str; 10] =
     ["id", "name", "kind", "visible", "locked", "linked", "open", "opacity", "blend", "inside"];
@@ -157,6 +162,27 @@ impl SpriteFile {
                 sprite.palette.iter().map(|it| hex(*it).into()).collect::<Vec<Value>>(),
             ),
         ]);
+        if !sprite.slices.is_empty() {
+            let slices = sprite.slices.iter().map(|it| {
+                let Area { x, y, w, h } = it.area;
+                let place = [("x", x), ("y", y), ("width", w), ("height", h)];
+                let place = place.map(|(name, it)| entry(name, it));
+                Value::from([vec![entry("name", &it.name)], place.to_vec()].concat())
+            });
+            about.push(entry("slices", slices.collect::<Vec<_>>()));
+        }
+        if let Some(it) = &sprite.reference {
+            files.push((REFERENCE.to_owned(), png(&it.image)?));
+            let reference = vec![
+                entry("picture", REFERENCE),
+                entry("x", it.at[0]),
+                entry("y", it.at[1]),
+                entry("width", it.width),
+                entry("opacity", it.opacity),
+                entry("visible", it.is_visible),
+            ];
+            about.push(entry("reference", reference));
+        }
         about.extend(self.rest.fields.iter().cloned());
         let about = Value::from(about).to_string_pretty();
         let about = about.map_err(|why| format!("can't write what is in the sprite: {why}"))?;
@@ -246,10 +272,14 @@ impl SpriteFile {
             .iter()
             .filter_map(|it| animation(it, sprite.frames.len()))
             .collect();
+        sprite.slices = list(&about, "slices").iter().filter_map(|it| slice(it, &sprite)).collect();
+        sprite.reference = reference(&about, &files)?;
         let mut rest = Rest::default();
         read_layers(&mut sprite, &about, &files, &mut rest)?;
-        let is_known =
-            |it: &zip::Entry| it.0 == SHEET || (it.0.starts_with(CELS) && it.0.ends_with(".png"));
+        let is_known = |it: &zip::Entry| {
+            [SHEET, REFERENCE].contains(&&*it.0)
+                || (it.0.starts_with(CELS) && it.0.ends_with(".png"))
+        };
         files.retain(|it| !is_known(it));
         rest.files = files;
         rest.fields = unknown(&about, &KNOWN);
@@ -282,6 +312,32 @@ fn animation(it: &Value, count: usize) -> Option<Animation> {
         way: it.get("direction").and_then(Value::as_str).and_then(Way::of).unwrap_or(Way::Forward),
         color: it.get("color").and_then(Value::as_str).and_then(color).unwrap_or([128; 4]),
     })
+}
+
+fn whole(of: &Value, name: &str) -> Option<i32> {
+    let most = i64::from(MOST_SIDE) * 2;
+    of.get(name).and_then(Value::as_i64).map(|it| it.clamp(-most, most) as i32)
+}
+
+fn slice(it: &Value, sprite: &Sprite) -> Option<Slice> {
+    let side = |name| whole(it, name);
+    let area = Area::new(side("x")?, side("y")?, side("width")?, side("height")?);
+    let area = area.and(sprite.area());
+    let name = it.get("name")?.as_str()?.to_owned();
+    (!area.is_empty()).then_some(Slice { name, area })
+}
+
+fn reference(about: &Value, files: &[zip::Entry]) -> Result<Option<Reference>, String> {
+    let Some(it) = about.get("reference") else { return Ok(None) };
+    let Some(file) = files.iter().find(|it| it.0 == REFERENCE) else { return Ok(None) };
+    let image = from_png(&file.1).map_err(|why| format!("`{REFERENCE}` in it {why}"))?;
+    Ok(Some(Reference {
+        image: Rc::new(image),
+        at: [whole(it, "x").unwrap_or(0), whole(it, "y").unwrap_or(0)],
+        width: whole(it, "width").unwrap_or(1).max(1),
+        opacity: byte(it, "opacity"),
+        is_visible: it.get("visible").and_then(Value::as_bool).unwrap_or(true),
+    }))
 }
 
 fn read_layers(
@@ -393,6 +449,9 @@ mod tests {
         let color = [9, 9, 9, 255];
         let run = Animation { name: "run".to_owned(), from: 1, to: 2, way: Way::PingPong, color };
         sprite.animations.push(run);
+        sprite.slices.push(Slice { name: "head".to_owned(), area: Area::new(1, 0, 2, 2) });
+        let photo = Image::from_fn(3, 5, |[x, _]| [x as u8, 9, 9, 255]);
+        sprite.reference = Some(Reference { opacity: 70, ..Reference::new(photo, sprite.area()) });
         SpriteFile { exports: Some("hero.png".to_owned()), ..SpriteFile::new(sprite) }
     }
 
@@ -414,6 +473,8 @@ mod tests {
         let file = hero();
         let read = SpriteFile::read(&file.write().unwrap()).unwrap();
         assert_eq!(seen(&read.sprite), seen(&file.sprite));
+        assert_eq!(read.sprite.slices, file.sprite.slices);
+        assert_eq!(read.sprite.reference, file.sprite.reference);
         assert_eq!(read.exports.as_deref(), Some("hero.png"));
         assert_eq!((read.sprite.width, read.sprite.height, read.sprite.columns), (4, 3, 2));
         assert_eq!(read.write().unwrap(), file.write().unwrap(), "and is the same the next time");
@@ -424,7 +485,8 @@ mod tests {
         let file = hero();
         let files = zip::read(&file.write().unwrap()).unwrap();
         let names: Vec<_> = files.iter().map(|it| it.0.as_str()).collect();
-        assert_eq!(names, ["sprite.json", "sheet.png", "cels/1.png", "cels/2.png", "cels/3.png"]);
+        let cels = ["cels/1.png", "cels/2.png", "cels/3.png"];
+        assert_eq!(names, [&["sprite.json", "sheet.png"][..], &cels, &[REFERENCE]].concat());
         assert_eq!(from_png(&files[1].1).unwrap(), file.sprite.sheet());
         let about = std::str::from_utf8(&files[0].1).unwrap();
         assert!(about.contains("\"direction\": \"pingpong\""), "{about}");
