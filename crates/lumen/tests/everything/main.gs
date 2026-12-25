@@ -366,7 +366,8 @@ function sounds() {
 }
 
 function engine() {
-    is(lumen.version.split(".").length(), 3);
+    // A beta has more behind a hyphen.
+    is(lumen.version.split("-")[0].split(".").length(), 3);
     lumen.setTargetFps(120);
     is(lumen.getTargetFps(), 120);
     is(editor.isOpen, false);

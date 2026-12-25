@@ -52,7 +52,7 @@ installed in `~/.lumen/bin`, and the installer shows how to add that folder to y
 | | |
 |---|---|
 | `LUMEN_STUDIO=no` | Installs only the command |
-| `LUMEN_VERSION=0.3.0` | Installs a specific version |
+| `LUMEN_VERSION=0.3.0-beta.1` | Installs a specific version |
 | `LUMEN_HOME=/opt/lumen` | Installs to another folder |
 
 Set them before `sh`: `curl … | LUMEN_STUDIO=no sh`. To uninstall, delete the folder and the app.
