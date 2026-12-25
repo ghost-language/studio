@@ -8,7 +8,6 @@ use rune::{TextEdit, Tx};
 
 use crate::app::App;
 use crate::text::TextEditor;
-use crate::view::code::CODE_FIELD;
 
 /// More of what was found isn't marked, which would only be slow.
 pub const MOST_SHOWN: usize = 2_000;
@@ -82,7 +81,7 @@ impl App {
     pub fn end_finding(&mut self, tx: &mut Tx) {
         self.finding.is_open = false;
         self.finding.within = None;
-        tx.focus(CODE_FIELD, false);
+        self.write_here(tx);
     }
 
     /// Takes what was typed, and goes to the first one after where it began.

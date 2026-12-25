@@ -34,7 +34,13 @@ what it has to look like.
   `view/` the toolbar, page, panels and dialogs, `parts.rs` the small things they are made of, and
   `files.rs` reads what is shown.
 - `tabs.rs` has the files that are open: which one is seen, and how each was left. `App` asks it,
-  and `view/tabs.rs` draws it.
+  and `view/tabs.rs` draws it. Files can be seen beside each other, each page with tabs of its own:
+  `editor-core/pages.rs` says where the pages are, `view/pages.rs` draws them and takes what is dropped.
+  One page has the keys. `Tabs` answers about the page that is *meant*, which is that one unless
+  `App::within` says another: so drawing, `poll` and answers from threads go through `within` or `on_any`,
+  and a handler for a wheel or a pointer that only passes by is wrapped in `on_page`. A press needs
+  neither, as it gives its page the keys first. Read a size with `cx.layout_size_in(&app.tabs.scope(), …)`,
+  as a key stands once in each page. What is about all files that are open asks `every()`, not `all()`.
 - `editor_core::panels` has which panels there are and where each one is, which is a part of the settings.
   `docks.rs` says which have something to show now, and opens the sides; ask it (`is_in_sight`, `reveal`) and never
   a side. `view/panels/mod.rs` draws the groups, their tabs, and where one that is dragged would go; what is in a

@@ -356,7 +356,7 @@ impl Side<'_> {
 }
 
 /// What says where a panel would go.
-fn marked(look: &Look) -> El {
+pub fn marked(look: &Look) -> El {
     let blue = look.blue.ink;
     el().key("mark").radius(CONTROL).fill(blue.alpha(0.16)).border(1.5, blue.alpha(0.8))
 }

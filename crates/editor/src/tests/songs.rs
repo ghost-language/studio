@@ -58,11 +58,6 @@ fn is_saved(window: &Runtime<App>, game: &Game, path: &str) -> bool {
         && fs::read(game.0.join(path)).unwrap() == text.as_bytes()
 }
 
-fn rect(window: &Runtime<App>, key: &str) -> [f32; 4] {
-    let all = window.elements();
-    all.iter().find(|it| it.key.as_deref() == Some(key) && !it.exiting).unwrap().rect
-}
-
 /// Where a part of something is in the window.
 fn within(window: &Runtime<App>, key: &str, [x, y]: [f32; 2]) -> (f32, f32) {
     let [left, top, wide, tall] = rect(window, key);

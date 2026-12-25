@@ -15,14 +15,14 @@ const GAP: f32 = 2.0;
 /// How tall the shape is.
 const HIGH: f32 = 150.0;
 
-pub fn page(sound: &Sound, look: &Look, cx: &Cx<App>) -> El {
+pub fn page(app: &App, sound: &Sound, look: &Look, cx: &Cx<App>) -> El {
     let page = col().w_full().h_full().center().pb(TALL / 2.0);
     let heard = match sound.heard() {
         Some(Ok(heard)) => heard,
         Some(Err(why)) => return page.child(look.empty(&icons::SOUND, "Nothing to hear", why)),
         None => return page.child(text("Reading it…").font(BODY).color(look.faint)),
     };
-    let width = cx.layout_size("shape").map_or(0.0, |size| size[0]);
+    let width = cx.layout_size_in(&app.tabs.scope(), "shape").map_or(0.0, |size| size[0]);
     let count = ((width + GAP) / (BAR + GAP)) as usize;
     let length = sound.length().max(f64::MIN_POSITIVE);
     let played = (sound.place() / length * count as f64) as usize;

@@ -45,18 +45,23 @@ pub fn open_own(path: &str) -> Option<Shown> {
 }
 
 impl App {
-    /// Shows a new tab. There is only one, as nothing is in it.
+    /// Shows a new tab. There is only one on each page, as nothing is in it.
     pub fn open_new_tab(&mut self, tx: &mut Tx) {
-        self.new_tab = NewTab::default();
         if let Some(shown) = open_own(PLACE) {
             self.show_tab(shown);
         }
-        tx.focus_when_shown(FIND, false);
+        self.begin_new_tab(tx);
+    }
+
+    /// Has its field be typed in.
+    pub fn begin_new_tab(&mut self, tx: &mut Tx) {
+        self.new_tab = NewTab::default();
+        tx.focus_when_shown_in(self.tabs.scope(), FIND, false);
     }
 
     /// The files that were changed last, the newest first, without those that have a tab.
     pub fn lately(&self) -> Vec<&File> {
-        let is_open = |file: &File| self.tabs.all().iter().any(|it| it.path() == file.path);
+        let is_open = |file: &File| self.tabs.every().any(|it| it.path() == file.path);
         let files = self.project.iter().flat_map(|it| &it.files);
         let mut files: Vec<&File> = files.filter(|it| !is_open(it)).collect();
         files.sort_by_key(|it| std::cmp::Reverse(it.changed));

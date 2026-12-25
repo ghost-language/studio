@@ -10,8 +10,8 @@ use editor_core::map::{self, MapTool, Stamp};
 use editor_core::print::{NoteKind, Output, Place, Said, place_in};
 use editor_core::sprite::{Adjust, Area, Mask, Tool};
 use editor_core::{
-    Dock, End, File, Kind, Letters, OpenTab, Panel, Player, Project, Run, Settings, Side, Spot,
-    Start, folders_of, home, new_game, why_not,
+    Dock, Edge, End, File, Kind, Letters, OpenTab, Panel, Player, Project, Run, Settings, Side,
+    Spot, Start, folders_of, home, new_game, why_not,
 };
 use lumen::live::link::{self, ADDRESS, ToEditor};
 use rune::{
@@ -44,10 +44,9 @@ use crate::song::{self, SongArt};
 use crate::song_act;
 use crate::sound::Sound;
 use crate::suggesting::Suggesting;
-use crate::tabs::{Shown, Tabs};
+use crate::tabs::{Shown, Tabs, To};
 use crate::text::TextEditor;
 use crate::text_act;
-use crate::view::code::CODE_FIELD;
 use crate::view::panels::output;
 use crate::view::settings::Page;
 use crate::view::{self, preview};
@@ -143,6 +142,8 @@ pub struct App {
     /// What is wrong in every program of the game, by their paths.
     pub problems: BTreeMap<String, Vec<Problem>>,
     pub suggesting: Suggesting,
+    /// The drawings that were lent to maps last, by how far each of them was.
+    pub lent: Vec<(String, u64)>,
     /// The tiles that were copied last.
     pub clip: Option<Stamp>,
     /// The game that runs, what it printed, and how the last one ended.
@@ -250,6 +251,7 @@ impl App {
             suggesting: Suggesting::default(),
             checking: Checking::default(),
             problems: BTreeMap::new(),
+            lent: Vec::new(),
             clip: None,
             run: None,
             printed: Output::default(),
@@ -321,13 +323,16 @@ impl App {
         let has_told = self.follow_game(tx);
         let has_heard =
             self.listen(tx) | has_told | self.follow_checking(tx) | self.follow_suggesting(tx);
-        let is_song = self.song().is_some_and(song::SongEditor::is_moving);
-        if is_song {
-            self.change_song(song::SongEditor::look);
-            tx.wake_after(Duration::from_millis(16));
-        }
-        let is_moving =
-            is_song | self.sound().is_some_and(|it| it.heard().is_none() || it.is_playing());
+        self.follow_page(tx);
+        let has_lent = self.lend_again();
+        let is_moving = self.on_any(|app| {
+            let is_song = app.song().is_some_and(song::SongEditor::is_moving);
+            if is_song {
+                app.change_song(song::SongEditor::look);
+                tx.wake_after(Duration::from_millis(16));
+            }
+            is_song | app.sound().is_some_and(|it| it.heard().is_none() || it.is_playing())
+        });
         if is_moving {
             tx.wake_after(SOON);
         }
@@ -336,6 +341,7 @@ impl App {
         let is_drawn = self.go_on(tx) | self.example.1.poll(tx.clock());
         led.is_some()
             | is_drawn
+            | has_lent
             | has_heard
             | is_moving
             | std::mem::replace(&mut self.was_moving, is_moving)
@@ -356,12 +362,14 @@ impl App {
         self.settings.panel = side(self.panel);
         self.settings.output = Some(Side { is_open: self.wants_output, size: self.output });
         if self.project.is_some() {
-            let tab = |(at, shown): (usize, &Shown)| OpenTab {
+            let tab = |(page, is_shown, shown): (u32, bool, &Shown)| OpenTab {
                 path: shown.path().to_owned(),
-                is_shown: at == self.tabs.at(),
+                page,
+                is_shown,
             };
-            let all = self.tabs.all().iter().enumerate();
-            self.settings.tabs = all.filter(|it| !it.1.is_new()).map(tab).collect();
+            let all = self.tabs.kept().filter(|it| !it.2.is_new());
+            self.settings.tabs = all.map(tab).collect();
+            self.settings.pages = self.tabs.pages().clone();
         }
         let Some(file) = self.settings_file.as_ref().filter(|_| self.settings != self.kept) else {
             return;
@@ -386,22 +394,18 @@ impl App {
                 let was = std::mem::take(&mut self.settings.tabs);
                 let is_last = self.settings.games.first() == Some(&project.folder);
                 self.settings.remember(&project.folder);
-                self.tabs = Tabs::default();
+                let pages = std::mem::take(&mut self.settings.pages);
+                self.tabs = if is_last { Tabs::beside(pages) } else { Tabs::default() };
                 self.folders.clear();
                 let files = project.files.clone();
                 self.project = Some(project);
-                let mut seen = None;
                 for tab in was.iter().filter(|_| is_last) {
                     let file = || files.iter().find(|file| file.path == tab.path);
                     let read = || new_tab::open_own(&tab.path).or_else(|| self.read_file(file()?));
                     let Some(shown) = read() else { continue };
-                    self.tabs.open(shown);
-                    self.tabs.keep(&tab.path);
-                    seen = seen.or(tab.is_shown.then_some(&tab.path));
+                    self.tabs.open_as_kept(tab.page, tab.is_shown, shown);
                 }
-                if let Some(path) = seen {
-                    self.tabs.go_to(path);
-                }
+                self.tabs.tidy();
                 if let Some(file) = files.first().filter(|_| self.tabs.all().is_empty())
                     && let Some(shown) = self.read_file(file)
                 {
@@ -646,7 +650,7 @@ impl App {
             editor.go_to(at..at);
         }
         self.follow_spot(tx);
-        tx.focus_when_shown(CODE_FIELD, false);
+        self.write_when_shown(tx);
     }
 
     /// Copies an example of a page.
@@ -790,7 +794,7 @@ impl App {
             }
             return;
         }
-        if self.tabs.all().iter().any(|it| it.path() == file.path) {
+        if self.tabs.every().any(|it| it.path() == file.path) {
             self.go_to_tab(&file.path);
             self.problem = None;
         } else if let Some(shown) = self.read_file(file) {
@@ -801,14 +805,17 @@ impl App {
     /// Shows something in its tab, or in a new one.
     pub fn show_tab(&mut self, shown: Shown) {
         let path = shown.path().to_owned();
-        self.leave();
-        if !self.tabs.go_to(&path) {
+        self.put_all_aside();
+        // Another page can have a new tab as well, and this one is asked for here.
+        let is_there = self.tabs.all().iter().any(|it| it.path() == path) || !shown.is_new();
+        if !is_there || !self.tabs.go_to(&path) {
             let has_bar = shown.is_changed();
             self.tabs.open(shown);
             if has_bar {
                 self.tabs.keep(&path);
             }
         }
+        self.hold_hidden();
         self.problem = None;
         self.turn_to_shown();
     }
@@ -889,7 +896,7 @@ impl App {
     /// Opens the file again that was closed last, if it is still there.
     pub fn open_closed(&mut self) {
         while let Some((path, at)) = self.tabs.take_closed() {
-            let is_open = self.tabs.all().iter().any(|shown| shown.path() == path);
+            let is_open = self.tabs.every().any(|shown| shown.path() == path);
             if let Some(shown) = new_tab::open_own(&path).filter(|_| !is_open) {
                 return self.change_tabs(|tabs| tabs.open_again(shown, at));
             }
@@ -902,24 +909,17 @@ impl App {
     }
 
     /// Changes which files are open or which one is seen.
-    fn change_tabs(&mut self, change: impl FnOnce(&mut Tabs)) {
+    pub fn change_tabs(&mut self, change: impl FnOnce(&mut Tabs)) {
         let path = |tabs: &Tabs| tabs.shown().map(|shown| shown.path().to_owned());
         let before = path(&self.tabs);
-        self.leave();
+        // What isn't saved is safe, and nothing plays behind another page.
+        self.put_all_aside();
         change(&mut self.tabs);
+        self.hold_hidden();
         if path(&self.tabs) != before {
             self.problem = None;
             self.turn_to_shown();
         }
-    }
-
-    /// Nothing plays behind another page, and what isn't saved is safe.
-    fn leave(&mut self) {
-        self.put_all_aside();
-        if let Some(sound) = self.sound_mut() {
-            sound.hold();
-        }
-        self.change_song(song::SongEditor::hold);
     }
 
     /// Gets the rest of the window ready for the file that is seen now.
@@ -930,7 +930,7 @@ impl App {
             self.folders.extend(folders_of(&file.path).map(str::to_owned));
             self.reveal = Some(file.path.clone());
         }
-        self.pictures.turn_to(self.project.clone().zip(file));
+        self.pictures.turn_to(self.project.clone());
         // What was found is of another text.
         self.finding.within = None;
         self.finding.line = None;
@@ -1178,6 +1178,15 @@ impl App {
 }
 
 impl App {
+    /// Opens a file beside the page that has the keys, for a picture of the window.
+    fn show_beside(&mut self, end: &str, edge: Edge) {
+        let files = self.project.iter().flat_map(|project| &project.files);
+        let path = files.into_iter().find(|it| it.path.ends_with(end)).map(|it| it.path.clone());
+        if let Some(path) = path {
+            self.put_at(&path, To::Own { pane: self.tabs.here(), edge });
+        }
+    }
+
     /// Has a game say what it has, for a picture of the window.
     fn sample_game(&mut self) {
         self.live = live::sample();
@@ -1570,6 +1579,35 @@ pub const SCENES: &[Scene] = &[
             app.tabs.keep(end);
         }
         app.show("player.gs");
+    }),
+    ("split-docs", |app| {
+        app.show("player.gs");
+        app.show_beside("README.md", Edge::Right);
+    }),
+    ("split-map", |app| {
+        app.show("player.gs");
+        app.show_beside(".map", Edge::Right);
+        app.show_beside("hero.sprite", Edge::Bottom);
+    }),
+    ("split-code", |app| {
+        app.show("main.gs");
+        app.show_beside("player.gs", Edge::Bottom);
+    }),
+    ("split-moving", |app| {
+        app.show("player.gs");
+        app.show_beside("README.md", Edge::Right);
+        app.moving.page = Some(To::Own { pane: app.tabs.here(), edge: Edge::Bottom });
+    }),
+    ("split-tab-moving", |app| {
+        app.show("main.gs");
+        app.show_beside("README.md", Edge::Right);
+        app.moving.page = Some(To::Tab { pane: app.tabs.here(), at: 0 });
+    }),
+    ("split-new", |app| {
+        app.show("player.gs");
+        let shown = new_tab::open_own(new_tab::PLACE);
+        let to = To::Own { pane: app.tabs.here(), edge: Edge::Right };
+        app.change_tabs(|tabs| shown.into_iter().for_each(|it| tabs.open_at(it, to)));
     }),
     ("many-tabs", |app| {
         let files = app.project.iter().flat_map(|project| &project.files);

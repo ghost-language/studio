@@ -1,7 +1,7 @@
 //! What a new tab shows: a field that finds everything, what can be made, and what was changed
 //! last. It is also there when no file is open.
 
-use rune::{El, Icon, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row, text};
+use rune::{El, Icon, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row, text};
 use rune_kit::TextInput;
 
 use super::palette::{Found, choose, entry, found};
@@ -29,7 +29,9 @@ const MADE: [(Command, &str, &Icon, Solid); 6] = [
 ];
 
 pub fn page(app: &App, look: &Look) -> El {
-    let typed = &app.new_tab.typed;
+    // Another page can have one too, and only one of them is typed in.
+    let nothing = TextEdit::new("");
+    let typed = if app.tabs.is_here() { &app.new_tab.typed } else { &nothing };
     let input = TextInput::new(typed)
         .label("Find a file, a command or a page")
         .placeholder("Find a file, a command or a page")

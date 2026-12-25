@@ -837,6 +837,136 @@ fn files_have_tabs() {
     assert!(!window.state.right().is_open());
 }
 
+/// Every tab of every page. The page that has the keys has a star.
+fn panes(window: &Runtime<App>) -> String {
+    let all = &window.state.tabs;
+    let one = |pane| {
+        let before = all.mean(Some(pane));
+        let named = format!("{}{}", if all.is_here() { "*" } else { "" }, tabs(window));
+        all.mean(before);
+        named
+    };
+    all.pages().all().into_iter().map(one).collect::<Vec<_>>().join(" | ")
+}
+
+fn drag_to(window: &mut Runtime<App>, from: (f32, f32), to: (f32, f32)) {
+    window.pointer_down(from.0, from.1);
+    for part in 1..=10 {
+        let part = part as f32 / 10.0;
+        window.pointer_move(from.0 + (to.0 - from.0) * part, from.1 + (to.1 - from.1) * part);
+        window.frame(1.0 / 60.0);
+    }
+    window.pointer_up(to.0, to.1);
+    settle(window);
+}
+
+fn rect(window: &Runtime<App>, key: &str) -> [f32; 4] {
+    let all = window.elements();
+    all.iter().find(|it| it.key.as_deref() == Some(key) && !it.exiting).unwrap().rect
+}
+
+/// Where a part of a page is, in the window.
+fn part_of(window: &Runtime<App>, pane: u32, x: f32, y: f32) -> (f32, f32) {
+    let [left, top, wide, tall] = rect(window, &format!("pane {pane}"));
+    (left + wide * x, top + tall * y)
+}
+
+#[test]
+fn files_are_beside_each_other() {
+    let game = Game::new("beside");
+    for name in ["a.gs", "b.gs", "c.gs"] {
+        fs::write(game.0.join(name), format!("let name = \"{name}\";\n").repeat(200)).unwrap();
+    }
+    fs::write(game.0.join("page.md"), "# A page\n\nWith words.\n").unwrap();
+    let mut window = window(Some(&game));
+    press_twice(&mut window, "a.gs");
+    press_twice(&mut window, "b.gs");
+    // A tab that is let go near the right gets a page there.
+    let tab = window.find("tab a.gs").unwrap();
+    let first = window.state.tabs.here();
+    let right = part_of(&window, first, 0.95, 0.5);
+    drag_to(&mut window, tab, right);
+    assert_eq!(panes(&window), "[b.gs] | *[a.gs]");
+    let second = window.state.tabs.here();
+    // Both are seen, and whoever types writes in the one that has the keys.
+    assert!(window.find("page of a.gs").is_some() && window.find("page of b.gs").is_some());
+    window.key(KeyEvent { key: Key::Text("x".to_owned()), mods: Mods::default() });
+    settle(&mut window);
+    let text = |window: &Runtime<App>, path: &str| {
+        let mut all = window.state.tabs.every();
+        let shown = all.find(|it| it.path() == path).unwrap();
+        let Content::Text(editor) = &shown.opened.content else { panic!("{path}") };
+        editor.text().to_owned()
+    };
+    assert!(text(&window, "a.gs").starts_with("xlet"));
+    // A press on the other gives it the keys, and does what it does.
+    let at = part_of(&window, first, 0.6, 0.5);
+    window.pointer_move(at.0, at.1);
+    window.frame(1.0 / 60.0);
+    window.pointer_down(at.0, at.1);
+    window.pointer_up(at.0, at.1);
+    settle(&mut window);
+    assert_eq!(panes(&window), "*[b.gs] | [a.gs]");
+    window.key(KeyEvent { key: Key::Text("y".to_owned()), mods: Mods::default() });
+    settle(&mut window);
+    assert!(text(&window, "b.gs").contains('y') && !text(&window, "a.gs").contains('y'));
+    // A key goes to the next one, and what is pressed in the list opens there.
+    let mods = Mods { cmd: true, alt: true, ..Mods::default() };
+    window.key(KeyEvent { key: Key::Right, mods });
+    settle(&mut window);
+    assert_eq!(panes(&window), "[b.gs] | *[a.gs]");
+    window.key(KeyEvent { key: Key::Text("z".to_owned()), mods: Mods::default() });
+    settle(&mut window);
+    assert!(text(&window, "a.gs").contains('z'));
+    press(&mut window, "page.md");
+    assert_eq!(panes(&window), "[b.gs] | *a.gs [page.md]");
+    // A file from the list goes under a page.
+    let file = window.find("c.gs").unwrap();
+    let under = part_of(&window, first, 0.5, 0.97);
+    drag_to(&mut window, file, under);
+    assert_eq!(panes(&window), "[b.gs] | *[c.gs] | a.gs [page.md]");
+    // Among the tabs of another page.
+    let tab = window.find("tab c.gs").unwrap();
+    let before = window.find("tab a.gs").unwrap();
+    drag_to(&mut window, tab, (before.0 - 12.0, before.1));
+    assert_eq!(panes(&window), "[b.gs] | *[c.gs] a.gs page.md");
+    // What is between them can be moved.
+    let [_, _, was, _] = rect(&window, &format!("pane {first}"));
+    let [left, top, _, tall] = rect(&window, &format!("pane {second}"));
+    drag_to(&mut window, (left, top + tall / 2.0), (left - 90.0, top + tall / 2.0));
+    let [_, _, now, _] = rect(&window, &format!("pane {first}"));
+    assert!((was - now - 90.0).abs() < 2.0, "{was} {now}");
+    // Closing the last tab of a page gives the room to the other.
+    press(&mut window, "tab b.gs/close");
+    assert_eq!(panes(&window), "[b.gs] | *[c.gs] a.gs page.md");
+    window.update(|app, _| app.answer_closing(Some(false)));
+    settle(&mut window);
+    assert_eq!(panes(&window), "*[c.gs] a.gs page.md");
+}
+
+#[test]
+fn a_page_is_split_by_keys_and_kept() {
+    let game = Game::new("split-keys");
+    fs::write(game.0.join("a.gs"), "let x = 1;\n").unwrap();
+    fs::write(game.0.join("b.gs"), "let y = 1;\n").unwrap();
+    let mut window = window(Some(&game));
+    press_twice(&mut window, "a.gs");
+    type_key(&mut window, Key::Command('\\'));
+    assert_eq!(window.state.tabs.pages().all().len(), 2);
+    assert!(window.find("new-tab-page").is_some());
+    press_twice(&mut window, "b.gs");
+    assert_eq!(panes(&window), "[a.gs] | *[b.gs]");
+    let was = window.state.tabs.pages().clone();
+    window.update(|app, _| app.keep_settings());
+    let mut again = window_with(window.state.settings.clone(), None, Some(&game));
+    settle(&mut again);
+    assert_eq!(panes(&again), "[a.gs] | *[b.gs]");
+    assert_eq!(again.state.tabs.pages(), &was);
+    window.update(|app, _| app.join_pages());
+    settle(&mut window);
+    assert_eq!(panes(&window), "*a.gs [b.gs]");
+}
+
 /// Nothing of the file before is seen through the next one, and nothing flies across the tabs.
 #[test]
 fn the_next_tab_is_there_at_once() {
@@ -979,8 +1109,10 @@ fn markdown_is_a_page_until_its_source_is_asked_for() {
     let mut window = window(Some(&game));
     press(&mut window, "README.md");
     assert!(window.find("page README.md").is_some());
-    assert!(window.state.pictures.get("resources/hero.png").is_some_and(|it| it.image.is_ready()));
-    assert!(window.state.pictures.get("../hero.png").is_none());
+    let page = window.state.opened().unwrap().file.clone();
+    let picture = |link: &str| window.state.pictures.get(&page, link);
+    assert!(picture("resources/hero.png").is_some_and(|it| it.image.is_ready()));
+    assert!(picture("../hero.png").is_none());
 
     type_key(&mut window, Key::Command('e'));
     assert!(window.find("page README.md").is_none());

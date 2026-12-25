@@ -44,8 +44,8 @@ runs. These follow from that, and every feature is measured against them:
    Lumen has callbacks, and a map or a sprite is a file that they load.
 4. A file that was changed elsewhere, in VS Code or Aseprite, shows up at once. Nobody has
    to use all of its tools to use one.
-5. One thing is worked on at a time. A panel that has nothing to say about it isn't there. The other files that are open are tabs over
-   the page. What is used rarely is in the command palette and not on the screen.
+5. One page has the keys, and the panels are about it. One that has nothing to say about it isn't
+   there. The other files that are open are tabs over the page, or on pages beside it. What is used rarely is in the command palette and not on the screen.
 
 **Not in it:** 3D, visual scripting, an asset store, accounts, plug-ins, building for
 another platform than the one it runs on.

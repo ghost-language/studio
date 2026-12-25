@@ -15,6 +15,7 @@ mod new_song;
 mod new_sprite;
 mod new_tab;
 mod page;
+mod pages;
 pub mod palette;
 pub mod panels;
 pub mod preview;
@@ -28,7 +29,7 @@ mod tabs;
 mod tiles;
 mod toolbar;
 
-use rune::{Color, Cx, El, Key, KeyEvent, col, el};
+use rune::{Color, Cx, El, Key, KeyEvent, col, el, row};
 use rune_kit::shell::{PaneMotion, SplitView};
 use rune_kit::{Kit, Palette};
 
@@ -72,10 +73,14 @@ pub fn window(app: &App, cx: &mut Cx<App>) -> El {
     // What is under the page is only under that, so the right side stays as tall as it is.
     let is_under = app.is_open(Dock::Bottom);
     let under = is_under.then(|| panels::bottom(app, &look, cx, &mut layer));
+    let left = if app.is_open(Dock::Left) { 0.0 } else { EDGE };
+    let right = if app.is_open(Dock::Right) { 0.0 } else { EDGE };
+    let room = pages::pages(app, &look, cx, &mut layer);
+    let room = row().w_full().h_full().pb(EDGE).pl(left).pr(right).child(room);
     let page = col()
         .w_full()
         .h_full()
-        .child(el().w_full().grow(1.0).min_h(0.0).child(page::page(app, &look, cx, &mut layer)))
+        .child(el().w_full().grow(1.0).min_h(0.0).child(room))
         .children(under)
         .children(panels::edges(app, &look, true));
     // The toolbar goes over the panel too, so what is in it stays where it is when that opens.

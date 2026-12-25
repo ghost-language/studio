@@ -2,13 +2,12 @@
 
 use std::path::PathBuf;
 
-use editor_core::Dock;
 use rune::{Cx, El, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant};
 
 use super::panels::files::{icon_of, name_of};
 use super::toolbar::TALL;
-use super::{EDGE, code, docs, document, map, new_tab, preview, song, sound, sprite, tabs, tiles};
+use super::{code, docs, document, map, new_tab, preview, song, sound, sprite, tabs, tiles};
 use crate::app::App;
 use crate::commands::Command;
 use crate::files::Content;
@@ -22,22 +21,20 @@ const PAD: f32 = 14.0;
 
 pub fn page(app: &App, look: &Look, cx: &mut Cx<App>, layer: &mut Vec<El>) -> El {
     if let Some(camera) = app.camera() {
-        camera.set_room(cx.layout_size("stage").unwrap_or_default());
+        camera.set_room(cx.layout_size_in(&app.tabs.scope(), "stage").unwrap_or_default());
     }
     let mut card = col().key("page").grow(1.0).min_h(0.0).w_full().padding(1.0);
     if app.opened().is_some() {
-        card = card.child(tabs::head(app, look, cx, layer));
+        card = card.child(tabs::head(app, look, layer));
     }
-    if let Some(why) = &app.problem {
+    if let Some(why) = app.problem.as_ref().filter(|_| app.tabs.is_here()) {
         card = card.child(problem(why, look));
     }
     card = card.child(match app.tabs.shown() {
         Some(shown) => body(app, shown, look, cx, layer),
         None => at_once(welcome(app, look)),
     });
-    let left = if app.is_open(Dock::Left) { 0.0 } else { EDGE };
-    let right = if app.is_open(Dock::Right) { 0.0 } else { EDGE };
-    row().w_full().h_full().pb(EDGE).pl(left).pr(right).child(look.card(card).h_full())
+    look.card(card).h_full()
 }
 
 /// What didn't work, until something does.
@@ -167,7 +164,7 @@ fn body(app: &App, shown: &Shown, look: &Look, cx: &Cx<App>, layer: &mut Vec<El>
             Some(camera) => tiles::page(app, editor, camera, look, cx),
             None => el(),
         },
-        Content::Sound(sound) => sound::page(sound, look, cx).key(opened.file.path.clone()),
+        Content::Sound(sound) => sound::page(app, sound, look, cx).key(opened.file.path.clone()),
         Content::Song(editor) => song::page(app, editor, look, cx, layer),
         Content::Doc(reading) => docs::page(*reading, app, look)
             .key(shown.key())

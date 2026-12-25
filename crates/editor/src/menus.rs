@@ -74,6 +74,7 @@ pub fn all(app: &App) -> Vec<(&'static str, Vec<Line>)> {
     edit.extend([line(LineAct::Delete), text(TextAct::NextSame), Gap, text(TextAct::Format)]);
     let mut view = acts(&[Left, Right, Bottom]);
     view.push(More("Panels", Panel::ALL.map(panel).to_vec()));
+    view.extend([Gap, act(SplitRight), act(SplitDown), act(JoinPages), Gap]);
     view.extend([act(ResetPanels), Gap, act(Larger), act(Smaller), act(UsualSize), Gap]);
     view.extend([act(Source), text(TextAct::Wrap), act(Theme)]);
     let mut go = acts(&[Find, Commands]);
@@ -83,6 +84,7 @@ pub fn all(app: &App) -> Vec<(&'static str, Vec<Line>)> {
     );
     go.extend([Gap, text(TextAct::Back), text(TextAct::Forth), Gap]);
     go.extend([act(NextFile), act(LastFile)]);
+    go.extend([act(NextPage), act(LastPage)]);
     let game = vec![act(Play), act(Stop), Gap, act(ReadAgain), act(ShowFolder)];
     let mut all = vec![
         ("", vec![act(Settings)]),

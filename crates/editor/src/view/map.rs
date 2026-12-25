@@ -25,6 +25,8 @@ const LEAST: f32 = 180.0;
 /// How wide the strip with the tools is, and how large one is.
 const WIDE: f32 = 42.0;
 const TOOL: f32 = 30.0;
+/// A page that is no wider than this has no room for the layers.
+const NARROW: f32 = 400.0;
 
 pub fn page(
     app: &App,
@@ -34,7 +36,9 @@ pub fn page(
     cx: &Cx<App>,
     layer: &mut Vec<El>,
 ) -> El {
-    let tall = cx.layout_size("map").map_or(0.0, |[_, tall]| tall);
+    let [wide, tall] = cx.layout_size_in(&app.tabs.scope(), "map").unwrap_or_default();
+    // Beside another page it can be so narrow that the map would have no room.
+    let has_layers = wide == 0.0 || wide > NARROW;
     let has_room = tall == 0.0 || tall > LEAST + 200.0;
     let tiles = (app.map_art.is_tiles_open && has_room)
         .then(|| sheet::sheet(app, editor, look, (tall - LEAST - 60.0).max(110.0), layer));
@@ -57,7 +61,7 @@ pub fn page(
                 .w_full()
                 .grow(1.0)
                 .min_h(0.0)
-                .child(layers::layers(app, editor, look, layer))
+                .children(has_layers.then(|| layers::layers(app, editor, look, layer)))
                 .child(stage)
                 .child(strip(app, look)),
         )

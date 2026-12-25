@@ -14,6 +14,7 @@ use crate::act::Act;
 use crate::app::App;
 use crate::art::{Editor, Listed, Popup};
 use crate::icons;
+use crate::pages::on_page;
 use crate::parts::line;
 use crate::theme::*;
 
@@ -39,11 +40,11 @@ pub fn timeline(app: &App, editor: &Editor, look: &Look, most: f32, layer: &mut 
         table = table.child(tags(app, editor, look));
     }
     let mut top = col().sticky_top(0.0);
-    top = top.child(numbers(app, editor, look));
+    top = top.child(numbers(editor, look));
     table = table.child(top);
     // The uppermost layer is the first one.
     let listed = (0..sprite.layers.len()).rev().filter(|at| sprite.is_listed(*at));
-    let rows = in_sight(app.art.sight[1], sprite.layers.len());
+    let rows = in_sight(editor.sight[1], sprite.layers.len());
     for (row, at) in listed.enumerate() {
         table = table.child(track(app, editor, look, at, rows.contains(&row)));
         if document.layer() == at && editor.play.is_none() {
@@ -63,7 +64,7 @@ pub fn timeline(app: &App, editor: &Editor, look: &Look, most: f32, layer: &mut 
         .grow(1.0)
         .min_h(0.0)
         .scroll_xy()
-        .on_scroll_offset_state(|app: &mut App, at: ScrollPos, tx: &mut Tx| {
+        .on_scroll_offset_state(on_page(app, |app: &mut App, at: ScrollPos, tx: &mut Tx| {
             // In steps, so that most of the way nothing has to be made again.
             let part = |at: f32, room: f32, size: f32| {
                 let first = (at / size / BLOCK as f32).max(0.0) as usize * BLOCK;
@@ -73,11 +74,11 @@ pub fn timeline(app: &App, editor: &Editor, look: &Look, most: f32, layer: &mut 
                 part(at.offset[0], at.viewport[0], FRAME),
                 part(at.offset[1], at.viewport[1], ROW),
             ];
-            if app.art.sight == sight {
+            let Some(editor) = app.sprite_mut() else { return };
+            if std::mem::replace(&mut editor.sight, sight) == sight {
                 tx.live_only();
             }
-            app.art.sight = sight;
-        })
+        }))
         .child(table);
     let body = menus(app, look, scroll, layer);
     col()
@@ -274,10 +275,10 @@ fn tags(app: &App, editor: &Editor, look: &Look) -> El {
 }
 
 /// The numbers of the frames. A press goes there, and a drag picks some.
-fn numbers(app: &App, editor: &Editor, look: &Look) -> El {
+fn numbers(editor: &Editor, look: &Look) -> El {
     let (document, sprite) = (&editor.document, editor.sprite());
     let picked = document.frames();
-    let frames = in_sight(app.art.sight[0], sprite.frames.len());
+    let frames = in_sight(editor.sight[0], sprite.frames.len());
     let number = |at: usize| {
         let is_seen = document.frame() == at;
         let is_picked = document.picked().is_some() && picked.contains(&at);
@@ -364,7 +365,7 @@ fn track(app: &App, editor: &Editor, look: &Look, at: usize, is_in_sight: bool) 
     let it = &sprite.layers[at];
     let is_here = document.layer() == at;
     let back = if is_here { look.hover } else { Color::TRANSPARENT };
-    let frames = in_sight(app.art.sight[0], sprite.frames.len());
+    let frames = in_sight(editor.sight[0], sprite.frames.len());
     let room = before(&frames);
     let cells = frames.filter(|_| is_in_sight).map(|frame| cell(editor, look, at, frame));
     row()

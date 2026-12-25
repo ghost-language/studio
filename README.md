@@ -42,6 +42,8 @@ in the settings.
 | ⇧⌘T | Open what was closed |
 | ⌃Tab and ⌃⇧Tab, or ⇧⌘] and ⇧⌘[ | Go to the next file that is open, or the one before |
 | ⌘1 to ⌘8, and ⌘9 | Go to the tab with that number, or to the last |
+| ⌘\, ⌥⌘\ | Split the page to the right, or below |
+| ⌥⌘→, ⌥⌘← | Go to the next split, or the one before |
 | ⌘B | Show or hide the left side, with the files |
 | ⌘I | Show or hide the right side, with the outline, the details, the preview and the game that runs |
 | ⌘J | Show or hide the bottom, with what the game prints and what is wrong |
@@ -126,8 +128,10 @@ searches it, and F1 in a program opens the page about what the caret is on.
 ## Using it
 
 Every file that is open has a tab. One that is only looked at makes way for the next: double-click
-the file or its tab to keep it. Drag a tab to put it elsewhere, click it with the middle button to
-close it, and right-click it for more. The files of the last game are open again next time.
+the file or its tab to keep it. Drag a tab to put it elsewhere, or to a side of the page to see two
+files at once: a program and its documentation, or a map and the program that loads it. Click a tab
+with the middle button to close it, and right-click it for more. The files of the last game are open
+again next time.
 
 The interface, the code and the output each have a font of their own in the settings, and the last two
 a weight, a size and a line height.

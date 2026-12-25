@@ -1,7 +1,7 @@
 //! Everything that can be done from anywhere. The keys, the menus, the buttons' tooltips and
 //! the list of commands are all made from this one list.
 
-use editor_core::{Dock, Panel};
+use editor_core::{Dock, Edge, Panel};
 use rune::{Chord, Icon, KeyEvent, Shortcut, Tx};
 use rune_kit::MenuItem;
 
@@ -47,6 +47,14 @@ pub enum Command {
     OpenClosed,
     NextFile,
     LastFile,
+    /// Makes a page beside the one that is seen, or under it.
+    SplitRight,
+    SplitDown,
+    /// Goes to the page beside it.
+    NextPage,
+    LastPage,
+    /// Puts every tab on one page.
+    JoinPages,
     Source,
     /// The sides of the window.
     Left,
@@ -103,7 +111,7 @@ pub fn written(keys: &Chord) -> String {
 
 impl Command {
     /// Every one of the app itself, in the order they are listed.
-    const OWN: [Command; 39] = [
+    const OWN: [Command; 44] = [
         Play,
         Stop,
         Save,
@@ -127,6 +135,11 @@ impl Command {
         OpenClosed,
         NextFile,
         LastFile,
+        SplitRight,
+        SplitDown,
+        NextPage,
+        LastPage,
+        JoinPages,
         Source,
         Left,
         Right,
@@ -152,8 +165,9 @@ impl Command {
         let of_songs = song_act::ALL.iter().map(|it| Song(it.0));
         let of_sprites = act::ALL.iter().map(|it| Sprite(it.0));
         let panels = Panel::ALL.into_iter().map(Command::Panel);
-        // That one is among the app's own already.
-        let of_files = FileAct::ALL.into_iter().filter(|it| *it != FileAct::Outside);
+        // These are among the app's own already.
+        let is_own = |it: &FileAct| matches!(it, FileAct::Outside | FileAct::Beside);
+        let of_files = FileAct::ALL.into_iter().filter(move |it| !is_own(it));
         Command::OWN
             .into_iter()
             .chain(of_files.map(Command::File))
@@ -179,6 +193,7 @@ impl Command {
             NewSong => "New song…",
             FromTiled | MarkTiles | Docs | SearchDocs => self.title(),
             SaveAll | NewTab | Commands | CloseFolders => self.title(),
+            SplitRight | SplitDown | NextPage | LastPage | JoinPages => self.title(),
             Larger | Smaller | UsualSize => self.title(),
             NewFile => "New file…",
             NewFolder => "New folder…",
@@ -236,6 +251,11 @@ impl Command {
             NewFile => "New file",
             NewFolder => "New folder",
             NewTab => "New tab",
+            SplitRight => "Split to the right",
+            SplitDown => "Split below",
+            NextPage => "Next split",
+            LastPage => "Previous split",
+            JoinPages => "Put all tabs together",
             Commands => "Find a command",
             CloseFolders => "Close all folders",
             Larger => "Larger letters",
@@ -271,6 +291,11 @@ impl Command {
             NewFile => &icons::NEW_FILE,
             NewFolder => &icons::ADD_FOLDER,
             NewTab => &icons::PLUS,
+            SplitRight => &icons::COLUMNS,
+            SplitDown => &icons::ROWS,
+            NextPage => &icons::RIGHT,
+            LastPage => &icons::LEFT,
+            JoinPages => &icons::JOIN,
             Commands => &icons::COMMAND,
             CloseFolders => &icons::FOLD_ALL,
             Larger => &icons::LARGER,
@@ -333,6 +358,10 @@ impl Command {
             OpenClosed => &["mod+shift+t"],
             NextFile => &["ctrl+tab", "mod+shift+]"],
             LastFile => &["ctrl+shift+tab", "mod+shift+["],
+            SplitRight => &["mod+\\"],
+            SplitDown => &["mod+alt+\\"],
+            NextPage => &["mod+alt+right"],
+            LastPage => &["mod+alt+left"],
             // Only one of them has something to do, mostly.
             Save | Keep => &["mod+s"],
             SaveAll => &["mod+alt+s"],
@@ -343,7 +372,9 @@ impl Command {
             UsualSize => &["mod+0"],
             // Its keys are in the list of what can be done to one.
             Sprite(_) | Map(_) | Text(_) | Song(_) => &[],
-            New | NewFolder | NewSound | NewSong | FromTiled | MarkTiles | NewTiles => &[],
+            New | NewFolder | NewSound | NewSong | FromTiled | MarkTiles | NewTiles | JoinPages => {
+                &[]
+            }
             ResetPanels | Command::Panel(_) | ShowFolder | OpenOutside | Theme => &[],
             CloseFolders | Command::File(_) => &[],
         }
@@ -392,7 +423,9 @@ impl Command {
                 app.project.is_some()
             }
             NewFile | NewFolder | NewTab | CloseFolders => app.project.is_some(),
-            SaveAll => app.tabs.all().iter().any(Shown::is_changed),
+            SaveAll => app.tabs.every().any(Shown::is_changed),
+            SplitRight | SplitDown => app.opened().is_some(),
+            NextPage | LastPage | JoinPages => app.tabs.is_split(),
             Larger | Smaller | UsualSize => app.text().is_some(),
             Command::File(act) => app.seen_file().is_some_and(|it| act.can(&it)),
             FromTiled => app.is_tiled(),
@@ -433,6 +466,11 @@ impl Command {
             NewFile => app.begin_new(None, false, tx),
             NewFolder => app.begin_new(None, true, tx),
             NewTab => app.open_new_tab(tx),
+            SplitRight => app.split(Edge::Right, tx),
+            SplitDown => app.split(Edge::Bottom, tx),
+            NextPage => app.next_page(true),
+            LastPage => app.next_page(false),
+            JoinPages => app.join_pages(),
             Commands => app.find_command(tx),
             CloseFolders => app.folders.clear(),
             Larger => app.change_size(1, tx),

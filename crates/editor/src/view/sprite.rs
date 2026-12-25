@@ -35,7 +35,7 @@ pub fn page(
     cx: &Cx<App>,
     layer: &mut Vec<El>,
 ) -> El {
-    let tall = cx.layout_size("sprite").map_or(0.0, |[_, tall]| tall);
+    let tall = cx.layout_size_in(&app.tabs.scope(), "sprite").map_or(0.0, |[_, tall]| tall);
     let has_room = tall == 0.0 || tall > LEAST + 200.0;
     let timeline = (app.art.is_timeline_open && has_room)
         .then(|| timeline::timeline(app, editor, look, (tall - LEAST - 60.0).max(110.0), layer));

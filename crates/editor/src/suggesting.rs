@@ -16,7 +16,6 @@ use crate::app::App;
 use crate::docs::{self, docs};
 use crate::files::Content;
 use crate::text::TextEditor;
-use crate::view::code::CODE_FIELD;
 
 /// How long the pointer rests on something before it is said what that is, unasked.
 const REST: Duration = Duration::from_millis(550);
@@ -139,6 +138,8 @@ pub struct Suggesting {
     call: Option<Call>,
     /// How long the text was before the last key.
     was: usize,
+    /// The page that the pointer is over, or was.
+    page: Option<u32>,
     /// What the pointer is over, and whether the key is held that asks what it is.
     over: Option<usize>,
     is_held: bool,
@@ -249,7 +250,7 @@ impl App {
         let mut is_new = false;
         while let Some((_, answers)) = &self.suggesting.thread {
             match answers.try_recv() {
-                Ok((asked, answer)) => match self.take_answer(&asked, answer) {
+                Ok((asked, answer)) => match self.take_answer_there(&asked, answer) {
                     Took::Nothing => {}
                     Took::Seen => {
                         is_new = true;
@@ -274,11 +275,13 @@ impl App {
         if let Some((at, due)) = self.suggesting.rests {
             if due <= now {
                 self.suggesting.rests = None;
-                if self.is_asked() {
-                    self.ask(Ask::Name, Why::Say, at);
-                } else {
-                    is_new |= self.say_problem(at);
-                }
+                is_new |= self.on_pointed(|app| {
+                    let is_asked = app.is_asked();
+                    if is_asked {
+                        app.ask(Ask::Name, Why::Say, at);
+                    }
+                    !is_asked && app.say_problem(at)
+                });
             } else {
                 tx.wake_after(due - now);
             }
@@ -301,6 +304,12 @@ impl App {
         if let Ok((asked, answer)) = answers.recv_timeout(Duration::from_secs(20)) {
             self.take_answer(&asked, answer);
         }
+    }
+
+    /// Takes an answer on the page that was asked about.
+    fn take_answer_there(&mut self, asked: &Asked, answer: Answer) -> Took {
+        let page = self.tabs.page_of(&asked.question.path).unwrap_or(self.tabs.here());
+        self.within(page, |app| app.take_answer(asked, answer))
     }
 
     fn take_answer(&mut self, asked: &Asked, answer: Answer) -> Took {
@@ -484,7 +493,7 @@ impl App {
         if begins_call && self.settings.code.shows_calls {
             self.ask(Ask::Call, Why::Say, at);
         }
-        tx.focus(CODE_FIELD, false);
+        self.write_here(tx);
     }
 
     // What the pointer is over.
@@ -518,12 +527,23 @@ impl App {
         if !is_held {
             // What is open stays as long as the pointer is there, so that it can be read.
             self.suggesting.rests = None;
-        } else if let Some(at) = self.suggesting.over.filter(|_| self.card().is_none()) {
-            self.point(at, PRESSED, tx);
+        } else if let Some(at) = self.suggesting.over {
+            self.on_pointed(|app| {
+                if app.card().is_none() {
+                    app.point(at, PRESSED, tx);
+                }
+            });
         }
     }
 
+    /// Does something on the page that the pointer is over, which needn't have the keys.
+    fn on_pointed<T>(&mut self, act: impl FnOnce(&mut App) -> T) -> T {
+        let page = self.suggesting.page.unwrap_or(self.tabs.here());
+        self.within(page, act)
+    }
+
     pub fn point_at(&mut self, at: Option<usize>, tx: &mut Tx) {
+        self.suggesting.page = Some(self.tabs.here());
         let is_wrong = |at: usize| {
             self.text()
                 .is_some_and(|it| it.known().problems.iter().any(|it| it.range.contains(&at)))
@@ -665,13 +685,13 @@ impl App {
         let place = |at: usize| editor.text().floor_char_boundary(at.min(whole));
         editor.go_to(place(range.start)..place(range.end));
         self.follow_spot(tx);
-        tx.focus_when_shown(CODE_FIELD, false);
+        self.write_when_shown(tx);
         true
     }
 
     /// The programs that are open, as they are now.
     pub fn programs(&self) -> std::collections::BTreeMap<String, String> {
-        let texts = self.tabs.all().iter().filter_map(|shown| match &shown.opened.content {
+        let texts = self.tabs.every().filter_map(|shown| match &shown.opened.content {
             Content::Text(editor) if editor.is_ghost() => {
                 Some((shown.path().to_owned(), editor.text().to_owned()))
             }

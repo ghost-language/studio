@@ -68,18 +68,21 @@ fn small(style: MarkdownStyle) -> MarkdownStyle {
 
 fn words(page: &Page, wide: f32, style: &MarkdownStyle, app: &App, look: &Look) -> El {
     let (pictures, others) = (app.pictures.clone(), app.pictures.clone());
+    let file = app.opened().map(|it| it.file.clone());
+    let from = file.clone();
     let in_tables = Rc::clone(&page.in_tables);
     example(Markdown::from_shared(Arc::clone(&page.text)), app, look)
         .key("words")
         .selectable(true)
         .block_keys(headings(&page.text).iter().map(|it| (it.at, heading_key(it.at))))
         .html_as_text(false)
-        .images(move |link| pictures.get(link).map(|shown| shown.image))
+        .images(move |link| pictures.get(from.as_ref()?, link).map(|shown| shown.image))
         // Rune draws pictures only outside of tables, and in one just writes what they are.
         .on_inline_text(move |_, words| {
             let nothing = InlineDecorations::new();
             let Some(it) = in_tables.iter().find(|it| it.words == words) else { return nothing };
-            let Some(shown) = others.get(&it.link) else { return nothing };
+            let shown = file.as_ref().and_then(|file| others.get(file, &it.link));
+            let Some(shown) = shown else { return nothing };
             let [across, down] = shown.size;
             let scale = ((wide / it.columns as f32 - 2.0 * CELL) / across).clamp(0.01, 1.0);
             let (across, down) = (across * scale, down * scale);

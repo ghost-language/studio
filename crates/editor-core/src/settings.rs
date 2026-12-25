@@ -5,6 +5,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use crate::pages::Pages;
 use crate::panels::{Dock, Panels};
 
 /// How many games are remembered.
@@ -28,7 +29,9 @@ pub struct Side {
 pub struct OpenTab {
     /// Its path in the game.
     pub path: String,
-    /// Whether it was the one that was seen.
+    /// The page it was on, by its number.
+    pub page: u32,
+    /// Whether it was the one that was seen there.
     pub is_shown: bool,
 }
 
@@ -138,6 +141,8 @@ pub struct Settings {
     pub games: Vec<PathBuf>,
     /// The files of the last game that were open, in order.
     pub tabs: Vec<OpenTab>,
+    /// How the pages were beside each other.
+    pub pages: Pages,
 }
 
 impl Settings {
@@ -180,6 +185,7 @@ impl Settings {
         let mut settings = Settings::default();
         // Where the panels are is only known once every side has been read.
         let (mut docks, mut hidden, mut has_docks) = ([""; 3], "", false);
+        let mut page = 0;
         for line in text.lines() {
             // A name that isn't known was written by a newer version.
             let Some((name, value)) = line.split_once(' ') else { continue };
@@ -195,8 +201,10 @@ impl Settings {
                 "game" if settings.games.len() < MOST_GAMES => settings.games.push(value.into()),
                 "tab" | "shown-tab" => {
                     let is_shown = name == "shown-tab";
-                    settings.tabs.push(OpenTab { path: value.to_owned(), is_shown });
+                    settings.tabs.push(OpenTab { path: value.to_owned(), page, is_shown });
                 }
+                "page" => page = value.parse().unwrap_or(0),
+                "pages" => settings.pages = Pages::parse(value).unwrap_or_default(),
                 "hidden-panels" => (hidden, has_docks) = (value, true),
                 _ if let Some(at) = DOCKS.iter().position(|it| it.1 == name) => {
                     (docks[at], has_docks) = (value, true);
@@ -292,7 +300,14 @@ impl Settings {
                 add(name, path);
             }
         }
+        if self.pages != Pages::default() {
+            add("pages", &self.pages.text());
+        }
+        let mut page = 0;
         for tab in &self.tabs {
+            if std::mem::replace(&mut page, tab.page) != tab.page {
+                add("page", &tab.page.to_string());
+            }
             add(if tab.is_shown { "shown-tab" } else { "tab" }, &tab.path);
         }
         text
@@ -330,9 +345,10 @@ mod tests {
             is_starting_empty: true,
             sidebar: Some(Side { is_open: false, size: 256.5 }),
             lumen: Some("/a folder/lumen".into()),
-            tabs: [("main.gs", false), ("a b/hero.png", true)]
-                .map(|(path, is_shown)| OpenTab { path: path.to_owned(), is_shown })
+            tabs: [("main.gs", 0, false), ("a b/hero.png", 0, true), ("town.map", 3, true)]
+                .map(|(path, page, is_shown)| OpenTab { path: path.to_owned(), page, is_shown })
                 .into(),
+            pages: Pages::parse("across 0.4 0 3").unwrap(),
             ..Settings::default()
         };
         for game in ["/one", "/a game", "/one"] {

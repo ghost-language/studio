@@ -157,6 +157,9 @@ fn with_menu(app: &App, list: El, look: &Look, layer: &mut Vec<El>) -> El {
                 app.open_and_keep(&path);
             }));
     }
+    if !spot.is_folder {
+        menu = menu.item(FileAct::Beside.item(&spot));
+    }
     let new = made(app, Some(spot.inside())).into_iter();
     let new = new.map(|it| it.map_or(MenuEntry::Separator, MenuEntry::item)).collect();
     let new = MenuItem::new("New")

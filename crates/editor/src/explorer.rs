@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use editor_core::sprite::SpriteFile;
-use editor_core::{File, Kind, Move, edits_of, folders_of, write_edits, write_file};
+use editor_core::{Edge, File, Kind, Move, edits_of, folders_of, write_edits, write_file};
 use rune::{Icon, PointerPress, TextEdit, Tx};
 use rune_kit::MenuItem;
 
@@ -14,6 +14,7 @@ use crate::files::Content;
 use crate::icons;
 use crate::new_tab;
 use crate::saving::{file_at, made_by, why_no_name};
+use crate::tabs::To;
 
 /// The field that a name is typed into.
 pub const NAMING: &str = "naming";
@@ -86,6 +87,8 @@ impl Explorer {
 /// What can be done with a file or a folder, from every menu that is about one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FileAct {
+    /// Opens it beside the page that is seen.
+    Beside,
     Rename,
     Duplicate,
     CopyPath,
@@ -98,11 +101,12 @@ pub enum FileAct {
 use FileAct::*;
 
 impl FileAct {
-    pub const ALL: [FileAct; 7] =
-        [Rename, Duplicate, CopyPath, CopyWholePath, Reveal, Outside, Trash];
+    pub const ALL: [FileAct; 8] =
+        [Beside, Rename, Duplicate, CopyPath, CopyWholePath, Reveal, Outside, Trash];
 
     pub fn title(self) -> &'static str {
         match self {
+            Beside => "Open to the right",
             Rename => "Rename…",
             Duplicate => "Duplicate",
             CopyPath => "Copy path",
@@ -118,6 +122,7 @@ impl FileAct {
 
     pub fn icon(self) -> &'static Icon {
         match self {
+            Beside => &icons::COLUMNS,
             Rename => &icons::PENCIL,
             Duplicate => &icons::ALL_LAYERS,
             CopyPath | CopyWholePath => &icons::COPY,
@@ -141,6 +146,7 @@ impl FileAct {
         match self {
             Rename | Trash => spot.can_move(),
             Duplicate => !spot.path.is_empty(),
+            Beside => !spot.is_folder,
             _ => true,
         }
     }
@@ -154,6 +160,9 @@ impl FileAct {
         match self {
             Rename => app.begin_naming(Naming::Of(spot.clone()), tx),
             Duplicate => app.duplicate(spot, tx),
+            Beside => {
+                app.put_at(&spot.path, To::Own { pane: app.tabs.here(), edge: Edge::Right });
+            }
             CopyPath => tx.copy(spot.path.clone()),
             CopyWholePath => tx.copy(whole.display().to_string()),
             Reveal => {
@@ -460,7 +469,7 @@ impl App {
         let edited: HashSet<String> =
             edits.iter().map(|edit| back.of(&edit.file).unwrap_or(edit.file.clone())).collect();
         // What isn't saved can only be written into where it is a text.
-        for shown in self.tabs.all() {
+        for shown in self.tabs.every() {
             let is_text = matches!(shown.opened.content, Content::Text(_));
             if edited.contains(shown.path()) && shown.is_changed() && !is_text {
                 let from = &it.from;
@@ -477,7 +486,7 @@ impl App {
             // It would be written under its old name again.
             self.export_open_as(&folder, &maker, name)?;
         }
-        let moved: Vec<String> = self.tabs.all().iter().map(|it| it.path().to_owned()).collect();
+        let moved: Vec<String> = self.tabs.every().map(|it| it.path().to_owned()).collect();
         for path in moved {
             let now = it.of(&path);
             if now.is_none() && !edited.contains(&path) {
@@ -555,7 +564,7 @@ impl App {
     /// The files that are open and are this one, or in this folder.
     fn open_in(&self, path: &str) -> Vec<String> {
         let it = Move { from: path.to_owned(), to: String::new() };
-        let all = self.tabs.all().iter().map(|it| it.path());
+        let all = self.tabs.every().map(|it| it.path());
         all.filter(|path| it.of(path).is_some()).map(str::to_owned).collect()
     }
 

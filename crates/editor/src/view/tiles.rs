@@ -23,6 +23,7 @@ use crate::commands::Command;
 use crate::icons;
 use crate::map_act::MapAct;
 use crate::maps::MapArt;
+use crate::pages::on_page;
 use crate::parts::line;
 use crate::saving::Work;
 use crate::theme::*;
@@ -699,7 +700,7 @@ fn ring(shape: Shape, [x, y, w, h]: [f32; 4]) -> Shape {
 
 fn canvas(app: &App, editor: &TilesEditor, camera: &Camera, look: &Look, cx: &Cx<App>) -> El {
     let ([left, top, across, down], zoom) = (camera.place(), camera.zoom());
-    let room = cx.layout_size("stage").unwrap_or_default();
+    let room = cx.layout_size_in(&app.tabs.scope(), "stage").unwrap_or_default();
     let (art, set) = (&app.map_art, editor.document.set());
     let filter = if zoom >= 1.0 { ImageFilter::Nearest } else { ImageFilter::Linear };
     let picture = editor.picture.as_ref().ok().map(|(_, pixels)| {
@@ -796,17 +797,17 @@ fn canvas(app: &App, editor: &TilesEditor, camera: &Camera, look: &Look, cx: &Cx
         .cursor(cursor)
         .pointer_buttons([PointerButton::Middle, PointerButton::Secondary])
         .on_drag(drag)
-        .on_pointer_move_local(|app: &mut App, event: PointerEvent, _: &mut Tx| {
+        .on_pointer_move_local(on_page(app, |app: &mut App, event: PointerEvent, _: &mut Tx| {
             let at = app.camera().map(|it| at(it, [event.x, event.y]));
             app.change_tiles(|it, _, _| it.hover = at);
-        })
-        .on_hover_change(|app: &mut App, is_over, _| {
+        }))
+        .on_hover_change(on_page(app, |app: &mut App, is_over: bool, _: &mut Tx| {
             if !is_over {
                 app.change_tiles(|it, _, _| it.hover = None);
             }
-        })
-        .on_wheel(preview::wheel)
-        .on_magnify(preview::magnify)
+        }))
+        .on_wheel(on_page(app, preview::wheel))
+        .on_magnify(on_page(app, preview::magnify))
         .child(ground.image_filter(ImageFilter::Nearest).key("picture"))
         .children(picture)
         .child(over(marks));

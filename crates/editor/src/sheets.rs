@@ -14,7 +14,8 @@ use rune::Tx;
 use crate::app::App;
 use crate::art::Editor;
 use crate::files::Content;
-use crate::saving::{file_at, made_by, why_no_name};
+use crate::saving::{Work, file_at, made_by, why_no_name};
+use crate::tabs::Shown;
 
 /// The pictures that are drawn on and not saved yet, by where they are.
 pub type Lent = BTreeMap<PathBuf, Image>;
@@ -105,19 +106,48 @@ impl Editor {
 impl App {
     /// Has the map or the sheet that is seen show what is drawn on its pictures and not saved.
     pub fn lend_pictures(&mut self) {
-        if self.map().is_none() && self.tiles().is_none() {
+        let borrows = |it: &Shown| matches!(it.opened.content, Content::Map(_) | Content::Tiles(_));
+        if !self.tabs.seen().any(borrows) {
             return;
         }
-        let drawn = self.tabs.all().iter().filter(|it| it.is_changed());
+        self.lent = self.drawn();
+        let drawn = self.tabs.every().filter(|it| it.is_changed());
         let lent = drawn.filter_map(|it| match &it.opened.content {
             Content::Sprite(editor) => editor.lent(),
             _ => None,
         });
         let lent: Lent = lent.collect();
+        self.on_any(|app| {
+            app.borrow_pictures(&lent);
+            false
+        });
+    }
+
+    /// The drawings that aren't saved, and how far each of them is.
+    fn drawn(&self) -> Vec<(String, u64)> {
+        let drawn = self.tabs.every().filter(|it| it.is_changed());
+        let drawn = drawn.filter_map(|it| match &it.opened.content {
+            Content::Sprite(editor) => Some((it.path().to_owned(), editor.revision())),
+            _ => None,
+        });
+        drawn.collect()
+    }
+
+    /// Has a map beside what is drawn follow it, a stroke at a time.
+    pub fn lend_again(&mut self) -> bool {
+        let is_busy = self.sprite().is_some_and(Work::is_busy);
+        let is_new = self.tabs.is_split() && !is_busy && self.drawn() != self.lent;
+        if is_new {
+            self.lend_pictures();
+        }
+        is_new
+    }
+
+    fn borrow_pictures(&mut self, lent: &Lent) {
         match self.tabs.shown_mut().map(|it| &mut it.opened.content) {
-            Some(Content::Map(editor)) => editor.borrow_pictures(&lent),
+            Some(Content::Map(editor)) => editor.borrow_pictures(lent),
             Some(Content::Tiles(editor)) => {
-                editor.borrow_picture(&lent);
+                editor.borrow_picture(lent);
                 let size = editor.picture.as_ref().ok().map(|it| it.0);
                 let camera = self.tabs.shown_mut().and_then(|it| it.camera.as_mut());
                 if let (Some([wide, tall]), Some(camera)) = (size, camera) {

@@ -21,6 +21,7 @@ mod map_act;
 mod maps;
 mod menus;
 mod new_tab;
+mod pages;
 mod parts;
 mod pictures;
 mod previewing;

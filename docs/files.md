@@ -62,3 +62,21 @@ something new. What you choose is opened in that tab. The **+** beside the tabs 
 | ⌘S, and ⌥⌘S | Save it, and save everything |
 
 Drag a tab to put it elsewhere, and right-click it for more.
+
+## Files beside each other
+
+Two files, or as many as there is room for, can be seen at once: a program and its
+documentation, two programs, or a program and the map that it loads.
+
+Drag a tab, or a file from the list, over the page. The blue area says where it goes: near a
+side it gets a page of its own there, and in the middle or between tabs it joins the others.
+
+| Keys | |
+| --- | --- |
+| ⌘\ | A page to the right, with a new tab |
+| ⌥⌘\ | A page below |
+| ⌥⌘→ and ⌥⌘← | The next page, and the one before |
+
+What you open is opened on the page that you used last. Drag the space between two pages to make
+one larger. A page goes away with its last tab, and *Put all tabs together* in the *View* menu
+makes them one again. A map follows a sprite that is drawn beside it, before that is saved.

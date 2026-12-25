@@ -171,7 +171,7 @@ impl App {
 
     /// Saves everything that is open and has changes.
     pub fn save_all(&mut self) {
-        let changed = self.tabs.all().iter().filter(|it| it.is_changed());
+        let changed = self.tabs.every().filter(|it| it.is_changed());
         let changed: Vec<String> = changed.map(|it| it.path().to_owned()).collect();
         for path in changed {
             self.save(&path);
@@ -240,9 +240,8 @@ impl App {
                 }
                 self.catch_up();
                 // Tiles that are marked and not in the picture would be holes in a map.
-                let picture = makes_in.filter(|it| {
-                    self.tabs.all().iter().any(|tab| tab.path() == it && tab.is_changed())
-                });
+                let picture = makes_in
+                    .filter(|it| self.tabs.every().any(|tab| tab.path() == it && tab.is_changed()));
                 picture.is_none_or(|it| self.save(&it))
             }
             Err(why) => {
@@ -299,7 +298,7 @@ impl App {
 
     /// Those of the files that have changes.
     pub fn unsaved(&self, paths: &[String]) -> Vec<&File> {
-        let all = self.tabs.all().iter();
+        let all = self.tabs.every();
         all.filter(|it| it.is_changed() && paths.iter().any(|path| path == it.path()))
             .map(|it| &it.opened.file)
             .collect()
@@ -378,7 +377,7 @@ impl App {
 
     /// Puts aside whatever isn't saved, in all the files that are open.
     pub fn put_all_aside(&mut self) {
-        let changed = self.tabs.all().iter().filter(|it| it.is_changed());
+        let changed = self.tabs.every().filter(|it| it.is_changed());
         let changed: Vec<String> = changed.map(|it| it.path().to_owned()).collect();
         changed.iter().for_each(|it| self.put_aside(it));
     }

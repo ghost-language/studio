@@ -82,7 +82,7 @@ fn toggle(
 }
 
 pub fn page(app: &App, editor: &SongEditor, look: &Look, cx: &Cx<App>, layer: &mut Vec<El>) -> El {
-    let [_, room] = cx.layout_size("song").unwrap_or([900.0, 700.0]);
+    let [_, room] = cx.layout_size_in(&app.tabs.scope(), "song").unwrap_or([900.0, 700.0]);
     let page = col()
         .key("song")
         .w_full()

@@ -11,6 +11,7 @@ use super::{color_of, grip, is_for_objects};
 use crate::app::App;
 use crate::camera::Camera;
 use crate::maps::{AtMap, MapEditor, Part, press_at};
+use crate::pages::on_page;
 use crate::theme::*;
 use crate::view::marks::{Seen, ants, blocker, grid, over, seen_line};
 use crate::view::preview;
@@ -31,7 +32,7 @@ const ZOOMS: f32 = 3.0;
 
 pub fn canvas(app: &App, editor: &MapEditor, camera: &Camera, look: &Look, cx: &Cx<App>) -> El {
     let ([left, top, across, down], zoom) = (camera.place(), camera.zoom());
-    let room = cx.layout_size("stage").unwrap_or_default();
+    let room = cx.layout_size_in(&app.tabs.scope(), "stage").unwrap_or_default();
     let (tools, map) = (&app.map_art, editor.map());
     let tile = map.tile.map(|it| it as f32 * zoom);
     let seen = Seen { left, top, zoom: tile, room };
@@ -53,19 +54,19 @@ pub fn canvas(app: &App, editor: &MapEditor, camera: &Camera, look: &Look, cx: &
         .cursor(cursor(app, editor, camera))
         .pointer_buttons([PointerButton::Middle, PointerButton::Secondary])
         .on_drag(drag)
-        .on_pointer_move_local(|app: &mut App, event: PointerEvent, tx: &mut Tx| {
+        .on_pointer_move_local(on_page(app, |app: &mut App, event: PointerEvent, tx: &mut Tx| {
             let mods = tx.mods();
             app.change_map(|it| {
                 it.editor.hover = Some(press_at(it.camera, [event.x, event.y], mods).at);
             });
-        })
-        .on_hover_change(|app: &mut App, is_over, _| {
+        }))
+        .on_hover_change(on_page(app, |app: &mut App, is_over: bool, _: &mut Tx| {
             if let Some(editor) = app.map_mut().filter(|_| !is_over) {
                 editor.hover = None;
             }
-        })
-        .on_wheel(preview::wheel)
-        .on_magnify(preview::magnify);
+        }))
+        .on_wheel(on_page(app, preview::wheel))
+        .on_magnify(on_page(app, preview::magnify));
     let ground = el().absolute(left, top).size(across, down).fill(look.page);
     stage = stage.child(ground.key("picture").border(1.0, look.edge));
     // Before the canvas was laid out once, there is no telling what is in sight.

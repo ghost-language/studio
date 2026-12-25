@@ -12,6 +12,7 @@ use super::screen::{Pen, mixed};
 use super::{color_of, popup, small_button, toggle};
 use crate::app::App;
 use crate::icons;
+use crate::pages::on_page;
 use crate::song::{SongEditor, is_black};
 use crate::theme::*;
 
@@ -236,7 +237,7 @@ pub fn roll(app: &App, editor: &SongEditor, look: &Look) -> El {
         .cursor(rune::Cursor::Default)
         .shape_with(move |size, _| draw(&picture, size))
         .on_drag(drag)
-        .on_wheel(wheel)
+        .on_wheel(on_page(app, wheel))
         .child(names)
         .children(marks)
 }

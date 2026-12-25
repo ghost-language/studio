@@ -63,9 +63,12 @@ impl App {
 
     /// Goes on with what moves by itself on the canvas.
     pub fn go_on(&mut self, tx: &mut Tx) -> bool {
-        self.look_after(tx);
         let is_other = self.go_on_with_preview(tx);
-        is_other | self.go_on_with_page(tx)
+        is_other
+            | self.on_any(|app| {
+                app.look_after(tx);
+                app.go_on_with_page(tx)
+            })
     }
 
     fn go_on_with_page(&mut self, tx: &mut Tx) -> bool {

@@ -22,6 +22,7 @@ use crate::commands::Command;
 use crate::finding::{Found, MOST_SHOWN};
 use crate::icons;
 use crate::menus;
+use crate::pages::on_page;
 use crate::parts::line;
 use crate::tabs::Shown;
 use crate::text::{Known, TextEditor};
@@ -47,7 +48,7 @@ const REPORT: f32 = 680.0;
 pub type Layout = rune_kit::CodeLayoutSnapshot;
 
 pub fn page(app: &App, shown: &Shown, editor: &TextEditor, look: &Look, cx: &Cx<App>) -> El {
-    let room = cx.layout_size("code-room").unwrap_or_default();
+    let room = cx.layout_size_in(&app.tabs.scope(), "code-room").unwrap_or_default();
     let wraps = app.settings.code.wraps;
     let known = editor.known();
     // One more place for the arrows that fold, and the same width however far it is scrolled.
@@ -57,7 +58,9 @@ pub fn page(app: &App, shown: &Shown, editor: &TextEditor, look: &Look, cx: &Cx<
     let room = [room[0] - if has_map { minimap::WIDE } else { 0.0 }, room[1]];
     let wide = (room[0] - side - 2.0 * PAD[0] - BAR).max(100.0);
     let wrap = (wraps && room[0] > 0.0).then_some(wide);
-    let found = if app.finding.is_open { app.finding.look(editor) } else { Found::default() };
+    // What is looked for is looked for in the text that has the keys.
+    let is_finding = app.finding.is_open && app.tabs.is_here();
+    let found = if is_finding { app.finding.look(editor) } else { Found::default() };
 
     let field = field(app, editor, &known, &found, wrap, look);
     // It is that of the text as it is now, as the field was just built.
@@ -105,10 +108,12 @@ pub fn page(app: &App, shown: &Shown, editor: &TextEditor, look: &Look, cx: &Cx<
                 let end = editor.text().len();
                 editor.set_carets(&[[end, end]]);
             }
-            tx.focus(CODE_FIELD, false);
+            app.write_here(tx);
         },
     );
     let goes_back = shown.goes_back();
+    // Whoever types goes on where they are, whatever is opened beside that.
+    let writes = app.tabs.is_here().then(|| app.tabs.scope());
     let hears = shown.hears_scroll();
     let tall = look.code.line_height;
     let scroller = col()
@@ -116,17 +121,22 @@ pub fn page(app: &App, shown: &Shown, editor: &TextEditor, look: &Look, cx: &Cx<
         .w_full()
         .h_full()
         .scroll(ScrollSpec::default())
-        .on_scroll_offset_state(move |app: &mut App, place: ScrollPos, tx: &mut Tx| {
-            hears(place);
-            let top = ((place.offset[1] - PAD[1]).max(0.0) / tall) as usize;
-            let is_same = app.text().is_none_or(|it| it.top.replace(top) == top);
-            if is_same {
-                tx.live_only();
-            }
-        })
+        .on_scroll_offset_state(on_page(
+            app,
+            move |app: &mut App, place: ScrollPos, tx: &mut Tx| {
+                hears(place);
+                let top = ((place.offset[1] - PAD[1]).max(0.0) / tall) as usize;
+                let is_same = app.text().is_none_or(|it| it.top.replace(top) == top);
+                if is_same {
+                    tx.live_only();
+                }
+            },
+        ))
         .on_mount_any(move |tx| {
             goes_back(tx);
-            tx.focus(CODE_FIELD, false);
+            if let Some(page) = &writes {
+                tx.focus_in(page.clone(), CODE_FIELD, false);
+            }
         })
         .child(col().w_full().child(lines).child(under))
         .scroll_bar(&look.kit);
@@ -148,7 +158,7 @@ pub fn page(app: &App, shown: &Shown, editor: &TextEditor, look: &Look, cx: &Cx<
         .w_full()
         .h_full()
         .children(editor.upkeep.bar.as_ref().map(|it| sprite::bar(it, look)))
-        .children(app.finding.is_open.then(|| finding::bar(app, &found, look)))
+        .children(is_finding.then(|| finding::bar(app, &found, look)))
         .child(inside)
         .child(status(app, editor, &known, look))
 }
@@ -180,11 +190,13 @@ fn field(
         .style(look.code)
         .on_edit_opt(|app: &mut App| app.text_mut().map(|it| &mut it.edit))
         .on_key(|app: &mut App, key, tx| {
-            app.suggest_on_key(key, tx) || text_act::on_key(app, key, tx)
+            app.suggest_on_key(key, tx)
+                || text_act::on_key(app, key, tx)
+                || app.next_page_on_key(key, tx)
         })
         .field_menu(menus::of_text, menus::picked)
         .on_input_selection(|app: &mut App, _: &mut Tx| app.suggest_after_moving())
-        .on_hover_offset(|app: &mut App, at, tx: &mut Tx| app.point_at(at, tx))
+        .on_hover_offset(on_page(app, |app: &mut App, at, tx: &mut Tx| app.point_at(at, tx)))
         .on_input_press(|app: &mut App, press, _: &mut Tx| {
             let at = press.glyph_offset().filter(|_| press.mods().primary() && press.clicks() == 1);
             if let Some(at) = at {
@@ -305,7 +317,7 @@ fn gutter(
                 drop(known);
                 editor.set_carets(&[caret]);
             }
-            tx.focus(CODE_FIELD, false);
+            app.write_here(tx);
             true
         })
         .build(&look.kit)
@@ -451,7 +463,7 @@ fn said(app: &App, editor: &TextEditor, known: &Known, layout: &Layout, look: &L
                             editor.open_problem(at);
                         }
                     }
-                    tx.focus(CODE_FIELD, false);
+                    app.write_here(tx);
                 }),
         );
     }
@@ -478,7 +490,7 @@ fn open_report(
         if let Some(editor) = app.text_mut() {
             editor.open = None;
         }
-        tx.focus(CODE_FIELD, false);
+        app.write_here(tx);
     });
     let card = report::card(
         &problem.report.under_its_line(),
@@ -558,7 +570,7 @@ fn headings(
                     editor.go_to(at..at);
                 }
                 app.follow_spot(tx);
-                tx.focus(CODE_FIELD, false);
+                app.write_here(tx);
             })
     };
     Some(

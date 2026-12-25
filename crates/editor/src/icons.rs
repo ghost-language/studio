@@ -36,6 +36,7 @@ icons! {
     CLOSE = "x";
     CODE = "file-text";
     COLORS = "palette";
+    COLUMNS = "columns-2";
     COME_BACK = "corner-up-left";
     COMMAND = "command";
     COMMENT = "message-square-code";
@@ -112,6 +113,7 @@ icons! {
     FOLD_ALL = "chevrons-down-up";
     LARGER = "zoom-in";
     NEW_FILE = "file-plus";
+    ROWS = "rows-2";
     SAVE_ALL = "save-all";
     SMALLER = "zoom-out";
     PENCIL = "pencil";

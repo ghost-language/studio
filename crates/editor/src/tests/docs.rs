@@ -105,7 +105,7 @@ fn every_page_is_in_the_list_and_can_be_seen() {
 #[test]
 fn a_page_stays_as_a_file_does() {
     let game = Game::new("docs-stays");
-    let tab = |path: &str, is_shown| OpenTab { path: path.to_owned(), is_shown };
+    let tab = |path: &str, is_shown| OpenTab { path: path.to_owned(), page: 0, is_shown };
     let settings = Settings {
         games: vec![game.0.canonicalize().unwrap()],
         tabs: vec![tab("main.gs", false), tab(CANVAS, true), tab("docs:gone.md", false)],

@@ -13,6 +13,7 @@ use super::srgb;
 use crate::app::App;
 use crate::art::{Editor, touch, touch_of};
 use crate::camera::Camera;
+use crate::pages::on_page;
 use crate::theme::*;
 use crate::view::marks::{Seen, ants, grid, over, seen_line};
 use crate::view::preview;
@@ -30,7 +31,7 @@ const ZOOMS: f32 = 3.0;
 
 pub fn canvas(app: &App, editor: &Editor, camera: &Camera, look: &Look, cx: &Cx<App>) -> El {
     let ([left, top, across, down], zoom) = (camera.place(), camera.zoom());
-    let room = cx.layout_size("stage").unwrap_or_default();
+    let room = cx.layout_size_in(&app.tabs.scope(), "stage").unwrap_or_default();
     let seen = Seen { left, top, zoom: [zoom, zoom], room };
     let (art, sprite) = (&app.art, editor.sprite());
     let filter = if zoom >= 1.0 { ImageFilter::Nearest } else { ImageFilter::Linear };
@@ -53,14 +54,14 @@ pub fn canvas(app: &App, editor: &Editor, camera: &Camera, look: &Look, cx: &Cx<
         .cursor(cursor(app, editor, camera))
         .pointer_buttons([PointerButton::Middle, PointerButton::Secondary])
         .on_drag(drag)
-        .on_pointer_move_local(hover)
-        .on_hover_change(|app: &mut App, is_over, _| {
+        .on_pointer_move_local(on_page(app, hover))
+        .on_hover_change(on_page(app, |app: &mut App, is_over: bool, _: &mut Tx| {
             if let Some(editor) = app.sprite_mut().filter(|_| !is_over) {
                 editor.hover = None;
             }
-        })
-        .on_wheel(preview::wheel)
-        .on_magnify(preview::magnify);
+        }))
+        .on_wheel(on_page(app, preview::wheel))
+        .on_magnify(on_page(app, preview::magnify));
     // The tiles around it are the same picture.
     let again = &art.tools.again;
     // In a sheet each tile goes on by itself, which is seen in the corner.

@@ -14,6 +14,7 @@ use super::screen::{Pen, mixed};
 use super::{color_of, popup};
 use crate::app::App;
 use crate::icons;
+use crate::pages::on_page;
 use crate::parts::line;
 use crate::song::{Lower, SongEditor, Turned, presets};
 use crate::song_act::SongAct;
@@ -45,7 +46,7 @@ pub fn arrangement(app: &App, editor: &SongEditor, look: &Look, layer: &mut Vec<
     let heads =
         if song.tracks.len() < TRACKS { heads.child(adds(app, look, layer)) } else { heads };
     let tall = song.tracks.len() as f32 * LANE;
-    let lanes = lanes(editor, look).h(tall);
+    let lanes = lanes(app, editor, look).h(tall);
     let body = row()
         .w_full()
         .child(heads)
@@ -61,7 +62,7 @@ pub fn arrangement(app: &App, editor: &SongEditor, look: &Look, layer: &mut Vec<
                 .h(RULER)
                 .border_sides([1.0, 0.0, 1.0, 0.0], look.line)
                 .child(el().w(HEAD))
-                .child(ruler(editor, look)),
+                .child(ruler(app, editor, look)),
         )
         .child(
             col()
@@ -218,7 +219,7 @@ fn adds(app: &App, look: &Look, layer: &mut Vec<El>) -> El {
     menu.build(&look.kit, layer)
 }
 
-fn ruler(editor: &SongEditor, look: &Look) -> El {
+fn ruler(app: &App, editor: &SongEditor, look: &Look) -> El {
     let song = editor.song();
     let (at, size) = (editor.lanes.at[0], editor.lanes.size[0]);
     let bar = BAR as f32;
@@ -279,7 +280,7 @@ fn ruler(editor: &SongEditor, look: &Look) -> El {
                 }
             });
         })
-        .on_wheel(wheel)
+        .on_wheel(on_page(app, wheel))
         .children(numbers)
 }
 
@@ -410,7 +411,7 @@ fn draw(it: &Picture, [w, h]: [f32; 2]) -> Shape {
         .shape
 }
 
-fn lanes(editor: &SongEditor, look: &Look) -> El {
+fn lanes(app: &App, editor: &SongEditor, look: &Look) -> El {
     let picture = picture(editor, look);
     el().key("lanes")
         .role("grid")
@@ -420,7 +421,7 @@ fn lanes(editor: &SongEditor, look: &Look) -> El {
         .clip_rounded(0.0)
         .shape_with(move |size, _| draw(&picture, size))
         .on_drag(drag)
-        .on_wheel(wheel)
+        .on_wheel(on_page(app, wheel))
         .on_secondary_press_local(|app: &mut App, at: PointerEvent, _: &mut Tx| {
             // Another press takes out what is under it, as with an eraser.
             app.change_song(|editor| {

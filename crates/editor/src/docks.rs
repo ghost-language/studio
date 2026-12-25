@@ -8,6 +8,7 @@ use rune_kit::shell::PaneState;
 use crate::app::App;
 use crate::files::Content;
 use crate::icons;
+use crate::tabs::To;
 use crate::text::TextEditor;
 use crate::view::EDGE;
 
@@ -23,6 +24,8 @@ pub struct Moving {
     pub spot: Option<Spot>,
     /// The panel whose menu is open, and where that is.
     pub menu: Option<(Panel, PointerPress)>,
+    /// Where the tab or the file would go that is held over a page.
+    pub page: Option<To>,
 }
 
 /// A group as it is seen now: without the panels that have nothing to show.
@@ -181,6 +184,16 @@ impl App {
 
     /// How wide the page is.
     pub fn page_width(&self) -> f32 {
+        let here = self.tabs.here();
+        let part = self.tabs.pages().places().into_iter().find(|it| it.0 == here);
+        let part = part.map_or(1.0, |(_, [_, _, wide, _])| wide);
+        // Each side that is not the window's has half of what is between two.
+        let between = if part < 1.0 { EDGE / 2.0 } else { 0.0 };
+        self.desk_width() * part - between
+    }
+
+    /// How wide everything between the sides is.
+    pub fn desk_width(&self) -> f32 {
         let side = |pane: PaneState| if pane.is_open() { pane.width() } else { EDGE };
         self.width.get() - side(self.left()) - side(self.right())
     }
@@ -193,7 +206,7 @@ impl App {
                 let side = self.side(Dock::Bottom);
                 let all: f32 = side.iter().map(|it| it.share).sum();
                 let own = side.iter().find(|it| it.at == at).map_or(all, |it| it.share);
-                self.page_width() * own / all.max(0.1)
+                self.desk_width() * own / all.max(0.1)
             }
             _ => self.panel.width(),
         }

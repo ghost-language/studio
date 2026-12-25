@@ -11,7 +11,6 @@ use crate::icons;
 use crate::parts::line as words;
 use crate::text_act::TextAct;
 use crate::theme::*;
-use crate::view::code::CODE_FIELD;
 
 /// How wide a field is at most, and how tall.
 const WIDE: f32 = 420.0;
@@ -192,7 +191,7 @@ pub fn line(app: &App, count: usize, look: &Look) -> Option<El> {
                 _ => return false,
             }
             app.finding.line = None;
-            tx.focus(CODE_FIELD, false);
+            app.write_here(tx);
             true
         })
         .build(&look.kit);
