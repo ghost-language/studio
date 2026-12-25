@@ -2,17 +2,22 @@
 
 use std::collections::HashSet;
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 use super::draw::{self, Brush, Tip};
 use super::float::{Float, Grip, Held, Place};
 use super::image::{Area, CLEAR, Image, Join, Mask, Rgba};
 use super::lattice::Lattice;
 use super::model::{Begin, Cel, Id, Sprite};
+use super::slices::Pulled;
 use super::stroke::{Chance, Ink, Paint, Stroke, blank};
 use super::tools::{Tool, Tools};
 
 /// How fast a line of a contour or polygon ends where it began, in pixels of the sprite.
 const CLOSE: i32 = 1;
+
+/// How long after a value was pulled the next change of it is still the same one.
+const TOGETHER: Duration = Duration::from_millis(800);
 
 /// Where the pointer is, and what is held.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -103,6 +108,8 @@ enum Busy {
     Tile([f32; 2], Area, Cel),
     /// A piece that is pulled.
     Pull(Grip, [f32; 2], Place),
+    /// A slice that is made or pulled.
+    Slice(Pulled),
     /// A colour that is looked for.
     Pick,
 }
@@ -150,6 +157,10 @@ pub struct Document {
     revision: u64,
     /// Where its tiles are, if it is a sheet of them.
     lattice: Option<Lattice>,
+    /// The slice that is chosen.
+    pub(super) slice: Option<usize>,
+    /// When a value was pulled last.
+    sliding: Option<Instant>,
 }
 
 impl Document {
@@ -171,6 +182,8 @@ impl Document {
             changed,
             revision: 1,
             lattice: None,
+            slice: None,
+            sliding: None,
         }
     }
 
@@ -228,6 +241,15 @@ impl Document {
 
     fn touch(&mut self, area: Area) {
         self.changed = self.changed.with(area);
+        self.revision += 1;
+    }
+
+    pub(super) fn sprite_mut(&mut self) -> &mut Sprite {
+        &mut self.now.sprite
+    }
+
+    /// Says that something over the pixels looks different.
+    pub(super) fn show(&mut self) {
         self.revision += 1;
     }
 
@@ -333,6 +355,7 @@ impl Document {
         } else {
             (&mut self.future, &mut self.past)
         };
+        self.sliding = None;
         let Some(mut step) = from.pop() else { return };
         std::mem::swap(&mut step.state, &mut self.now);
         to.push(step);
@@ -345,6 +368,7 @@ impl Document {
         if sprite.place(self.now.layer).is_none() {
             self.now.layer = sprite.layers.last().map_or(0, |it| it.id);
         }
+        self.slice = self.slice.filter(|at| *at < sprite.slices.len());
         if let Some(picked) = &mut self.picked {
             picked.layers.retain(|id| sprite.place(*id).is_some());
             picked.to = picked.to.min(sprite.frames.len() - 1);
@@ -366,8 +390,29 @@ impl Document {
         self.past.push(Step { name, number: self.next, state: before });
         self.next += 1;
         self.future.clear();
+        self.sliding = None;
         self.after_change();
         true
+    }
+
+    /// The same for a value that is pulled, which is a single change for as long as it goes on.
+    pub fn slide(&mut self, name: &'static str, edit: impl FnOnce(&mut Sprite)) {
+        self.settle();
+        let before = self.now.clone();
+        edit(&mut self.now.sprite);
+        if before.is_like(&self.now) {
+            return;
+        }
+        let goes_on = self.sliding.is_some_and(|it| it.elapsed() < TOGETHER);
+        let number = self.next;
+        match self.past.last_mut().filter(|it| goes_on && it.name == name) {
+            Some(step) => {
+                (step.number, self.next) = (number, number + 1);
+                self.after_change();
+            }
+            None => _ = self.remember(name, before),
+        }
+        self.sliding = Some(Instant::now());
     }
 
     /// Does something to the sprite that can be undone. Says whether it made a difference.
@@ -704,7 +749,7 @@ impl Document {
             Tool::Jumble => Paint::Jumble,
             _ if tools.ink == Ink::Shade => {
                 if tools.shades.len() < 2 {
-                    return Err("choose the colours to shade with in the palette first".to_owned());
+                    return Err("select the colors to shade with in the palette first".to_owned());
                 }
                 Paint::Shade(tools.shades.clone(), !touch.is_other)
             }
@@ -767,7 +812,8 @@ impl Document {
         }
         let before = self.now.clone();
         let busy = match tools.tool {
-            Tool::Hand | Tool::Zoom => return Ok(()),
+            Tool::Hand | Tool::Zoom | Tool::Text => return Ok(()),
+            Tool::Slice => Busy::Slice(self.press_slice(touch)),
             Tool::Picker => Busy::Pick,
             Tool::Move => {
                 if (tools.is_auto || touch.held.cmd)
@@ -957,6 +1003,7 @@ impl Document {
                 }
                 self.lay();
             }
+            Busy::Slice(pulled) => self.pull_slice(*pulled, touch),
             Busy::Pick => {}
         }
         self.busy = Some((before, busy));
@@ -1111,6 +1158,7 @@ impl Document {
                     Grip::Turn => "Turn",
                 };
             }
+            Busy::Slice(_) => name = "Slice",
             Busy::Cels(..) | Busy::Tile(..) | Busy::Pick => {}
         }
         self.remember(name, before);
@@ -1146,6 +1194,7 @@ impl Document {
     pub fn shape(&self) -> Option<Area> {
         match &self.busy {
             Some((_, Busy::Shape(_, from, to))) => Some(Area::between(*from, *to)),
+            Some((_, Busy::Slice(_))) => self.at_slice().map(|it| it.area),
             Some((_, Busy::Choose(_))) => self.now.chosen.as_ref().map(Mask::area),
             Some((_, Busy::Pull(..))) => self.now.float.as_ref().map(|it| it.place.area()),
             _ => None,
@@ -1288,7 +1337,7 @@ impl Document {
         let sprite = &mut self.now.sprite;
         let id = if is_group { sprite.add_group(Some(at)) } else { sprite.add_layer(Some(at)) };
         self.now.layer = id;
-        self.remember(if is_group { "New group" } else { "New layer" }, before);
+        self.remember(if is_group { "New Group" } else { "New Layer" }, before);
     }
 
     /// Adds another one like the layer that is seen, and goes there.
@@ -1305,7 +1354,7 @@ impl Document {
         let before = self.now.clone();
         let block = self.now.sprite.block(layer);
         if !self.now.sprite.remove_layer(layer) {
-            return Err("a sprite can't be without a layer".to_owned());
+            return Err("a sprite needs at least one layer".to_owned());
         }
         if self.now.sprite.place(self.now.layer).is_none() {
             let near = block.start.saturating_sub(1).min(self.now.sprite.layers.len() - 1);
@@ -1320,7 +1369,7 @@ impl Document {
         self.settle();
         let (before, at) = (self.now.clone(), self.layer());
         if !self.now.sprite.merge_down(at) {
-            return Err("there is no layer under it to merge it with".to_owned());
+            return Err("there is no layer below to merge with".to_owned());
         }
         self.now.layer = self.now.sprite.layers[at - 1].id;
         self.remember("Merge down", before);
@@ -1352,7 +1401,7 @@ impl Document {
         self.now.sprite.add_frame(at, begin);
         self.now.frame = at + 1;
         self.picked = None;
-        self.remember("New frame", before);
+        self.remember("New Frame", before);
     }
 
     /// The frames that something is done to: those that are picked, or the one that is seen.

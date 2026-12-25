@@ -30,10 +30,3 @@ studio-core = { path = "../studio-core" }
 
 [lints]
 workspace = true
-
-# What `rune bundle` makes an app of. It has one name for all: `CFBundleName`, which is what the menu
-# bar shows, has to be made `Lumen` in the bundle afterwards, before it is signed.
-[package.metadata.rune.bundle]
-name = "Lumen Studio"
-icon = "../../resources/app/lumen.icns"
-category = "public.app-category.developer-tools"

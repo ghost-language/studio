@@ -38,6 +38,8 @@ pub enum TextAct {
     Explain,
     ToMade,
     ToName,
+    Rename,
+    Uses,
     Read,
     Back,
     Forth,
@@ -52,43 +54,45 @@ type Row = (TextAct, &'static str, &'static Icon, &'static str, &'static str);
 pub const ALL: &[Row] = &[
     (Undo, "Undo", &icons::UNDO, "mod+z", ""),
     (Redo, "Redo", &icons::REDO, "mod+shift+z", ""),
-    (Find, "Find in the file", &icons::SEARCH, "mod+f", ""),
-    (Replace, "Find and replace", &icons::REPLACE, "mod+alt+f", "mod+h"),
-    (Next, "Next one that was found", &icons::DOWN, "mod+g", "f3"),
-    (Last, "Previous one that was found", &icons::UP, "mod+shift+g", "shift+f3"),
-    (GoToLine, "Go to a line…", &icons::ENTER, "ctrl+g", ""),
-    (Line(LineAct::Up), "Move the line up", &icons::UP, "alt+up", ""),
-    (Line(LineAct::Down), "Move the line down", &icons::DOWN, "alt+down", ""),
-    (Line(LineAct::CopyUp), "Copy the line up", &icons::COPY, "alt+shift+up", ""),
-    (Line(LineAct::CopyDown), "Copy the line down", &icons::COPY, "alt+shift+down", ""),
-    (Line(LineAct::Delete), "Delete the line", &icons::DELETE, "mod+shift+k", ""),
-    (Line(LineAct::Comment), "Comment, or no comment", &icons::COMMENT, "mod+/", ""),
-    (Line(LineAct::Below), "New line below", &icons::PLUS, "mod+enter", ""),
-    (Line(LineAct::Above), "New line above", &icons::PLUS, "mod+shift+enter", ""),
-    (Line(LineAct::Join), "Join with the next line", &icons::MERGE, "ctrl+j", "-"),
-    (CaretAbove, "Caret above", &icons::CARET, "mod+alt+up", ""),
-    (CaretBelow, "Caret below", &icons::CARET, "mod+alt+down", ""),
-    (NextSame, "Select the next one alike", &icons::SELECT_ONE, "mod+d", ""),
-    (AllSame, "Select all that are alike", &icons::SELECT, "mod+shift+l", ""),
-    (Grow, "Select more", &icons::SELECT, "ctrl+shift+mod+right", "alt+shift+right"),
-    (Shrink, "Select less", &icons::SELECT, "ctrl+shift+mod+left", "alt+shift+left"),
-    (ToBracket, "Go to the other bracket", &icons::BRACKETS, "mod+shift+\\", ""),
+    (Find, "Find", &icons::SEARCH, "mod+f", ""),
+    (Replace, "Replace", &icons::REPLACE, "mod+alt+f", "mod+h"),
+    (Next, "Find Next", &icons::DOWN, "mod+g", "f3"),
+    (Last, "Find Previous", &icons::UP, "mod+shift+g", "shift+f3"),
+    (GoToLine, "Go to Line…", &icons::ENTER, "ctrl+g", ""),
+    (Line(LineAct::Up), "Move Line Up", &icons::UP, "alt+up", ""),
+    (Line(LineAct::Down), "Move Line Down", &icons::DOWN, "alt+down", ""),
+    (Line(LineAct::CopyUp), "Copy Line Up", &icons::COPY, "alt+shift+up", ""),
+    (Line(LineAct::CopyDown), "Copy Line Down", &icons::COPY, "alt+shift+down", ""),
+    (Line(LineAct::Delete), "Delete Line", &icons::DELETE, "mod+shift+k", ""),
+    (Line(LineAct::Comment), "Toggle Line Comment", &icons::COMMENT, "mod+/", ""),
+    (Line(LineAct::Below), "Insert Line Below", &icons::PLUS, "mod+enter", ""),
+    (Line(LineAct::Above), "Insert Line Above", &icons::PLUS, "mod+shift+enter", ""),
+    (Line(LineAct::Join), "Join Lines", &icons::MERGE, "ctrl+j", "-"),
+    (CaretAbove, "Add Cursor Above", &icons::CARET, "mod+alt+up", ""),
+    (CaretBelow, "Add Cursor Below", &icons::CARET, "mod+alt+down", ""),
+    (NextSame, "Add Next Occurrence", &icons::SELECT_ONE, "mod+d", ""),
+    (AllSame, "Select All Occurrences", &icons::SELECT, "mod+shift+l", ""),
+    (Grow, "Expand Selection", &icons::SELECT, "ctrl+shift+mod+right", "alt+shift+right"),
+    (Shrink, "Shrink Selection", &icons::SELECT, "ctrl+shift+mod+left", "alt+shift+left"),
+    (ToBracket, "Go to Bracket", &icons::BRACKETS, "mod+shift+\\", ""),
     (Fold, "Fold", &icons::CHEVRON_RIGHT, "mod+alt+[", "ctrl+shift+["),
     (Unfold, "Unfold", &icons::CHEVRON_DOWN, "mod+alt+]", "ctrl+shift+]"),
-    (FoldAll, "Fold everything", &icons::CHEVRON_RIGHT, "-", ""),
-    (UnfoldAll, "Unfold everything", &icons::CHEVRON_DOWN, "-", ""),
-    (Format, "Format the file", &icons::WAND, "alt+shift+f", ""),
-    (Wrap, "Wrap long lines", &icons::WRAP, "alt+z", ""),
-    (NextProblem, "Next problem", &icons::PROBLEM, "f8", ""),
-    (LastProblem, "Previous problem", &icons::PROBLEM, "shift+f8", ""),
-    (Suggest, "Suggest what could be written", &icons::HELP, "ctrl+space", ""),
-    (ShowCall, "Show what a call takes", &icons::FUNCTION, "mod+shift+space", ""),
-    (Explain, "Explain what is at the caret", &icons::HELP, "mod+shift+i", ""),
-    (ToMade, "Go to where it is made", &icons::TEXT_SEARCH, "f12", ""),
-    (ToName, "Go to something in the file…", &icons::LIST_TREE, "mod+shift+o", ""),
-    (Read, "Read about this in the documentation", &icons::PAGE, "f1", ""),
-    (Back, "Go back", &icons::COME_BACK, "ctrl+-", "alt+left"),
-    (Forth, "Go forth again", &icons::GO_ON, "ctrl+shift+-", "alt+right"),
+    (FoldAll, "Fold All", &icons::CHEVRON_RIGHT, "-", ""),
+    (UnfoldAll, "Unfold All", &icons::CHEVRON_DOWN, "-", ""),
+    (Format, "Format Document", &icons::WAND, "alt+shift+f", ""),
+    (Wrap, "Toggle Word Wrap", &icons::WRAP, "alt+z", ""),
+    (NextProblem, "Next Problem", &icons::PROBLEM, "f8", ""),
+    (LastProblem, "Previous Problem", &icons::PROBLEM, "shift+f8", ""),
+    (Suggest, "Trigger Suggest", &icons::HELP, "ctrl+space", ""),
+    (ShowCall, "Trigger Parameter Hints", &icons::FUNCTION, "mod+shift+space", ""),
+    (Explain, "Show Hover", &icons::HELP, "mod+shift+i", ""),
+    (ToMade, "Go to Definition", &icons::TEXT_SEARCH, "f12", ""),
+    (ToName, "Go to Symbol in File…", &icons::LIST_TREE, "mod+shift+o", ""),
+    (Rename, "Rename Symbol", &icons::PENCIL, "f2", ""),
+    (Uses, "Find All References", &icons::LIST_TREE, "shift+f12", ""),
+    (Read, "Open Documentation", &icons::PAGE, "f1", ""),
+    (Back, "Go Back", &icons::COME_BACK, "ctrl+-", "alt+left"),
+    (Forth, "Go Forward", &icons::GO_ON, "ctrl+shift+-", "alt+right"),
 ];
 
 impl TextAct {
@@ -135,7 +139,9 @@ impl TextAct {
             Line(LineAct::Comment) => editor.can_comment(),
             Fold | FoldAll => !editor.known().folds.is_empty(),
             Unfold | UnfoldAll => editor.has_folded(),
-            Format | Suggest | ShowCall | Explain | ToMade | ToName | Read => editor.is_ghost(),
+            Format | Suggest | ShowCall | Explain | ToMade | ToName | Rename | Uses | Read => {
+                editor.is_ghost()
+            }
             Back | Forth => app.can_go(self == Back),
             NextProblem | LastProblem => !editor.known().problems.is_empty(),
             _ => true,
@@ -163,6 +169,8 @@ impl TextAct {
                 app.typed = TextEdit::new("@");
                 return;
             }
+            Rename => return app.begin_renaming(tx),
+            Uses => return app.find_uses(),
             Read => return app.read_about_caret(tx),
             Back | Forth => return app.go_back(self == Back, tx),
             Wrap => {
@@ -171,6 +179,9 @@ impl TextAct {
                 return;
             }
             _ => {}
+        }
+        if matches!(self, Undo | Redo) && app.step_renamed(self == Undo) {
+            return;
         }
         let Some(before) = app.text().map(|it| it.edit.content_revision()) else { return };
         if self == Format {

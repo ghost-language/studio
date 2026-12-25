@@ -118,8 +118,8 @@ impl Look {
             .w_full()
             .items_center()
             .child(self.solid(image, colors, 52.0))
-            .child(text(name).font(HERO).color(self.ink).mt(12.0))
-            .child(text(about).font(BODY).color(self.muted).mt(3.0))
+            .child(text(name).font(HERO).color(self.ink).wrap().align(Align::Center).mt(12.0))
+            .child(text(about).font(BODY).color(self.muted).wrap().align(Align::Center).mt(3.0))
     }
 
     /// One of a few things to choose from that are easier shown than said.
@@ -255,4 +255,11 @@ pub fn line(words: &str, style: TextStyle, color: Color) -> El {
 /// How a key held with the system's command key is written.
 pub fn command(key: &str) -> String {
     if cfg!(target_os = "macos") { format!("⌘{key}") } else { format!("Ctrl {key}") }
+}
+
+/// Words that begin in lower case, as a sentence.
+pub fn sentence(words: &str) -> String {
+    let mut letters = words.chars();
+    let first: String = letters.next().map(|it| it.to_uppercase().collect()).unwrap_or_default();
+    format!("{first}{}", letters.as_str())
 }

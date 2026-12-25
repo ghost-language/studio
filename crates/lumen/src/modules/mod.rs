@@ -2,7 +2,7 @@
 
 mod audio;
 mod canvas;
-mod color;
+pub mod color;
 mod editor;
 mod filesystem;
 mod font;

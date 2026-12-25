@@ -112,7 +112,7 @@ fn whole(editor: &SongEditor, look: &Look, accent: Color) -> El {
     let ink = look.ink;
     el().key("whole-sound")
         .role("slider")
-        .label("Where it plays")
+        .label("Playhead")
         .w_full()
         .h(56.0)
         .cursor(rune::Cursor::Pointer)
@@ -190,7 +190,7 @@ fn lower(app: &App, editor: &SongEditor, look: &Look, layer: &mut Vec<El>) -> El
     let grip = el()
         .key("lower-grip")
         .role("separator")
-        .label("Pull it to make it taller")
+        .label("Drag to resize")
         .w_full()
         .h(5.0)
         .cursor(rune::Cursor::ResizeNs)
@@ -214,7 +214,7 @@ fn lower(app: &App, editor: &SongEditor, look: &Look, layer: &mut Vec<El>) -> El
 fn transport(app: &App, editor: &SongEditor, look: &Look, layer: &mut Vec<El>) -> El {
     let song = editor.song();
     let is_playing = editor.desk.seen.is_playing;
-    let (image, name) = if is_playing { (&icons::STOP, "Stop") } else { (&icons::PLAY, "Play it") };
+    let (image, name) = if is_playing { (&icons::STOP, "Stop") } else { (&icons::PLAY, "Play") };
     let play = row()
         .key("play-song")
         .role("button")
@@ -234,20 +234,13 @@ fn transport(app: &App, editor: &SongEditor, look: &Look, layer: &mut Vec<El>) -
         .items_center()
         .child(play)
         .children((!editor.is_sound).then(|| {
-            look.icon_button("song-start", &icons::FIRST, "Go to the start", |app, _| {
+            look.icon_button("song-start", &icons::FIRST, "Go to Start", |app, _| {
                 app.change_song(|it| it.go_to(0.0));
             })
         }))
-        .child(toggle(
-            look,
-            "song-loop",
-            &icons::LOOP,
-            "Play it again and again",
-            is_repeating,
-            |it| {
-                it.turn_repeating();
-            },
-        ))
+        .child(toggle(look, "song-loop", &icons::LOOP, "Loop", is_repeating, |it| {
+            it.turn_repeating();
+        }))
         .child(divider(look));
     if editor.is_sound {
         for sort in Sort::ALL {
@@ -257,17 +250,12 @@ fn transport(app: &App, editor: &SongEditor, look: &Look, layer: &mut Vec<El>) -
         }
         left = left
             .child(divider(look))
-            .child(look.icon_button("any-sound", &icons::RANDOM, "Any sound", |app, _| {
-                app.make_sound(|_, seed| make::any(seed), "Any sound");
+            .child(look.icon_button("any-sound", &icons::RANDOM, "Random Sound", |app, _| {
+                app.make_sound(|_, seed| make::any(seed), "Random Sound");
             }))
-            .child(look.icon_button(
-                "like-sound",
-                &icons::WAND,
-                "Nearly the same sound",
-                |app, _| {
-                    app.make_sound(make::like, "Nearly the same");
-                },
-            ));
+            .child(look.icon_button("like-sound", &icons::WAND, "Mutate Sound", |app, _| {
+                app.make_sound(make::like, "Mutate Sound");
+            }));
     } else {
         let field = |key, name, value: f32, range, wide, unit| Number {
             key,
@@ -292,7 +280,7 @@ fn transport(app: &App, editor: &SongEditor, look: &Look, layer: &mut Vec<El>) -
         right = right.child(look.icon_button(
             "export-wav",
             &icons::EXPORT,
-            "Write it as a WAV",
+            "Export as WAV",
             |app, _| app.export_wav(),
         ));
     }
@@ -343,7 +331,7 @@ fn chip(name: &'static str, look: &Look) -> El {
 fn scales(app: &App, editor: &SongEditor, look: &Look, layer: &mut Vec<El>) -> El {
     let song = editor.song();
     let keys = lumen::synth::file::KEYS;
-    let root = small_button(keys[usize::from(song.root) % 12], "The key it is in", look);
+    let root = small_button(keys[usize::from(song.root) % 12], "Key", look);
     let mut roots = popup(app, "song-root".to_owned(), root);
     for (at, key) in keys.iter().enumerate() {
         roots = roots.item(MenuItem::new(*key).checked(at == usize::from(song.root)).on_select(
@@ -354,7 +342,7 @@ fn scales(app: &App, editor: &SongEditor, look: &Look, layer: &mut Vec<El>) -> E
         ));
     }
     let name = SCALES.get(usize::from(song.scale)).map_or("", |it| it.0);
-    let mut scales = popup(app, "song-scale".to_owned(), small_button(name, "Its scale", look));
+    let mut scales = popup(app, "song-scale".to_owned(), small_button(name, "Scale", look));
     for (at, (name, _)) in SCALES.iter().enumerate() {
         scales =
             scales.item(MenuItem::new(*name).checked(at == usize::from(song.scale)).on_select(
@@ -380,9 +368,10 @@ fn status(app: &App, editor: &SongEditor, look: &Look) -> El {
         left = left.child(line(said, SMALL, look.soft).key("said").role("status"));
     } else {
         let octave = app.song_art.octave;
-        left = left.child(icon(&icons::KEYBOARD, 13.0).color(look.faint)).child(word(format!(
-            "Play the rows from Z and Q. Octave {octave}, - and = change it."
-        )));
+        let words =
+            format!("Play notes with the Z and Q rows. Octave {octave}, change it with - and =.");
+        let words = line(&words, SMALL, look.muted);
+        left = left.child(icon(&icons::KEYBOARD, 13.0).color(look.faint)).child(words);
     }
     let chosen = editor.notes.len();
     let right = if chosen > 0 {

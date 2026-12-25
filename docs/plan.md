@@ -30,7 +30,7 @@ In December 2026:
    is Lumen for short, as Visual Studio Code is Code. One app and one install: it is the editor, and
    it is the `lumen` command. How is in §5.
 7. **Errors look as Ghost's own do** on a terminal, and **the settings are laid out as Apple's
-   are**: the pages on the left with a coloured tile each, and rows in groups.
+   are**: the pages on the left with a colored tile each, and rows in groups.
 
 ## 1. What it is, and what it is not
 
@@ -57,9 +57,9 @@ Rust, on [Rune](https://github.com/anomalyco/rune)'s interface library, with Lum
 crate. Facts about Rune, at the commit that `Cargo.toml` pins:
 
 - `rune-kit-core` has a code editor with folding, several carets and highlighting that can
-  be replaced; a timeline; zooming and panning; a tree; tables; menus; a colour picker; a
+  be replaced; a timeline; zooming and panning; a tree; tables; menus; a color picker; a
   shell of panels; sortable lists; a find bar; a recorder for shortcuts. All of it takes
-  its colours, type and radii from one `Kit`, so it can have our look.
+  its colors, type and radii from one `Kit`, so it can have our look.
 - `rune-el` opens and saves with the system's dialogs, and takes dropped files.
   `rune-fs-watch` watches a folder.
 - `El::effect` leaves a slot in the window that another renderer paints through a
@@ -80,15 +80,15 @@ Its code is the specification, all of it in `crates/lumen`:
 
 | What | Where |
 |---|---|
-| Colours of both themes, type sizes, radii | `src/report/pen.rs`: `DARK`, `LIGHT`, the `Style`s |
+| Colors of both themes, type sizes, radii | `src/report/pen.rs`: `DARK`, `LIGHT`, the `Style`s |
 | Icons: [Lucide](https://lucide.dev/icons/), with lines 1.75 thick on their grid of 24 | `src/report/icons.rs` and `resources/icons/`. Keep its licence beside them. |
 | Sidebar, page, panel, drawer, and at which widths they change | `src/report/shell.rs` |
-| Fonts: Inter, and JetBrains Mono for code | `resources/`. Those are cut down to few letters: the editor needs the whole fonts. Inter is whole here, and JetBrains Mono is not yet. |
+| Fonts: Inter, and JetBrains Mono for code | `resources/`. Those are cut down to few letters, so the editor has whole ones of its own. |
 
 Rules that come with it:
 
 - **One `Look`** is made from those values (`crates/studio/src/theme.rs`), with the `Kit` that
-  Rune's widgets read, and nothing else names a colour.
+  Rune's widgets read, and nothing else names a color.
 - A dark shell, with rounded cards on it: the page, and panels on its left, on its right and
   under it. At first the files are on the left, what belongs to the open one is on the right with
   the preview at its lower end, and the output is under the page. Every panel can be dragged to another
@@ -98,19 +98,19 @@ Rules that come with it:
 - Over the page, the panel and the output is a band with tabs. The one that is seen is one with
   what is under it. What belongs to the open file, such as its zoom, is at the end of the band.
 - What is done most stands out by its ink alone: **Play** is solid and bright, with no box around it.
-- Colour means something: red for a mistake, green for advice, and so on. The game's own
-  art is the most colourful thing on the screen.
+- Color means something: red for a mistake, green for advice, and so on. The game's own
+  art is the most colorful thing on the screen.
 - Everything can be reached with the keyboard, focus is visible, and light and dark follow
   the system until somebody chooses.
 - Affect UI is a paid kit. It is an inspiration: use none of its source, icons or logo.
-- **Lumen's logo is Lucide's `sun`**, on its own and in the colour of the text beside it, so
+- **Lumen's logo is Lucide's `sun`**, on its own and in the color of the text beside it, so
   nothing else uses that icon. Wisp, Ghost's mascot, is always drawn the same everywhere, so
   don't improvise one.
 
 ```
 ┌──────────────┬────────────────────────────────────────┬───────────────┐
 │ ▯ ● Lumen St…│         hero.png — my-game             │     ↗ ▭ ▯ ⟲ ▶ │
-│ ⌕ Find    ⌘K │ ╭ hero.png × ╮ main.gs ── − 800% + ⛶ ─╮│╭ Colours ╮────│
+│ ⌕ Search  ⌘K │ ╭ hero.png × ╮ main.gs ── − 800% + ⛶ ─╮│╭ Colors ╮─────│
 │              │ │                                    │ │ ■■■■■■■■      │
 │ ◇ main.gs    │ │                                    │ │ Animations    │
 │ ◇ player.gs  │ │       what is open, and nothing    │ │ walk    4  ▸  │
@@ -135,7 +135,8 @@ for what is chosen. Take how they work, never how they look: that is §3.
 ### Play
 Runs the game that is open and shows what it prints. **Start with a process of its own**,
 `lumen <folder>`, in its own window: a game that never ends or that crashes can't take
-unsaved work with it. What Ghost reports is asked for as it is drawn for a terminal, and
+unsaved work with it. **Built:** it can also be seen in a tab, where it still has its process: it
+paints without a window and sends each picture over (`live/screen.rs`, `playing.rs`). What Ghost reports is asked for as it is drawn for a terminal, and
 `studio-core`'s `print.rs` takes that apart, so that the output draws the same report: the
 code and its marks, what would fix it, and the calls, with a link for each place. Its errors
 already have a window with *Restart* (`R`), which reads every file again.
@@ -153,7 +154,7 @@ returns, which Ghost's `Interpreter::stopper()` is for.
 ### Sprites
 **Built.** It is a whole editor and not a small one: [Aseprite](https://www.aseprite.org) is what it
 is measured by, and where things are is taken from it, as anybody who draws pixels knows that. What
-is set about a tool is over the canvas, the colours are on the left, the tools on the right, and the
+is set about a tool is over the canvas, the colors are on the left, the tools on the right, and the
 layers and frames at the bottom. The code, the icons and the look are ours. It was made from
 Aseprite's manual, and nobody read its source for it.
 
@@ -164,10 +165,11 @@ Aseprite's manual, and nobody read its source for it.
 - **A `.sprite` is a ZIP** with a JSON, a PNG for each drawing and a finished sheet, so that everything
   is in one file and still opens without the editor. All the frames go in a grid of equal cells, which
   is what `new Spritesheet(path, width, height)` reads.
-- **Colours are colours.** There is no mode with numbered colours as in a GIF. What it is good for is
-  there without one: replacing a colour everywhere, using the palette's colours only, and shading
+- **Colors are colors.** There is no mode with numbered colors as in a GIF. What it is good for is
+  there without one: replacing a color everywhere, using the palette's colors only, and shading
   through a row of them.
-- Later, as games ask for them: slices, tiles in a sprite, text, and pictures to draw after.
+- Slices with names for a game, text, and a reference image to draw after.
+- Later, as games ask for it: a layer of tiles in a sprite. Sheets of tiles are drawn as they are.
 
 ### Maps
 Tiles from a sheet, several layers, stamp, erase, fill, rectangle, automatic edges between
@@ -183,8 +185,9 @@ It takes from Godot that a property is painted over many tiles, collision shapes
 platforms that hold only from above, tiles that come up by chance and that a map is drawn in the order
 of what stands on it; from Tiled its terrains and objects with values; from Picotron and
 PICO-8 flags without a meaning of their own, and that a tile is drawn, marked and put on the map
-without leaving the app. Not there yet, as games ask for them: layers that move at another speed or are tinted, polygons and links between objects, brushes
-that are kept, and drawing only the tiles with a flag.
+without leaving the app. A layer can be tinted and move at its own speed, objects can be polygons and
+lead to one another, and brushes are saved with the map. Not there yet, as games ask for it: drawing only
+the tiles with a flag.
 
 **Saves a format of our own**, as JSON, which `new Tilemap(path)` of Lumen reads. It was designed by
 these rules:
@@ -205,16 +208,17 @@ code as the editor, so it can change a song while it plays. Cutting and fading a
 now.
 
 ### Code
-Rune's code editor with Ghost's own scanner for colours and its parser for mistakes while
+Rune's code editor with Ghost's own scanner for colors and its parser for mistakes while
 typing (`ghost_lang::scanner`, `parser`, `render::Parts`), so it says what the error window
 says. An error opens the file at its line. `docs/code.md` is how it is used.
 
-It is built in three steps. The first two are there: writing, finding, folding, several carets,
+It was built in three steps: writing, finding, folding, several carets,
 formatting and what is wrong while somebody writes; and then what could be written, what something is
 when it is pointed at, what a call takes, going to where it is made, and what a file declares. Ghost
 answers those (`Checker::for_editing`), so the editor has no idea of its own of what a program means.
-Renaming is left of that. Of the third, finding and replacing in every file is there. Editing a result
-where it is found is left, and colours shown where a program names them. The problems
+The third was what goes through every file: finding and replacing, renaming a symbol and finding its
+references. Colors are shown at the end of the line that names them, with a picker. A result of a
+search isn't edited in its list, as a press on it opens the line with the caret in it. The problems
 of every file have a panel, and so has the outline, and the preview shows the pictures that a program names.
 
 From VS Code are its keys, folding and the headings at the top. From Zed are the calm page, and problems
@@ -228,7 +232,8 @@ and examples that can be copied. One search goes through everything.
 The pages are Markdown and nothing else. Each is kept with what it is about, in Ghost or here,
 and is as readable on GitHub. In Ghost and in Lumen a test fails when something has no entry, when an entry
 is of something that isn't there, and when an example has a mistake. What an editor says while somebody
-writes comes from the same entries. Pages for a game's own classes, from its `///` comments, are left.
+writes comes from the same entries. A game's own classes have pages too, made from how they are declared
+and the `///` comments over them (`game_docs.rs` in the core), and made again as somebody writes.
 
 ## 5. How it is put together
 
@@ -246,13 +251,12 @@ the app               windows, panels, the Kit, input           → Rune
   To play a game the app starts itself once more with `--play <folder>`, and is Lumen then. So
   Lumen is never missing, and a game still has a process of its own.
 - The settings can name another `lumen` to run games with, for whoever works on it.
-- *Still to be decided: what a shipped game is made of.* `lumen build` copies the program it is
-  into the game, so with everything in one program every game would carry the editor. The small
-  `lumen` has to come along for that, as a second program in the app or as something to fetch.
-  It is also what `lumen` on a terminal would be.
+- **A game that is given to others is made of the small `lumen`**, which is a second program in the
+  app. `lumen build` copies the program it is into the game, so with everything in one program every
+  game would carry the editor. *Export the game* starts it. It is also what `lumen` on a terminal is: the installer puts it there.
 - **The engine, `studio-core` and the app are three crates of one workspace**: one version, one
-  commit of Rune, one release. A release has only the small `lumen` so far, until what is above
-  is decided.
+  commit of Rune, one release. `package.sh` makes what is downloaded, on every change, and
+  `package_test.sh` tries it. Nothing is signed by a developer whom Apple or Microsoft know yet.
 
 - **`studio-core` has no interface**, so that all of it is tested without one: a list of
   strokes in, a file out.
@@ -277,7 +281,7 @@ Nothing is added to the engine that is only for the editor.
 | Reading a `.sprite`: its sheet, and its animations by name and with their speeds. Until then a game reads the PNG that is written beside it. | Sprites | **Built** |
 | Taking a changed file into the game that runs, as `lumen --watch`, and a way for the editor and the game to talk (§8). | Hot reload. Useful with any editor. | **Built** |
 | `lumen:editor`, for panels that a game makes (§8). | Values that are changed while it runs | **Built** |
-| A painter that draws into somebody else's device. | The game inside the editor | Phase 5 |
+| A game that sends its pictures to the editor and hears of the keys and the mouse from there. | The game inside the editor | **Built** |
 
 ## 7. What is taken from Defold
 
@@ -292,9 +296,9 @@ didn't, from its manual as it was in December 2026. All of it was agreed to.
 | A field to type into under the console, which works in the call that is stopped | A line under the output that runs Ghost in the running game: `player.health = 100;` | **Built** |
 | [Search in all files](https://defold.com/manuals/editor/), with the results beside the console | The same, as a panel beside the output, which also replaces | **Built** |
 | Two pages beside each other | For a map and its code, or any two files, beside or under each other | **Built** |
-| Changed Files: what is new, changed or gone since the last commit, with its difference | A mark on a file in the tree that was changed, and no more than that | Left |
+| Changed Files: what is new, changed or gone since the last commit, with its difference | Marks in the tree on files that are new, changed or in conflict, and on their folders. The difference is for Git's own tools | **Built** |
 | [The tile map](https://defold.com/manuals/tilemap/): Space shows the tiles over the map, Shift picks a tile or a block of them from it, X and Y flip the brush, and Z turns it | X, Y and Z are the same. Space moves what is open, as everywhere here, and the tiles are under the map. | **Built** |
-| Outline: what is in the open file, with an eye to hide a part | The layers of a sprite are in its timeline. **Built.** The functions of a file have a panel. **Built.** The objects of a map, there too | Left |
+| Outline: what is in the open file, with an eye to hide a part | The layers of a sprite are in its timeline. **Built.** The functions of a file have a panel, and so do the objects of a map | **Built** |
 | New files from templates in the project | Files of every kind from the menu of the tree, a new tab or the palette, without templates of a project | **Built** |
 | Breakpoints, stepping, and what each name holds | Later. Ghost's machine has nothing to stop at yet. | After 5 |
 
@@ -323,7 +327,7 @@ needs the game to be inside the editor.
 - A line that only runs when the game starts, such as in `load()`, is named, as playing again is
   the only way to see it.
 - A game that wants to know has a function `reloaded(files)`.
-- Shaders and fonts are not read again yet.
+- Shaders and fonts are read again like pictures. A shader keeps the numbers that the game sent it.
 
 **Panels that a game makes:**
 
@@ -364,9 +368,9 @@ Each phase ends with something that is useful on its own, and with a check.
 | **2. Sprites** | The sprite editor | The hero of a new example was drawn in it, and is in the game without a line changed. |
 | **3. Maps** | The map editor | The map of `60_rpg` is one of ours, is changed, is saved, and works in the game. |
 | **4. Sounds and code** | The editors for sounds, music and code | A small game is made from an empty folder without leaving the app. |
-| **5. Together** | The game inside the editor as a choice (its own window stays the default), and what the first games showed was missing | |
+| **5. Together** | The game inside the editor as a choice (its own window stays the default), which is **built**, and what the first games showed was missing | |
 
-Phases 0 and 1 are built. It opens a game, shows its files as a tree or by type, colours its
+Phases 0 and 1 are built. It opens a game, shows its files as a tree or by type, colors its
 code, sets its Markdown as pages, zooms its pictures and plays its sounds. It makes a new game,
 runs one and shows what it prints, and a report leads to its line. One palette finds files,
 commands and games. What is set, and which games were open, is kept in the system's folder.
@@ -374,10 +378,13 @@ The files that are open are tabs, which are there again next time. Files are mad
 and thrown away in the list, and what names them follows ([files.md](files.md)).
 A game is changed while it runs, by saving a file or in the panel (§8).
 
+What the editor says follows what other editors say: names of commands, tools and panels are those of
+VS Code, Unity, Godot and macOS where they have one, in title case, and settings and fields are in
+sentence case. A name of our own needs a reason.
+
 The editor for sprites is built as well. Phase 2 is done when the hero of a new example was drawn in
 it, which nobody has done yet. The editor for maps is built too, the ones for sounds and music, the one for code
-but for its third step, and the documentation. Lumen's cut-down JetBrains Mono still stands in for the whole one, so
-letters that it lacks come from another font.
+and the documentation.
 
 Sprites come before maps because a map needs tiles, and code comes late because everybody
 has an editor for it already.

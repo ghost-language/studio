@@ -62,9 +62,9 @@ impl Use {
     /// What it has until another is chosen, in words.
     pub fn standard(self) -> &'static str {
         match self {
-            Use::Interface => "Inter, which comes with Lumen Studio",
-            Use::Code => "JetBrains Mono, which comes with Lumen Studio",
-            Use::Output => "The same as the code",
+            Use::Interface => "Inter (default)",
+            Use::Code => "JetBrains Mono (default)",
+            Use::Output => "Same as code",
         }
     }
 
@@ -119,13 +119,13 @@ pub fn weights(family: &str) -> Vec<u16> {
 pub fn weight_name(weight: u16) -> &'static str {
     match weight {
         ..150 => "Thin",
-        150..250 => "Extra light",
+        150..250 => "Extra Light",
         250..350 => "Light",
         350..450 => "Regular",
         450..550 => "Medium",
         550..650 => "Semibold",
         650..750 => "Bold",
-        750..850 => "Extra bold",
+        750..850 => "Extra Bold",
         850.. => "Black",
     }
 }

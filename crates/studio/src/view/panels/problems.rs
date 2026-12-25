@@ -22,12 +22,7 @@ pub fn problems(app: &App, look: &Look) -> Inside {
             .pt(12.0)
             .items_center()
             .child(icon(&icons::CHECK, 14.0).color(look.green.ink).a11y_hidden())
-            .child(
-                text("Nothing is wrong that can be seen without running it.")
-                    .font(BODY)
-                    .color(look.muted)
-                    .wrap(),
-            );
+            .child(text("No problems found").font(BODY).color(look.muted).wrap());
         return Inside::new(well);
     }
     let all = app.problems.iter().map(|(path, all)| {

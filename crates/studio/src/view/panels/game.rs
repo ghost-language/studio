@@ -28,6 +28,8 @@ const BESIDE: f32 = 2.0 * (EDGE + 1.0 + 14.0);
 /// How wide a value is that can be typed.
 const FIELD: f32 = 92.0;
 const FIELD_TALL: f32 = 22.0;
+/// How wide the button is that keeps a value.
+const KEEP: f32 = 34.0;
 /// How values are written.
 const VALUE: TextStyle = TextStyle { line_height: 18.0, ..CODE };
 
@@ -36,15 +38,16 @@ pub fn game(app: &App, look: &Look, layer: &mut Vec<El>) -> (El, Option<El>) {
     let Some(live) = &app.live else { return (el(), None) };
     if live.has_ended() {
         let rows = live.unkept().map(|it| difference(it, look));
-        let about = "The game has ended. This is what you changed in it.";
+        let about = "The game has stopped. These changes aren't in your code yet.";
         let about = text(about).font(SMALL).color(look.muted).wrap().pb(8.0);
         return (col().key("changes").child(about).children(rows), keep_all(live, look));
     }
     if !live.has_begun() {
         let words = if app.settings.lumen.is_some() {
-            "Waiting for the game. One that runs with an older Lumen can't be looked into."
+            "Connecting to the game. Games that run on an older version of Lumen can't be \
+             inspected."
         } else {
-            "The game is starting."
+            "Starting…"
         };
         let words = text(words).font(BODY).color(look.faint).wrap();
         return (col().key("waiting").py(4.0).child(words), None);
@@ -65,7 +68,7 @@ pub fn game(app: &App, look: &Look, layer: &mut Vec<El>) -> (El, Option<El>) {
     let rows = tree.into_iter().skip(usize::from(live.is_one_file()));
     inside = inside.child(title("Variables", look));
     if is_empty {
-        let words = text("The game has none.").font(BODY).color(look.faint);
+        let words = text("No variables").font(BODY).color(look.faint);
         inside = inside.child(words);
     }
     let rows = rows.map(|shown| variable(app, live, shown, look));
@@ -82,16 +85,16 @@ fn keep_all(live: &Live, look: &Look) -> Option<El> {
     let count = live.unkept().count();
     let words = match count {
         0 => return None,
-        1 => "1 change isn't in the code".to_owned(),
-        count => format!("{count} changes aren't in the code"),
+        1 => "1 change not in code".to_owned(),
+        count => format!("{count} changes not in code"),
     };
-    let label = if live.has_ended() { "Forget them" } else { "Put them back" };
-    let keep = Button::new("Keep")
+    let label = if live.has_ended() { "Discard Changes" } else { "Revert Changes" };
+    let keep = Button::new("Apply")
         .variant(ButtonVariant::Contrast)
         .on_press(|app: &mut App, _: &mut Tx| app.keep(None))
         .build(&look.kit)
         .key("keep-all")
-        .help("Write them into the code");
+        .help("Write these changes to your code");
     Some(
         row()
             .key("unkept")
@@ -113,7 +116,7 @@ fn keep_all(live: &Live, look: &Look) -> Option<El> {
 /// The button that writes some of it into the program.
 fn keep(live: &Live, places: Vec<Place>, look: &Look) -> Option<El> {
     let change = live.unkept().find(|it| places.contains(&it.place))?;
-    let words = format!("Write {} into the code, where it says {}", change.to, change.from);
+    let words = format!("Write {} to the code in place of {}", change.to, change.from);
     let button = look.icon_button("keep", &icons::SAVE, &words, move |app, _| {
         app.keep(Some(&places));
     });
@@ -129,7 +132,7 @@ fn difference(change: Unkept, look: &Look) -> El {
         .child(line(&change.from, VALUE, look.faint))
         .child(icon(&icons::RIGHT, 11.0).color(look.faint).a11y_hidden())
         .child(line(&change.to, VALUE, look.ink));
-    let words = format!("Write {} into the code", change.to);
+    let words = format!("Write {} to the code", change.to);
     let keep = look.icon_button("keep", &icons::SAVE, &words, move |app, _| {
         app.keep(Some(&places));
     });
@@ -162,6 +165,8 @@ fn variable(app: &App, live: &Live, shown: Shown, look: &Look) -> El {
     let arrow = if is_open { &icons::CHEVRON_DOWN } else { &icons::CHEVRON_RIGHT };
     let arrow = has_parts.then(|| icon(arrow, 12.0).color(look.muted).a11y_hidden());
     let color = if matches!(kind, ShownKind::File) { look.muted } else { look.soft };
+    // A field is as wide as all others are. What is only shown gets what a name leaves.
+    let is_field = matches!(&kind, ShownKind::Variable(it) if it.can_change && it.value.is_some());
     let mut it = row()
         .key(key(&place))
         .role("treeitem")
@@ -173,11 +178,11 @@ fn variable(app: &App, live: &Live, shown: Shown, look: &Look) -> El {
         .radius(CONTROL)
         .items_center()
         .child(row().w(STEP + 3.0).children(arrow))
-        .child(el().grow(1.0).w(0.0).child(line(&name, BODY, color)));
+        .child(if is_field { el().grow(1.0).w(0.0) } else { el() }.child(line(&name, BODY, color)));
     if let ShownKind::Variable(variable) = &kind {
-        it = it
-            .children(keep(live, vec![place.clone()], look))
-            .child(value(app, live, &place, variable, look));
+        let keep = keep(live, vec![place.clone()], look);
+        let is_kept = keep.is_none();
+        it = it.children(keep).child(beside(value(app, live, &place, variable, look), is_kept));
     }
     if has_parts {
         it = it.expanded(is_open).focusable(true).hover(look.hover).on_press(
@@ -189,6 +194,12 @@ fn variable(app: &App, live: &Live, shown: Shown, look: &Look) -> El {
         );
     }
     it
+}
+
+/// Something to set a value with. It makes room for the button that keeps the value, so that a
+/// name is as long as before.
+fn beside(it: El, is_kept: bool) -> El {
+    if is_kept { it } else { it.max_w(FIELD - KEEP) }
 }
 
 /// What a variable has. It can be changed if the game lets it.
@@ -213,7 +224,13 @@ fn value(app: &App, live: &Live, place: &Place, it: &Row, look: &Look) -> El {
                 Some(_) => look.syntax.color(rune_kit::syntax::Syntax::Number),
                 None => look.muted,
             };
-            el().max_w(FIELD + 30.0).pr(6.0).child(line(&it.text, VALUE, color))
+            row()
+                .w(0.0)
+                .grow(1.0)
+                .pl(8.0)
+                .pr(6.0)
+                .child(el().grow(1.0))
+                .child(line(&it.text, VALUE, color))
         }
     }
 }
@@ -381,7 +398,7 @@ fn control(
             .items_center()
             .child(el().grow(1.0).w(0.0).child(line(label, BODY, look.soft)))
             .children(keep.clone())
-            .child(inside)
+            .child(beside(inside, keep.is_none()))
     };
     let had = value_of(kind);
     let has = had.as_ref().map(|value| live.shown(&key, value));

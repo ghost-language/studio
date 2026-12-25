@@ -64,13 +64,7 @@ impl Run {
         // Its reports are drawn as they are for a terminal, which `print.rs` takes apart.
         command.env("FORCE_COLOR", "1").env_remove("NO_COLOR").env("TERM", "xterm-256color");
         command.envs(environment.iter().copied());
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            /// Without this, a terminal opens beside the game.
-            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-            command.creation_flags(CREATE_NO_WINDOW);
-        }
+        hide_terminal(&mut command);
         let name = player.program.display();
         let mut child = command.spawn().map_err(|why| format!("can't start `{name}`: {why}"))?;
         let heard = Arc::new(Mutex::new(Heard::default()));
@@ -110,6 +104,40 @@ impl Run {
         // It can only fail if the game has ended by itself.
         let _ = self.child.kill();
     }
+}
+
+/// Makes one file of a game that others can play without Lumen, with the `lumen` that is named. It
+/// takes a moment, so it isn't for the thread that draws.
+pub fn export_game(lumen: &Path, folder: &Path, target: &Path) -> Result<(), String> {
+    let mut command = Command::new(lumen);
+    command.arg("build").arg(folder).arg("-o").arg(target);
+    command.env("NO_COLOR", "1").env_remove("FORCE_COLOR").stdin(Stdio::null());
+    hide_terminal(&mut command);
+    let done = command.output();
+    let done = done.map_err(|why| format!("can't start `{}`: {why}", lumen.display()))?;
+    if done.status.success() {
+        return Ok(());
+    }
+    let said = String::from_utf8_lossy(&done.stderr);
+    let said = said.trim();
+    let said = said.strip_prefix("error: ").unwrap_or(said);
+    Err(if said.is_empty() {
+        "Lumen stopped without an error message".to_owned()
+    } else {
+        said.to_owned()
+    })
+}
+
+/// Has Windows open no terminal beside the window.
+pub(crate) fn hide_terminal(command: &mut Command) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    #[cfg(not(windows))]
+    let _ = command;
 }
 
 impl Drop for Run {

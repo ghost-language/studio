@@ -25,8 +25,8 @@ use crate::text_act;
 use crate::theme::*;
 
 /// What it is made of, and where somebody can say what is wrong with it.
-const SOURCE: &str = "https://github.com/ghost-language/lumen";
-const ISSUES: &str = "https://github.com/ghost-language/lumen/issues";
+const SOURCE: &str = "https://github.com/ghost-language/studio";
+const ISSUES: &str = "https://github.com/ghost-language/studio/issues";
 const GHOST: &str = "https://github.com/ghost-language/ghost";
 
 const SIZE: [f32; 2] = [780.0, 580.0];
@@ -68,10 +68,10 @@ impl Page {
             Page::Appearance => "Appearance",
             Page::Fonts => "Fonts",
             Page::Code => "Code",
-            Page::Font(Use::Interface) => "Font of the interface",
-            Page::Font(Use::Code) => "Font of code",
-            Page::Font(Use::Output) => "Font of the output",
-            Page::Playing => "Playing",
+            Page::Font(Use::Interface) => "Interface font",
+            Page::Font(Use::Code) => "Code font",
+            Page::Font(Use::Output) => "Output font",
+            Page::Playing => "Run",
             Page::Keyboard => "Keyboard",
             Page::About => "About",
         }
@@ -98,7 +98,7 @@ impl Page {
             Page::Code => {
                 "editor write text wrap long lines format save brackets quotes pairs guides indent headings sticky minimap problems errors"
             }
-            Page::Playing => "lumen run output prints choose engine",
+            Page::Playing => "lumen play playing output prints choose engine",
             Page::Keyboard => "keys shortcuts commands",
             Page::About => "version source ghost problem report issue",
         }
@@ -196,7 +196,7 @@ fn header(app: &App, look: &Look) -> El {
 
 fn sidebar(app: &App, look: &Look) -> El {
     let search = TextInput::new(&app.typed)
-        .label("Search the settings")
+        .label("Search settings")
         .placeholder("Search")
         .leading_icon(&icons::SEARCH)
         .width(None)
@@ -238,7 +238,7 @@ fn sidebar(app: &App, look: &Look) -> El {
     let mut list = col().key("pages").role("tablist").w_full().gap(14.0).pt(12.0);
     list = list.children(found.iter().map(group));
     if found.is_empty() {
-        list = list.child(text("Nothing is called that").font(SMALL).color(look.faint).px(7.0));
+        list = list.child(text("No results").font(SMALL).color(look.faint).px(7.0));
     }
     let card = col()
         .w_full()
@@ -295,7 +295,7 @@ fn button(
 
 /// A path on the row under its name, as it can be long, with what changes it.
 fn place(name: &str, path: Option<&Path>, look: &Look, buttons: Vec<El>) -> El {
-    let path = path.map_or_else(|| "Not found".to_owned(), shown);
+    let path = path.map_or_else(|| "No results".to_owned(), shown);
     let words = col()
         .grow(1.0)
         .w(0.0)
@@ -314,12 +314,12 @@ fn place(name: &str, path: Option<&Path>, look: &Look, buttons: Vec<El>) -> El {
 }
 
 fn general(app: &App, look: &Look) -> Vec<El> {
-    let starts = "Open the last game when Lumen Studio starts";
+    let starts = "Reopen the last game on startup";
     let last = switch(starts, !app.settings.is_starting_empty, look, |app| {
         app.settings.is_starting_empty = !app.settings.is_starting_empty;
     });
     let choose = button("Choose…", ButtonVariant::Neutral, look, App::ask_for_games_folder);
-    let folder = place("New games are made in", Some(&app.games_folder()), look, vec![choose]);
+    let folder = place("Location for new games", Some(&app.games_folder()), look, vec![choose]);
     vec![look.group([setting(starts, "", look, last)]), look.group([folder])]
 }
 
@@ -339,7 +339,7 @@ fn appearance(app: &App, look: &Look) -> Vec<El> {
     let list =
         SegmentedControl::new(&["Folders", "Type"], Some(usize::from(app.settings.is_by_type)))
             .key("list-by")
-            .label("List files by")
+            .label("Group files by")
             .fit()
             .on_pick(|app: &mut App, at, _| {
                 app.settings.is_by_type = at == 1;
@@ -348,15 +348,15 @@ fn appearance(app: &App, look: &Look) -> Vec<El> {
             .build(&look.kit);
     vec![
         part("Theme", look, look.group([themes])),
-        part("Files", look, look.group([setting("List files by", "", look, list)])),
+        part("Files", look, look.group([setting("Group files by", "", look, list)])),
     ]
 }
 
 /// What the settings say of the card about a name.
 const HOVER: &str = if cfg!(target_os = "macos") {
-    "Otherwise ⌘ is held over a name to see what it is."
+    "When this is off, hold ⌘ while hovering over a name."
 } else {
-    "Otherwise Ctrl is held over a name to see what it is."
+    "When this is off, hold Ctrl while hovering over a name."
 };
 
 /// How code is written in.
@@ -371,65 +371,71 @@ fn writing(app: &App, look: &Look) -> Vec<El> {
     };
     vec![
         part(
-            "Writing",
+            "Editing",
             look,
             look.group([
                 one(
-                    "Close brackets and quotes",
-                    "The other half is written with the first.",
+                    "Auto close brackets and quotes",
+                    "Adds the closing character as you type.",
                     it.closes_pairs,
                     |it| &mut it.closes_pairs,
                 ),
                 one(
-                    "Format a program when it is saved",
-                    "One with a mistake in it is saved as it is.",
+                    "Format on save",
+                    "Files with syntax errors are saved unchanged.",
                     it.is_formatted,
                     |it| &mut it.is_formatted,
                 ),
             ]),
         ),
         part(
-            "Help",
+            "Suggestions",
             look,
             look.group([
                 one(
-                    "Suggest while typing",
-                    "What fits is listed at the caret. Tab or Enter writes it.",
+                    "Suggest as you type",
+                    "Press Tab or Enter to accept a suggestion.",
                     it.suggests,
                     |it| &mut it.suggests,
                 ),
                 one(
-                    "Show what a call takes",
-                    "Its arguments are over it while you write them.",
+                    "Parameter hints",
+                    "Shows the parameters of a function as you type its arguments.",
                     it.shows_calls,
                     |it| &mut it.shows_calls,
                 ),
-                one("Explain names without a key", HOVER, it.explains, |it| &mut it.explains),
+                one("Show documentation on hover", HOVER, it.explains, |it| &mut it.explains),
             ]),
         ),
         part(
-            "Reading",
+            "Display",
             look,
             look.group([
-                one("Wrap long lines", "", it.wraps, |it| &mut it.wraps),
-                one("Lines for what is in a block", "", it.has_guides, |it| &mut it.has_guides),
+                one("Word wrap", "", it.wraps, |it| &mut it.wraps),
+                one("Indent guides", "", it.has_guides, |it| &mut it.has_guides),
                 one(
-                    "Keep headings at the top",
-                    "The class and the method that you are in stay in sight.",
+                    "Sticky scroll",
+                    "Keeps the current class and method at the top of the editor.",
                     it.has_headings,
                     |it| &mut it.has_headings,
                 ),
                 one(
                     "Minimap",
-                    "The whole file beside the text. Press or pull to go somewhere.",
+                    "Shows an overview of the file. Click or drag to scroll.",
                     it.has_map,
                     |it| &mut it.has_map,
                 ),
                 one(
-                    "Say problems beside their line",
-                    "They are underlined all the same.",
+                    "Inline problem messages",
+                    "Problems are always underlined.",
                     it.says_problems,
                     |it| &mut it.says_problems,
+                ),
+                one(
+                    "Color swatches",
+                    "Shows the colors in a line at its end. Click one to edit it.",
+                    it.has_colors,
+                    |it| &mut it.has_colors,
                 ),
             ]),
         ),
@@ -450,7 +456,7 @@ fn letters(app: &App, look: &Look, over: &mut Vec<El>) -> Vec<El> {
         })
         .collect();
     if Use::ALL.iter().any(|it| *it.letters(&app.settings) != Letters::default()) {
-        let name = "Put all of them back";
+        let name = "Restore Defaults";
         let back = button(name, ButtonVariant::Neutral, look, |app, tx| {
             for it in Use::ALL {
                 app.change_letters(it, |letters| *letters = Letters::default(), tx);
@@ -469,7 +475,7 @@ fn in_itself(family: &str) -> TextStyle {
 fn font(it: Use, app: &App, look: &Look) -> El {
     let family = it.family(&app.settings);
     let is_as_code = it == Use::Output && it.letters(&app.settings).family.is_none();
-    let name = if is_as_code { "The same as the code" } else { family };
+    let name = if is_as_code { "Same as code" } else { family };
     let name = text(name).font(in_itself(family)).color(look.muted).truncate();
     let choose = button("Choose…", ButtonVariant::Neutral, look, move |app, _| {
         app.sought = TextEdit::new("");
@@ -596,7 +602,7 @@ fn code(words: &str, look: &Look) -> El {
 fn fonts_of(it: Use, app: &App, look: &Look) -> El {
     const ROW: f32 = 38.0;
     let search = TextInput::new(&app.sought)
-        .label("Search the fonts")
+        .label("Search fonts")
         .placeholder("Search")
         .leading_icon(&icons::SEARCH)
         .width(None)
@@ -611,13 +617,13 @@ fn fonts_of(it: Use, app: &App, look: &Look) -> El {
     names.extend(has_standard.then_some(None));
     names.extend(found.into_iter().map(Some));
     let more = match it {
-        Use::Interface => "The fonts that are installed on this computer.",
-        _ => "The fonts on this computer whose letters are all as wide, so that code lines up.",
+        Use::Interface => "Fonts installed on this computer.",
+        _ => "Monospaced fonts installed on this computer.",
     };
     let page = col().w_full().h_full().px(MARGIN).pt(4.0).gap(10.0);
     let page = page.child(search).child(text(more).font(SMALL).color(look.muted).px(2.0));
     if names.is_empty() {
-        let none = text("No font is called that").font(BODY).color(look.faint);
+        let none = text("No results").font(BODY).color(look.faint);
         return page.child(row().w_full().h(80.0).center().child(none));
     }
     let look = Look::of(look.is_dark);
@@ -736,25 +742,31 @@ fn playing(app: &App, look: &Look) -> Vec<El> {
     let choose =
         || button("Choose…", ButtonVariant::Neutral, look, App::ask_for_lumen).key("choose-lumen");
     let version = text(lumen::engine::VERSION).font(BODY).color(look.muted);
-    let is_part = "It is a part of this app, so there is nothing else to install.";
+    let is_part = "Included with Lumen Studio.";
     let other = match &app.settings.lumen {
         Some(lumen) => {
-            let back = button("Use the one in here", ButtonVariant::Neutral, look, |app, _| {
+            let back = button("Use Built-in", ButtonVariant::Neutral, look, |app, _| {
                 app.choose_lumen(None);
             });
-            place("Games are run with another Lumen", Some(lumen), look, vec![back, choose()])
+            place("Custom Lumen executable", Some(lumen), look, vec![back, choose()])
         }
         None => {
-            let more = "For whoever works on Lumen itself.";
-            setting("Run games with another Lumen", more, look, choose())
+            let more = "For developing Lumen itself.";
+            setting("Custom Lumen executable", more, look, choose())
         }
     };
-    let opens = "Show what a game prints";
+    let opens = "Show output when the game prints";
     let output = switch(opens, app.wants_output, look, |app| {
         app.wants_output = !app.wants_output;
     });
-    let more = "The output opens by itself. It always does for an error.";
+    let more = "Errors always show the output.";
+    let tab = "Play in a tab";
+    let in_tab = switch(tab, app.settings.plays_in_tab, look, |app| {
+        app.settings.plays_in_tab = !app.settings.plays_in_tab;
+    });
+    let about = "Runs the game inside the editor instead of in its own window.";
     vec![
+        look.group([setting(tab, about, look, in_tab)]),
         part("Output", look, look.group([setting(opens, more, look, output)])),
         part("Lumen", look, look.group([setting("Version", is_part, look, version), other])),
     ]
@@ -763,7 +775,7 @@ fn playing(app: &App, look: &Look) -> Vec<El> {
 fn keyboard(look: &Look) -> Vec<El> {
     use Command::*;
     let groups: [(&str, &[Command]); 4] = [
-        ("Game", &[Play, Stop, New, Open, ReadAgain]),
+        ("Game", &[Play, Stop, New, Open, Export, ReadAgain]),
         (
             "Files",
             &[NewFile, NewTab, Save, SaveAll, CloseFile, OpenClosed, NextFile, LastFile, Source],
@@ -786,7 +798,7 @@ fn keyboard(look: &Look) -> Vec<El> {
                 .gap(10.0)
                 .items_center()
                 .child(icon(command.icon(), 15.0).color(look.soft).a11y_hidden())
-                .child(text(command.title()).font(BODY).color(look.ink))
+                .child(text(command.title().trim_end_matches('…')).font(BODY).color(look.ink))
                 .child(el().grow(1.0))
                 .children(command.keys().map(|keys| look.key_in(&keys, look.soft)))
         };
@@ -800,13 +812,13 @@ fn keyboard(look: &Look) -> Vec<El> {
     let of_songs: Vec<Command> = of_songs.filter(|it| it.keys().is_some()).collect();
     parts.push(group(("Songs", &of_songs)));
     let other = [
-        ("Play a sound, or pause it", "Space"),
-        ("Go back or forward in a sound", "← →"),
-        ("Zoom a picture", "+ −"),
-        ("Fit a picture", "0"),
+        ("Play or Pause Sound", "Space"),
+        ("Seek", "← →"),
+        ("Zoom Image", "+ −"),
+        ("Zoom to Fit", "0"),
     ];
     parts.push(part(
-        "Pictures and sounds",
+        "Images and Sounds",
         look,
         look.group(other.map(|(name, keys)| {
             row()
@@ -835,7 +847,7 @@ fn about(look: &Look) -> Vec<El> {
             .hover(look.hover)
             .on_press(move |app: &mut App, tx: &mut Tx| app.follow(url, tx))
     };
-    let words = "A 2D game engine for games written in Ghost.";
+    let words = "The editor for games made with Lumen.";
     vec![
         look.hero(&icons::LOGO, ORANGE, "Lumen Studio", words),
         look.group([
@@ -844,8 +856,8 @@ fn about(look: &Look) -> Vec<El> {
         ]),
         look.group([
             link("Source code", SOURCE),
-            link("Ghost, the language", GHOST),
-            link("Report a problem", ISSUES),
+            link("Ghost language", GHOST),
+            link("Report an issue", ISSUES),
         ]),
     ]
 }

@@ -1,0 +1,110 @@
+#!/bin/bash
+# Makes what somebody downloads to have Lumen Studio, of what was built for this computer:
+#
+#   cargo build --release -p lumen
+#   cargo build --release -p studio
+#   ./package.sh linux_amd64
+#
+# What it makes goes in `dist-archive`: a file to open for whoever downloads it with a browser, and
+# where there is an installer, an archive for `install.sh`.
+# The app has the small `lumen` beside it, which is what a game that is given to others is made
+# of. So no game carries the editor.
+set -euo pipefail
+cd "$(dirname "$0")"
+
+# Or a Mac adds files of its own to an archive.
+export COPYFILE_DISABLE=1
+platform=${1:?"say what this computer is called, such as linux_amd64"}
+version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)
+archive="dist-archive/lumen-studio_${version}_$platform.tar.gz"
+built=${CARGO_TARGET_DIR:-target}/release
+stage=$(mktemp -d)
+trap 'rm -rf "$stage"' EXIT
+mkdir -p dist-archive
+
+# The fonts and icons in the app ask for their licences to be there too.
+notices() {
+	cat resources/*/LICENSE.txt resources/*/*-LICENSE.txt crates/lumen/resources/*-LICENSE.txt
+}
+
+# What a Mac wants to know of an app. The names are the ones that the program has in it already.
+information() {
+	# It is a number there, so a beta has the one of the version it is for.
+	local number=${version%%-*}
+	sed '/<\/dict>/,$d' resources/app/Info.plist
+	while read -r key value; do
+		printf '  <key>%s</key>\n  <string>%s</string>\n' "$key" "$value"
+	done <<-END
+		CFBundleExecutable Lumen-Studio
+		CFBundleIconFile lumen
+		CFBundleIdentifier org.ghostlang.lumen-studio
+		CFBundleInfoDictionaryVersion 6.0
+		CFBundlePackageType APPL
+		CFBundleShortVersionString $number
+		CFBundleVersion $number
+		LSApplicationCategoryType public.app-category.developer-tools
+		LSMinimumSystemVersion 13.0
+	END
+	printf '  <key>NSHighResolutionCapable</key>\n  <true/>\n'
+	printf '  <key>NSSupportsAutomaticGraphicsSwitching</key>\n  <true/>\n</dict>\n</plist>\n'
+}
+
+mac_app() {
+	local inside="$1/Contents"
+	mkdir -p "$inside/MacOS" "$inside/Resources"
+	cp "$built/Lumen-Studio" "$built/lumen" "$inside/MacOS"
+	cp resources/app/lumen.icns LICENSE "$inside/Resources"
+	notices >"$inside/Resources/NOTICES.txt"
+	information >"$inside/Info.plist"
+	printf 'APPL????' >"$inside/PkgInfo"
+}
+
+# Without an identity of an Apple developer, an app is signed as one that nobody vouches for. A
+# Mac runs it, once whoever downloaded it has allowed that in its settings.
+sign() {
+	local identity=${APPLE_SIGN_IDENTITY:--} options=()
+	[ "$identity" = - ] || options=(--options runtime --timestamp)
+	# What is inside comes first, as the signature of the app is also one for that.
+	for it in "$1/Contents/MacOS/lumen" "$1"; do
+		codesign --force ${options[@]+"${options[@]}"} --sign "$identity" "$it"
+	done
+	codesign --verify --deep --strict "$1"
+}
+
+case "$platform" in
+darwin_*)
+	mac_app "$stage/Lumen Studio.app"
+	# Elsewhere it can be put together, but only to look at.
+	[ "$(uname)" != Darwin ] || sign "$stage/Lumen Studio.app"
+	tar -czf "$archive" -C "$stage" "Lumen Studio.app"
+	if [ "$(uname)" = Darwin ]; then
+		case "$platform" in
+		*_arm64) image="dist-archive/Lumen-Studio-$version-mac-apple-silicon.dmg" ;;
+		*) image="dist-archive/Lumen-Studio-$version-mac-intel.dmg" ;;
+		esac
+		# To be dragged onto, in the window that opens.
+		ln -s /Applications "$stage/Applications"
+		hdiutil create -quiet -ov -volname "Lumen Studio" -srcfolder "$stage" -format UDZO "$image"
+	fi
+	;;
+windows_*)
+	mkdir "$stage/Lumen Studio"
+	cp "$built/Lumen-Studio.exe" "$stage/Lumen Studio/Lumen Studio.exe"
+	cp "$built/lumen.exe" LICENSE "$stage/Lumen Studio"
+	notices >"$stage/Lumen Studio/NOTICES.txt"
+	(cd "$stage" && 7z a -tzip archive.zip "Lumen Studio" >/dev/null)
+	mv "$stage/archive.zip" "dist-archive/Lumen-Studio-$version-windows.zip"
+	;;
+linux_*)
+	mkdir "$stage/lumen-studio"
+	cp "$built/Lumen-Studio" "$built/lumen" LICENSE "$stage/lumen-studio"
+	cp resources/app/window.png "$stage/lumen-studio/lumen-studio.png"
+	notices >"$stage/lumen-studio/NOTICES.txt"
+	tar -czf "$archive" -C "$stage" lumen-studio
+	;;
+*)
+	echo "a platform begins with darwin_, windows_ or linux_, and not as \`$platform\` does" >&2
+	exit 1
+	;;
+esac
+ls -l dist-archive

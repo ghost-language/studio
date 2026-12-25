@@ -5,11 +5,11 @@ use std::path::Path;
 use std::rc::Rc;
 
 use rune::{
-    Cx, El, GrowthSpec, Icon, Key, KeyEvent, PayloadHover, PayloadHoverPhase, PointerPress,
+    Color, Cx, El, GrowthSpec, Icon, Key, KeyEvent, PayloadHover, PayloadHoverPhase, PointerPress,
     ScrollFade, ScrollSpec, Tx, col, el, icon, row, text,
 };
 use rune_kit::{Menu, MenuEntry, MenuItem, Placement, TextInput, context_menu};
-use studio_core::{File, Kind, Project, Row};
+use studio_core::{Changed, File, Kind, Project, Row};
 
 use super::Inside;
 use crate::app::{App, Over};
@@ -19,6 +19,7 @@ use crate::explorer::{FileAct, NAMING, Naming, Spot, as_file};
 use crate::icons;
 use crate::new_tab;
 use crate::parts::line;
+use crate::playing;
 use crate::theme::*;
 use crate::view::toolbar::{TALL, after_button};
 
@@ -57,7 +58,7 @@ fn find(app: &App, look: &Look) -> El {
         .items_center()
         .focusable(true)
         .child(icon(command.icon(), 14.0).color(look.muted))
-        .child(line("Find", BODY, look.muted))
+        .child(line("Search", BODY, look.muted))
         .child(el().grow(1.0));
     if let Some(keys) = command.keys() {
         button = button.child(look.keycap(&keys));
@@ -112,9 +113,9 @@ fn made(app: &App, folder: Option<&str>) -> Vec<Option<MenuItem>> {
 
 /// The button that makes something new.
 fn new(app: &App, look: &Look, layer: &mut Vec<El>) -> El {
-    let trigger = head_button("new-in-files", &icons::PLUS, "New file, folder and more", look);
+    let trigger = head_button("new-in-files", &icons::PLUS, "New…", look);
     let menu = Menu::new("new-menu")
-        .label("Something new")
+        .label("New")
         .trigger(trigger)
         .placement(Placement::BottomStart)
         .min_width(180.0)
@@ -146,7 +147,7 @@ fn head_button(key: &'static str, image: &'static Icon, help: &str, look: &Look)
 fn with_menu(app: &App, list: El, look: &Look, layer: &mut Vec<El>) -> El {
     let Some((spot, point)) = app.explorer.menu.clone() else { return list };
     let mut menu = context_menu("file-menu", list, Some(point))
-        .label(if spot.path.is_empty() { "The game's folder" } else { "What was chosen" })
+        .label(if spot.path.is_empty() { "Game folder" } else { "Selected file" })
         .min_width(220.0)
         .on_close(|app: &mut App| app.explorer.menu = None);
     if !spot.is_folder {
@@ -182,22 +183,22 @@ fn with_menu(app: &App, list: El, look: &Look, layer: &mut Vec<El>) -> El {
 
 /// The menu that says how the files are listed.
 fn order(app: &App, look: &Look, layer: &mut Vec<El>) -> El {
-    let trigger = head_button("order", &icons::LIST, "How the files are listed", look);
+    let trigger = head_button("order", &icons::LIST, "View Options", look);
     let item = |label: &str, is_by_type| {
         MenuItem::new(label)
             .radio(app.settings.is_by_type == is_by_type)
             .on_select(move |app: &mut App| app.settings.is_by_type = is_by_type)
     };
     Menu::new("order-menu")
-        .label("How the files are listed")
+        .label("View Options")
         .trigger(trigger)
         .placement(Placement::BottomStart)
         .min_width(180.0)
         .open(app.is_order_open)
         .on_toggle(|app: &mut App| app.is_order_open = !app.is_order_open)
         .on_close(|app: &mut App| app.is_order_open = false)
-        .item(item("As folders", false))
-        .item(item("By type", true))
+        .item(item("View as Tree", false))
+        .item(item("Group by Type", true))
         .separator()
         .item(Command::CloseFolders.item(app))
         .build(&look.kit, layer)
@@ -208,6 +209,7 @@ pub fn icon_of(file: &File) -> &'static Icon {
     match file.kind {
         _ if docs::is_doc(&file.path) => &icons::PAGE,
         _ if file.path == new_tab::PLACE => &icons::PLUS,
+        _ if file.path == playing::PLACE => &icons::PLAY,
         Kind::Code => &icons::CODE,
         Kind::Picture => &icons::PICTURE,
         Kind::Sound => &icons::SOUND,
@@ -343,7 +345,7 @@ fn list(app: &App, look: &Look, layer: &mut Vec<El>) -> El {
                     } else {
                         icon_of(&as_file(app.explorer.typed.text.trim()))
                     };
-                    naming_row(app, image, is_tree.then_some(*depth), "Its name", &rows_look)
+                    naming_row(app, image, is_tree.then_some(*depth), "Name", &rows_look)
                 }
             },
         );
@@ -510,11 +512,12 @@ fn branch(depth: usize, look: &Look) -> El {
 fn folder_row(app: &App, path: &str, depth: usize, is_open: bool, look: &Look) -> El {
     let spot = Spot::folder(path);
     if app.explorer.naming.as_ref() == Some(&Naming::Of(spot.clone())) {
-        return naming_row(app, &icons::FOLDER, Some(depth), "Its new name", look);
+        return naming_row(app, &icons::FOLDER, Some(depth), "New name", look);
     }
     let name = path.rsplit_once('/').map_or(path, |(_, name)| name);
     let arrow = if is_open { &icons::CHEVRON_DOWN } else { &icons::CHEVRON_RIGHT };
     let image = if is_open { &icons::FOLDER_OPEN } else { &icons::FOLDER };
+    let changed = app.comparing.within(path).map(|it| mark(it, look));
     let (folder, path) = (path, path.to_owned());
     let it = row()
         .role("treeitem")
@@ -531,20 +534,31 @@ fn folder_row(app: &App, path: &str, depth: usize, is_open: bool, look: &Look) -
         .child(branch(depth, look))
         .child(row().w(STEP).center().child(icon(arrow, 13.0).color(look.muted)))
         .child(icon(image, 15.0).color(look.soft).ml(3.0).mr(7.0).a11y_hidden())
-        .child(line(name, BODY, look.soft))
+        .child(line(name, BODY, changed.map_or(look.soft, |it| it.0)))
         .on_press(move |app: &mut App| app.toggle_folder(&path));
     takes(handled(app, it, &spot, look), folder)
+}
+
+/// How something is written that was changed since the last commit, and what it is called.
+fn mark(changed: Changed, look: &Look) -> (Color, &'static str, &'static str) {
+    match changed {
+        Changed::New => (look.green.ink, "U", "Untracked"),
+        Changed::Modified => (look.amber.ink, "M", "Modified"),
+        Changed::Conflict => (look.red.ink, "!", "Conflict"),
+    }
 }
 
 /// A file, at its place in the tree or with the folder it is in.
 fn file_row(app: &App, file: &File, depth: Option<usize>, look: &Look) -> El {
     let spot = Spot::file(&file.path);
     if app.explorer.naming.as_ref() == Some(&Naming::Of(spot.clone())) {
-        return naming_row(app, icon_of(file), depth, "Its new name", look);
+        return naming_row(app, icon_of(file), depth, "New name", look);
     }
     let is_chosen = app.opened().is_some_and(|opened| opened.file.path == file.path);
     let (style, color) = if is_chosen { (TITLE, look.ink) } else { (BODY, look.soft) };
     let image = icon(icon_of(file), 15.0).color(color).a11y_hidden();
+    let changed = app.comparing.of(&file.path).map(|it| mark(it, look));
+    let color = changed.map_or(color, |it| it.0);
     let mut it = row()
         .role(if depth.is_some() { "treeitem" } else { "listitem" })
         .label(file.path.clone())
@@ -561,13 +575,17 @@ fn file_row(app: &App, file: &File, depth: Option<usize>, look: &Look) -> El {
             .level(depth as u32 + 1)
             .child(branch(depth, look))
             .child(image.ml(STEP + 3.0).mr(7.0))
-            .child(line(file.name(), style, color)),
+            .child(line(file.name(), style, color).grow(1.0)),
         None => it
             .child(image.ml(2.0).mr(7.0))
             .child(line(file.name(), style, color))
             .child(el().grow(1.0).min_w(8.0))
             .child(line(file.folder(), SMALL, look.faint).mr(2.0)),
     };
+    if let Some((color, letter, name)) = changed {
+        let letter = text(letter).font(SMALL).color(color).a11y_hidden();
+        it = it.help(name).child(row().w(16.0).center().child(letter));
+    }
     it = if is_chosen { it.fill(look.select) } else { it.hover(look.hover) };
     let (file, path) = (file.clone(), file.path.clone());
     let it = it
@@ -578,11 +596,11 @@ fn file_row(app: &App, file: &File, depth: Option<usize>, look: &Look) -> El {
 
 /// The menu of the game that is open, and the button that changes the theme.
 fn foot(app: &App, look: &Look, layer: &mut Vec<El>) -> El {
-    let name = app.project.as_ref().map_or("No game", |project| &project.name);
+    let name = app.project.as_ref().map_or("No Game", |project| &project.name);
     let trigger = row()
         .key("game")
         .role("button")
-        .label(format!("{name}, the game"))
+        .label(format!("Game: {name}"))
         .h(28.0)
         .px(6.0)
         .gap(8.0)
@@ -596,7 +614,7 @@ fn foot(app: &App, look: &Look, layer: &mut Vec<El>) -> El {
         .child(line(name, TITLE, look.ink))
         .child(icon(&icons::UP_DOWN, 13.0).color(look.muted));
     let mut menu = Menu::new("game-menu")
-        .label("The game")
+        .label("Game")
         .trigger(trigger)
         .placement(Placement::TopStart)
         .min_width(236.0)

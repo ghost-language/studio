@@ -28,7 +28,7 @@ pub fn options(app: &App, editor: &MapEditor, look: &Look, layer: &mut Vec<El>) 
     if tool == MapTool::Eraser || has_stamp && is_terrain && tool != MapTool::Fill {
         let it = Number {
             key: "map-size",
-            name: "Size of the brush",
+            name: "Brush size",
             value: tools.size,
             range: [1, MOST_SIZE],
             wide: 72.0,
@@ -45,7 +45,8 @@ pub fn options(app: &App, editor: &MapEditor, look: &Look, layer: &mut Vec<El>) 
             .child(act_button(app, look, "map-down", MapAct::Down, false))
             .child(act_button(app, look, "map-turn", MapAct::Turn, false))
             .child(divider(look))
-            .child(act_button(app, look, "map-random", MapAct::Random, tools.is_random));
+            .child(act_button(app, look, "map-random", MapAct::Random, tools.is_random))
+            .child(act_button(app, look, "map-keep", MapAct::KeepBrush, false));
     }
     let words = |words: &'static str| text(words).font(SMALL).color(look.muted).pl(4.0);
     left = match tool {
@@ -53,7 +54,7 @@ pub fn options(app: &App, editor: &MapEditor, look: &Look, layer: &mut Vec<El>) 
             look,
             "map-everywhere",
             &icons::JUMBLE,
-            "Everywhere on the layer, not only what touches",
+            "Fill all matching tiles, not only connected ones",
             tools.is_everywhere,
             |app, _| {
                 app.map_art.tools.is_everywhere = !app.map_art.tools.is_everywhere;
@@ -69,18 +70,16 @@ pub fn options(app: &App, editor: &MapEditor, look: &Look, layer: &mut Vec<El>) 
                 look,
                 "map-fitting",
                 &icons::GRID,
-                "Fit objects to the tiles",
+                "Snap to Grid",
                 tools.is_fitting,
                 |app, _| {
                     app.map_art.tools.is_fitting = !app.map_art.tools.is_fitting;
                 },
             ))
-            .child(words("Drag for a box, or click for a point.")),
-        MapTool::Pick => left.child(words("Drag over the map to take tiles from it.")),
-        MapTool::Hand => left.child(words("Drag to move the map. Space does it with every tool.")),
-        MapTool::Zoom => {
-            left.child(words("Click to get closer, and right-click to go further away."))
-        }
+            .child(words("Drag to draw a box. Click to add a point.")),
+        MapTool::Pick => left.child(words("Drag over the map to pick up tiles.")),
+        MapTool::Hand => left.child(words("Drag to pan. Hold Space to pan with any tool.")),
+        MapTool::Zoom => left.child(words("Click to zoom in, right-click to zoom out.")),
         _ => left,
     };
     let right = row()

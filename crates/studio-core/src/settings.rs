@@ -71,6 +71,8 @@ pub struct Coding {
     pub explains: bool,
     /// Whether what is wrong is said at the end of its line.
     pub says_problems: bool,
+    /// Whether the colours that are written in a line are shown at its end.
+    pub has_colors: bool,
 }
 
 impl Default for Coding {
@@ -86,13 +88,14 @@ impl Default for Coding {
             shows_calls: true,
             explains: false,
             says_problems: true,
+            has_colors: true,
         }
     }
 }
 
 impl Coding {
     /// Each of them, with its name in the file.
-    fn all(&mut self) -> [(&'static str, &mut bool); 10] {
+    fn all(&mut self) -> [(&'static str, &mut bool); 11] {
         [
             ("write-wrap", &mut self.wraps),
             ("write-format", &mut self.is_formatted),
@@ -104,6 +107,7 @@ impl Coding {
             ("write-calls", &mut self.shows_calls),
             ("write-explain-all", &mut self.explains),
             ("write-problems", &mut self.says_problems),
+            ("write-colors", &mut self.has_colors),
         ]
     }
 }
@@ -125,6 +129,8 @@ pub struct Settings {
     pub code: Coding,
     /// Whether it starts without the last game.
     pub is_starting_empty: bool,
+    /// Whether a game is played in a tab instead of a window of its own.
+    pub plays_in_tab: bool,
     /// The left side of the window.
     pub sidebar: Option<Side>,
     /// The right side.
@@ -194,6 +200,7 @@ impl Settings {
                 "theme" => settings.is_dark = Some(value == "dark"),
                 "list" => settings.is_by_type = value == "types",
                 "start" => settings.is_starting_empty = value == "empty",
+                "play" => settings.plays_in_tab = value == "tab",
                 "sidebar" => settings.sidebar = side(value),
                 "panel" => settings.panel = side(value),
                 "output" => settings.output = side(value),
@@ -281,6 +288,9 @@ impl Settings {
         if self.is_starting_empty {
             add("start", "empty");
         }
+        if self.plays_in_tab {
+            add("play", "tab");
+        }
         for (name, side) in
             [("sidebar", self.sidebar), ("panel", self.panel), ("output", self.output)]
         {
@@ -344,6 +354,7 @@ mod tests {
             output_letters: Letters { size: Some(11.0), ..Letters::default() },
             code: Coding { wraps: true, has_guides: false, ..Coding::default() },
             is_starting_empty: true,
+            plays_in_tab: true,
             sidebar: Some(Side { is_open: false, size: 256.5 }),
             lumen: Some("/a folder/lumen".into()),
             tabs: [("main.gs", 0, false), ("a b/hero.png", 0, true), ("town.map", 3, true)]

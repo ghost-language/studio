@@ -60,7 +60,7 @@ pub fn page(
                 .child(colors::colors(app, editor, look, layer))
                 .child(stage)
                 .child(strip::strip(app, look, layer))
-                .children(asking::asking(app, editor, look)),
+                .children(asking::asking(app, editor, look, layer)),
         )
         .children(timeline)
         .child(status(app, editor, look))
@@ -69,14 +69,14 @@ pub fn page(
 /// What is to be known about the file, and what can be done about it.
 pub fn bar(bar: &Bar, look: &Look) -> El {
     let (words, tint) = match bar {
-        Bar::Found => {
-            ("Your changes from last time are still here. They aren't saved yet.", look.blue)
-        }
-        Bar::Clash => ("It was changed in another app, and you have changed it here.", look.red),
-        Bar::Gone => ("Its file is gone. Save it to have it again.", look.red),
-        Bar::MadeBy(_) => {
-            ("A sprite writes this picture, so what you draw here is lost when it does.", look.blue)
-        }
+        Bar::Found => ("Restored unsaved changes from your last session.", look.blue),
+        Bar::Clash => ("This file has changed on disk, and you have unsaved changes.", look.red),
+        Bar::Gone => ("This file was deleted or moved. Save to restore it.", look.red),
+        Bar::MadeBy(_) => (
+            "This image is exported from a sprite, which overwrites your changes when it is \
+                saved.",
+            look.blue,
+        ),
     };
     let button = |name: &'static str, act: fn(&mut App)| {
         row()
@@ -95,13 +95,16 @@ pub fn bar(bar: &Bar, look: &Look) -> El {
     };
     let buttons = match bar {
         Bar::Found => {
-            vec![button("Go back to the file", App::use_theirs), button("Save", App::save_shown)]
+            vec![button("Discard Changes", App::use_theirs), button("Save", App::save_shown)]
         }
         Bar::Clash => {
-            vec![button("Use theirs", App::use_theirs), button("Keep mine", App::keep_mine)]
+            vec![
+                button("Reload from Disk", App::use_theirs),
+                button("Keep My Changes", App::keep_mine),
+            ]
         }
         Bar::Gone => vec![button("Save", App::save_shown)],
-        Bar::MadeBy(_) => vec![button("Open the sprite", App::open_maker)],
+        Bar::MadeBy(_) => vec![button("Open Sprite", App::open_maker)],
     };
     row()
         .key("bar")
@@ -286,7 +289,7 @@ pub fn drop_down(look: &Look, words: &str, label: &str) -> El {
         .radius(6.0)
         .border(1.0, look.line)
         .hover(look.hover)
-        .child(line(words, SMALL, look.soft))
+        .child(line(words, SMALL, look.soft).grow(1.0))
         .child(icon(&icons::CHEVRON_DOWN, 11.0).color(look.faint).a11y_hidden())
 }
 

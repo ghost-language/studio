@@ -137,7 +137,8 @@ pub enum Turned {
 }
 
 const VOLUME: Dial =
-    Dial::new("volume", "Volume", [-60.0, 0.0, 6.0], Unit::Decibels, "How loud it is.").bent(0.4);
+    Dial::new("volume", "Volume", [-60.0, 0.0, 6.0], Unit::Decibels, "The volume of the song.")
+        .bent(0.4);
 
 /// What is seen of something that is longer than the window.
 #[derive(Clone, Copy, Debug)]
@@ -601,7 +602,7 @@ impl SongEditor {
         if at >= TRACKS {
             return;
         }
-        self.edit("Add a track", |song| {
+        self.edit("Add Track", |song| {
             let mut track = Track::new(name, instrument);
             track.color = (at % 8) as u8;
             track.volume = -6.0;
@@ -614,7 +615,7 @@ impl SongEditor {
 
     pub fn delete_track(&mut self) {
         let at = self.track;
-        self.edit("Delete a track", |song| {
+        self.edit("Delete Track", |song| {
             if at < song.tracks.len() {
                 song.tracks.remove(at);
             }
@@ -625,7 +626,7 @@ impl SongEditor {
     /// Makes a pattern of its own at a place, a bar long.
     pub fn add_clip(&mut self, at: u32) {
         let track = self.track;
-        self.edit("Make a pattern", |song| {
+        self.edit("New Pattern", |song| {
             let track = &mut song.tracks[track];
             track.patterns.push(Pattern::new("", BAR));
             let pattern = track.patterns.len() - 1;
@@ -638,7 +639,7 @@ impl SongEditor {
     /// The clip that is chosen once more, which is chosen then.
     pub fn copy_clip(&mut self) {
         let (track, Some(clip)) = (self.track, self.clip) else { return };
-        self.edit("Copy a clip", |song| {
+        self.edit("Duplicate Clip", |song| {
             let clips = &mut song.tracks[track].clips;
             clips.push(clips[clip]);
         });
@@ -647,19 +648,19 @@ impl SongEditor {
 
     pub fn delete_clip(&mut self) {
         let (track, Some(clip)) = (self.track, self.clip.take()) else { return };
-        self.edit("Delete a clip", |song| _ = song.tracks[track].clips.remove(clip));
+        self.edit("Delete Clip", |song| _ = song.tracks[track].clips.remove(clip));
     }
 
     /// Pulls the clip that is chosen.
     pub fn pull_clip(&mut self, change: impl FnOnce(&mut Clip)) {
         let (track, Some(clip)) = (self.track, self.clip) else { return };
-        self.pull("Move a clip", |song| change(&mut song.tracks[track].clips[clip]));
+        self.pull("Move Clip", |song| change(&mut song.tracks[track].clips[clip]));
     }
 
     /// Makes another pattern like the one that is seen, and has the clip that is chosen play it.
     pub fn copy_pattern(&mut self) {
         let (track, pattern, clip) = (self.track, self.pattern, self.clip);
-        self.edit("Copy a pattern", |song| {
+        self.edit("Duplicate Pattern", |song| {
             let track = &mut song.tracks[track];
             let Some(new) = track.patterns.get(pattern).cloned() else { return };
             track.patterns.push(new);
@@ -792,9 +793,9 @@ impl SongEditor {
             let first = self.notes.first().map_or(0, |it| it.0);
             let notes = self.chosen_notes();
             let long = notes.iter().map(Note::end).max().unwrap_or(0);
-            self.put("Notes once more", &notes, first + long.next_multiple_of(snap.max(1)));
+            self.put("Duplicate Notes", &notes, first + long.next_multiple_of(snap.max(1)));
         } else if let Some(clip) = clip {
-            self.edit("A clip once more", |song| {
+            self.edit("Duplicate Clip", |song| {
                 let clips = &mut song.tracks[track].clips;
                 let it = clips[clip];
                 clips.push(Clip { at: it.end(), ..it });
@@ -835,7 +836,7 @@ impl SongEditor {
             None => (57..=81).filter(|it| song.is_in_scale(*it)).collect(),
         };
         let notes = tumbler::throw(seed, pattern.length, &keys);
-        self.edit_notes_to("Throw notes in", notes);
+        self.edit_notes_to("Randomize Notes", notes);
     }
 
     fn edit_notes_to(&mut self, name: &str, notes: Vec<Note>) {
@@ -984,7 +985,7 @@ impl App {
     pub fn why_no_song(&self, is_sound: bool) -> Option<String> {
         let name = self.typed.text.trim();
         let place = self.project.as_ref()?.folder.join(self.song_path(is_sound));
-        let is_there = || place.exists().then(|| format!("There is a `{name}` already."));
+        let is_there = || place.exists().then(|| format!("`{name}` already exists."));
         crate::saving::why_no_name(name).or_else(is_there)
     }
 
@@ -1018,12 +1019,15 @@ impl App {
         let name = format!("{}.wav", path.rsplit_once('.').map_or(&*path, |it| it.0));
         // A recording that somebody else made is never written over.
         if std::fs::read(folder.join(&name)).is_ok_and(|it| !studio_core::wave::is_ours(&it)) {
-            self.art.note = Some(format!("can't write `{name}`: another sound has that name"));
+            self.art.note = Some(format!(
+                "can't write `{name}`: another sound already uses that \
+                name"
+            ));
             return;
         }
         match studio_core::write_file(&folder.join(&name), &wav) {
             Ok(()) => {
-                (self.art.note, self.art.said) = (None, Some(format!("Written as {name}.")));
+                (self.art.note, self.art.said) = (None, Some(format!("Exported {name}.")));
                 self.catch_up();
             }
             Err(why) => self.art.note = Some(format!("can't write `{name}`: {why}")),

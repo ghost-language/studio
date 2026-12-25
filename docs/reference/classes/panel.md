@@ -1,6 +1,6 @@
 # Panel
 
-What the function of `editor.panel()` gets, to say what is on a panel.
+Adds controls to a panel in the editor. The function you pass to `editor.panel()` receives one.
 
 ```ghost
 import "lumen:color";
@@ -16,40 +16,40 @@ editor.panel("World", (panel) => {
 });
 ```
 
-What it adds is there in that order. The last argument is called with the new value when somebody changes it.
+Controls appear in the order you add them. The last argument is called with the new value when it changes.
 
 ### `slider(label: string, value: number, least: number, most: number, step?: number, change: function)`
 
-A number between two others. Without a step it moves in what is right for that range.
+Adds a slider between `least` and `most`. Without a step, one is chosen to suit the range.
 
 ### `number(label: string, value: number, change: function)`
 
-Any number.
+Adds a number field.
 
 ### `toggle(label: string, value: boolean, change: function)`
 
-Yes or no.
+Adds a switch.
 
 ### `text(label: string, value: string, change: function)`
 
-Something to type.
+Adds a text field.
 
 ### `choice(label: string, value: string, words: list, change: function)`
 
-One of some words.
+Adds a menu with a list of options.
 
 ### `color(label: string, value: Color, change: function)`
 
-A `Color`.
+Adds a color picker for a `Color`.
 
 ### `button(label: string, press: function)`
 
-Something to do.
+Adds a button.
 
 ### `show(label: string, value)`
 
-Something to read.
+Adds a read-only value.
 
 ### `group(title: string)`
 
-A title for what comes after it.
+Adds a heading for the controls that follow.

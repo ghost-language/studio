@@ -71,7 +71,13 @@ pub fn all(app: &App) -> Vec<(&'static str, Vec<Line>)> {
     file.extend([Gap, act(CloseFile), act(OpenClosed)]);
     let mut edit = vec![Gap, text(TextAct::Find), text(TextAct::Replace), act(Search), Gap];
     edit.extend([LineAct::Comment, LineAct::Up, LineAct::Down, LineAct::CopyDown].map(line));
-    edit.extend([line(LineAct::Delete), text(TextAct::NextSame), Gap, text(TextAct::Format)]);
+    edit.extend([
+        line(LineAct::Delete),
+        text(TextAct::NextSame),
+        text(TextAct::Rename),
+        Gap,
+        text(TextAct::Format),
+    ]);
     let mut view = acts(&[Left, Right, Bottom]);
     view.push(More("Panels", Panel::ALL.map(panel).to_vec()));
     view.extend([Gap, act(SplitRight), act(SplitDown), act(JoinPages), Gap]);
@@ -80,12 +86,13 @@ pub fn all(app: &App) -> Vec<(&'static str, Vec<Line>)> {
     let mut go = acts(&[Find, Commands]);
     go.push(Gap);
     go.extend(
-        [TextAct::ToName, TextAct::ToMade, TextAct::GoToLine, TextAct::NextProblem].map(text),
+        [TextAct::ToName, TextAct::ToMade, TextAct::Uses, TextAct::GoToLine, TextAct::NextProblem]
+            .map(text),
     );
     go.extend([Gap, text(TextAct::Back), text(TextAct::Forth), Gap]);
     go.extend([act(NextFile), act(LastFile)]);
     go.extend([act(NextPage), act(LastPage)]);
-    let game = vec![act(Play), act(Stop), Gap, act(ReadAgain), act(ShowFolder)];
+    let game = vec![act(Play), act(Stop), Gap, act(Export), Gap, act(ReadAgain), act(ShowFolder)];
     let mut all = vec![
         ("", vec![act(Settings)]),
         ("File", file),
@@ -132,12 +139,12 @@ fn is_in_edit(title: &str) -> bool {
 fn of_sprite(act: impl Fn(Command) -> Line) -> Vec<Line> {
     let menus = [
         ("Selection", Act::ChooseAll),
-        ("Change", Act::FlipAcross),
-        ("Colours", Act::SwapColors),
+        ("Transform", Act::FlipAcross),
+        ("Colors", Act::SwapColors),
         ("Layer", Act::NewLayer),
         ("Frame", Act::NewFrame),
         ("Animation", Act::Play),
-        ("Show", Act::Onion),
+        ("View", Act::Onion),
         ("Canvas", Act::Size),
     ];
     let mut all: Vec<Line> = Vec::new();
@@ -193,8 +200,8 @@ fn native(line: &Line, menu: &str, at: usize) -> MenuItem<App> {
 pub fn items(all: &[(&'static str, Vec<Line>)]) -> Vec<MenuItem<App>> {
     let about = MenuItem::about("About Lumen Studio", |app: &mut App, _: &mut Tx| {
         let about = AboutPanel::new().name("Lumen Studio").version(env!("CARGO_PKG_VERSION"));
-        if let Err(why) = about.credits("Make a game, or go on with one.").show() {
-            app.problem = Some(format!("can't say what this is: {why}"));
+        if let Err(why) = about.credits("Create a game or open an existing one.").show() {
+            app.problem = Some(format!("can't open the About window: {why}"));
         }
     });
     let mut items = vec![about];
@@ -208,7 +215,7 @@ pub fn items(all: &[(&'static str, Vec<Line>)]) -> Vec<MenuItem<App>> {
 }
 
 /// What can be done from the menu of a program, before and after what every field has.
-const BEFORE: [TextAct; 2] = [TextAct::ToMade, TextAct::Read];
+const BEFORE: [TextAct; 4] = [TextAct::ToMade, TextAct::Uses, TextAct::Rename, TextAct::Read];
 const AFTER: [TextAct; 4] =
     [TextAct::Find, TextAct::Line(LineAct::Comment), TextAct::Format, TextAct::Suggest];
 

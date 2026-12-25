@@ -1,6 +1,6 @@
 //! The tools, to the right of the canvas.
 
-use rune::{El, PointerButton, Tx, col, el, icon, row, text};
+use rune::{El, PointerButton, ScrollFade, Tx, col, el, icon, row, text};
 use rune_kit::{Placement, Popover};
 use studio_core::sprite::Tool;
 
@@ -10,8 +10,8 @@ use crate::art::{GROUPS, Popup};
 use crate::theme::*;
 
 /// How wide the strip is, and how large a tool in it.
-const WIDE: f32 = 42.0;
-const TOOL: f32 = 30.0;
+const WIDE: f32 = 40.0;
+const TOOL: f32 = 28.0;
 
 pub fn strip(app: &App, look: &Look, layer: &mut Vec<El>) -> El {
     let mut strip = col()
@@ -20,16 +20,17 @@ pub fn strip(app: &App, look: &Look, layer: &mut Vec<El>) -> El {
         .label("Tools")
         .w(WIDE)
         .h_full()
-        .py(6.0)
-        .gap(2.0)
+        .py(5.0)
+        .gap(1.0)
         .items_center()
         .fill(look.shell)
         .border_sides([0.0, 0.0, 0.0, 1.0], look.line)
-        .scroll(rune::ScrollSpec::default());
+        .scroll(rune::ScrollSpec::default())
+        .scroll_fade(ScrollFade::strength(20.0));
     for (at, group) in GROUPS.iter().enumerate() {
         // Choosing, drawing and looking are apart.
-        if matches!(at, 2 | 5 | 10) {
-            strip = strip.child(el().w(18.0).h(1.0).my(3.0).fill(look.line).a11y_hidden());
+        if matches!(at, 2 | 5 | 11 | 12) {
+            strip = strip.child(el().w(18.0).h(1.0).my(2.0).fill(look.line).a11y_hidden());
         }
         strip = strip.child(tool(app, look, at, group, layer));
     }
@@ -42,7 +43,7 @@ fn tool(app: &App, look: &Look, at: usize, group: &[Tool], layer: &mut Vec<El>) 
     let (name, image, keys) = about(shown);
     let popup = Popup::Group(at);
     let has_more = group.len() > 1;
-    let more = if has_more { "\nPress it again or right-click for more." } else { "" };
+    let more = if has_more { "\nClick again or right-click for more tools." } else { "" };
     let mut it = row()
         .key(format!("tool {at}"))
         .role("button")

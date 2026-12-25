@@ -1,128 +1,148 @@
 # Code
 
-A file of text opens as one that can be written in: programs, shaders, data, and the source of a page
-(⌘E turns between a page of Markdown and its source). It is Ctrl in place of ⌘ on Windows and Linux,
-and Alt in place of ⌥, where the table doesn't say otherwise.
+Edit programs, shaders, data and the source of Markdown files. Press ⌘E to switch between a Markdown
+file's preview and its source. On Windows and Linux, use Ctrl instead of ⌘ and Alt instead of ⌥, unless the
+table below says otherwise.
 
-## What is wrong is said while you write
+## Problems
 
-A game is looked through a moment after you stop typing, without being saved or run. It is what
-`ghost check` finds, with the files that are open as they are on the page:
+Ghost checks your code as you type, without saving or running it.
 
-- What is wrong is underlined, and said **at the end of its line**.
-- **F8 goes to the next one** and opens Ghost's whole report under the line, with what would put it
-  right. A press on what is said does too, and Esc closes it.
-- The line under the text counts them, and the marks beside the bar say where they are.
+- Problems are underlined, with the message at the end of the line.
+- Press F8 to go to the next problem and see the full report, with a suggested fix. Click a message to do
+  the same. Press Esc to close it.
+- The status bar shows the number of problems, and the scroll bar marks where they are.
 
-An error of a game that runs leads here as well: the line that failed stays red until something is typed.
+When a running game stops with an error, the line that failed is highlighted until you edit it.
 
-## What could be written is suggested
+## Suggestions
 
-What fits is listed while you type a name, a `.` after something, or the path of an import. ↑ and ↓
-choose, Tab or Enter writes it, and Esc closes the list. Letters can be left out: `gob` finds
-`getObject`. ⌃Space asks for the list where it didn't open by itself.
+Suggestions appear as you type a name, a `.` or an import path. Press ↑ and ↓ to choose one, Tab or
+Enter to accept it and Esc to dismiss the list. You can skip letters: `gob` finds `getObject`. Press
+⌃Space to open the list at any time.
 
-- Ghost reads the program for it, as it does to find what is wrong. It knows the fields and methods of
-  your classes, what is in the other files, and everything of `lumen:` and `ghost:`.
-- Something from another file, or a module, **comes with its import**.
-- What is written above a function in `///` stands beside it. So comments are worth writing.
-- Where Ghost can't be sure what a value is, it goes by what is first put in it.
+- Suggestions include the fields and methods of your classes, symbols from other files, and everything in
+  `lumen:` and `ghost:`.
+- A symbol from another file or module is imported when you accept it.
+- `///` comments above a function or class appear next to its suggestion.
+- Where a type isn't known for certain, suggestions are based on the first value assigned.
 
-While you write a call, what it takes is shown over it, with the argument you are at.
+When you type a call, its parameters are shown above it with the current one highlighted.
 
-**Hold ⌘ over a name** and a card says what that is, what is written about it, and leads to its page
-in the documentation or to where your game makes it. The name is a link then: press it to go there. The
-card stays when you let go of ⌘, for as long as the pointer is on it. Going past a name without ⌘ says
-nothing, unless something is wrong there. *Explain names without a key* in the settings changes that.
+## Documentation on hover
 
-**F12 goes to where something is made**, and so does a press with ⌘ held. ⌃- goes back. ⇧⌘O lists
-everything that the file declares, as does an `@` in the palette.
+Hold ⌘ and hover over a name to see what it is and its documentation. The card stays open while the pointer
+is on it. To show it without holding ⌘, turn on *Show documentation on hover* in *Settings → Code*.
 
-## Reading about something
+Press F1 to open the full page for the symbol at the cursor.
 
-F1 opens the page about whatever the caret is on: a module, a function, a class or a kind of value. So
-does *Documentation* on the card of a name, and beside what is suggested, and F12 on what is not made in your game. ⌃- goes back to where you wrote.
+## Navigation
 
-⇧F1 searches all the pages, as does a `?` in the palette. On a page, ⌘F searches too, ⌘[ and ⌘] go back
-and forth, and an example has a button that copies it.
+- **Go to Definition**: press F12, or hold ⌘ and click. Press ⌃- to go back.
+- **Go to Symbol in File**: press ⇧⌘O, or type `@` in the command palette.
+- **Go to Line**: press ⌃G. `12:5` goes to column 5 of line 12.
+- **Find All References**: press ⇧F12. The results open in the *Search* panel, with possible matches in
+  gray.
 
-## Finding
+## Rename a symbol
 
-⌘F finds in the file, and replaces with the arrow before the field or with ⌥⌘F (Ctrl H elsewhere).
-What is selected is what it begins with. Whether capitals matter, whether only whole words count and
-whether it is a pattern are the three buttons beside the field. In a pattern, what is written instead can
-name what was found: `$1` is the first part in brackets, and `${name}` one with a name.
+Press F2 to rename a symbol everywhere it is used in the game. Only references to that symbol change, not
+other symbols with the same name, strings or comments. One undo reverts all of it.
 
-If several lines were selected, only those are looked through. The dotted button turns that on and off.
+Ghost knows a type for certain only where the code declares it. The rename card shows how many possible
+matches there are, and a switch includes them. You can't rename to a name that is already in use, or rename
+something that belongs to Lumen or Ghost.
 
-## Finding in the whole game
+## Document your own code
 
-⇧⌘F looks through every program, page and data file of the game, and begins with what is selected. What is
-typed in an open file counts, also before it is saved. Pictures, sounds, maps and tilesets are left out.
+Classes, functions and constants that a file exports get their own documentation pages under *This Game*.
+Write a `///` comment above them, in Markdown if you like. Anything `private` is left out. The pages update as
+you type.
 
-Press a line to go there, or Enter and ⇧Enter in the field for the next one and the one before. Press a
-file to fold what is in it. Esc closes the panel.
+```ghost
+/// The player character.
+class Hero {
+    /// Speed in pixels per second.
+    speed = 90;
+}
+```
 
-The arrow before the field opens a second one, for what is written instead. Every line then says what it
-will be. The button beside the field replaces all of them, and the one that a row has under the pointer
-those in one file, or only that one. Files that aren't open are written at once. An open one is saved too,
-unless it had changes that weren't. **Undo** takes all of it back, except in a file that was changed since.
+## Find and replace
 
-## Keys
+Press ⌘F to find in the file, and ⌥⌘F (Ctrl H on Windows and Linux) to replace. The buttons in the field match
+case, match whole words and use a regular expression. In a regular expression, `$1` in the replacement
+inserts the first group and `${name}` a named group.
 
-Each of these is in the palette (⌘K) too, and in the settings under *Keyboard*.
+If several lines are selected, the search is limited to them. The dotted button turns that on and off.
+
+## Find in files
+
+Press ⇧⌘F to search the code, Markdown and data files of the game. Unsaved changes are included.
+Sprites, images, sounds, maps and tilesets aren't searched.
+
+Click a result to open it, or press Enter and ⇧Enter to step through them. Click a file to collapse its
+results.
+
+Click the arrow next to the field to replace. Each result then shows a preview. Replace all results, those in one
+file, or a single one. Files are saved right away, except files that already had unsaved changes. One undo
+reverts the whole replacement, except in files that have changed since.
+
+## Keyboard shortcuts
+
+All of these are also in the command palette and in *Settings → Keyboard*.
 
 | | Mac | Windows and Linux |
 |---|---|---|
-| Move the line, or what is selected | ⌥↑ ⌥↓ | the same |
-| Copy the line up or down | ⌥⇧↑ ⌥⇧↓ | the same |
-| Delete the line | ⇧⌘K | the same |
-| Comment, or no comment | ⌘/ | the same |
-| New line below, above | ⌘↵ ⇧⌘↵ | the same |
-| Join with the next line | ⌃J | – |
-| Select the next one alike, or all | ⌘D ⇧⌘L | the same |
-| Another caret above or below | ⌥⌘↑ ⌥⌘↓ | the same |
-| Another caret | ⌥ and press | the same |
-| Select more, or less | ⌃⇧⌘→ ⌃⇧⌘← | Alt Shift → ← |
-| Go to the other bracket | ⇧⌘\ | the same |
-| Fold, unfold | ⌥⌘[ ⌥⌘] | Ctrl Shift [ ] |
-| Go to a line | ⌃G | the same |
-| Next, previous problem | F8 ⇧F8 | the same |
-| Suggest what could be written | ⌃Space | the same |
-| Show what a call takes | ⇧⌘Space | the same |
-| Explain what is at the caret | ⇧⌘I | the same |
-| Go to where it is made | F12, or ⌘ and press | the same |
-| Read about what is at the caret | F1 | the same |
-| Go to something in the file | ⇧⌘O | the same |
-| Go back, and forth again | ⌃- ⌃⇧- | Alt ← → |
-| Format | ⇧⌥F | the same |
-| Wrap long lines | ⌥Z | the same |
-| Larger letters, smaller, as they were | ⌘+ ⌘- ⌘0 | the same |
+| Move Line Up or Down | ⌥↑ ⌥↓ | Alt ↑ ↓ |
+| Copy Line Up or Down | ⌥⇧↑ ⌥⇧↓ | Alt Shift ↑ ↓ |
+| Delete Line | ⇧⌘K | Ctrl Shift K |
+| Toggle Line Comment | ⌘/ | Ctrl / |
+| Insert Line Below or Above | ⌘↵ ⇧⌘↵ | Ctrl Enter, Ctrl Shift Enter |
+| Join Lines | ⌃J | – |
+| Add Next Occurrence | ⌘D | Ctrl D |
+| Select All Occurrences | ⇧⌘L | Ctrl Shift L |
+| Add Cursor Above or Below | ⌥⌘↑ ⌥⌘↓ | Ctrl Alt ↑ ↓ |
+| Add a cursor | ⌥ click | Alt click |
+| Expand or Shrink Selection | ⌃⇧⌘→ ⌃⇧⌘← | Alt Shift → ← |
+| Go to Bracket | ⇧⌘\ | Ctrl Shift \ |
+| Fold or Unfold | ⌥⌘[ ⌥⌘] | Ctrl Shift [ ] |
+| Go to Line | ⌃G | Ctrl G |
+| Next or Previous Problem | F8 ⇧F8 | F8, Shift F8 |
+| Trigger Suggest | ⌃Space | Ctrl Space |
+| Trigger Parameter Hints | ⇧⌘Space | Ctrl Shift Space |
+| Show Hover | ⇧⌘I | Ctrl Shift I |
+| Go to Definition | F12 | F12 |
+| Find All References | ⇧F12 | Shift F12 |
+| Rename Symbol | F2 | F2 |
+| Open Documentation | F1 | F1 |
+| Go to Symbol in File | ⇧⌘O | Ctrl Shift O |
+| Go Back or Forward | ⌃- ⌃⇧- | Alt ← → |
+| Format Document | ⇧⌥F | Shift Alt F |
+| Toggle Word Wrap | ⌥Z | Alt Z |
+| Change or Reset Font Size | ⌘+ ⌘- ⌘0 | Ctrl + - 0 |
 
-A right-click has what is needed most: going to where something is made, reading about it, cut, copy and
-paste, finding, commenting and formatting.
+Click a line number to select the line, or drag over several.
 
-`12:5` goes to the fifth letter of line 12. A press on the number of a line selects it, and a drag
-over the numbers all of those.
+## Color swatches
 
-## The headings at the top
+Lines with a color in them show a swatch at the end. Click it to pick another color. The code updates in
+the form it was written in. This works for `color.rgb()`, `color.rgba()` and `color.hsl()` with numbers, for strings
+such as `"#ff8800"`, and for names such as `color.orange`, which become `color.hex("…")`.
 
-While you are in the middle of a long method, the line that begins it stays at the top, and so does that
-of its class. A press goes there.
+## Minimap and sticky scroll
 
-## The minimap
+The minimap on the right shows an overview of the file, with problems and search results marked. Click or
+drag to scroll. It hides when the window is too narrow.
 
-The whole file is on the right, as small as it can be, in the colours of the text. The part that you see
-is shaded, lines with a problem are red, and what you are looking for is marked. A press goes there, and
-the shaded part can be pulled. It leaves when the window is too narrow for both.
+Sticky scroll keeps the current class and method at the top of the editor. Click one to go to it.
 
 ## Settings
 
-*Settings → Code* turns each of these on or off: closing brackets and quotes, formatting a program when
-it is saved, wrapping, the lines down a block, the headings, the minimap, suggesting, what a call takes, the card
-on a name, and saying problems beside their line. The letters and their size are under *Fonts*.
+*Settings → Code* has switches for auto closing brackets, format on save, word wrap, indent guides, sticky scroll,
+the minimap, color swatches, suggestions, parameter hints, hover and inline problems. Fonts and sizes are in
+*Settings → Fonts*.
 
-## What is kept
+## Saving
 
-The end of each line stays as the file has it, also on Windows. A file that another app changes while you
-have changes of your own is asked about, and what you haven't saved is put aside if the app closes.
+Files keep their line endings. If a file changes in another app while you have unsaved changes, you
+choose which version to keep. Unsaved changes are restored if the app closes unexpectedly.

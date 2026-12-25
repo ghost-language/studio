@@ -385,3 +385,124 @@ fn something_in_the_file_is_gone_to() {
     assert_eq!(&text(&window).text()[from..to], "draw");
     assert!(window.state.over.is_none());
 }
+
+/// A game with its hero in a file of its own, and something that Ghost can't be sure of.
+fn with_a_hero(name: &str) -> (Game, Runtime<App>, [String; 2]) {
+    let game = Game::new(name);
+    let main = "import { Hero } from \"hero\";\nlet ada = new Hero();\nada.speed += 1;\n\
+                function slow(it) { it.speed = 1; }\n";
+    let hero = "export class Hero {\n  speed = 90;\n  walk() { return this.speed; }\n}\n";
+    fs::write(game.0.join("main.gs"), main).unwrap();
+    fs::write(game.0.join("hero.gs"), hero).unwrap();
+    let mut window = window(Some(&game));
+    settle(&mut window);
+    (game, window, [main.to_owned(), hero.to_owned()])
+}
+
+#[test]
+fn a_name_is_changed_in_every_file_and_back() {
+    let (game, mut window, [main, hero]) = with_a_hero("rename");
+    let read = |file: &str| fs::read_to_string(game.0.join(file)).unwrap();
+    put_caret(&mut window, "ada.spe");
+    run(&mut window, TextAct::Rename);
+    wait_until(&mut window, "its uses are found", |app| !app.is_renaming());
+    let card = window.state.renaming_card().unwrap();
+    let uses = card.found.as_ref().unwrap().as_ref().unwrap();
+    assert_eq!((uses.sure.len(), uses.files(), uses.maybe.len()), (3, 2, 1));
+
+    // The old name is selected, so what is typed takes its place.
+    type_words(&mut window, "walk\n");
+    wait_until(&mut window, "it is refused", |app| !app.is_renaming());
+    assert!(window.state.renaming_card().unwrap().why.as_ref().unwrap().contains("already"));
+    assert_eq!((read("main.gs"), read("hero.gs")), (main.clone(), hero.clone()));
+
+    type_key(&mut window, Key::Command('a'));
+    type_words(&mut window, "pace");
+    press(&mut window, "rename-maybe");
+    window.update(|_, tx| tx.focus(crate::renaming::NAME, false));
+    settle(&mut window);
+    type_words(&mut window, "\n");
+    wait_until(&mut window, "it is renamed", |app| app.renaming_card().is_none());
+    assert_eq!(read("main.gs"), main.replace("speed", "pace"));
+    assert_eq!(read("hero.gs"), hero.replace("speed", "pace"));
+
+    // The keys are with the program again, and one step takes back all of it.
+    run(&mut window, TextAct::Undo);
+    assert_eq!((read("main.gs"), read("hero.gs")), (main.clone(), hero.clone()));
+    run(&mut window, TextAct::Redo);
+    assert_eq!(read("hero.gs"), hero.replace("speed", "pace"));
+    type_words(&mut window, "r");
+    run(&mut window, TextAct::Undo);
+    assert_eq!(read("hero.gs"), hero.replace("speed", "pace"), "only the letter was taken back");
+}
+
+#[test]
+fn what_comes_with_lumen_keeps_its_name() {
+    let (_game, mut window) = editing("rename-lumen");
+    put_caret(&mut window, "canvas.setCol");
+    run(&mut window, TextAct::Rename);
+    wait_until(&mut window, "it is known", |app| !app.is_renaming());
+    type_words(&mut window, "paint\n");
+    assert_eq!(text(&window).text(), PLAYER);
+    assert!(window.state.renaming_card().is_some());
+    type_key(&mut window, Key::Escape);
+    assert!(window.state.renaming_card().is_none());
+}
+
+#[test]
+fn every_use_of_a_name_is_listed_and_leads_there() {
+    let (_game, mut window, _) = with_a_hero("uses");
+    put_caret(&mut window, "ada.spe");
+    run(&mut window, TextAct::Uses);
+    wait_until(&mut window, "they are listed", |app| app.searching.uses.is_some());
+    let files = &window.state.searching.looked.files;
+    let count = |path: &str| files.iter().find(|it| it.0 == path).unwrap().1.len();
+    assert_eq!((count("hero.gs"), count("main.gs")), (2, 2));
+    assert!(!files[1].1[1].is_sure);
+    press(&mut window, "found hero.gs 1");
+    assert_eq!(text(&window).path, "hero.gs");
+    let [from, to] = text(&window).caret();
+    assert_eq!(&text(&window).text()[from..to], "speed");
+    // Searching has the panel again.
+    press(&mut window, "end-uses");
+    assert!(window.state.searching.uses.is_none() && window.find("search-words").is_some());
+}
+
+#[test]
+fn a_color_in_the_code_is_changed_with_the_picker() {
+    let (_game, mut window) = editing("swatches");
+    let before = "import \"lumen:color\";\nlet sky = [color.rgb(1, 2, 3), color.white];\n";
+    window.update(|app, _| app.text_mut().unwrap().set_text(before));
+    settle(&mut window);
+    assert_eq!(text(&window).known().swatches.len(), 2);
+    let now = |window: &Runtime<App>| text(window).text().lines().nth(1).unwrap().to_owned();
+
+    press(&mut window, "swatch 0");
+    settle(&mut window);
+    window.update(|app, _| app.pick(rune_kit::Hsv::from_srgb8([0, 0, 200]), 255));
+    window.update(|app, _| app.pick(rune_kit::Hsv::from_srgb8([0, 0, 255]), 128));
+    settle(&mut window);
+    assert_eq!(now(&window), "let sky = [color.rgb(0, 0, 255, 0.5), color.white];");
+    // The figures can be typed as well.
+    type_key(&mut window, Key::Command('a'));
+    type_words(&mut window, "#ff8800");
+    assert_eq!(now(&window), "let sky = [color.rgb(255, 136, 0), color.white];");
+    type_key(&mut window, Key::Enter);
+    assert!(window.state.picking_now().is_none());
+    // All that was tried is one step.
+    run(&mut window, TextAct::Undo);
+    assert_eq!(text(&window).text(), before);
+
+    // One with a name is written with its figures.
+    press(&mut window, "swatch 1");
+    window.update(|app, _| app.pick(rune_kit::Hsv::from_srgb8([255, 0, 0]), 255));
+    settle(&mut window);
+    assert_eq!(now(&window), "let sky = [color.rgb(1, 2, 3), color.hex(\"#ff0000\")];");
+    assert!(window.state.picking_now().is_some());
+    press(&mut window, "swatch 1");
+    assert!(window.state.picking_now().is_none(), "it closes it too");
+    // Writing somewhere closes it.
+    press(&mut window, "swatch 0");
+    put_caret(&mut window, "let ");
+    assert!(window.state.picking_now().is_none());
+}

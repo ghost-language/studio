@@ -8,8 +8,9 @@ use std::rc::Rc;
 
 use rune_json::Value;
 
+use super::object::MapObject;
 use super::text::{self, entry, is, list, unknown, whole, word};
-use crate::sprite::Area;
+use crate::sprite::{Area, Rgba, color, hex};
 
 /// How the files of maps end.
 pub const MAP_ENDING: &str = "map";
@@ -17,12 +18,25 @@ pub const MAP_ENDING: &str = "map";
 pub const MOST_TILES: i32 = 2000;
 
 const VERSION: i64 = 1;
-const KNOWN: [&str; 6] = ["version", "width", "height", "tileWidth", "tileHeight", "layers"];
-const KNOWN_OF_LAYER: [&str; 9] =
-    ["name", "kind", "tiles", "visible", "locked", "opacity", "collision", "rows", "objects"];
-const KNOWN_OF_OBJECT: [&str; 7] = ["name", "kind", "x", "y", "width", "height", "values"];
-
-type Fields = Vec<(String, Value)>;
+const KNOWN: [&str; 7] =
+    ["version", "width", "height", "tileWidth", "tileHeight", "layers", "brushes"];
+const KNOWN_OF_LAYER: [&str; 11] = [
+    "name",
+    "kind",
+    "tiles",
+    "visible",
+    "locked",
+    "opacity",
+    "tint",
+    "parallax",
+    "collision",
+    "rows",
+    "objects",
+];
+/// The colour that changes nothing when a layer is tinted with it.
+pub const NO_TINT: Rgba = [255; 4];
+/// How fast a layer can move at most, in percent of the map.
+pub const MOST_PARALLAX: i32 = 1000;
 
 /// How a tile is turned: mirrored first, and then turned to the right.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -197,10 +211,10 @@ impl Collision {
     /// What it is called, for somebody to read.
     pub fn title(self) -> &'static str {
         match self {
-            Collision::Tiles => "Its solid tiles",
-            Collision::All => "Every tile",
-            Collision::Nothing => "Nothing",
-            Collision::Open => "Opens the way",
+            Collision::Tiles => "From tileset",
+            Collision::All => "All tiles",
+            Collision::Nothing => "None",
+            Collision::Open => "Walkable",
         }
     }
 
@@ -211,127 +225,6 @@ impl Collision {
             Collision::All => "all",
             Collision::Nothing => "nothing",
             Collision::Open => "open",
-        }
-    }
-}
-
-/// Something that an object is said to have.
-#[derive(Clone, Debug, PartialEq)]
-pub enum MapValue {
-    /// `true` or `false`
-    Is(bool),
-    /// A number.
-    Number(f64),
-    /// A text.
-    Text(String),
-}
-
-impl MapValue {
-    /// What somebody has typed: a number if it is one, `true` or `false`, and else a text.
-    pub fn typed(text: &str) -> MapValue {
-        match text.trim() {
-            "true" => MapValue::Is(true),
-            "false" => MapValue::Is(false),
-            it => match it.parse::<f64>() {
-                Ok(number) if number.is_finite() => MapValue::Number(number),
-                _ => MapValue::Text(text.to_owned()),
-            },
-        }
-    }
-
-    /// As it is typed.
-    pub fn text(&self) -> String {
-        match self {
-            MapValue::Is(is) => is.to_string(),
-            MapValue::Number(number) => number.to_string(),
-            MapValue::Text(text) => text.clone(),
-        }
-    }
-
-    pub(super) fn json(&self) -> Value {
-        match self {
-            MapValue::Is(is) => (*is).into(),
-            MapValue::Number(number) => number_json(*number),
-            MapValue::Text(text) => text.as_str().into(),
-        }
-    }
-
-    pub(super) fn of(value: &Value) -> Option<MapValue> {
-        value
-            .as_bool()
-            .map(MapValue::Is)
-            .or_else(|| value.as_f64().map(MapValue::Number))
-            .or_else(|| value.as_str().map(|it| MapValue::Text(it.to_owned())))
-    }
-}
-
-/// A whole number without a point.
-fn number_json(number: f64) -> Value {
-    if number.fract() == 0.0 && number.abs() < 1e15 {
-        (number as i64).into()
-    } else {
-        number.into()
-    }
-}
-
-/// A point or a box on a map, for something that isn't a tile: where a player starts, or where a
-/// door leads.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct MapObject {
-    /// What this one is called.
-    pub name: String,
-    /// What it is, such as `door`.
-    pub kind: String,
-    /// Where it is, in pixels.
-    pub at: [i32; 2],
-    /// How large it is, and nothing for a point.
-    pub size: [i32; 2],
-    /// What else is to be known of it.
-    pub values: Vec<(String, MapValue)>,
-    /// What this version doesn't know of it, which stays in the file.
-    pub rest: Vec<(String, Value)>,
-}
-
-impl MapObject {
-    /// Whether it is a point.
-    pub fn is_point(&self) -> bool {
-        self.size == [0, 0]
-    }
-
-    /// The box that it is.
-    pub fn area(&self) -> Area {
-        Area { x: self.at[0], y: self.at[1], w: self.size[0], h: self.size[1] }
-    }
-
-    fn write(&self) -> Value {
-        let mut all = vec![entry("name", self.name.as_str()), entry("kind", self.kind.as_str())];
-        all.extend([entry("x", self.at[0]), entry("y", self.at[1])]);
-        if !self.is_point() {
-            all.extend([entry("width", self.size[0]), entry("height", self.size[1])]);
-        }
-        if !self.values.is_empty() {
-            let values = self.values.iter().map(|(name, it)| (name.clone(), it.json()));
-            all.push(entry("values", values.collect::<Fields>()));
-        }
-        all.extend(self.rest.iter().cloned());
-        Value::from(all)
-    }
-
-    fn read(from: &Value) -> MapObject {
-        let number = |name: &str| {
-            let it = from.get(name).and_then(Value::as_f64).unwrap_or(0.0);
-            it.round().clamp(-1e6, 1e6) as i32
-        };
-        let values = from.get("values").and_then(Value::as_object).unwrap_or_default().iter();
-        MapObject {
-            name: word(from, "name").unwrap_or_default().to_owned(),
-            kind: word(from, "kind").unwrap_or_default().to_owned(),
-            at: [number("x"), number("y")],
-            size: [number("width").max(0), number("height").max(0)],
-            values: values
-                .filter_map(|(name, it)| Some((name.clone(), MapValue::of(it)?)))
-                .collect(),
-            rest: unknown(from, &KNOWN_OF_OBJECT),
         }
     }
 }
@@ -363,6 +256,10 @@ pub struct MapLayer {
     pub is_locked: bool,
     /// How solid it looks.
     pub opacity: u8,
+    /// The colour that its tiles are multiplied with in a game and here.
+    pub tint: Rgba,
+    /// How far it moves across and down in a game while the map moves by 100.
+    pub parallax: [i32; 2],
     /// What is on it.
     pub content: Content,
     /// What this version doesn't know of it, which stays in the file.
@@ -371,8 +268,16 @@ pub struct MapLayer {
 
 impl MapLayer {
     fn new(name: &str, content: Content) -> MapLayer {
-        let (name, rest) = (name.to_owned(), Vec::new());
-        MapLayer { name, is_visible: true, is_locked: false, opacity: 255, content, rest }
+        MapLayer {
+            name: name.to_owned(),
+            is_visible: true,
+            is_locked: false,
+            opacity: 255,
+            tint: NO_TINT,
+            parallax: [100; 2],
+            content,
+            rest: Vec::new(),
+        }
     }
 
     /// Whether it has tiles, and not objects.
@@ -427,6 +332,15 @@ impl MapLayer {
     }
 }
 
+/// Tiles that are kept with a map, to be put down again and again.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Brush {
+    /// The path of the sheet that they are from, as the layers have it.
+    pub tiles: String,
+    /// The tiles.
+    pub stamp: Stamp,
+}
+
 /// A map.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Map {
@@ -436,6 +350,8 @@ pub struct Map {
     pub tile: [i32; 2],
     /// Its layers, the lowest first.
     pub layers: Vec<MapLayer>,
+    /// The brushes that are kept with it.
+    pub brushes: Vec<Brush>,
     /// What this version doesn't know of it, which stays in the file.
     pub rest: Vec<(String, Value)>,
 }
@@ -444,7 +360,13 @@ impl Map {
     /// One without a layer.
     pub fn new(size: [i32; 2], tile: [i32; 2]) -> Map {
         let size = size.map(|it| it.clamp(1, MOST_TILES));
-        Map { size, tile: tile.map(|it| it.clamp(1, 1024)), layers: Vec::new(), rest: Vec::new() }
+        Map {
+            size,
+            tile: tile.map(|it| it.clamp(1, 1024)),
+            layers: Vec::new(),
+            brushes: Vec::new(),
+            rest: Vec::new(),
+        }
     }
 
     /// All of it, in tiles.
@@ -513,6 +435,14 @@ impl Map {
             entry("tileHeight", self.tile[1]),
             entry("layers", self.layers.iter().map(write_layer).collect::<Vec<_>>()),
         ];
+        if !self.brushes.is_empty() {
+            let brush = |it: &Brush| -> Value {
+                let rows = it.stamp.cells.chunks(it.stamp.w.max(1) as usize).map(row_text);
+                vec![entry("tiles", it.tiles.as_str()), entry("rows", rows.collect::<Vec<Value>>())]
+                    .into()
+            };
+            all.push(entry("brushes", self.brushes.iter().map(brush).collect::<Vec<_>>()));
+        }
         all.extend(self.rest.iter().cloned());
         text::write(&all.into())
     }
@@ -527,8 +457,27 @@ impl Map {
         let tile = [side("tileWidth", 1024)?, side("tileHeight", 1024)?];
         let layers = list(&from, "layers").iter().map(|it| read_layer(it, size));
         let layers = layers.collect::<Result<_, _>>()?;
-        Ok(Map { size, tile, layers, rest: unknown(&from, &KNOWN) })
+        let brushes = list(&from, "brushes").iter().filter_map(read_brush).collect();
+        Ok(Map { size, tile, layers, brushes, rest: unknown(&from, &KNOWN) })
     }
+}
+
+/// A row of tiles as a text. Most numbers are short, and then the columns are under each other.
+fn row_text(row: &[Cell]) -> Value {
+    let cells = row.iter().map(|it| format!("{:>3}", it.written()));
+    cells.collect::<Vec<_>>().join(" ").into()
+}
+
+/// One that can't be read is left out, as the map is whole without it.
+fn read_brush(from: &Value) -> Option<Brush> {
+    let row = |it: &Value| -> Option<Vec<Cell>> {
+        it.as_str()?.split_whitespace().map(Cell::read).collect()
+    };
+    let rows: Vec<_> = list(from, "rows").iter().map(row).collect::<Option<_>>()?;
+    let (w, h) = (rows.first()?.len(), rows.len());
+    let is_right = w > 0 && rows.iter().all(|it| it.len() == w);
+    let stamp = Stamp { w: w as i32, h: h as i32, cells: rows.concat() };
+    is_right.then_some(Brush { tiles: word(from, "tiles")?.to_owned(), stamp })
 }
 
 fn write_layer(layer: &MapLayer) -> Value {
@@ -539,16 +488,17 @@ fn write_layer(layer: &MapLayer) -> Value {
         entry("locked", layer.is_locked),
         entry("opacity", layer.opacity),
     ]);
+    // Only what isn't as usual is in the file.
+    all.extend((layer.tint != NO_TINT).then(|| entry("tint", hex(layer.tint))));
+    if layer.parallax != [100; 2] {
+        let parts = layer.parallax.map(|it| Value::from(f64::from(it) / 100.0));
+        all.push(entry("parallax", parts.to_vec()));
+    }
     match &layer.content {
         Content::Tiles { tiles, collision, rows } => {
             all.push(entry("tiles", tiles.as_str()));
             all.push(entry("collision", collision.name()));
-            let row = |row: &Rc<Vec<Cell>>| -> Value {
-                // Most numbers are this short, and then the columns are under each other.
-                let cells = row.iter().map(|it| format!("{:>3}", it.written()));
-                cells.collect::<Vec<_>>().join(" ").into()
-            };
-            all.push(entry("rows", rows.iter().map(row).collect::<Vec<_>>()));
+            all.push(entry("rows", rows.iter().map(|it| row_text(it)).collect::<Vec<_>>()));
         }
         Content::Objects(objects) => {
             let objects = objects.iter().map(MapObject::write);
@@ -587,13 +537,18 @@ fn read_layer(from: &Value, [w, h]: [i32; 2]) -> Result<MapLayer, String> {
             let objects = list(from, "objects").iter().map(MapObject::read);
             Content::Objects(Rc::new(objects.collect()))
         }
-        _ => return Err(format!("the layer `{name}` in it is of no kind that is known")),
+        _ => return Err(format!("the layer `{name}` has an unknown type")),
     };
     Ok(MapLayer {
         name,
         is_visible: is(from, "visible", true),
         is_locked: is(from, "locked", false),
         opacity: whole(from, "opacity", 0..=255).unwrap_or(255) as u8,
+        tint: word(from, "tint").and_then(color).unwrap_or(NO_TINT),
+        parallax: [0, 1].map(|side| {
+            let part = list(from, "parallax").get(side).and_then(Value::as_f64).unwrap_or(1.0);
+            ((part * 100.0).round() as i32).clamp(0, MOST_PARALLAX)
+        }),
         content,
         rest: unknown(from, &KNOWN_OF_LAYER),
     })
@@ -601,6 +556,7 @@ fn read_layer(from: &Value, [w, h]: [i32; 2]) -> Result<MapLayer, String> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::object::MapValue;
     use super::*;
 
     fn town() -> Map {
@@ -649,10 +605,10 @@ mod tests {
         let text = town().write();
         let more = text
             .replacen("\"version\": 1,", "\"version\": 1, \"mood\": \"good\",", 1)
-            .replacen("\"locked\": false", "\"locked\": false, \"parallax\": 0.5", 1)
+            .replacen("\"locked\": false", "\"locked\": false, \"blend\": \"add\"", 1)
             .replacen("\"kind\": \"door\"", "\"kind\": \"door\", \"turn\": 90", 1);
         let written = Map::read(&more).unwrap().write();
-        for it in ["\"mood\": \"good\"", "\"parallax\": 0.5", "\"turn\": 90"] {
+        for it in ["\"mood\": \"good\"", "\"blend\": \"add\"", "\"turn\": 90"] {
             assert!(written.contains(it), "{written}");
         }
         let why = |from: &str, to: &str| Map::read(&text.replace(from, to)).unwrap_err();
@@ -660,7 +616,7 @@ mod tests {
         assert_eq!(why("\"width\": 4", "\"width\": 0"), "its `width` can't be right");
         assert_eq!(
             why("\"version\": 1", "\"version\": 7"),
-            "it was made with a newer Lumen Studio, and this one could lose something of it"
+            "it was made with a newer version of Lumen Studio"
         );
         assert!(Map::read("nothing").is_err());
     }

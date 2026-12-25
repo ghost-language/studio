@@ -134,7 +134,7 @@ fn buttons(app: &App, editor: &Editor, look: &Look, layer: &mut Vec<El>) -> El {
     let time = sprite.frames[document.frame()].time;
     let time = Number {
         key: "time",
-        name: "How long the frame is seen",
+        name: "Frame duration",
         value: time as i32,
         range: [1, 60_000],
         wide: 68.0,
@@ -159,14 +159,14 @@ fn buttons(app: &App, editor: &Editor, look: &Look, layer: &mut Vec<El>) -> El {
         .child(number(app, look, time, |app, value| {
             app.change_sprite(|editor, _| {
                 let frames = editor.document.frames();
-                editor.document.edit("Frame time", |sprite| {
+                editor.document.edit("Frame duration", |sprite| {
                     sprite.frames[frames].iter_mut().for_each(|it| it.time = value as u32);
                 });
             });
         }));
     let at = document.layer();
     let shown = &sprite.layers[at];
-    let blend = drop_down(look, shown.blend.title(), "How the layer is laid over those below");
+    let blend = drop_down(look, shown.blend.title(), "Blend mode");
     let mut blends = popup_menu(app, "blend-menu", Popup::Blend, blend.key("blend"));
     for blend in Blend::ALL {
         blends = blends.item(MenuItem::new(blend.title()).radio(blend == shown.blend).on_select(
@@ -180,7 +180,7 @@ fn buttons(app: &App, editor: &Editor, look: &Look, layer: &mut Vec<El>) -> El {
     }
     let opacity = Number {
         key: "layer-opacity",
-        name: "How much of the layer is seen",
+        name: "Layer opacity",
         value: (i32::from(shown.opacity) * 100 + 127) / 255,
         range: [0, 100],
         wide: 60.0,
@@ -200,14 +200,9 @@ fn buttons(app: &App, editor: &Editor, look: &Look, layer: &mut Vec<El>) -> El {
         .child(divider(look))
         .child(act_button(app, look, "onion", Act::Onion, art.onion.is_some()))
         .child(act_button(app, look, "small-button", Act::Preview, art.is_previewed))
-        .child(look.icon_button(
-            "close-timeline",
-            &icons::CLOSE,
-            "Hide the timeline",
-            |app, tx| {
-                Act::Timeline.run(app, tx);
-            },
-        ));
+        .child(look.icon_button("close-timeline", &icons::CLOSE, "Hide Timeline", |app, tx| {
+            Act::Timeline.run(app, tx);
+        }));
     row()
         .key("timeline-head")
         .w_full()
@@ -244,8 +239,8 @@ fn tags(app: &App, editor: &Editor, look: &Look) -> El {
         row()
             .key(format!("tag {at}"))
             .role("button")
-            .label(format!("The animation {name}"))
-            .help(format!("{name}\nDouble-click to change it"))
+            .label(format!("Animation {name}"))
+            .help(format!("{name}\nDouble-click to edit"))
             .absolute(NAMES + *from as f32 * FRAME + 1.0, 3.0)
             .size(wide - 2.0, TAGS - 4.0)
             .px(6.0)
@@ -396,24 +391,20 @@ fn name(app: &App, editor: &Editor, look: &Look, at: usize) -> El {
             .hover(look.select)
             .child(icon(image, 13.0).color(if is_on { look.muted } else { look.faint }))
     };
-    let eye = small(
-        "eye",
-        it.is_visible,
-        [&icons::EYE, &icons::EYE_OFF],
-        ["Hide the layer", "Show the layer"],
-    )
-    .on_press(move |app: &mut App| {
-        app.change_sprite(|editor, _| {
-            editor.document.edit("Show or hide", |sprite| {
-                sprite.layers[at].is_visible = !sprite.layers[at].is_visible;
+    let eye =
+        small("eye", it.is_visible, [&icons::EYE, &icons::EYE_OFF], ["Hide Layer", "Show Layer"])
+            .on_press(move |app: &mut App| {
+                app.change_sprite(|editor, _| {
+                    editor.document.edit("Toggle Visibility", |sprite| {
+                        sprite.layers[at].is_visible = !sprite.layers[at].is_visible;
+                    });
+                });
             });
-        });
-    });
     let lock = small(
         "lock",
         !it.is_locked,
         [&icons::LOCK_OPEN, &icons::LOCK],
-        ["Lock the layer", "Unlock the layer"],
+        ["Lock Layer", "Unlock Layer"],
     );
     let lock = if it.is_locked { lock } else { lock.group_opacity(0.0, 1.0) };
     let lock = lock.on_press(move |app: &mut App| {
@@ -433,7 +424,7 @@ fn name(app: &App, editor: &Editor, look: &Look, at: usize) -> El {
     let key = format!("layer {}", it.id);
     let words = match &app.art.typing {
         Some(typed) if *typed == key => TextInput::new(&app.art.words)
-            .label("The name of the layer")
+            .label("Layer name")
             .text_style(SMALL)
             .height(20.0)
             .width(None)
@@ -464,7 +455,7 @@ fn name(app: &App, editor: &Editor, look: &Look, at: usize) -> El {
             row()
                 .key("fold")
                 .role("button")
-                .label("Open or close the group")
+                .label("Expand or Collapse Group")
                 .size(16.0, 20.0)
                 .center()
                 .child(icon(image, 12.0).color(look.muted))
@@ -674,7 +665,7 @@ fn asked(app: &App, look: &Look, scroll: El) -> El {
     let asked = app.art.animation.and_then(|at| Some((at, editor?.sprite().animations.get(at)?)));
     let Some((at, it)) = asked else { return scroll };
     let field = TextInput::new(&app.art.words)
-        .label("What a game calls it")
+        .label("Animation name")
         .text_style(SMALL)
         .height(FIELD)
         .width(Some(150.0))
@@ -718,7 +709,7 @@ fn asked(app: &App, look: &Look, scroll: El) -> El {
         .child(look.icon_button(
             "delete-animation",
             &icons::DELETE,
-            "Forget the animation",
+            "Delete Animation",
             move |app, _| {
                 app.art.animation = None;
                 app.change_sprite(|editor, _| {

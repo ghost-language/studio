@@ -12,7 +12,6 @@ use rune_kit::{Markdown, MarkdownStyle, ScrollBar};
 use studio_core::code::{self, Meaning, Sort};
 
 use crate::app::App;
-use crate::docs::docs;
 use crate::files;
 use crate::icons;
 use crate::parts::line;
@@ -21,6 +20,7 @@ use crate::text::{Known, TextEditor};
 use crate::text_act::TextAct;
 use crate::theme::*;
 use crate::view::code::{Layout, PAD};
+use crate::view::{picking, renaming};
 
 const ROW: f32 = 26.0;
 /// How many rows are seen at once.
@@ -78,7 +78,7 @@ fn called(sort: Sort) -> &'static str {
         Sort::Type => "Type",
         Sort::Module => "Module",
         Sort::File => "File",
-        Sort::Word => "Word of the language",
+        Sort::Word => "Keyword",
     }
 }
 
@@ -160,9 +160,22 @@ pub fn all(
     look: &Look,
 ) -> Vec<El> {
     let mut found = Vec::new();
+    if let Some(it) = app.renaming_card() {
+        let wide = renaming::WIDE.min(room.wide);
+        let spot = spot(editor, layout, it.from, room, [wide, renaming::TALL], false, look);
+        found.push(spot.hold("rename-spot", wide, floats(renaming::card(app, it, look), look)));
+        return found;
+    }
+    if let Some((it, colored)) = app.picking_now() {
+        let size = [picking::WIDE.min(room.wide), picking::TALL];
+        let spot = spot(editor, layout, colored.range.start, room, size, false, look);
+        let card = floats(picking::card(it, colored.color, look), look);
+        found.push(spot.hold("picking-spot", size[0], card));
+        return found;
+    }
     let names = app.names();
     if let Some(it) = names {
-        found.push(list(editor, it, layout, room, look));
+        found.push(list(app, editor, it, layout, room, look));
     }
     if let Some(it) = app.call() {
         let spot = spot(editor, layout, it.at, room, [CARD_WIDE, 60.0], true, look);
@@ -200,7 +213,7 @@ pub fn all(
         let card = col()
             .key("card")
             .role("tooltip")
-            .label("What this is")
+            .label("Documentation")
             .w(wide)
             .max_h(TALLEST)
             .scroll(ScrollSpec::default())
@@ -209,7 +222,7 @@ pub fn all(
             .children(wrong)
             .children(is_both.then(|| look.rule()))
             .children(it.meaning.as_ref().map(|it| said(it, look)))
-            .children(it.meaning.as_ref().and_then(|it| leads(it, look)))
+            .children(it.meaning.as_ref().and_then(|it| leads(app, it, look)))
             .on_hover_change(|app: &mut App, is_on, tx| app.point_at_card(is_on, tx));
         found.push(spot.hold("card-spot", wide, floats(card, look)));
     }
@@ -269,10 +282,9 @@ pub fn said(meaning: &Meaning, look: &Look) -> El {
     let place = meaning.at.as_ref().filter(|_| meaning.import.is_none());
     let place = place.map(|(path, _)| note(&icons::CODE, path).key("place"));
     let import = meaning.import.as_ref().map(|it| note(&icons::PLUS, it).key("import"));
-    let guess = meaning.is_guess.then(|| {
-        note(&icons::HELP, "It isn't known what this is part of, and this has the same name.")
-            .key("guess")
-    });
+    let guess = meaning
+        .is_guess
+        .then(|| note(&icons::HELP, "Possible match: the type isn't known here.").key("guess"));
     col()
         .key("said")
         .w_full()
@@ -294,7 +306,7 @@ pub fn said(meaning: &Meaning, look: &Look) -> El {
 
 /// What leads from a card to more about the same: the page about it, or where the game makes it,
 /// and the page about what it holds.
-fn leads(meaning: &Meaning, look: &Look) -> Option<El> {
+fn leads(app: &App, meaning: &Meaning, look: &Look) -> Option<El> {
     let link = |key: &'static str, image, words: String, act: Option<TextAct>| {
         row()
             .key(key)
@@ -313,18 +325,18 @@ fn leads(meaning: &Meaning, look: &Look) -> Option<El> {
             .children(act.and_then(TextAct::keys).map(|it| look.keycap(&it)))
     };
     let mut all = Vec::new();
-    if let Some(spot) = docs().about(meaning) {
+    if let Some(spot) = app.docs.about(meaning) {
         let it = link("read-more", &icons::PAGE, "Documentation".to_owned(), Some(TextAct::Read));
         all.push(it.on_press(move |app: &mut App, tx: &mut Tx| app.read_about(spot, tx)));
     }
     if let Some((path, range)) = meaning.at.clone() {
-        let words = "Go to where it is made".to_owned();
+        let words = "Go to Definition".to_owned();
         let it = link("made", &icons::CODE, words, Some(TextAct::ToMade));
         all.push(it.on_press(move |app: &mut App, tx: &mut Tx| {
             app.go_and_remember(&path, range.clone(), tx);
         }));
     }
-    if let Some((name, spot)) = docs().about_held(meaning) {
+    if let Some((name, spot)) = app.docs.about_held(meaning) {
         let it = link("held", &icons::PAGE, format!("About {name}"), None);
         all.push(it.on_press(move |app: &mut App, tx: &mut Tx| app.read_about(spot, tx)));
     }
@@ -343,7 +355,14 @@ fn style(look: &Look) -> MarkdownStyle {
         .link(look.blue.ink)
 }
 
-fn list(editor: &TextEditor, names: &Names, layout: &Layout, room: &Room, look: &Look) -> El {
+fn list(
+    app: &App,
+    editor: &TextEditor,
+    names: &Names,
+    layout: &Layout,
+    room: &Room,
+    look: &Look,
+) -> El {
     let shown = names.found.len().min(ROWS);
     let tall = shown as f32 * ROW + 2.0 * INSET;
     let spot = spot(editor, layout, names.from, room, [LIST, tall], false, look);
@@ -353,7 +372,7 @@ fn list(editor: &TextEditor, names: &Names, layout: &Layout, room: &Room, look: 
     let rows = col()
         .key("name-rows")
         .role("listbox")
-        .label("What could be written")
+        .label("Suggestions")
         .w_full()
         .padding(INSET)
         .growth(GrowthSpec::default())
@@ -386,7 +405,7 @@ fn list(editor: &TextEditor, names: &Names, layout: &Layout, room: &Room, look: 
             .padding(INSIDE)
             .gap(10.0)
             .child(said(it, look))
-            .children(leads(it, look));
+            .children(leads(app, it, look));
         // It is on the side that has the room.
         let left = if is_right { LIST + GAP } else { -(MORE + GAP) };
         let (top, bottom) = if spot.is_over { (None, Some(0.0)) } else { (Some(0.0), None) };
@@ -477,7 +496,7 @@ fn call(meaning: &Meaning, argument: usize, spot: &Spot, look: &Look) -> El {
     let card = col()
         .key("call")
         .role("tooltip")
-        .label("What this call takes")
+        .label("Parameter hints")
         .max_w(CARD_WIDE)
         .px(10.0)
         .py(7.0)

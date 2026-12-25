@@ -3,8 +3,8 @@
 use std::path::Path;
 use std::time::Duration;
 
-use rune::{FileDialogOptions, Tx};
-use studio_core::sprite::{Rgba, gif, palette, png};
+use rune::{FileDialogOptions, TextEdit, Tx};
+use studio_core::sprite::{Image, Reference, Rgba, gif, palette, png};
 use studio_core::write_file;
 
 use crate::act;
@@ -12,6 +12,10 @@ use crate::app::App;
 use crate::art::{Art, Asking, Editor};
 use crate::camera::Camera;
 use crate::files::Content;
+use crate::lettering::{self, Lettering};
+
+/// The field that a text for a sprite is typed into.
+pub const LETTERS: &str = "letters";
 
 /// How often the line around what is chosen goes on.
 const ANTS: Duration = Duration::from_millis(120);
@@ -93,6 +97,68 @@ impl App {
         has_ants || has_moved || editor.document.revision() != before || editor.preview.is_some()
     }
 
+    // Text, and what is drawn after.
+
+    /// Asks for a text that is written at a place on the sprite.
+    pub fn begin_text(&mut self, at: [i32; 2], tx: &mut Tx) {
+        let fonts = lettering::fonts(self.project.as_ref());
+        self.change_sprite(|editor, art| {
+            let is_open = matches!(art.asking, Some(Asking::Text(_)));
+            if !is_open {
+                art.letters = TextEdit::new("");
+                let font = art.lettering.font.min(fonts.len() - 1);
+                art.lettering.font = font;
+                art.fonts = fonts;
+            }
+            let now = match art.asking {
+                Some(Asking::Text(it)) => it,
+                _ => art.lettering,
+            };
+            art.asking = Some(Asking::Text(Lettering { at, ..now }));
+            act::try_out(editor, art);
+        });
+        tx.focus_when_shown(LETTERS, false);
+    }
+
+    /// Shows what is set about the picture that is drawn after, or asks for one first.
+    pub fn ask_reference(&mut self, tx: &mut Tx) {
+        if self.sprite().is_some_and(|it| it.sprite().reference.is_some()) {
+            self.art.asking = Some(Asking::Reference);
+            return;
+        }
+        self.open_reference(tx);
+    }
+
+    /// Asks for a picture to draw after.
+    pub fn open_reference(&mut self, tx: &mut Tx) {
+        let options = FileDialogOptions {
+            title: "Open Reference Image".to_owned(),
+            directory: self.project.as_ref().map(|it| it.folder.clone()),
+            ..FileDialogOptions::default()
+        };
+        tx.open_file(options, |app: &mut App, answer, _| match answer {
+            Ok(Some(path)) => app.take_reference(&path),
+            Ok(None) => {}
+            Err(why) => app.art.note = Some(format!("can't open the file dialog: {why}")),
+        });
+    }
+
+    /// Has a picture seen under the sprite, to draw after.
+    pub fn take_reference(&mut self, path: &Path) {
+        let read = std::fs::read(path).map_err(|why| why.to_string());
+        let image = read.and_then(|it| crate::files::decode(&it));
+        self.change_sprite(|editor, art| {
+            let image = match image {
+                Ok(it) => Image::from_bytes(it.width, it.height, &it.pixels),
+                Err(why) => return art.note = Some(format!("can't open the image: {why}")),
+            };
+            editor.document.edit("Reference image", |sprite| {
+                sprite.reference = Some(Reference::new(image, sprite.area()));
+            });
+            art.asking = Some(Asking::Reference);
+        });
+    }
+
     // The palette.
 
     /// Has shading go through the colours that are marked.
@@ -109,6 +175,7 @@ impl App {
             match &mut art.asking {
                 Some(Asking::Outline(it)) => it.color = front,
                 Some(Asking::Replace(colors, _)) => *colors = [front, back],
+                Some(Asking::Text(_)) => {}
                 _ => return,
             }
             act::try_out(editor, art);
@@ -129,7 +196,7 @@ impl App {
             if !colors.is_empty() {
                 let snap = palette::snapping(colors);
                 editor.document.try_out(&|_, was| snap(was));
-                editor.document.keep("Use the palette");
+                editor.document.keep("Apply Palette");
             }
         });
     }
@@ -150,7 +217,7 @@ impl App {
     /// Asks for a palette, which many sites and apps write.
     pub fn open_palette(&mut self, tx: &mut Tx) {
         let options = FileDialogOptions {
-            title: "Open a palette".to_owned(),
+            title: "Open Palette".to_owned(),
             directory: self.project.as_ref().map(|it| it.folder.clone()),
             ..FileDialogOptions::default()
         };
@@ -165,7 +232,7 @@ impl App {
                     Err(why) => app.art.note = Some(format!("can't open the palette: {why}")),
                 },
                 Ok(None) => {}
-                Err(why) => app.art.note = Some(format!("can't ask for a file: {why}")),
+                Err(why) => app.art.note = Some(format!("can't open the file dialog: {why}")),
             }
         });
     }
@@ -215,7 +282,7 @@ impl App {
                 Err(why) => app.art.note = Some(format!("can't export it: {why}")),
             },
             Ok(None) => {}
-            Err(why) => app.art.note = Some(format!("can't ask for a file: {why}")),
+            Err(why) => app.art.note = Some(format!("can't open the file dialog: {why}")),
         });
     }
 }

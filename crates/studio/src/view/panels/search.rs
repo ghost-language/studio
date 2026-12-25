@@ -23,16 +23,18 @@ const ROW: f32 = 25.0;
 const IN: f32 = 28.0;
 
 pub fn search(app: &App, look: &Look) -> Inside {
-    let close = look.icon_button("close-search", &icons::CLOSE, "Close the search", |app, tx| {
+    let close = look.icon_button("close-search", &icons::CLOSE, "Close", |app, tx| {
         app.end_searching(tx);
     });
     let body = col()
         .key("search")
         .role("search")
-        .label("Search in all files")
+        .label("Find in Files")
         .w_full()
         .h_full()
-        .child(fields(app, look))
+        .child(
+            app.searching.uses.as_ref().map_or_else(|| fields(app, look), |it| uses_of(it, look)),
+        )
         .child(says(app, look))
         .children(done(app, look))
         .child(list(app, look));
@@ -74,7 +76,7 @@ fn fields(app: &App, look: &Look) -> El {
     let it = &app.searching;
     let more = if it.is_replacing { &icons::CHEVRON_DOWN } else { &icons::CHEVRON_RIGHT };
     let more = look
-        .icon_button("search-and-replace", more, "Replace too", |app, _| {
+        .icon_button("search-and-replace", more, "Toggle Replace", |app, _| {
             app.searching.is_replacing = !app.searching.is_replacing;
         })
         .w(20.0);
@@ -89,14 +91,9 @@ fn fields(app: &App, look: &Look) -> El {
         let with =
             input("Replace with", "search-with", &it.with, |app| &mut app.searching.with, look);
         let all = look
-            .icon_button(
-                "replace-everywhere",
-                &icons::REPLACE_ALL,
-                "Replace all of them",
-                |app, _| {
-                    app.replace_matches(None);
-                },
-            )
+            .icon_button("replace-everywhere", &icons::REPLACE_ALL, "Replace All", |app, _| {
+                app.replace_matches(None);
+            })
             .disabled(!app.can_replace_matches());
         row()
             .w_full()
@@ -109,13 +106,30 @@ fn fields(app: &App, look: &Look) -> El {
     col().w_full().pl(4.0).pr(8.0).pt(8.0).gap(6.0).child(first).children(second)
 }
 
+/// Whose uses are listed, and the way back.
+fn uses_of(name: &str, look: &Look) -> El {
+    let words = row()
+        .grow(1.0)
+        .w(0.0)
+        .gap(6.0)
+        .items_center()
+        .child(icon(&icons::LIST_TREE, 14.0).color(look.soft).a11y_hidden())
+        .child(text("References to").font(BODY).color(look.soft))
+        .child(line(name, CODE, look.ink));
+    let back = look.icon_button("end-uses", &icons::SEARCH, "Back to Search", |app, tx| {
+        app.begin_searching(false, tx);
+    });
+    let it = row().key("uses-of").w_full().h(36.0).pl(12.0).pr(8.0).pt(8.0).items_center();
+    it.child(words).child(back)
+}
+
 /// How many there are, and how it is looked for.
 fn says(app: &App, look: &Look) -> El {
     let it = &app.searching;
     let (count, files) = (it.looked.count(), it.looked.files.len());
     let (words, color) = if it.why.is_some() {
-        ("Not a pattern".to_owned(), look.red.ink)
-    } else if it.search.words.is_empty() {
+        ("Invalid regular expression".to_owned(), look.red.ink)
+    } else if it.search.words.is_empty() && it.uses.is_none() {
         (String::new(), look.muted)
     } else if count == 0 {
         let words = if it.is_busy() { "" } else { "Nothing found" };
@@ -134,14 +148,14 @@ fn says(app: &App, look: &Look) -> El {
         .help(it.why.clone().unwrap_or_default());
     let search = &it.search;
     let how = [
-        toggle(look, "search-case", &icons::CASE, "Capitals matter", search.is_exact, |it, _| {
+        toggle(look, "search-case", &icons::CASE, "Match Case", search.is_exact, |it, _| {
             it.change_searching(|it| it.is_exact = !it.is_exact);
         }),
         toggle(
             look,
             "search-whole",
             &icons::WHOLE_WORD,
-            "Only whole words",
+            "Match Whole Word",
             search.is_whole,
             |it, _| it.change_searching(|it| it.is_whole = !it.is_whole),
         ),
@@ -151,14 +165,14 @@ fn says(app: &App, look: &Look) -> El {
     ];
     row()
         .w_full()
-        .pl(26.0)
+        .pl(if it.uses.is_some() { 32.0 } else { 26.0 })
         .pr(8.0)
         .py(4.0)
         .gap(1.0)
         .items_center()
         .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
         .child(words)
-        .children(how)
+        .children(it.uses.is_none().then_some(how).into_iter().flatten())
 }
 
 /// What was replaced, and the way back.
@@ -196,8 +210,8 @@ fn done(app: &App, look: &Look) -> Option<El> {
 
 fn list(app: &App, look: &Look) -> El {
     let place = el().w_full().grow(1.0).min_h(0.0);
-    if app.searching.search.words.is_empty() {
-        let words = "Looks through the programs, the pages and the data of the whole game.";
+    if app.searching.search.words.is_empty() && app.searching.uses.is_none() {
+        let words = "Searches the code, Markdown and data files in this game.";
         let words = text(words).font(BODY).color(look.faint).wrap();
         return place.child(el().w_full().px(14.0).pt(12.0).child(words));
     }
@@ -208,7 +222,7 @@ fn list(app: &App, look: &Look) -> El {
     let rows = col()
         .key("matches")
         .role("tree")
-        .label("What was found")
+        .label("Results")
         .focus_group()
         .w_full()
         .px(6.0)
@@ -241,11 +255,15 @@ fn key_of(app: &App, it: Row) -> Cow<'static, str> {
     })
 }
 
+fn is_replacing(app: &App) -> bool {
+    app.searching.is_replacing && app.searching.uses.is_none()
+}
+
 /// A number at the end of a row. Under the pointer the button that replaces what the row is about
 /// is in its place.
 fn end(app: &App, it: Row, number: usize, help: &str, look: &Look) -> El {
     let number = text(number.to_string()).font(SMALL).color(look.faint);
-    if !app.searching.is_replacing {
+    if !is_replacing(app) {
         return number;
     }
     let button = look
@@ -288,7 +306,7 @@ fn file_row(app: &App, at: usize, look: &Look) -> El {
         .child(icon(image, 14.0).color(look.soft).a11y_hidden())
         .child(line(name, BODY, look.ink))
         .child(el().grow(1.0).w(0.0).child(line(folder, SMALL, look.faint)))
-        .child(end(app, Row::File(at), all.len(), "Replace those in this file", look))
+        .child(end(app, Row::File(at), all.len(), "Replace All in File", look))
         .on_press(move |app: &mut App| {
             if !app.searching.closed.remove(&toggled) {
                 app.searching.closed.insert(toggled.clone());
@@ -298,19 +316,19 @@ fn file_row(app: &App, at: usize, look: &Look) -> El {
 
 fn match_row(app: &App, file: usize, number: usize, finder: Option<&Finder>, look: &Look) -> El {
     let found = app.searching.looked.files.get(file).and_then(|it| it.1.get(number));
-    let Some(Match { line: at, before, words, after, .. }) = found else { return el() };
+    let Some(Match { line: at, before, words, after, is_sure, .. }) = found else { return el() };
     let part = |it: &str, color| text(it.to_owned()).font(CODE).color(color).shrink_by(0.0);
     let mark = |it: El, fill| it.fill(fill).radius(3.0);
     // What is going to be there instead stands beside what is there.
     let with = &app.searching.with.text;
     // In a pattern it can name what was found.
     let with = finder.map_or_else(|| with.clone(), |it| it.instead(words, &(0..words.len()), with));
-    let is_replacing = app.searching.is_replacing && !with.is_empty();
+    let is_replacing = is_replacing(app) && !with.is_empty();
     let there = if is_replacing {
         let it = part(words, look.red.ink).strike(0, words.len(), Some(look.red.ink));
         mark(it, look.red.back)
     } else {
-        mark(part(words, look.ink), look.amber.back)
+        mark(part(words, look.ink), if *is_sure { look.amber.back } else { look.select })
     };
     let instead = is_replacing.then(|| mark(part(&with, look.green.ink), look.green.back));
     let inside = row()
@@ -338,7 +356,8 @@ fn match_row(app: &App, file: usize, number: usize, finder: Option<&Finder>, loo
         .hover(look.hover)
         .hover_group_pointer()
         .child(inside)
-        .child(end(app, Row::Match(file, number), *at, "Replace this one", look));
+        .child(end(app, Row::Match(file, number), *at, "Replace", look));
+    let it = if *is_sure { it } else { it.help("Possible match: the type isn't known here.") };
     let is_seen = app.searching.at == Some((file, number));
     let it = if is_seen { it.fill(look.select) } else { it };
     it.on_press(move |app: &mut App, tx: &mut Tx| app.go_to_match(file, number, tx))

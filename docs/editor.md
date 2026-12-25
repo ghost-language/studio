@@ -1,149 +1,121 @@
 # Lumen Studio
 
-An app for making games with Lumen, in Rust on [Rune](https://github.com/anomalyco/rune). The
-engine is a part of it, so there is nothing else to install to play a game.
+The editor for games made with Lumen, written in Rust with [Rune](https://github.com/anomalyco/rune). The
+engine is built in, so there is nothing else to install.
 
-It opens a game's folder and shows its code, pages, pictures, sounds and data. It makes a new
-game, runs one, and shows what it prints: a mistake is drawn as Ghost draws it, and leads to its
-line. While a game runs, it can be changed, and what was changed kept in its code. It has an editor
-for sprites with layers, frames and animations, one for maps and their tiles, one for code, and one for
-sounds and music. [plan.md](plan.md) says what it is to become and in
-which order.
+Open a game's folder to edit its code, sprites, maps, sounds and music, run it, and change it while it
+runs. [plan.md](plan.md) has the roadmap.
 
 ```bash
 cargo run -- examples/60_rpg
 ```
 
-A game is any folder with a `main.gs` in it. Without one, it opens the last. The first build
-takes some minutes, and later ones only as long as what has changed.
+A game is any folder with a `main.gs` in it. Without a folder, the last game opens. The first build
+takes a few minutes.
 
-A game runs in a window and a process of its own, so one that crashes or never ends takes nothing
-of the editor with it. Whoever works on Lumen can have games run with another one: that is chosen
-in the settings.
+## Keyboard shortcuts
 
-| Keys | |
+On Windows and Linux, use Ctrl instead of ⌘, and Alt instead of ⌥.
+
+| Shortcut | |
 |---|---|
-| ⌘R | Play the game, or play it again |
-| ⌘. | Stop it |
-| ⌘K, or ⌘P | Find a file, a command or a game |
-| ⇧⌘P | Find a command |
-| ⇧⌘F | Search in all files, and replace |
-| ⌘T | A new tab, which finds or makes what is to be in it |
-| ⌘N | Make a file |
-| ⌘S | Save the file, or keep what was changed in the running game in its code |
-| ⌥⌘S | Save everything that is open |
-| ⇧⌘N | Make a new sprite |
-| ⇧⌘M | Make a new map |
+| ⌘R | Play or restart the game |
+| ⌘. | Stop the game |
+| ⌘K, or ⌘P | Go to file |
+| ⇧⌘P | Command palette |
+| ⇧⌘F | Find in files |
+| ⌘T | New tab |
+| ⌘N | New file |
+| ⌘S | Save the file, or apply changes from the running game to its code |
+| ⌥⌘S | Save all |
+| ⇧⌘N | New sprite |
+| ⇧⌘M | New map |
 | ⌘O | Open a game |
-| ⇧⌘R | Read the game's folder again |
+| ⇧⌘E | Export the game |
+| ⇧⌘R | Refresh files |
 | ⌘, | Settings |
-| ⌘W | Close the file |
-| ⇧⌘T | Open what was closed |
-| ⌃Tab and ⌃⇧Tab, or ⇧⌘] and ⇧⌘[ | Go to the next file that is open, or the one before |
-| ⌘1 to ⌘8, and ⌘9 | Go to the tab with that number, or to the last |
-| ⌘\, ⌥⌘\ | Split the page to the right, or below |
-| ⌥⌘→, ⌥⌘← | Go to the next split, or the one before |
-| ⌘B | Show or hide the left side, with the files |
-| ⌘I | Show or hide the right side, with the outline, the details, the preview and the game that runs |
-| ⌘J | Show or hide the bottom, with what the game prints and what is wrong |
-| ⌘E | Show Markdown as a page or as it was written |
-| Space | Play a sound, or pause it |
-| ← and → | Go back or forward in it |
-| ⌘+ and ⌘−, or + and − | Draw a picture larger or smaller, or the letters of code |
-| ⌘0, or 0 | Let it fit, or have the letters as they were |
-| 1 | Draw a picture as large as it is |
-| Arrows | Move it |
+| ⌘W | Close the tab |
+| ⇧⌘T | Reopen the closed tab |
+| ⌃Tab and ⌃⇧Tab, or ⇧⌘] and ⇧⌘[ | Next or previous tab |
+| ⌘1 to ⌘8, and ⌘9 | Go to that tab, or to the last tab |
+| ⌘\, ⌥⌘\ | Split right or down |
+| ⌥⌘→, ⌥⌘← | Next or previous split |
+| ⌘B | Toggle the left sidebar |
+| ⌘I | Toggle the right sidebar |
+| ⌘J | Toggle the bottom panel |
+| ⌘E | Toggle between a Markdown preview and its source |
+| Space | Play or pause a sound |
+| ← and → | Seek in a sound |
+| ⌘+ and ⌘−, or + and − | Zoom an image, or change the size of code |
+| ⌘0, or 0 | Fit an image, or reset the size of code |
+| 1 | Show an image at its actual size |
+| Arrow keys | Pan an image |
 
-## A game that is changed while it runs
+## Running a game
 
-Save a file in any app, and the running game goes on with it: the player stays where they were. If the
-file has a mistake, the report is in the output and the game goes on as it was.
+A game runs in its own window and its own process, so a crash or an endless loop can't affect the
+editor. The *Output* panel shows what the game prints and any errors. Click a file name in an error to go
+to the line.
 
-The *Game* tab on the right has the variables of the running game. Drag a number or type another,
-press a switch, change a text. *Keep* writes what you found into the code, where the old value is
-written. A game can have a panel of its own there, with sliders and buttons:
+To run the game inside the editor instead, turn on *Play in a tab* in *Settings → Run*. The game gets
+the keyboard while its tab has focus, except for shortcuts such as ⌘R. Drag the tab to a side to see the
+game next to its code. Click *Stop* or close the tab to stop the game.
+
+## Changing a running game
+
+Save a file, in any app, and the running game picks it up without restarting. If the file has an error,
+the error appears in the output and the game keeps running the previous version.
+
+The *Game* panel on the right lists the variables of the running game. Drag a number, type a new value or
+flip a switch to change them. Click *Apply* to write the changes to your code. A game can also add its own
+controls there:
 
 ```ghost
 import "lumen:editor";
 
 editor.panel("Player", (panel) => {
     panel.slider("Speed", player.speed, 0, 400, (value) => { player.speed = value; });
-    panel.button("Back to the start", () => { player.restart(); });
+    panel.button("Restart", () => { player.restart(); });
 });
 ```
 
-Under the output is a line to type Ghost into, which runs in the game. ↑ and ↓ have the lines
-before. A Lumen that is chosen in the settings has to know how to do all this.
+The field below the output runs Ghost code in the game. Press ↑ and ↓ for previous entries.
 
-## Sprites
+## Exporting
 
-A PNG or a `.sprite` opens in an editor with the tools of a pixel artist: brushes, inks, shapes,
-gradients, selections, layers with blend modes, frames, onion skin and animations with names.
-[sprites.md](sprites.md) has all of it, with the keys.
+*Export Game…* creates a single file that runs without Lumen: an app on a Mac, an `.exe` on Windows and a
+program on Linux. It runs on the system it was exported on. It includes everything in the game's folder
+except hidden files.
 
-A `.sprite` is a ZIP. Unpack it, or name it `.zip`, and there is a JSON, a PNG for each drawing and a
-finished sheet. Whenever it is saved it can write a PNG beside it, which is what the game loads.
+Mac and Windows warn about apps from unknown developers. On a Mac, whoever downloads the game has to allow
+it once, in System Settings under *Privacy & Security*.
 
-## Maps
+## Editors
 
-A map has layers of tiles and objects. Tiles are drawn in the editor for sprites, and a page of their
-own says which part of each is in the way, what it is, and how it moves. `new Tilemap("town.map")` has
-all of that in a game. [maps.md](maps.md) has the tools, the keys and the format.
+- **[Sprites](sprites.md)**: layers, frames, onion skin, palettes, brushes and named animations. Edit a PNG
+  directly, or a `.sprite`, which keeps everything and exports a PNG.
+- **[Maps](maps.md)**: tile and object layers, auto tiles, collision, flags and animated tiles.
+  Load one with `new Tilemap("town.map")`.
+- **[Sounds and music](sounds.md)**: a sound effect generator and an eight-track song editor. Play them
+  with `new Source("coin.sound")`.
+- **[Code](code.md)**: completions, inline errors, go to definition, rename, multiple cursors and the
+  shortcuts of VS Code.
 
-## Sounds and music
-
-A sound begins with a button: a coin, a jump, a laser. Each press makes another one, and four knobs at a time
-change it. A song has up to eight tracks of patterns, written with the mouse or played on the keyboard.
-`new Source("coin.sound")` and `new Source("town.song")` play them in a game.
-[sounds.md](sounds.md) has all of it.
-
-## Code
-
-Programs are written in the editor too. What is wrong is said at the end of its line while you write,
-in Ghost's words, and its whole report opens under it. What could be
-written is suggested with what is known of it, F12 goes to where something is made, and a minimap shows the
-whole file. There are several carets, folding, finding with patterns in one file or in all of them, and the keys that you know from VS
-Code. [code.md](code.md) lists them.
-
-## Files
-
-⌘N makes a file where you type its name, and a right-click on one renames, copies, moves or throws it
-away. What names a file in the game's code, its maps and its tiles is changed with it.
-[files.md](files.md) has all of it.
-
-## Panels
-
-The files, the outline, the details, the preview, the output and the others are panels. Drag one by its tab
-to another side, between other tabs, or above or under them, and right-click it for more. The preview plays the
-sprite that is drawn, shows a map whole, and has the picture that a line of code names.
-[panels.md](panels.md) has all of it.
+[Files and tabs](files.md) and [Panels](panels.md) describe the rest of the window.
 
 ## Documentation
 
-All of it is in the editor and needs no connection: guides, everything in Lumen and in Ghost, and
-the editor itself. The book under the files opens it. ⇧F1, or a `?` in the palette,
-searches it, and F1 in a program opens the page about what the caret is on.
+The documentation is built in and works offline: guides, the reference for Lumen and Ghost, and these
+pages. Open it with the book icon below the files. Press ⇧F1, or type `?` in the command palette, to
+search it. In code, press F1 for help on the symbol at the cursor.
 
-## Using it
+## Appearance
 
-Every file that is open has a tab. One that is only looked at makes way for the next: double-click
-the file or its tab to keep it. Drag a tab to put it elsewhere, or to a side of the page to see two
-files at once: a program and its documentation, or a map and the program that loads it. Click a tab
-with the middle button to close it, and right-click it for more. The files of the last game are open
-again next time.
+Choose a light or dark theme in *Settings → Appearance*, and fonts for the interface, code and output in
+*Settings → Fonts*.
 
-The interface, the code and the output each have a font of their own in the settings, and the last two
-a weight, a size and a line height.
+The included fonts are [Inter](https://rsms.me/inter/) and
+[JetBrains Mono](https://www.jetbrains.com/lp/mono/), and the icons are from
+[Lucide](https://lucide.dev). Their licenses are in `resources/`, at the top of the repository.
 
-What is changed in another app is read when you come back to this one.
-
-It is Ctrl in place of ⌘ on Windows and Linux. On a trackpad, click and drag to move a picture,
-and go up or down with two fingers, or pinch, to draw it larger or smaller. A mouse wheel does that
-too. With Shift, both of them move it.
-
-The fonts are [Inter](https://rsms.me/inter/) and
-[JetBrains Mono](https://www.jetbrains.com/lp/mono/), and the icons
-[Lucide](https://lucide.dev)'s. Their licences are beside them in `resources/`, at the top of the repository.
-
-The version that was written in Ghost is in this repository's history, up to
-`c8762f9`.
+An earlier version, written in Ghost, is in this repository's history up to `c8762f9`.

@@ -16,13 +16,13 @@ use crate::view::report;
 pub fn output(app: &App, look: &Look) -> Inside {
     let (state, color) = match (&app.end, app.is_running()) {
         (_, true) => ("Running", look.green.ink),
-        (Some(End::Well), _) => ("Ended", look.faint),
+        (Some(End::Well), _) => ("Finished", look.faint),
         (Some(End::Stopped), _) => ("Stopped", look.faint),
-        (Some(End::Failed), _) => ("Ended with an error", look.red.ink),
+        (Some(End::Failed), _) => ("Stopped with an error", look.red.ink),
         (None, _) => ("", look.faint),
     };
     let has_lines = !app.printed.is_empty();
-    let copy = look.icon_button("copy-output", &icons::COPY, "Copy all of it", |app, tx| {
+    let copy = look.icon_button("copy-output", &icons::COPY, "Copy All", |app, tx| {
         tx.copy(app.printed.text());
     });
     let clear = look.icon_button("clear-output", &icons::CLEAR, "Clear", |app, _| {
@@ -37,11 +37,8 @@ pub fn output(app: &App, look: &Look) -> Inside {
 
 fn lines(app: &App, look: &Look) -> El {
     if app.printed.is_empty() {
-        let words = if app.is_running() {
-            "It hasn't printed anything yet."
-        } else {
-            "What the game prints is shown here."
-        };
+        let words =
+            if app.is_running() { "No output yet" } else { "Output from the game appears here" };
         let words = text(words).font(BODY).color(look.faint);
         return row().w_full().grow(1.0).px(14.0).pt(10.0).child(words);
     }
@@ -83,8 +80,8 @@ fn typed(app: &App, look: &Look) -> Option<El> {
         true
     };
     let input = TextInput::new(&app.line)
-        .label("A line of Ghost for the game to run")
-        .placeholder("Run a line of Ghost in the game")
+        .label("Console")
+        .placeholder("Run Ghost code in the game")
         .plain()
         .width(None)
         .height(34.0)

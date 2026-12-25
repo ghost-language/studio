@@ -120,7 +120,7 @@ pub fn card(
         .fill(look.red.ink)
         .child(text(report.badge.clone()).font(BADGE).color(look.page));
     let title = TextStyle { size: 14.0, ..TITLE };
-    let copy = look.icon_button("copy-report", &icons::COPY, "Copy the report", move |app, tx| {
+    let copy = look.icon_button("copy-report", &icons::COPY, "Copy Error", move |app, tx| {
         if let Some(words) = words(app) {
             tx.copy(words);
         }
@@ -355,7 +355,7 @@ fn advice(word: &str, words: &Painted, fix: Option<&str>, look: &Look) -> El {
     said = said.child(line.child(col().grow(1.0).w(0.0).child(words)));
     if let Some(fix) = fix {
         let copied = fix.to_owned();
-        let copy = look.icon_button("copy-fix", &icons::COPY, "Copy this code", move |_, tx| {
+        let copy = look.icon_button("copy-fix", &icons::COPY, "Copy Code", move |_, tx| {
             tx.copy(copied.clone());
         });
         said = said.child(

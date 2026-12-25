@@ -3,9 +3,11 @@
 use std::cell::Cell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use lumen::live::link::{self, ADDRESS, ToEditor};
+use lumen::live::screen::SCREEN;
 use rune::{
     ColorScheme, FileDialogOptions, Key, KeyEvent, PointerPress, PopupItem, PopupMenu, TextEdit,
     Tx, Waker,
@@ -13,12 +15,13 @@ use rune::{
 use rune_kit::shell::PaneState;
 use rune_kit::{CopyButton, CopyButtonState, Hsv, SelectState};
 use studio_core::code::{Ask, Change, Problem};
+use studio_core::docs::Docs;
 use studio_core::map::{self, MapTool, Stamp};
 use studio_core::print::{NoteKind, Output, Place, Said, place_in};
-use studio_core::sprite::{Adjust, Area, Mask, Tool};
+use studio_core::sprite::{Adjust, Area, Image, Mask, Reference, Slice, Tool};
 use studio_core::{
-    Dock, Edge, End, File, Kind, Letters, OpenTab, Panel, Player, Project, Run, Settings, Side,
-    Spot, Start, folders_of, home, new_game, why_not,
+    Changed, Dock, Edge, End, File, Kind, Letters, OpenTab, Panel, Player, Project, Run, Settings,
+    Side, Spot, Start, folders_of, home, new_game, why_not,
 };
 
 use crate::act;
@@ -26,19 +29,25 @@ use crate::art::{self, Art, Asking, Editor, Popup};
 use crate::camera::Camera;
 use crate::checking::Checking;
 use crate::commands::Command;
+use crate::comparing::Comparing;
 use crate::docks::Moving;
 use crate::docs;
 use crate::explorer::{self, Explorer, Naming};
+use crate::exporting::Exported;
 use crate::files::{self, Content, Opened};
 use crate::finding::Finding;
 use crate::fonts::{self, SIZES, Use};
+use crate::lettering::{self, Lettering};
 use crate::live::{self, Live};
 use crate::map_act;
-use crate::maps::MapArt;
+use crate::maps::{MapArt, MapPopup};
 use crate::menus;
 use crate::new_tab::{self, NewTab};
+use crate::picking::Picking;
 use crate::pictures::Pictures;
+use crate::playing::{self, Screen};
 use crate::previewing::Previewing;
+use crate::renaming::Renaming;
 use crate::saving::Bar;
 use crate::searching::Searching;
 use crate::song::{self, SongArt};
@@ -140,7 +149,15 @@ pub struct App {
     /// What is looked for in the text that is seen, and what is wrong in the programs.
     pub finding: Finding,
     pub searching: Searching,
+    /// What there is to read: about Lumen, and about the game that is open.
+    pub docs: Arc<Docs>,
+    /// Giving a name in the code another, and finding its uses.
+    pub renaming: Renaming,
+    /// The colour in the code that is being changed.
+    pub picking: Option<Picking>,
     pub checking: Checking,
+    /// Which files were changed since the last commit.
+    pub comparing: Comparing,
     /// What is wrong in every program of the game, by their paths.
     pub problems: BTreeMap<String, Vec<Problem>>,
     pub suggesting: Suggesting,
@@ -154,6 +171,8 @@ pub struct App {
     pub end: Option<End>,
     /// What is known of the game that runs, and what was changed in it.
     pub live: Option<Live>,
+    /// What the game shows, if it is played in a tab.
+    pub screen: Option<Screen>,
     /// The lists of words in the game's panels.
     pub selects: HashMap<String, SelectState>,
     /// The text of the game that is being changed.
@@ -182,6 +201,8 @@ pub struct App {
     /// Where they are kept, and what is there.
     pub settings_file: Option<PathBuf>,
     kept: Settings,
+    /// The game that is being exported, or was.
+    pub export: Option<Exported>,
     /// Whether the window has been told if it is dark.
     is_dressed: bool,
     /// Whether something changed by itself when it was looked at last.
@@ -251,8 +272,12 @@ impl App {
             song_art: SongArt::default(),
             finding: Finding::default(),
             searching: Searching::default(),
+            docs: Arc::clone(docs::docs()),
+            renaming: Renaming::default(),
+            picking: None,
             suggesting: Suggesting::default(),
             checking: Checking::default(),
+            comparing: Comparing::default(),
             problems: BTreeMap::new(),
             lent: Vec::new(),
             clip: None,
@@ -260,6 +285,7 @@ impl App {
             printed: Output::default(),
             end: None,
             live: None,
+            screen: None,
             selects: HashMap::new(),
             value: TextEdit::new(""),
             line: TextEdit::new(""),
@@ -276,6 +302,7 @@ impl App {
             sought: TextEdit::new(""),
             weights: [SelectState::new(); 2],
             settings_file,
+            export: None,
             is_dressed: false,
             was_moving: false,
             waker: None,
@@ -327,7 +354,10 @@ impl App {
         let has_heard = self.listen(tx)
             | has_told
             | self.follow_checking(tx)
+            | self.follow_comparing()
+            | self.follow_export()
             | self.follow_searching(tx)
+            | self.follow_renaming(tx)
             | self.follow_suggesting(tx);
         self.follow_page(tx);
         let has_lent = self.lend_again();
@@ -373,7 +403,7 @@ impl App {
                 page,
                 is_shown,
             };
-            let all = self.tabs.kept().filter(|it| !it.2.is_new());
+            let all = self.tabs.kept().filter(|it| !it.2.is_passing());
             self.settings.tabs = all.map(tab).collect();
             self.settings.pages = self.tabs.pages().clone();
         }
@@ -382,7 +412,7 @@ impl App {
         };
         match self.settings.write(file) {
             Ok(()) => self.kept = self.settings.clone(),
-            Err(why) => self.problem = Some(format!("can't keep the settings: {why}")),
+            Err(why) => self.problem = Some(format!("can't save the settings: {why}")),
         }
     }
 
@@ -405,9 +435,13 @@ impl App {
                 self.folders.clear();
                 let files = project.files.clone();
                 self.project = Some(project);
+                self.read_game_docs();
+                self.compare_anew();
                 for tab in was.iter().filter(|_| is_last) {
                     let file = || files.iter().find(|file| file.path == tab.path);
-                    let read = || new_tab::open_own(&tab.path).or_else(|| self.read_file(file()?));
+                    let read = || {
+                        new_tab::open_own(&self.docs, &tab.path).or_else(|| self.read_file(file()?))
+                    };
                     let Some(shown) = read() else { continue };
                     self.tabs.open_as_kept(tab.page, tab.is_shown, shown);
                 }
@@ -432,7 +466,7 @@ impl App {
         self.run.is_some()
     }
 
-    /// Runs the game in a window of its own. One that runs already starts again.
+    /// Runs the game, in a window of its own or in a tab. One that runs already starts again.
     pub fn play(&mut self) {
         let Some(folder) = self.project.as_ref().map(|project| project.folder.clone()) else {
             return;
@@ -455,9 +489,20 @@ impl App {
         };
         // Without it the game runs all the same, and can't be looked into.
         let last = self.live.take();
-        self.live = Live::new(wake.clone()).ok().map(|live| live.after(last));
+        let is_in_tab = self.settings.plays_in_tab;
+        self.live = Live::new(is_in_tab, wake.clone()).ok().map(|live| live.after(last));
+        match &mut self.screen {
+            Some(screen) if is_in_tab => {
+                // It shows what it did until there is something new.
+                screen.begin();
+                self.go_to_tab(playing::PLACE);
+            }
+            _ => self.screen = None,
+        }
         let address = self.live.as_ref().map(|live| (ADDRESS, live.address()));
-        match Run::start(&player, &folder, address.as_slice(), wake) {
+        let screen = address.filter(|_| is_in_tab).map(|_| (SCREEN, "1"));
+        let told: Vec<_> = address.into_iter().chain(screen).collect();
+        match Run::start(&player, &folder, &told, wake) {
             Ok(run) => self.run = Some(run),
             Err(why) => {
                 self.live = None;
@@ -469,13 +514,18 @@ impl App {
     /// Reads what the game says of itself, and asks for what is seen of it.
     fn follow_game(&mut self, tx: &mut Tx) -> bool {
         let is_seen = self.is_in_sight(Panel::Game);
-        let Some(live) = &mut self.live else { return false };
+        let picture = self.live.as_ref().and_then(Live::picture);
+        let is_drawn = picture.is_some();
+        if picture.is_some_and(|it| self.show_picture(it)) {
+            tx.focus_when_shown_in(self.tabs.scope(), playing::STAGE, false);
+        }
+        let Some(live) = &mut self.live else { return is_drawn };
         let heard = live.listen();
         live.look(is_seen);
         if live.is_holding() {
             tx.wake_after(live::HELD);
         }
-        let Some(heard) = heard else { return false };
+        let Some(heard) = heard else { return is_drawn };
         let printed = self.printed.len();
         for message in heard {
             match message {
@@ -483,17 +533,24 @@ impl App {
                 ToEditor::Reloaded(files, later) => {
                     self.printed.note(NoteKind::Good, format!("Reloaded {}", files.join(", ")));
                     for (file, line) in later {
-                        let words = format!("{file}:{line} only runs when the game starts");
+                        let words = format!(
+                            "{file}:{line} only runs at startup. Restart the game \
+                            to apply it"
+                        );
                         self.printed.note(NoteKind::Careful, words);
                     }
                     self.catch_up();
                 }
                 ToEditor::Refused(files) => {
                     let files = files.join(", ");
-                    let words = format!("The game goes on with {files} as it was before");
+                    let words = format!(
+                        "Couldn't reload {files}. The game is still running the \
+                        previous version"
+                    );
                     self.printed.note(NoteKind::Careful, words);
                     self.catch_up();
                 }
+                ToEditor::Pointer(pointer) => self.follow_pointer(pointer, tx),
                 ToEditor::Answered(Some(answer)) if !answer.is_empty() => {
                     self.printed.note(NoteKind::Answer, answer);
                 }
@@ -616,6 +673,7 @@ impl App {
                 Some(end) => {
                     self.end = Some(end);
                     self.run = None;
+                    self.leave_game(tx);
                     if let Some(live) = &mut self.live {
                         live.end();
                     }
@@ -640,7 +698,7 @@ impl App {
     pub fn go_to(&mut self, place: &Place, tx: &mut Tx) {
         let files = self.project.iter().flat_map(|project| &project.files);
         let Some(file) = files.into_iter().find(|file| file.path == place.path).cloned() else {
-            self.problem = Some(format!("there is no `{}` in the game", place.path));
+            self.problem = Some(format!("can't find `{}` in this game", place.path));
             return;
         };
         let was_seen = self.tabs.shown().is_some_and(|shown| shown.path() == file.path);
@@ -903,7 +961,7 @@ impl App {
     pub fn open_closed(&mut self) {
         while let Some((path, at)) = self.tabs.take_closed() {
             let is_open = self.tabs.every().any(|shown| shown.path() == path);
-            if let Some(shown) = new_tab::open_own(&path).filter(|_| !is_open) {
+            if let Some(shown) = new_tab::open_own(&self.docs, &path).filter(|_| !is_open) {
                 return self.change_tabs(|tabs| tabs.open_again(shown, at));
             }
             let Some(project) = self.project.as_ref().filter(|_| !is_open) else { continue };
@@ -965,7 +1023,7 @@ impl App {
         let from = self.project.as_ref().zip(self.opened());
         match from.and_then(|(project, opened)| project.linked(&opened.file, link)).cloned() {
             Some(file) => self.open_file(&file),
-            None => self.problem = Some(format!("there is no file at `{link}`")),
+            None => self.problem = Some(format!("can't find `{link}`")),
         }
     }
 
@@ -980,6 +1038,8 @@ impl App {
     }
 
     fn read_folder(&mut self, is_all: bool) {
+        // A commit changes none of the files.
+        self.compare();
         let Some(old) = &self.project else { return };
         let project = match Project::open(&old.folder) {
             Ok(project) => project,
@@ -991,7 +1051,7 @@ impl App {
         }
         let now = |path: &str| {
             let file = || project.files.iter().find(|file| file.path == path).cloned();
-            new_tab::own_file(path).or_else(file)
+            new_tab::own_file(&self.docs, path).or_else(file)
         };
         self.tabs.read_again(is_all, now, |file| files::open(&project, file));
         self.project = Some(project);
@@ -1002,12 +1062,12 @@ impl App {
 
     /// Asks for a folder to open.
     pub fn ask_for_project(&mut self, tx: &mut Tx) {
-        self.ask_for_folder("Open a game", tx, |app, folder| app.open_project(&folder));
+        self.ask_for_folder("Open Game", tx, |app, folder| app.open_project(&folder));
     }
 
     /// Asks for the folder that new games are made in.
     pub fn ask_for_games_folder(&mut self, tx: &mut Tx) {
-        self.ask_for_folder("Choose a folder for your games", tx, |app, folder| {
+        self.ask_for_folder("Choose Games Folder", tx, |app, folder| {
             app.settings.games_folder = Some(folder);
             app.check_name();
             app.keep_settings();
@@ -1023,7 +1083,7 @@ impl App {
         tx.open_folder(options, move |app: &mut App, answer, _| match answer {
             Ok(Some(folder)) => act(app, folder),
             Ok(None) => {}
-            Err(why) => app.problem = Some(format!("can't ask for a folder: {why}")),
+            Err(why) => app.problem = Some(format!("can't open the file dialog: {why}")),
         });
     }
 
@@ -1037,7 +1097,7 @@ impl App {
         tx.open_file(options, |app: &mut App, answer, _| match answer {
             Ok(Some(lumen)) => app.choose_lumen(Some(lumen)),
             Ok(None) => {}
-            Err(why) => app.problem = Some(format!("can't ask for a file: {why}")),
+            Err(why) => app.problem = Some(format!("can't open the file dialog: {why}")),
         });
     }
 
@@ -1080,7 +1140,7 @@ impl App {
     /// The keys that work everywhere.
     pub fn on_key(&mut self, key: &KeyEvent, tx: &mut Tx) -> bool {
         let command = Command::of(key, self, tx);
-        if self.closing.is_some() {
+        if self.closing.is_some() || self.export.is_some() {
             return false;
         }
         if self.over.is_some() {
@@ -1280,6 +1340,40 @@ impl App {
     }
 
     /// Shows the menu of a text, for a picture of the window.
+    /// Puts the caret into the last word of some that are in the program.
+    fn sample_caret(&mut self, words: &str) {
+        if let Some(editor) = self.text_mut() {
+            let at = editor.text().find(words).map_or(0, |at| at + words.len());
+            editor.set_carets(&[[at, at]]);
+        }
+    }
+
+    fn sample_colors(&mut self) {
+        self.sample_text(|editor| {
+            editor.set_text(include_str!("sample_colors.gs"));
+            editor.set_problems(include_str!("sample_colors.gs"), Vec::new());
+        });
+    }
+
+    /// Shows the page about the class of the program.
+    fn sample_own_doc(&mut self) {
+        let texts = self.programs();
+        self.take_game_docs(studio_core::game_docs::pages(&texts));
+        let key = studio_core::game_docs::key("player.gs", Some("Player"));
+        self.sample_doc(&format!("{}{key}", studio_core::docs::PLACE));
+    }
+
+    fn sample_renaming(&mut self, is_wrong: bool) {
+        self.sample_text(|_| {});
+        self.sample_caret("let step");
+        self.begin_renaming_here();
+        self.rename_here();
+        if let Some(card) = self.renaming.card.as_mut().filter(|_| is_wrong) {
+            self.renaming.typed = TextEdit::new("dt");
+            card.why = Some("`dt` already exists at line 24 of `player.gs`".to_owned());
+        }
+    }
+
     fn sample_text_menu(&mut self) {
         let point = PointerPress { x: 470.0, y: 330.0 };
         let item = |id: &str, name: &str, keys: &str| {
@@ -1296,7 +1390,7 @@ impl App {
     /// Shows a page of the documentation beside a program, for a picture of the window.
     fn sample_doc(&mut self, path: &str) {
         self.show("main.gs");
-        if let Some(shown) = docs::open(path) {
+        if let Some(shown) = docs::open(&self.docs, path) {
             self.show_tab(shown);
         }
     }
@@ -1333,6 +1427,7 @@ type Scene = (&'static str, fn(&mut App));
 /// What `--scene` can show, for pictures of the window.
 pub const SCENES: &[Scene] = &[
     ("code", |app| app.show(".gs")),
+    ("in-tab", App::sample_playing),
     ("text", |app| app.sample_text(|_| {})),
     ("sound", |app| app.sample_song(song::make::make(song::make::Sort::PowerUp, 4), 0.42)),
     ("sound-laser", |app| {
@@ -1343,6 +1438,20 @@ pub const SCENES: &[Scene] = &[
         app.change_song(|it| it.choose_track(3));
     }),
     ("song-drums", |app| app.sample_song(song::demo::meadow(), 3.3)),
+    ("exporting", |app| {
+        let (tell, answer) = std::sync::mpsc::channel();
+        // As long as somebody could answer, it runs.
+        std::mem::forget(tell);
+        app.export = Some(Exported::Running { to: "Moss Garden".into(), answer });
+    }),
+    ("exported", |app| app.export = Some(Exported::Done("Moss Garden".into()))),
+    ("export-failed", |app| {
+        app.export = Some(Exported::Failed(
+            "can't find `/home/ada/lumen/target/release/lumen`, which is needed to export games. \
+             Reinstall Lumen Studio"
+                .to_owned(),
+        ));
+    }),
     ("new-sound", |app| app.over = Some(Over::NewSound)),
     ("new-song", |app| app.over = Some(Over::NewSong)),
     ("sound-envelope", |app| {
@@ -1372,13 +1481,13 @@ pub const SCENES: &[Scene] = &[
     }),
     ("new-tab", |app| {
         app.sample_text(|_| {});
-        if let Some(shown) = new_tab::open_own(new_tab::PLACE) {
+        if let Some(shown) = new_tab::open_own(&app.docs, new_tab::PLACE) {
             app.show_tab(shown);
         }
     }),
     ("new-tab-found", |app| {
         app.sample_text(|_| {});
-        if let Some(shown) = new_tab::open_own(new_tab::PLACE) {
+        if let Some(shown) = new_tab::open_own(&app.docs, new_tab::PLACE) {
             app.show_tab(shown);
         }
         app.new_tab.typed = TextEdit::new("tile");
@@ -1400,6 +1509,30 @@ pub const SCENES: &[Scene] = &[
     ("text-menu", |app| {
         app.sample_text(|_| {});
         app.sample_text_menu();
+    }),
+    ("swatches", |app| {
+        app.sample_colors();
+    }),
+    ("swatch-picker", |app| {
+        app.sample_colors();
+        app.begin_picking(4);
+    }),
+    ("rename", |app| app.sample_renaming(false)),
+    ("rename-maybe", |app| {
+        app.sample_renaming(true);
+        if let Some(Ok(uses)) = app.renaming.card.as_mut().and_then(|it| it.found.as_mut()) {
+            uses.maybe = uses.sure.split_off(2);
+        }
+    }),
+    ("uses", |app| {
+        app.sample_text(|_| {});
+        app.sample_caret("let step");
+        app.find_uses();
+        app.rename_here();
+    }),
+    ("docs-own", |app| {
+        app.sample_text(|_| {});
+        app.sample_own_doc();
     }),
     ("panels", |app| {
         app.sample_text(|_| {});
@@ -1520,6 +1653,48 @@ pub const SCENES: &[Scene] = &[
             act::try_out(editor, art);
         });
     }),
+    ("sprite-slices", |app| {
+        app.sample_sprite(0);
+        app.art.take(Tool::Slice);
+        app.change_sprite(|editor, _| {
+            let slice = |name: &str, area| Slice { name: name.to_owned(), area };
+            let slices =
+                [slice("body", Area::new(6, 11, 20, 17)), slice("face", Area::new(11, 18, 10, 6))];
+            editor.document.edit("Sample", |sprite| sprite.slices.extend(slices));
+            editor.document.choose_slice(Some(1));
+        });
+    }),
+    ("sprite-text", |app| {
+        app.sample_sprite(0);
+        app.art.take(Tool::Text);
+        app.art.fonts = lettering::fonts(app.project.as_ref());
+        app.change_sprite(|editor, art| {
+            art.letters = TextEdit::new("Hop!");
+            art.asking = Some(Asking::Text(Lettering::new([1, -3])));
+            act::try_out(editor, art);
+        });
+    }),
+    ("sprite-reference", |app| {
+        app.sample_sprite(0);
+        let sky = |[x, y]: [i32; 2]| {
+            let far = f64::from((x - 260).pow(2) + (y - 120).pow(2)).sqrt();
+            let hill = 250.0 + 40.0 * (f64::from(x) / 60.0).sin();
+            let light = (y / 4) as u8;
+            match () {
+                _ if f64::from(y) > hill => [38, 110 - light / 2, 84, 255],
+                _ if far < 60.0 => [255, 214, 120, 255],
+                _ => [255 - light, 150 - light / 2, 120 + light, 255],
+            }
+        };
+        let area = Area::new(0, 0, 32, 32);
+        let picture = Reference::new(Image::from_fn(400, 340, sky), area);
+        app.change_sprite(|editor, art| {
+            editor.document.edit("Sample", |sprite| {
+                sprite.reference = Some(Reference { opacity: 170, ..picture });
+            });
+            art.asking = Some(Asking::Reference);
+        });
+    }),
     ("sprite-size", |app| {
         app.sample_sprite(0);
         app.art.asking = Some(Asking::Size([48, 48], [1, 2]));
@@ -1542,6 +1717,12 @@ pub const SCENES: &[Scene] = &[
         app.close_shown();
     }),
     ("map", |app| app.show(".map")),
+    ("changed-files", |app| {
+        let all = [("main.gs", Changed::Modified), ("npc.gs", Changed::New)];
+        let more = [("resources/hero.png", Changed::Modified), ("ui.gs", Changed::Conflict)];
+        let all = all.into_iter().chain(more).map(|(path, it)| (path.to_owned(), it));
+        app.comparing.sample(all.collect());
+    }),
     ("map-draw", |app| {
         app.show(".map");
         app.map_art.shows_solid = true;
@@ -1561,6 +1742,44 @@ pub const SCENES: &[Scene] = &[
             it.editor.document.go_to_layer(at);
             it.editor.document.choose_object(Some(0));
             it.camera.zoom_to(2.0, None);
+        });
+    }),
+    ("map-shapes", |app| {
+        app.show(".map");
+        app.map_art.tools.tool = MapTool::Object;
+        app.change_map(|it| {
+            let map = it.editor.map();
+            let at = map.layers.iter().position(|it| !it.has_tiles()).unwrap_or_default();
+            let document = &mut it.editor.document;
+            document.go_to_layer(at);
+            document.edit("Sample", |map| {
+                let objects = map.layers[at].objects_mut().into_iter().flatten();
+                let mut names = objects.map(|it| it.name.clone()).filter(|it| !it.is_empty());
+                let first = names.next().unwrap_or_default();
+                let mut field = map::MapObject::default();
+                (field.name, field.kind) = ("meadow".to_owned(), "area".to_owned());
+                field.set_outline(&[[336, 192], [448, 176], [496, 240], [432, 304], [352, 272]]);
+                field.values.push(("guard".to_owned(), map::MapValue::Object(first)));
+                map.layers[at].objects_mut().into_iter().for_each(|it| it.push(field.clone()));
+            });
+            let last = document.at_layer().map_or(0, |it| it.objects().len()).checked_sub(1);
+            document.choose_object(last);
+            it.camera.zoom_to(2.0, None);
+            it.camera.look_at([416.0, 240.0]);
+        });
+    }),
+    ("map-tint", |app| {
+        app.show(".map");
+        app.change_map(|it| {
+            for (w, first) in [(2, 0), (1, 5), (3, 26)] {
+                let cells = (0..2).flat_map(|y| (0..w).map(move |x| first + y * 25 + x));
+                let cells = cells.map(|it| map::Cell::new(it as u32)).collect();
+                it.tools.tools.stamp = Stamp { w, h: 2, cells };
+                it.editor.document.keep_brush(&it.tools.tools.stamp);
+            }
+            it.editor.document.slide_layer("Tint", |it| it.tint = [150, 170, 255, 255]);
+            it.tools.tint = rune_kit::Hsv::from_srgb8([150, 170, 255]);
+            it.tools.popup = Some(MapPopup::Tint);
         });
     }),
     ("map-new", |app| {
@@ -1623,7 +1842,7 @@ pub const SCENES: &[Scene] = &[
     }),
     ("split-new", |app| {
         app.show("player.gs");
-        let shown = new_tab::open_own(new_tab::PLACE);
+        let shown = new_tab::open_own(&app.docs, new_tab::PLACE);
         let to = To::Own { pane: app.tabs.here(), edge: Edge::Right };
         app.change_tabs(|tabs| shown.into_iter().for_each(|it| tabs.open_at(it, to)));
     }),

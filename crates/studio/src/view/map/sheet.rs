@@ -1,10 +1,11 @@
 //! The tiles, under the map. A drag over them takes a block of them.
 
 use rune::{
-    Color, Cursor, Drag, El, ImageFilter, LineCap, MagnifyEvent, Phase, Shape, Tx, col, el, icon,
-    row, text,
+    Color, Cursor, Drag, El, ImageFilter, LineCap, MagnifyEvent, Phase, PointerPress, ScrollSpec,
+    Shape, Tx, col, el, icon, row, text,
 };
-use studio_core::map::{Cell, MapTool, Sheet, Stamp};
+use rune_kit::{MenuItem, context_menu};
+use studio_core::map::{Brush, Cell, MapTool, Sheet, Stamp};
 use studio_core::sprite::{Area, Mask};
 
 use super::layers::of_object;
@@ -29,23 +30,25 @@ const ZOOMS: [f32; 7] = [0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0];
 pub fn sheet(app: &App, editor: &MapEditor, look: &Look, most: f32, layer: &mut Vec<El>) -> El {
     let body = match editor.sheet() {
         Some((path, Ok(sheet))) => tiles(app, editor, path, sheet, look),
-        Some((_, Err(why))) => empty("The tileset can't be shown", why, look),
-        None if editor.map().layers.is_empty() => empty(
-            "No layer yet",
-            "Add one for tiles or for objects with the plus above them.",
-            look,
-        ),
-        None => {
-            empty("No tiles on this layer", "Choose a layer with tiles to draw with them.", look)
+        Some((_, Err(why))) => empty("Can't load the tileset", why, look),
+        None if editor.map().layers.is_empty() => {
+            empty("No layers yet", "Click + in Layers to add a tile or object layer.", look)
         }
+        None => empty("This is an object layer", "Select a tile layer to draw with tiles.", look),
     };
     let objects = editor.document.at_layer().filter(|it| !it.has_tiles());
+    let body = match brushes(app, editor, look, layer) {
+        Some(brushes) if objects.is_none() => {
+            row().w_full().grow(1.0).min_h(0.0).child(body.w(0.0)).child(brushes)
+        }
+        _ => body,
+    };
     let body = match (objects, editor.document.at_object()) {
         (None, _) => body,
-        (_, Some(it)) => of_object(app, look, it),
+        (_, Some(it)) => of_object(app, editor, look, it, layer),
         (Some(_), None) => empty(
-            "No object is chosen",
-            "Click one on the map, or take the object tool and drag to make one.",
+            "No object selected",
+            "Click an object on the map, or drag with the Object tool to create one.",
             look,
         ),
     };
@@ -89,7 +92,7 @@ fn edge(most: f32) -> El {
 
 fn head(app: &App, editor: &MapEditor, look: &Look, layer: &mut Vec<El>) -> El {
     let mut left = row().gap(6.0).items_center().grow(1.0).w(0.0).scroll_x();
-    let close = look.icon_button("tiles-close", &icons::CLOSE, "Hide this", |app, tx| {
+    let close = look.icon_button("tiles-close", &icons::CLOSE, "Hide", |app, tx| {
         MapAct::Tiles.run(app, tx);
     });
     let band = row()
@@ -112,7 +115,7 @@ fn head(app: &App, editor: &MapEditor, look: &Look, layer: &mut Vec<El>) -> El {
     left = left.child(text("Tileset").font(HEADING).color(look.muted).pl(4.0).pr(2.0));
     if let Some((path, sheet)) = editor.sheet() {
         let name = path.rsplit_once('/').map_or(path, |it| it.1);
-        let trigger = drop_down(look, name, "The tileset of the layer").key("sheet");
+        let trigger = drop_down(look, name, "Layer tileset").key("sheet");
         let menu = popup_menu(app, "sheet-menu", MapPopup::Sheet, trigger).min_width(200.0);
         let menu = tile_items(app, menu, App::change_sheet);
         left = left.child(menu.build(&look.kit, layer));
@@ -137,7 +140,7 @@ fn head(app: &App, editor: &MapEditor, look: &Look, layer: &mut Vec<El>) -> El {
         .child(act_button(app, look, "open-tiles", MapAct::OpenTiles, false))
         .child(divider(look))
         .child(
-            look.icon_button("tiles-out", &icons::MINUS, "Smaller tiles", step(false))
+            look.icon_button("tiles-out", &icons::MINUS, "Zoom Out", step(false))
                 .disabled(zoom <= ZOOMS[0]),
         )
         .child(
@@ -147,7 +150,7 @@ fn head(app: &App, editor: &MapEditor, look: &Look, layer: &mut Vec<El>) -> El {
                 .child(text(format!("{:.0}%", zoom * 100.0)).font(SMALL).color(look.muted)),
         )
         .child(
-            look.icon_button("tiles-in", &icons::PLUS, "Larger tiles", step(true))
+            look.icon_button("tiles-in", &icons::PLUS, "Zoom In", step(true))
                 .disabled(zoom >= ZOOMS[ZOOMS.len() - 1]),
         )
         .child(divider(look))
@@ -166,7 +169,7 @@ fn terrains(app: &App, editor: &MapEditor, sheet: &Sheet, look: &Look) -> Option
             .key(format!("terrain {at}"))
             .role("button")
             .label(format!("Draw with {}", it.name))
-            .help(format!("Draw with {}: it finds its own edges", it.name))
+            .help(format!("Draw with {} (auto tiles)", it.name))
             .checked(is_taken)
             .h(24.0)
             .px(6.0)
@@ -198,6 +201,68 @@ fn terrains(app: &App, editor: &MapEditor, sheet: &Sheet, look: &Look) -> Option
     })
 }
 
+/// The brushes that are kept with the map, for the sheet of the layer.
+fn brushes(app: &App, editor: &MapEditor, look: &Look, layer: &mut Vec<El>) -> Option<El> {
+    let path = editor.sheet()?.0;
+    let all = editor.map().brushes.iter().enumerate().filter(|it| it.1.tiles == path);
+    let button = |(at, it): (usize, &Brush)| {
+        let tools = &app.map_art.tools;
+        let is_taken = tools.terrain.is_none() && tools.stamp == it.stamp;
+        let name = format!("Brush of {} × {} tiles", it.stamp.w, it.stamp.h);
+        let stamp = it.stamp.clone();
+        let button = row()
+            .key(format!("brush {at}"))
+            .role("button")
+            .label(name.clone())
+            .help(name)
+            .checked(is_taken)
+            .size(44.0, 44.0)
+            .center()
+            .radius(CONTROL)
+            .children(swatch(editor, &it.stamp, look, 34.0))
+            .on_press(move |app: &mut App| {
+                let tools = &mut app.map_art.tools;
+                (tools.stamp, tools.terrain) = (stamp.clone(), None);
+                if !tools.tool.draws() {
+                    app.take_map_tool(MapTool::Stamp);
+                }
+            })
+            .on_secondary_press(move |app: &mut App, point: PointerPress, _: &mut Tx| {
+                app.map_art.brush_menu = Some((at, point));
+            });
+        if is_taken { look.raise(button, CONTROL) } else { button.hover(look.hover) }
+    };
+    let all: Vec<El> = all.map(button).collect();
+    if all.is_empty() {
+        return None;
+    }
+    let list = row().key("brush-list").w_full().px(6.0).pb(8.0).gap(2.0).wrap().children(all);
+    let list = match app.map_art.brush_menu {
+        None => list,
+        Some((at, point)) => {
+            let delete = MenuItem::new("Delete Brush").icon(&icons::DELETE);
+            context_menu("brush-menu", list, Some(point))
+                .min_width(170.0)
+                .on_close(|app: &mut App| app.map_art.brush_menu = None)
+                .item(delete.on_select(move |app: &mut App| {
+                    app.map_art.brush_menu = None;
+                    app.change_map(|it| it.editor.document.delete_brush(at));
+                }))
+                .build(&look.kit, layer)
+        }
+    };
+    Some(
+        col()
+            .key("brushes")
+            .w(154.0)
+            .h_full()
+            .border_sides([0.0, 0.0, 0.0, 1.0], look.line)
+            .scroll(ScrollSpec::default())
+            .child(line("Brushes", HEADING, look.muted).px(12.0).pt(9.0).pb(4.0))
+            .child(list),
+    )
+}
+
 fn tiles(app: &App, editor: &MapEditor, path: &str, sheet: &Sheet, look: &Look) -> El {
     let (art, set) = (&app.map_art, &sheet.set);
     let zoom = art.zoom;
@@ -210,7 +275,7 @@ fn tiles(app: &App, editor: &MapEditor, path: &str, sheet: &Sheet, look: &Look) 
     let mut picture =
         el().key(format!("sheet {path}"))
             .role("image")
-            .label("The tileset")
+            .label("Tileset")
             .size(wide, tall)
             .fill(look.block)
             .cursor(Cursor::Crosshair)
@@ -286,7 +351,7 @@ fn tiles(app: &App, editor: &MapEditor, path: &str, sheet: &Sheet, look: &Look) 
     let none = (columns[0] == 0 || columns[1] == 0).then(|| {
         row().gap(6.0).items_center().child(icon(&icons::HELP, 12.0).color(look.red.ink)).child(
             line(
-                "The picture is smaller than a tile. Edit the tileset to say how large they are.",
+                "The image is smaller than one tile. Edit the tileset to change the tile size.",
                 SMALL,
                 look.muted,
             ),

@@ -41,6 +41,7 @@ Shipping a game:
             Build a standalone executable with the engine and the
             game in one file. Players just run it. Builds for the
             machine it runs on. (`lumen fuse` does the same thing.)
+            On a Mac, `-o Game.app` makes an app.
 
     lumen package mygame -o mygame.lumen
 

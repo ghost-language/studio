@@ -202,11 +202,11 @@ impl TilesEditor {
     pub fn read_picture(&mut self) {
         let name = &self.document.set().picture;
         let bytes = fs::read(self.folder.join(name)).map_err(|why| match why.kind() {
-            std::io::ErrorKind::NotFound => format!("There is no `{name}` beside it."),
-            _ => format!("Its picture `{name}` can't be read: {why}."),
+            std::io::ErrorKind::NotFound => format!("Can't find `{name}` next to it."),
+            _ => format!("Can't read the image `{name}`: {why}."),
         });
         let read = |bytes: Vec<u8>| {
-            from_png(&bytes).map_err(|why| format!("Its picture `{name}` can't be read: {why}."))
+            from_png(&bytes).map_err(|why| format!("Can't read the image `{name}`: {why}."))
         };
         match bytes.and_then(read) {
             Ok(it) => self.take_picture(it),
@@ -349,7 +349,7 @@ impl TilesEditor {
             }
             Mark::Terrain if std::mem::take(&mut self.is_picking) => {
                 let at = self.terrain;
-                self.document.edit("Shown as", |set| set.terrains[at].shown = Some(tile));
+                self.document.edit("Thumbnail", |set| set.terrains[at].shown = Some(tile));
                 None
             }
             Mark::Terrain => {

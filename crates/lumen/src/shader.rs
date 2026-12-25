@@ -8,10 +8,12 @@ use crate::bind::{self, Bound};
 use crate::color::Color;
 use crate::engine::Engine;
 use crate::paint::ShaderId;
+use crate::paint::gpu::MOST_NUMBERS;
 use ghost_lang::fault::Kind;
 use ghost_lang::host::{Answer, Call, Class, nearest};
 use rune_wgsl::{Scalar, StructLayout, Type};
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
+use std::path::Path;
 use std::rc::Rc;
 
 /// What every shader is compiled with. A game's own part goes in front of it, so
@@ -60,11 +62,16 @@ const NUMBERS: &str = "\n@group(1) @binding(1) var<uniform> numbers: Numbers;\n"
 /// A shader from a file.
 pub struct Shader {
     path: String,
+    program: Rc<RefCell<Program>>,
+}
+
+/// What comes from the file, which can change while a game runs.
+pub struct Program {
     id: ShaderId,
     /// How the numbers of the game are laid out, if it has any.
     layout: Option<StructLayout>,
-    numbers: RefCell<Vec<u8>>,
-    version: Cell<u64>,
+    numbers: Vec<u8>,
+    version: u64,
 }
 
 /// What is wrong with a shader, and on which line of the file.
@@ -98,25 +105,86 @@ fn assemble(source: &str) -> Result<(String, Option<StructLayout>), Mistake> {
     Ok((module, layout))
 }
 
+impl Program {
+    /// The game's numbers, as the shader lays them out.
+    pub fn numbers(&self) -> Vec<u8> {
+        self.numbers.clone()
+    }
+
+    fn new(engine: &Engine, module: &str, layout: Option<StructLayout>) -> Result<Program, String> {
+        let size = layout.as_ref().map_or(0, |layout| layout.size as usize);
+        if size > MOST_NUMBERS {
+            return Err(format!("its `Numbers` take {size} bytes, of up to {MOST_NUMBERS}"));
+        }
+        let id = engine.canvas.borrow_mut().painter().make_shader(module)?;
+        Ok(Program { id, layout, numbers: vec![0; size], version: 0 })
+    }
+
+    /// Takes over the numbers that are still there, and of the same sort, from the one before.
+    fn go_on(&mut self, old: &Program) {
+        self.version = old.version + 1;
+        let (Some(new), Some(before)) = (&self.layout, &old.layout) else { return };
+        for field in &new.fields {
+            let same = before.fields.iter().find(|it| it.name == field.name && it.ty == field.ty);
+            let (Some(same), Some(size)) = (same, length(&field.ty)) else { continue };
+            let [to, from] = [field.offset, same.offset].map(|it| it as usize);
+            self.numbers[to..to + size].copy_from_slice(&old.numbers[from..from + size]);
+        }
+    }
+}
+
+/// How many bytes a number of a game takes, or a few of them together.
+fn length(of: &Type) -> Option<usize> {
+    match of {
+        Type::Scalar(_) => Some(4),
+        Type::Vec(count, _) => Some(usize::from(*count) * 4),
+        _ => None,
+    }
+}
+
+/// Reads a shader again for everything that is drawn with it, if the game uses it, and answers
+/// whether it does.
+pub fn reread(engine: &Engine, path: &Path) -> Result<bool, String> {
+    let programs = crate::assets::made_from(&engine.shaders, path);
+    if programs.is_empty() {
+        return Ok(false);
+    }
+    let bytes = std::fs::read(path).map_err(|why| crate::assets::reason(&why))?;
+    let source = String::from_utf8_lossy(&bytes);
+    for program in programs {
+        let (module, layout) = assemble(&source).map_err(|mistake| match mistake.line {
+            Some(line) => format!("line {line}: {}", mistake.message),
+            None => mistake.message,
+        })?;
+        let mut new = Program::new(engine, &module, layout)?;
+        new.go_on(&program.borrow());
+        let old = program.replace(new);
+        engine.canvas.borrow_mut().painter().drop_shader(old.id);
+    }
+    Ok(true)
+}
+
 impl Shader {
     /// What the painter calls it.
     pub fn id(&self) -> ShaderId {
-        self.id
+        self.program.borrow().id
     }
 
     /// Changes each time one of its numbers does.
     pub fn version(&self) -> u64 {
-        self.version.get()
+        self.program.borrow().version
     }
 
     /// The game's numbers, as the shader lays them out.
     pub fn numbers(&self) -> Vec<u8> {
-        self.numbers.borrow().clone()
+        self.program.borrow().numbers()
     }
 
     fn send(&self, call: &Call) -> Answer<()> {
         let name = call.string(0)?;
-        let fields = self.layout.as_ref().map_or(&[][..], |layout| &layout.fields);
+        let mut program = self.program.borrow_mut();
+        let program = &mut *program;
+        let fields = program.layout.as_ref().map_or(&[][..], |layout| &layout.fields);
         let Some(field) = fields.iter().find(|field| *field.name == *name) else {
             let fault = call.fault_about(
                 0,
@@ -157,7 +225,6 @@ impl Shader {
             };
             return Err(call.refuse(1, &wanted));
         }
-        let mut numbers = self.numbers.borrow_mut();
         for (index, number) in given.into_iter().enumerate() {
             let bytes = match scalar {
                 Scalar::I32 => (number as i32).to_ne_bytes(),
@@ -165,9 +232,9 @@ impl Shader {
                 _ => (number as f32).to_ne_bytes(),
             };
             let start = field.offset as usize + index * 4;
-            numbers[start..start + 4].copy_from_slice(&bytes);
+            program.numbers[start..start + 4].copy_from_slice(&bytes);
         }
-        self.version.set(self.version.get() + 1);
+        program.version += 1;
         Ok(())
     }
 }
@@ -195,20 +262,13 @@ pub fn class(engine: &Rc<Engine>) -> Class<Shader> {
                     },
                 )
             })?;
-            let id = engine.canvas.borrow_mut().painter().make_shader(&module);
-            let id = id.or_else(|why| bind::failed(call, why))?;
-            let size = layout.as_ref().map_or(0, |layout| layout.size as usize);
-            if size > crate::paint::gpu::MOST_NUMBERS {
-                let help = format!("they can take up to {} bytes", crate::paint::gpu::MOST_NUMBERS);
-                return bind::wrong(call, 0, "can't use a shader with this many `Numbers`", help);
-            }
-            Ok(Shader {
-                path,
-                id,
-                layout,
-                numbers: RefCell::new(vec![0; size]),
-                version: Cell::new(0),
-            })
+            let program = Program::new(engine, &module, layout);
+            let program = program.map_err(|why| {
+                Box::new(call.fault_about(0, Kind::Value, format!("can't use `{path}`: {why}")))
+            })?;
+            let program = Rc::new(RefCell::new(program));
+            crate::assets::remember(&engine.shaders, engine.folder.join(&path), &program);
+            Ok(Shader { path, program })
         })
         .method("send", 2, |_, shader, call| shader.send(call))
         .done()

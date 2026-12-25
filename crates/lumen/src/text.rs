@@ -10,6 +10,7 @@ use ghost_lang::host::{Answer, Call, Class, Value};
 use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
+use std::path::Path;
 use std::rc::Rc;
 
 /// The font inside Lumen, for a game that brings none.
@@ -24,10 +25,16 @@ const MOST_SIZE: i64 = 1000;
 /// A font at one size.
 pub struct Font {
     name: String,
+    /// From one line to the next, if the game has set it.
+    line_height: Cell<Option<f64>>,
+    is_smooth: Cell<bool>,
+    letters: Rc<RefCell<Letters>>,
+}
+
+/// What comes from the file of a font, which can change while a game runs.
+pub struct Letters {
     size: u32,
     face: Face,
-    line_height: Cell<f64>,
-    is_smooth: Cell<bool>,
     glyphs: RefCell<HashMap<(char, bool), Rc<Glyph>>>,
     kerning: RefCell<HashMap<(char, char), i32>>,
     atlas: RefCell<Atlas>,
@@ -66,42 +73,18 @@ pub enum Align {
     Right,
 }
 
-impl Font {
-    /// Reads a font.
-    pub fn new(
-        name: String,
-        data: Cow<'static, [u8]>,
-        size: u32,
-        is_smooth: bool,
-        bin: &Bin,
-    ) -> Result<Font, String> {
-        let face = Face::new(data, size as f32)?;
-        Ok(Font {
-            name,
+impl Letters {
+    fn new(data: Cow<'static, [u8]>, size: u32, bin: &Bin) -> Result<Letters, String> {
+        Ok(Letters {
             size,
-            line_height: Cell::new(face.line_height.into()),
-            is_smooth: Cell::new(is_smooth),
+            face: Face::new(data, size as f32)?,
             glyphs: RefCell::default(),
             kerning: RefCell::default(),
             atlas: RefCell::new(Atlas::new(size, bin)),
-            face,
         })
     }
 
-    /// The font inside Lumen. Its letters are made of pixels, so they have hard
-    /// edges.
-    pub fn silver(size: u32, bin: &Bin) -> Font {
-        Font::new("lumen:silver.ttf".to_owned(), Cow::Borrowed(SILVER), size, false, bin)
-            .expect("the font inside Lumen can be read")
-    }
-
-    /// From one line to the next.
-    pub fn line_height(&self) -> f64 {
-        self.line_height.get()
-    }
-
-    fn glyph(&self, character: char) -> Rc<Glyph> {
-        let is_smooth = self.is_smooth.get();
+    fn glyph(&self, character: char, is_smooth: bool) -> Rc<Glyph> {
         let mut glyphs = self.glyphs.borrow_mut();
         glyphs
             .entry((character, is_smooth))
@@ -116,20 +99,69 @@ impl Font {
             .entry((left, right))
             .or_insert_with(|| self.face.kerning(left, right).round() as i32)
     }
+}
+
+/// Reads a font again for everything that is written in it, if the game uses it, and answers
+/// whether it does.
+pub fn reread(engine: &Engine, path: &Path) -> Result<bool, String> {
+    let fonts = crate::assets::made_from(&engine.fonts, path);
+    if fonts.is_empty() {
+        return Ok(false);
+    }
+    let bytes = std::fs::read(path).map_err(|why| crate::assets::reason(&why))?;
+    let bin = engine.canvas.borrow().bin().clone();
+    for letters in fonts {
+        let size = letters.borrow().size;
+        let new = Letters::new(bytes.clone().into(), size, &bin)?;
+        *letters.borrow_mut() = new;
+    }
+    Ok(true)
+}
+
+impl Font {
+    /// Reads a font.
+    pub fn new(
+        name: String,
+        data: Cow<'static, [u8]>,
+        size: u32,
+        is_smooth: bool,
+        bin: &Bin,
+    ) -> Result<Font, String> {
+        Ok(Font {
+            name,
+            line_height: Cell::new(None),
+            is_smooth: Cell::new(is_smooth),
+            letters: Rc::new(RefCell::new(Letters::new(data, size, bin)?)),
+        })
+    }
+
+    /// The font inside Lumen. Its letters are made of pixels, so they have hard
+    /// edges.
+    pub fn silver(size: u32, bin: &Bin) -> Font {
+        Font::new("lumen:silver.ttf".to_owned(), Cow::Borrowed(SILVER), size, false, bin)
+            .expect("the font inside Lumen can be read")
+    }
+
+    /// From one line to the next.
+    pub fn line_height(&self) -> f64 {
+        self.line_height.get().unwrap_or_else(|| self.letters.borrow().face.line_height.into())
+    }
 
     /// Works out where each glyph goes. A line begins where its first pixel is, if
     /// that is left of where the letter begins.
     fn line(&self, text: &str) -> Line {
+        let letters = self.letters.borrow();
+        let is_smooth = self.is_smooth.get();
         let mut line = Line::default();
         let (mut x, mut left, mut right, mut top) = (0, 0, 0, 0);
         let mut last = None;
         for character in text.chars().filter(|character| *character != '\r') {
-            let glyph = self.glyph(character);
+            let glyph = letters.glyph(character, is_smooth);
             if let Some(last) = last {
-                x += self.kern(last, character);
+                x += letters.kern(last, character);
             }
             last = Some(character);
-            let at = [x + glyph.left, self.face.ascent - glyph.top];
+            let at = [x + glyph.left, letters.face.ascent - glyph.top];
             left = left.min(at[0]);
             top = top.min(at[1]);
             right = right.max(at[0] + glyph.width).max(x + glyph.advance);
@@ -151,7 +183,7 @@ impl Font {
     /// How tall its letters are, from the top of the tallest to the bottom of the
     /// lowest.
     pub fn height(&self) -> i32 {
-        self.face.height
+        self.letters.borrow().face.height
     }
 
     /// Breaks a text into lines that fit into a width, between its words. A word that
@@ -202,7 +234,8 @@ impl Font {
     }
 
     fn print_line(&self, canvas: &mut Canvas, text: &str, right: f64, index: usize, place: Place) {
-        let mut atlas = self.atlas.borrow_mut();
+        let letters = self.letters.borrow();
+        let mut atlas = letters.atlas.borrow_mut();
         let mut stamps = Vec::new();
         for (character, glyph, at) in self.line(text).glyphs {
             let key = (character, self.is_smooth.get().into());
@@ -338,10 +371,11 @@ pub fn class(engine: &Rc<Engine>) -> Class<Font> {
             }
             let data = crate::assets::read(engine, call, 0)?;
             let name = call.string(0)?.to_owned();
-            Font::new(name, data.into(), size, true, &bin).map_err(|why| {
-                let path = engine.folder.join(call.string(0).unwrap_or_default());
-                crate::assets::failure(call, 0, &path, &why)
-            })
+            let path = engine.folder.join(&name);
+            let font = Font::new(name, data.into(), size, true, &bin)
+                .map_err(|why| crate::assets::failure(call, 0, &path, &why))?;
+            crate::assets::remember(&engine.fonts, path, &font.letters);
+            Ok(font)
         })
         .method("print", 3..=8, |engine, font, call| print(engine, font, call))
         .method("printf", 4..=10, |engine, font, call| printf(engine, font, call))
@@ -349,12 +383,12 @@ pub fn class(engine: &Rc<Engine>) -> Class<Font> {
         .getter("getHeight", |font| font.height())
         .getter("getLineHeight", |font| font.line_height())
         .method("setLineHeight", 1, |_, font, call| {
-            font.line_height.set(call.number(0)?);
+            font.line_height.set(Some(call.number(0)?));
             Ok(())
         })
-        .getter("getAscent", |font| font.face.ascent)
-        .getter("getDescent", |font| font.face.descent)
-        .getter("getBaseline", |font| font.face.ascent)
+        .getter("getAscent", |font| font.letters.borrow().face.ascent)
+        .getter("getDescent", |font| font.letters.borrow().face.descent)
+        .getter("getBaseline", |font| font.letters.borrow().face.ascent)
         .method("getWrap", 2, |_, font, call| {
             let limit = call.number(1)?;
             let lines = font.wrap(&call.text(0)?, limit);
@@ -366,7 +400,7 @@ pub fn class(engine: &Rc<Engine>) -> Class<Font> {
             Ok(())
         })
         .getter("isSmooth", |font| font.is_smooth.get())
-        .getter("getSize", |font| font.size)
+        .getter("getSize", |font| font.letters.borrow().size)
         .done()
 }
 
@@ -393,7 +427,7 @@ mod tests {
     #[test]
     fn hard_edges_are_all_or_nothing() {
         let font = silver();
-        let glyph = font.glyph('A');
+        let glyph = font.letters.borrow().glyph('A', false);
         assert!(glyph.coverage.contains(&255));
         assert!(glyph.coverage.iter().all(|covered| matches!(covered, 0 | 255)));
     }
@@ -405,9 +439,10 @@ mod tests {
         canvas.begin();
         font.print(&mut canvas, "H", Place::at(20.0, 4.0));
         let pixels = canvas.pixels().unwrap();
-        let glyph = font.glyph('H');
+        let glyph = font.letters.borrow().glyph('H', false);
         let covered = glyph.coverage.iter().filter(|covered| **covered == 255).count();
-        let (left, top) = (20 + glyph.left.max(0), 4 + font.face.ascent - glyph.top);
+        let (left, top) =
+            (20 + glyph.left.max(0), 4 + font.letters.borrow().face.ascent - glyph.top);
         let mut seen = 0;
         for (index, pixel) in pixels.chunks(4).enumerate() {
             if pixel[0] == 0 {

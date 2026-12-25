@@ -8,12 +8,13 @@
 //! [`Interpreter::reload`]: ghost_lang::Interpreter::reload
 
 pub mod link;
+pub mod screen;
 mod watch;
 
 use crate::game::Game;
 use crate::panel::{Control, ControlKind, Filling};
 use crate::terminal::{note, warn};
-use crate::{assets, picture, sprite, tilemap};
+use crate::{assets, picture, shader, sprite, text, tilemap};
 use ghost_lang::fault::{Fault, Frame};
 use ghost_lang::host::{Kept, Value};
 use link::{Link, Place, Row, Spot, ToEditor, ToGame};
@@ -80,6 +81,13 @@ impl Game {
             led: HashMap::new(),
             told: None,
         });
+    }
+
+    /// Tells the editor what the pointer is over the game now.
+    pub(crate) fn tell_pointer(&self, pointer: link::Pointer) {
+        if let Some(live) = &self.live {
+            live.say(&ToEditor::Pointer(pointer));
+        }
     }
 
     /// Says that the game has begun.
@@ -213,10 +221,13 @@ impl Game {
         followed
     }
 
-    /// Reads a file again if it is a picture or a sound that the game has loaded, and answers
-    /// whether it is.
+    /// Reads a file again if the game has loaded it as a picture, a sound, a map, a shader or a
+    /// font, and answers whether it has.
     fn reread(&mut self, path: &Path) -> Result<bool, String> {
-        if tilemap::reread(&self.engine, path)? {
+        if tilemap::reread(&self.engine, path)?
+            || shader::reread(&self.engine, path)?
+            || text::reread(&self.engine, path)?
+        {
             return Ok(true);
         }
         let pictures = self.engine.canvas.borrow().pictures_of(path);
@@ -283,6 +294,10 @@ impl Game {
             }
             ToGame::Find(place) => ToEditor::Found(place.clone(), self.spot(&place)),
             ToGame::Run(text) => ToEditor::Answered(self.run_line(&text)),
+            ToGame::Happened(event) => {
+                self.handle(event);
+                return;
+            }
             ToGame::Change(panel, at, label, value) => {
                 self.change(&panel, at, &label, value);
                 return;

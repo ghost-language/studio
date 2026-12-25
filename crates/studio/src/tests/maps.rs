@@ -25,10 +25,6 @@ fn window_of(game: &Game) -> Runtime<App> {
     window
 }
 
-fn letters(window: &mut Runtime<App>, words: &str) {
-    words.chars().for_each(|it| type_key(window, Key::Text(it.to_string())));
-}
-
 /// Makes a map of 10 by 8 tiles through the dialog.
 fn with_map(game: &Game) -> Runtime<App> {
     let mut window = window_of(game);
@@ -36,21 +32,21 @@ fn with_map(game: &Game) -> Runtime<App> {
     settle(&mut window);
     window.update(|app, _| app.map_art.new.size = [10, 8]);
     letters(&mut window, "town");
-    press(&mut window, "Make it");
+    press(&mut window, "Create");
     assert_eq!(opened(&window), "resources/town.map");
     window
 }
 
 /// Where something is in the window, in pixels of what is on the canvas.
 fn place(window: &Runtime<App>, at: [f32; 2]) -> (f32, f32) {
-    let name = if window.state.map().is_some() { "The map" } else { name_of_canvas(window) };
+    let name = if window.state.map().is_some() { "Map" } else { name_of_canvas(window) };
     let [x, y, ..] = window.find_by_role("image", name).unwrap().rect;
     let ([left, top, ..], zoom) = (camera(window).place(), camera(window).zoom());
     (x + left + at[0] * zoom, y + top + at[1] * zoom)
 }
 
 fn name_of_canvas(window: &Runtime<App>) -> &'static str {
-    if window.state.sprite().is_some() { "The sprite" } else { "The tileset" }
+    if window.state.sprite().is_some() { "Canvas" } else { "Tileset" }
 }
 
 fn pull(window: &mut Runtime<App>, from: [f32; 2], to: [f32; 2]) {
@@ -76,7 +72,7 @@ fn tiles(window: &mut Runtime<App>, from: [i32; 2], to: [i32; 2]) {
 
 /// Takes a block of tiles from the sheet under the map.
 fn take(window: &mut Runtime<App>, from: [i32; 2], to: [i32; 2]) {
-    let [x, y, ..] = window.find_by_role("image", "The tileset").unwrap().rect;
+    let [x, y, ..] = window.find_by_role("image", "Tileset").unwrap().rect;
     let zoom = window.state.map_art.zoom;
     let middle = |it: [i32; 2]| {
         let [across, down] = it.map(|it| (it as f32 * 16.0 + 8.0) * zoom);
@@ -135,6 +131,59 @@ fn a_map_is_made_and_drawn_on() {
     type_key(&mut window, Key::Command('v'));
     assert_eq!(window.state.map_art.tools.tool, MapTool::Stamp);
     assert_eq!(window.state.map_art.tools.stamp.w, 10);
+}
+
+#[test]
+fn an_object_becomes_a_polygon_and_leads_to_another() {
+    let game = game("map-polygons");
+    let mut window = with_map(&game);
+    type_key(&mut window, Key::Text("o".to_owned()));
+    tiles(&mut window, [1, 1], [1, 1]);
+    tiles(&mut window, [4, 2], [6, 4]);
+    let [x, y, w, h] = window.find_by_role("radio", "Polygon").unwrap().rect;
+    pull_at(&mut window, (x + w / 2.0, y + h / 2.0), (x + w / 2.0, y + h / 2.0));
+    // A corner is pulled, and so is the middle of a line, which makes one more.
+    pull(&mut window, [112.0, 80.0], [128.0, 96.0]);
+    pull(&mut window, [88.0, 32.0], [88.0, 16.0]);
+    press(&mut window, "add-link");
+    type_key(&mut window, Key::Command('s'));
+    let objects = |game: &Game| map(game).layers[2].objects().to_vec();
+    let it = &objects(&game)[1];
+    assert_eq!(it.outline(), [[64, 32], [88, 16], [112, 32], [128, 96], [64, 80]]);
+    let link = |to: &str| [("target".to_owned(), MapValue::Object(to.to_owned()))];
+    assert_eq!(it.values, link("object 1"));
+
+    // The link still leads there when the other gets a new name.
+    window.update(|app, _| {
+        app.change_map(|it| {
+            it.editor.document.choose_object(Some(0));
+            it.editor.document.rename_object("spring");
+        });
+    });
+    settle(&mut window);
+    type_key(&mut window, Key::Command('s'));
+    assert_eq!(objects(&game)[1].values, link("spring"));
+}
+
+#[test]
+fn a_brush_is_saved_and_a_layer_moves_at_its_own_speed() {
+    let game = game("map-brushes");
+    let mut window = with_map(&game);
+    take(&mut window, [1, 0], [2, 1]);
+    press(&mut window, "map-keep");
+    take(&mut window, [0, 0], [0, 0]);
+    press(&mut window, "brush 0");
+    assert_eq!(window.state.map_art.tools.stamp.w, 2);
+    window.update(|app, _| {
+        app.change_map(|it| {
+            it.editor.document.slide_layer("Parallax", |it| it.parallax = [50, 100]);
+        });
+    });
+    press(&mut window, "tint");
+    assert!(window.find_by_role("button", "Reset").is_ok());
+    type_key(&mut window, Key::Command('s'));
+    let saved = map(&game);
+    assert_eq!((saved.brushes.len(), saved.layers[0].parallax), (1, [50, 100]));
 }
 
 #[test]
@@ -254,7 +303,7 @@ fn a_map_that_is_not_saved_is_there_again() {
     open(&mut window, "resources/town.map");
     assert!(window.state.is_changed() && window.find("bar").is_some());
     assert_eq!(window.state.map().unwrap().map().layers[0].cell([1, 1]).tile(), Some(0));
-    press(&mut window, "Go back to the file");
+    press(&mut window, "Discard Changes");
     assert!(window.state.map().unwrap().map().layers[0].cell([1, 1]).is_empty());
 }
 
@@ -344,7 +393,7 @@ fn shapes_and_flags_are_given_to_tiles() {
     assert_eq!(corners(&window), [[0, 8], [16, 8], [16, 16], [0, 16]]);
 
     // A corner of the last one is pulled, and only that tile changes with it.
-    let [x, y, wide, _] = window.find_by_role("image", "The part that is in the way").unwrap().rect;
+    let [x, y, wide, _] = window.find_by_role("image", "Collision shape").unwrap().rect;
     let (x, y, zoom) = (x + 8.0, y + 8.0, (wide - 16.0) / 16.0);
     pull_at(&mut window, (x, y + 8.0 * zoom), (x + 4.0 * zoom, y + 4.0 * zoom));
     assert_eq!(corners(&window)[0], [4, 4]);
@@ -415,7 +464,7 @@ fn a_sheet_is_made_to_be_drawn_on() {
     settle(&mut window);
     window.update(|app, _| app.art.new_tiles = [[8, 8], [4, 3]]);
     letters(&mut window, "cave");
-    press(&mut window, "Make it");
+    press(&mut window, "Create");
     assert_eq!(opened(&window), "resources/cave.png");
     let editor = window.state.sprite().unwrap();
     assert_eq!(editor.sprite().area(), Area::new(0, 0, 32, 24));
@@ -547,4 +596,22 @@ fn the_missing_tiles_are_drawn_into_the_picture() {
     make(&mut window);
     press(&mut window, "trial");
     assert_eq!(tiles_now(&window), set);
+}
+
+#[test]
+fn the_outline_of_a_map_has_its_objects() {
+    let game = game("map-outline");
+    let mut window = with_map(&game);
+    assert!(!window.state.has(Panel::Outline), "it has no objects yet");
+    type_key(&mut window, Key::Text("o".to_owned()));
+    tiles(&mut window, [2, 1], [4, 2]);
+    settle(&mut window);
+    let layer = window.state.map().unwrap().document.layer();
+    press(&mut window, &format!("outline layer {layer}"));
+    window.update(|app, _| {
+        app.change_map(|it| it.editor.document.choose_object(None));
+    });
+    press(&mut window, &format!("outline object {layer} 0"));
+    let document = &window.state.map().unwrap().document;
+    assert_eq!((document.layer(), document.object()), (layer, Some(0)));
 }

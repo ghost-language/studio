@@ -1,93 +1,97 @@
 # Maps and tiles
 
-A map is made of three files, all of which can be read by a person:
+A map uses three files:
 
 ```
-island.png      the tiles, drawn beside each other
-island.tiles    what is known of them: what is in the way, flags, auto tiles, animations, depth, values
-island.map      layers of tiles, and objects
+island.png      the image with the tiles
+island.tiles    the tileset: collision, flags, auto tiles, animations, depth and values
+island.map      the map: layers of tiles and objects
 ```
 
-⇧⌘M makes a map, from a picture or from tiles that are there already. *New tileset…* in the palette
-(⌘K) makes an empty picture for tiles and what goes with it. A map that was made with Tiled opens too,
-and one press makes ours of it; the old file stays as it is. It is Ctrl in place of ⌘ on Windows and
-Linux.
+Press ⇧⌘M to create a map from an image or an existing tileset. *New Tileset…* in the command palette (⌘K) creates
+an empty image with a tileset. To use a map made with Tiled, open it and click *Convert to Lumen Map*. The original
+file isn't changed. On Windows and Linux, use Ctrl instead of ⌘.
 
-## Drawing the tiles
+## Draw tiles
 
-A picture that has a `.tiles` beside it opens in the editor for sprites, which then knows its tiles:
+An image with a `.tiles` file next to it opens in the sprite editor with extra options for tiles:
 
-- **What is drawn stays in the tile where it began** (⇧I). Filling, mirroring and the wand do too, and
-  *Move* moves what is in one tile. Turn it off for a tree that is two tiles tall.
-- **⇧T has a tile go on in itself**: what leaves on the right comes in on the left. The
-  preview on the right shows it three by three, so that every seam is seen while it is drawn. *Move* then
-  goes around too, which brings the seam to the middle.
-- **A tile that moves plays in the preview**, whichever of its pictures is drawn.
-- **Select takes whole tiles**, and what is pulled goes from tile to tile.
+- **Lock to Tile** (⇧I) keeps each stroke inside the tile where it started. This also applies to fills, symmetry,
+  the magic wand and the Move tool. Turn it off to draw something larger than one tile.
+- **Tiled Mode** (⇧T) wraps strokes around the edges of the tile, and the preview repeats it 3 × 3 to show the
+  seams. The Move tool wraps as well.
+- **Animated tiles** play in the preview.
+- **Snap to Tiles** makes selections and moves snap to whole tiles.
 
-The button with tiles in the band over the canvas goes to what is known of them, and the pencil there
-goes back. A map shows what is drawn at once, before it is saved.
+Click *Edit Tileset* above the canvas for the properties of the tiles, and *Edit Image* there to go back. Open maps
+show your changes before you save.
 
-## What is known of a tile
+## Edit a tileset
 
-| Key | | |
+| Shortcut | | |
 |---|---|---|
-| 1 | Collision | Choose what part of a tile is in the way and press the tiles. Pull the corners of the large picture for any other shape, of up to 16 corners. *Only from above* makes a platform. |
-| 2 | Flags | What a tile is, in names of your own: water, a ladder, something that hurts. A tile can have several. |
-| 3 | Auto tiles | Grass, water or a path, whose edges are drawn by themselves. Choose how its tiles are laid out in the picture and press the first of them. More on this below. |
-| 4 | Animations | Drag over the tiles that one shows one after the other. A press chooses one, for how long each is seen. |
-| 5 | Depth | Drag over all of a tree or a house, and it stands: whoever is in front of its foot covers it, and whoever is behind it is covered. A press chooses one, to say how far its foot is over the bottom. |
-| 6 | Values | Anything else, as a name and a value |
+| 1 | Collision | Choose a shape and click tiles to add it. Drag the corners in the large view for a custom shape with up to 16 corners. *One Way* makes a platform. |
+| 2 | Flags | Labels that the game can check for, such as water or ladder. A tile can have several. |
+| 3 | Auto Tiles | Terrain such as grass, water or a path that picks its own edges. Choose the layout of your image and click its first tile. |
+| 4 | Animations | Drag over the frames of an animated tile. Click one to set its frame duration. |
+| 5 | Depth | Drag over a whole object, such as a tree or a house. Characters in front of its base are drawn over it, and those behind it are hidden by it. Click one to set its base offset. |
+| 6 | Values | Any other data, as names and values |
 
-The right button takes away. So does pressing a shape, a flag or a side that is there already.
+Right-click to remove any of these from a tile.
 
 ### Auto tiles
 
-What a tile looks like depends on which of the eight tiles around it are of the same terrain. That
-makes 47 shapes. They don't all have to be drawn, and it doesn't matter who laid them out:
+An auto tile picks its shape from the eight tiles around it, which gives 47 shapes. You don't have to draw all
+of them, and most common layouts work:
 
 | Layout | |
 |---|---|
-| 5 × 3 | A border around a middle, and the four inner corners on its right |
-| 3 × 3, Corners | The same in two places. The corners are the ones around an island in the water. |
-| 4 × 4 | A border around a middle, and single rows and columns beside it |
-| 12 × 4 | All 47, as in Godot's template |
-| 7 × 7 | All 47, where each goes on in the one beside it |
-| RPG Maker | 2 × 3 tiles, whose quarters make up all the others |
-| Middle | Drag over any number of tiles that are all in the middle |
-| By hand | Press the parts of a tile where it goes on |
+| 5 × 3 | A 3 × 3 border, with the four inner corners to its right |
+| 3 × 3, Corners | The same in two parts |
+| 4 × 4 | A 3 × 3 border, plus single rows and columns |
+| 12 × 4 | All 47 shapes, as in Godot's template |
+| 7 × 7 | All 47 shapes, each continuing into the next |
+| RPG Maker | 2 × 3 tiles, whose quarters are combined into all 47 shapes |
+| Middle | Any number of tiles that fill the middle |
+| Manual | Click the sides and corners where a tile connects |
 
-The layout is shown under the pointer before it is pressed, and the right button takes it away.
+- **Generate the Other 34** creates the missing shapes from the ones you drew and adds them to the bottom of the image,
+  where you can touch them up. A border, its middle and the inner corners are enough. *Regenerate* updates them after
+  you change the originals.
+- **Test Area** is a small map for trying them out.
+- **Thumbnail Tile** is the tile shown at the pointer and in the tile list.
+- **Probability** sets how often a tile is used when several share a shape. A tile with 5 appears five times as often as
+  one with 1.
+- **Connects To** removes the edge between two terrains, such as a path and its bridge.
 
-- **Make the other 34** draws the shapes that are missing from those that are there: a border, its
-  middle and the inner corners are enough. They go under everything else in the picture, where they can
-  be drawn on and undone, and are saved with the tiles. After drawing on the first ones, *Make them
-  again* does so in the same places. Where a border is so wide that nothing would be left of a path of
-  one tile, it is moved outwards there.
-- **Try it** is a small map to draw on, which shows at once how the edges come together.
-- **Shown as** is the tile that stands for all of them, at the pointer and wherever they are chosen. It
-  is the middle one until another is chosen.
-- **Chance** is for two or more tiles of one shape. The tile with a 5 comes up five times as often as
-  one with a 1, such as plain grass and grass with a flower.
-- **Goes on into** has a terrain without an edge towards another, as a path at its bridge.
+## Edit a map
 
-## The map
-
-| Key | Tool | |
+| Shortcut | Tool | |
 |---|---|---|
-| B | Stamp | One tile or a block of them, from the sheet under the map. With a terrain, it draws that. Shift goes on in a line. |
-| E | Eraser | The right button erases with every tool. |
-| I | Pick | Takes tiles from the map for the brush |
+| B | Stamp | Draws the tiles or auto tile selected below the map. Hold Shift to draw a line. |
+| E | Eraser | The right button erases with any tool. |
+| I | Eyedropper | Drag over the map to pick up tiles. |
 | G, L, U | Fill, line, rectangle | |
-| M | Select | Shift adds, and Alt takes away. Pull what is selected to move it, with Alt for a copy. |
-| O | Object | A point or a box with a name, a kind and values |
-| H | Move the map | Space, or the middle button, does it with every tool. |
+| M | Select | Hold Shift to add and Alt to subtract. Drag the selection to move it, or hold Alt to copy it. |
+| O | Object | Drag to draw a box, or click to add a point. |
+| H | Hand | Hold Space, or drag with the middle button, to pan with any tool. |
 
-X, Y and Z flip and turn the brush, and R picks from it at random. ⇧G shows the grid, ⇧S what is in the
-way, and Tab hides the tiles.
+X, Y and Z flip and rotate the brush, and R draws random tiles from it. ⌘' toggles the grid, ⇧S shows
+collision, and Tab toggles the tileset.
 
-Each layer says what of it is in the way: the tiles that say so themselves, every one, none, or that it
-*opens the way*, as a bridge does over a river.
+**Brushes**: click the bookmark above the map to save the current brush, such as a house. Saved brushes are to the
+right of the tiles, and are stored in the map.
+
+**Objects** are points, boxes or polygons with a name, a kind and values. Change the type with *Shape*. Drag the corners of a
+polygon to move them, or the dot in the middle of a line to add one. Right-click a corner to delete it. Corners snap to
+half tiles. Hold Alt to turn that off. *Add Link* points to another object, such as a switch to its gate, and is
+updated when that object is renamed.
+
+**Layers** have an opacity, a tint and a parallax. Parallax sets how far a layer moves when the camera moves: 50% for
+distant mountains, 130% for something in the foreground. The editor always shows layers without parallax.
+
+*Collision* sets which tiles of a layer block movement: those marked in the tileset, all, or none. *Walkable* clears a
+path over the layers below, such as a bridge over a river.
 
 ## In a game
 
@@ -108,14 +112,16 @@ function draw() {
 }
 ```
 
-`drawSorted` draws the map and what is given to it from the back to the front: `y` is where somebody's
-feet are, and *Depth* says it of the tiles. `drawBelow` and `drawAbove` draw some of the layers only.
+- `move` stops at collisions and slides along them, including slopes.
+- `drawSorted` draws the map and your characters from back to front. `y` is the position of a character's feet, and *Depth*
+  sets it for tiles. `drawBelow` and `drawAbove` draw only some layers.
+- `getObjectsAt(x, y)` returns the objects at a position, and the `points` of an object are its corners, for
+  `canvas.polygon()`. A link is the name of the other object, for `getObject()`.
 
-`move` stops at what is in the way and slides along it, up and down slopes too. Save the map or its
-tiles while the game runs, and the game has it at once. Lumen's README has the rest under *Tilemap*,
-and `examples/10_maps` is a small one.
+Save the map or its tileset while the game runs to update it there. See the reference for `Tilemap` for everything else, and
+`examples/10_maps` for a small example.
 
-## The files
+## The file formats
 
 ```json
 {
@@ -134,15 +140,14 @@ and `examples/10_maps` is a small one.
 }
 ```
 
-Tiles count from 0, from left to right and from the top down. A solid tile without a shape is in the
-way as a whole, and a shape is its corners in pixels of the tile. A terrain says for each tile on which
-sides it goes on, and has `often`, `joins`, `made`, `maker` and `shown` if they are needed: how often tiles
-come up, the terrains it goes on into, the tiles that were made for it, the first of RPG Maker's, and
-the one that stands for them all. `depth`
-is how many pixels the foot of a tile is below its own bottom, which can be less than 0. `margin` and `spacing` are there if the picture has room around its tiles or between
-them.
+Tiles count from 0, left to right and top to bottom. A solid tile without a shape blocks as a whole, and a shape is
+a list of corners in pixels. A terrain lists the sides and corners on which each tile connects. Its optional fields are `often`
+(probability), `joins` (the terrains it connects to), `made` (generated tiles), `maker` (the first RPG Maker tile) and `shown`
+(the thumbnail). `depth` is how many pixels the base of a tile is below its bottom edge, and can be negative. `margin` and
+`spacing` are there if the image has space around or between its tiles.
 
-In a `.map` each layer has a `name`, whether it is `visible` and `locked`, and an `opacity`. One with
-tiles names its sheet, says what `collision` it has (`tiles`, `all`, `nothing` or `open`), and has a text
-for each row, with a number for each tile and `.` where there is none. One with objects has a list of
-them. What a newer version has added stays in both files when they are saved here.
+In a `.map`, each layer has a `name`, `visible`, `locked` and `opacity`. A tile layer names its tileset, has a `collision` of `tiles`,
+`all`, `nothing` or `open`, and has one string for each row, with a number for each tile and `.` for empty cells. An object layer
+has a list of objects, with `corners` relative to the object for a polygon. `tint` and `parallax` are left out when they have
+their default values, and a link is `{ "object": "gate" }`. `brushes` has the saved brushes with their `tiles` and `rows`. Fields from newer
+versions are kept when a file is saved.

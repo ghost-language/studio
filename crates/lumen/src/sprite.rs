@@ -29,6 +29,15 @@ pub struct About {
     /// How long each frame is shown, in seconds.
     times: Vec<f64>,
     animations: Vec<Named>,
+    slices: Vec<Slice>,
+}
+
+/// A part of every frame that has a name, as a game gets it.
+#[derive(Debug, PartialEq)]
+struct Slice {
+    name: String,
+    /// Where it is, how wide and how tall.
+    area: [i64; 4],
 }
 
 /// Frames that belong together, in the order they are shown.
@@ -72,7 +81,8 @@ pub fn read(bytes: &[u8]) -> Result<(Pixels, About), String> {
     if !archive::is_zip(bytes) {
         let picture = picture::decode(bytes)?;
         let size = [picture.0 as i32, picture.1 as i32];
-        let about = About { size, times: vec![USUAL_TIME as f64 / 1000.0], animations: Vec::new() };
+        let times = vec![USUAL_TIME as f64 / 1000.0];
+        let about = About { size, times, animations: Vec::new(), slices: Vec::new() };
         return Ok((picture, about));
     }
     // The drawings on each layer are left in there.
@@ -117,11 +127,27 @@ impl About {
         }
         let animations = json::list(from, "animations").iter();
         let animations = animations.filter_map(|it| Named::read(it, times.len())).collect();
-        Ok(About { size: [side("width")?, side("height")?], times, animations })
+        let slices = json::list(from, "slices").iter().filter_map(Slice::read).collect();
+        Ok(About { size: [side("width")?, side("height")?], times, animations, slices })
     }
 
     fn named(&self, name: &str) -> Option<&Named> {
         self.animations.iter().find(|it| it.name == name)
+    }
+}
+
+impl Slice {
+    fn read(from: &Json) -> Option<Slice> {
+        let side = |name| json::whole(from, name);
+        let area = [side("x")?, side("y")?, side("width")?, side("height")?];
+        Some(Slice { name: json::text(from, "name")?.to_owned(), area })
+    }
+
+    fn value(&self) -> Value {
+        let sides = ["x", "y", "width", "height"].into_iter().zip(self.area);
+        let sides = sides.map(|(name, it)| (name.to_owned().into(), Value::Integer(it)));
+        let name = ("name".to_owned().into(), self.name.clone().into());
+        Value::Map([name].into_iter().chain(sides).collect())
     }
 }
 
@@ -343,6 +369,15 @@ pub fn sprite_class(engine: &Rc<Engine>) -> Class<Sprite> {
             let about = sprite.loaded.about.borrow();
             bind::list(about.animations.iter().map(|it| it.name.clone()))
         })
+        .method("getSlice", 1, |_, sprite, call| {
+            let name = call.text(0)?;
+            let about = sprite.loaded.about.borrow();
+            let slice = about.slices.iter().find(|it| it.name == name);
+            Ok(slice.map_or(Value::Null, Slice::value))
+        })
+        .getter("getSlices", |sprite| {
+            bind::list(sprite.loaded.about.borrow().slices.iter().map(Slice::value))
+        })
         .getter("getFrame", |sprite| sprite.frame() as i64)
         .getter("getFrameCount", |sprite| sprite.loaded.about.borrow().times.len() as i64)
         .getter("getElapsed", |sprite| sprite.elapsed.get())
@@ -383,6 +418,7 @@ mod tests {
             { "name": "back", "from": 1, "to": 2, "direction": "backward" },
             { "name": "gone", "from": 1, "to": 9 }
         ],
+        "slices": [{ "name": "head", "x": 1, "y": 0, "width": 2, "height": 1 }, { "name": "no" }],
         "more": "that a later version has"
     }"##;
 
@@ -390,6 +426,7 @@ mod tests {
     fn a_file_says_which_frames_there_are() {
         let (sheet, about) = read(&file(HERO, [8, 6])).unwrap();
         assert_eq!((sheet.0, sheet.1, about.size), (8, 6, [4, 3]));
+        assert_eq!(about.slices, [Slice { name: "head".to_owned(), area: [1, 0, 2, 1] }]);
         assert_eq!(about.times, [0.24, 0.09, 0.1]);
         let frames: Vec<_> =
             about.animations.iter().map(|it| (it.name.as_str(), it.frames.as_slice())).collect();

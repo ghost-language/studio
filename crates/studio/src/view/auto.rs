@@ -16,30 +16,18 @@ use crate::tiles::{TRIAL, TilesEditor};
 
 /// How the tiles can be placed, with what that is called and what one does then.
 const LAYOUTS: [(Layout, &str, &str); 9] = [
-    (Layout::Full, "5 × 3", "A border around a middle, and the four inner corners on its right."),
-    (Layout::Border, "3 × 3", "A border around a middle, such as a pond."),
-    (
-        Layout::Corners,
-        "Corners",
-        "The four inner corners, which are around something else, such as an island in the pond.",
-    ),
-    (Layout::Lines, "4 × 4", "A border around a middle, and single rows and columns beside it."),
+    (Layout::Full, "5 × 3", "A 3 × 3 border, with the four inner corners to its right."),
+    (Layout::Border, "3 × 3", "A 3 × 3 border, such as a pond."),
+    (Layout::Corners, "Corners", "The four inner corners, such as those around an island."),
+    (Layout::Lines, "4 × 4", "A 3 × 3 border, plus single rows and columns."),
     (Layout::Blob, "12 × 4", "All 47 shapes, as in Godot's template."),
-    (Layout::Loop, "7 × 7", "All 47 shapes, where each goes on in the one beside it."),
-    (
-        Layout::Maker,
-        "RPG Maker",
-        "2 × 3 tiles, whose quarters make up all the others. They are made below.",
-    ),
-    (
-        Layout::Middle,
-        "Middle",
-        "Drag over tiles that are all in the middle. Chance picks among them.",
-    ),
+    (Layout::Loop, "7 × 7", "All 47 shapes, each continuing into the next."),
+    (Layout::Maker, "RPG Maker", "2 × 3 tiles, whose quarters are combined into all 47 shapes."),
+    (Layout::Middle, "Middle", "Drag over tiles that fill the middle. One is picked at random."),
     (
         Layout::Sides,
-        "By hand",
-        "Press the parts of a tile where it goes on. The middle says that it is one.",
+        "Manual",
+        "Click the center of a tile to add it, then the sides and corners that connect.",
     ),
 ];
 
@@ -168,20 +156,21 @@ fn shapes(editor: &TilesEditor, at: usize, terrain: &Terrain, look: &Look) -> El
         .children(seen)
         .child(over(marks));
     let how = match (missing, count) {
-        (0, _) => "Every shape is drawn.".to_owned(),
+        (0, _) => "All 47 shapes are drawn.".to_owned(),
         (_, 0) => format!(
-            "{} of 47 shapes are drawn. The others can be made from quarters of these, and go into the picture.",
+            "{} of 47 shapes are drawn. The rest can be generated from these and added to the \
+             image.",
             47 - missing
         ),
-        _ => format!(
-            "{count} of the 47 are made from the others. After drawing on those, make them again."
-        ),
+        _ => {
+            format!("{count} of the 47 are generated. Regenerate them after you change the others.")
+        }
     };
     let name = match (missing, count) {
         (0, _) => None,
-        (47, 0) => Some("Make all 47".to_owned()),
-        (_, 0) => Some(format!("Make the other {missing}")),
-        _ => Some("Make them again".to_owned()),
+        (47, 0) => Some("Generate All 47".to_owned()),
+        (_, 0) => Some(format!("Generate the Other {missing}")),
+        _ => Some("Regenerate".to_owned()),
     };
     let make = name.map(|name| {
         let button = row()
@@ -214,7 +203,7 @@ pub fn tried(editor: &TilesEditor, wide: f32, look: &Look) -> El {
     let stage = el()
         .key("trial")
         .role("image")
-        .label("A place to try it")
+        .label("Test Area")
         .size(size[0], size[1])
         .radius(6.0)
         .clip_rounded(6.0)
@@ -236,7 +225,7 @@ pub fn tried(editor: &TilesEditor, wide: f32, look: &Look) -> El {
         .gap(8.0)
         .items_center()
         .child(stage)
-        .child(words(look, "Press or drag to draw, and again to erase."))
+        .child(words(look, "Click or drag to draw. Click again to erase."))
 }
 
 /// The tile that stands for all of them, and how another one is chosen.
@@ -248,7 +237,7 @@ fn face(editor: &TilesEditor, terrain: &Terrain, look: &Look) -> El {
     let picture = el()
         .key("face")
         .role("image")
-        .label("The tile that is shown")
+        .label("Thumbnail Tile")
         .size(FACE, FACE)
         .radius(5.0)
         .clip_rounded(5.0)
@@ -272,21 +261,21 @@ fn face(editor: &TilesEditor, terrain: &Terrain, look: &Look) -> El {
             app.change_tiles(|it, _, _| it.is_picking = !it.is_picking);
         });
     let back = terrain.shown.is_some().then(|| {
-        button("middle-face", "Use the middle", false).on_press(|app: &mut App| {
+        button("middle-face", "Use Middle Tile", false).on_press(|app: &mut App| {
             app.change_tiles(|it, _, _| {
                 let at = it.terrain;
-                it.document.edit("Shown as", |set| set.terrains[at].shown = None);
+                it.document.edit("Thumbnail", |set| set.terrains[at].shown = None);
             });
         })
     });
     let about = if is_picking {
-        "Press a tile in the picture."
+        "Click a tile in the image."
     } else {
-        "The tile at the pointer, and wherever these are chosen."
+        "Shown at the pointer and in the tile list."
     };
     let buttons = row().gap(6.0).child(choose).children(back);
     let beside = col().grow(1.0).w(0.0).gap(5.0).child(words(look, about)).child(buttons);
-    part(look, "Shown as")
+    part(look, "Thumbnail")
         .child(row().w_full().gap(10.0).items_start().pl(2.0).child(picture).child(beside))
 }
 
@@ -314,7 +303,7 @@ fn joins(all: &[Terrain], at: usize, look: &Look) -> El {
                 let name = name.clone();
                 app.change_tiles(|it, _, _| {
                     let at = it.terrain;
-                    it.document.edit("Goes on into", |set| {
+                    it.document.edit("Connects To", |set| {
                         let joins = &mut set.terrains[at].joins;
                         if joins.contains(&name) {
                             joins.retain(|it| *it != name);
@@ -327,8 +316,8 @@ fn joins(all: &[Terrain], at: usize, look: &Look) -> El {
         if is_on { look.raise(chip, 6.0) } else { chip.hover(look.hover) }
     };
     let others = all.iter().enumerate().filter(|it| it.0 != at).map(|it| chip(it.1));
-    part(look, "Goes on into")
-        .child(words(look, "It has no edge towards these, as a path has none towards its bridge."))
+    part(look, "Connects To")
+        .child(words(look, "Draws no edge where it meets these, such as a path and its bridge."))
         .child(row().w_full().flex_wrap().gap(3.0).children(others))
 }
 
@@ -352,14 +341,14 @@ pub fn terrains(app: &App, editor: &TilesEditor, look: &Look) -> El {
     let (name, how) =
         LAYOUTS.iter().find(|it| it.0 == app.map_art.layout).map_or(("", ""), |it| (it.1, it.2));
     let begin = if app.map_art.layout.size().is_some() {
-        "Press its first tile in the picture. "
+        "Click its first tile in the image. "
     } else {
         ""
     };
     let list = part(look, "Auto tiles")
-        .child(words(look, "Tiles that find their own edges, such as water or a path."))
+        .child(words(look, "Tiles that pick their own edges, such as water or a path."))
         .child(col().w_full().gap(1.0).children(set.terrains.iter().enumerate().map(entry)))
-        .child(adds(look, "terrain", "New auto tiles", |it| {
+        .child(adds(look, "terrain", "New Auto Tiles", |it| {
             it.terrain = it.document.add_terrain();
             (it.terrain, it.document.set().terrains[it.terrain].name.clone())
         }));
@@ -375,7 +364,7 @@ pub fn terrains(app: &App, editor: &TilesEditor, look: &Look) -> El {
     let often = like.map(|(tile, like)| {
         let it = Number {
             key: "tile-often",
-            name: "How often it comes up",
+            name: "Probability",
             value: terrain.often(tile) as i32,
             range: [1, 100],
             wide: 62.0,
@@ -384,7 +373,7 @@ pub fn terrains(app: &App, editor: &TilesEditor, look: &Look) -> El {
         let field = number(app, look, it, move |app, value| {
             app.change_tiles(|it, _, _| {
                 let at = it.terrain;
-                it.document.edit("How often", |set| {
+                it.document.edit("Probability", |set| {
                     let often = &mut set.terrains[at].often;
                     if value > 1 {
                         often.insert(tile, value as u32);
@@ -396,7 +385,7 @@ pub fn terrains(app: &App, editor: &TilesEditor, look: &Look) -> El {
         });
         let of: u32 = like.iter().map(|it| terrain.often(*it)).sum();
         let part_of = 100.0 * terrain.often(tile) as f32 / of.max(1) as f32;
-        part(look, "Chance")
+        part(look, "Probability")
             .child(
                 row()
                     .w_full()
@@ -406,12 +395,15 @@ pub fn terrains(app: &App, editor: &TilesEditor, look: &Look) -> El {
             )
             .child(words(
                 look,
-                format!("{} tiles have this shape. It is {part_of:.0} % of them.", like.len()),
+                format!(
+                    "{} tiles share this shape. This one is used {part_of:.0}% of the time.",
+                    like.len()
+                ),
             ))
     });
     // It is larger in the preview, if that is seen.
     let is_here = !terrain.tiles.is_empty() && !app.art.is_previewed;
-    let drawn = is_here.then(|| part(look, "Try it").child(tried(editor, INNER, look)));
+    let drawn = is_here.then(|| part(look, "Test").child(tried(editor, INNER, look)));
     all.children(drawn)
         .child(part(look, "Shapes").child(shapes(editor, editor.terrain, terrain, look)))
         .child(face(editor, terrain, look))

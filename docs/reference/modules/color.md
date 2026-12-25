@@ -1,6 +1,6 @@
 # lumen:color
 
-Colors: some that have a name, and ways to make any other.
+Creates colors, and has a set of named colors.
 
 ```ghost
 import "lumen:color";
@@ -9,26 +9,25 @@ const SKY = color.hex("#87ceeb");
 const SHADOW = color.black.withAlpha(0.3);
 ```
 
-Red, green and blue go from 0 to 255, and alpha, which is how much something covers, from 0 to 1. What these answer is
-a `Color`.
+Red, green and blue range from 0 to 255, and alpha from 0 to 1. All functions return a `Color`.
 
-## Making one
+## Creating colors
 
 ### `rgb(red: number, green: number, blue: number, alpha: number = 1): Color`
 
-A color from its red, green and blue.
+Creates a color from red, green and blue.
 
 ### `rgba(red: number, green: number, blue: number, alpha: number = 1): Color`
 
-The same as `color.rgb()`, for those who are used to that name.
+Same as `color.rgb()`.
 
 ### `hex(text: string): Color`
 
-A color as it is written on the web: `#f80`, `#ff8800`, or `#ff880080` with an alpha.
+Creates a color from a hex string: `#f80`, `#ff8800`, or `#ff880080` with an alpha.
 
 ### `hsl(hue: number, saturation: number, lightness: number, alpha: number = 1): Color`
 
-A color from its hue in degrees, and how strong and how light it is, from 0 to 1. Counting the hue up makes a rainbow.
+Creates a color from its hue in degrees, and its saturation and lightness from 0 to 1.
 
 ```ghost
 import "lumen:canvas";
@@ -42,23 +41,23 @@ function draw() {
 }
 ```
 
-## Those with a name
+## Named colors
 
 ### `black: Color`
 
-Black.
+`#000000`.
 
 ### `white: Color`
 
-White. Images are drawn as they are with it.
+`#ffffff`. Images are drawn in their own colors with it.
 
 ### `transparent: Color`
 
-No color at all.
+Fully transparent.
 
 ### `red: Color`
 
-A red that is easy on the eyes, `#e03c3c`.
+`#e03c3c`.
 
 ### `green: Color`
 

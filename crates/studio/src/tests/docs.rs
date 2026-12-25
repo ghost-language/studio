@@ -12,9 +12,9 @@ const CANVAS: &str = "docs:lumen/reference/modules/canvas.md";
 /// The page that is seen, and the part of it that something led to.
 fn reading(window: &Runtime<App>) -> (String, Option<String>) {
     let reading = window.state.reading().expect("a page is open");
-    let part =
-        reading.page().zip(reading.part).and_then(|(doc, at)| doc.page.parts[at].name.clone());
-    (reading.name().to_owned(), part)
+    let page = reading.page(&window.state.docs);
+    let part = page.zip(reading.part).and_then(|(doc, at)| doc.page.parts[at].name.clone());
+    (window.state.opened().unwrap().name().to_owned(), part)
 }
 
 fn key(window: &mut Runtime<App>, key: Key, shift: bool) {
@@ -141,4 +141,45 @@ fn an_example_is_copied() {
     assert!(window.state.example.0.starts_with("import \"lumen:canvas\";"));
     assert!(window.state.example.1.is_copied());
     wait_until(&mut window, "it is said for a while", |app| !app.example.1.is_copied());
+}
+
+/// The classes of a game have pages as well, which say what the program says now.
+#[test]
+fn a_class_of_the_game_has_a_page() {
+    let (_game, mut window) = editing("docs-own");
+    let hero = "/// Who is played.\nclass Hero {\n  /// How fast.\n  speed = 90;\n}\n\
+                let ada = new Hero();\nada.speed;\n";
+    window.update(|app, _| {
+        app.text_mut().unwrap().set_text(hero);
+        app.has_typed();
+    });
+    let has_page = |app: &App| app.docs.find("game/main.gs/Hero").is_some();
+    wait_until(&mut window, "its page is made", has_page);
+    put_caret(&mut window, "ada.spe");
+    key(&mut window, Key::Function(1), false);
+    wait_until(&mut window, "the page opens", |app| app.reading().is_some());
+    assert_eq!(reading(&window), ("Hero".to_owned(), Some("speed".to_owned())));
+
+    // It follows what is written, and leads back to the program.
+    press(&mut window, "docs-source");
+    assert_eq!(text(&window).path, "main.gs");
+    window.update(|app, _| {
+        app.text_mut().unwrap().set_text(&hero.replace("speed", "pace"));
+        app.has_typed();
+    });
+    let is_new = |app: &App| {
+        app.docs.find("game/main.gs/Hero").is_some_and(|it| app.docs.all[it].part("pace").is_some())
+    };
+    wait_until(&mut window, "the page is made again", is_new);
+    // Going to where something is made leads to the program, as ever.
+    put_caret(&mut window, "ada.pa");
+    run_made(&mut window);
+    wait_until(&mut window, "it is there", |app| {
+        app.text().is_some_and(|it| &it.text()[it.caret()[0]..it.caret()[1]] == "pace")
+    });
+}
+
+fn run_made(window: &mut Runtime<App>) {
+    window.update(|app, tx| crate::text_act::TextAct::ToMade.run(app, tx));
+    settle(window);
 }

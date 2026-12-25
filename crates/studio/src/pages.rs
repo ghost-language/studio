@@ -89,7 +89,7 @@ impl App {
 
     /// Makes a page beside this one, with a new tab that says what could be on it.
     pub fn split(&mut self, edge: Edge, tx: &mut Tx) {
-        if let Some(shown) = new_tab::open_own(new_tab::PLACE) {
+        if let Some(shown) = new_tab::open_own(&self.docs, new_tab::PLACE) {
             let to = To::Own { pane: self.tabs.here(), edge };
             self.change_tabs(|tabs| tabs.open_at(shown, to));
             self.begin_new_tab(tx);

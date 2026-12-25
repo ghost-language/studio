@@ -1,27 +1,27 @@
 # lumen:system
 
-The computer that the game runs on.
+Information about the computer, the clipboard and the browser.
 
 ### `os: string`
 
-`"darwin"` for a Mac, `"windows"` or `"linux"`.
+The operating system: `"darwin"` for macOS, `"windows"` or `"linux"`.
 
 ### `processorCount: number`
 
-How many things it can do at once.
+The number of processor cores.
 
 ### `openUrl(address: string)`
 
-Opens an address in the browser. It has to begin with `http://` or `https://`.
+Opens a URL in the browser. It has to begin with `http://` or `https://`.
 
 ### `getClipboardText(): string`
 
-What was copied last.
+Returns the text on the clipboard.
 
 ### `setClipboardText(text: string)`
 
-Copies some text, such as the code of a level.
+Copies text to the clipboard.
 
 ### `getPowerInfo(): list`
 
-The battery, as `[state, percent, seconds]`: `"battery"`, `"charging"`, `"charged"`, `"nobattery"` or `"unknown"`, how full it is, and how long it lasts. A number that isn't known is -1.
+Returns the state of the battery as `[state, percent, seconds]`. `state` is `"battery"`, `"charging"`, `"charged"`, `"nobattery"` or `"unknown"`. `percent` and `seconds`, the time remaining, are -1 if they aren't known.

@@ -5,10 +5,12 @@ use std::rc::Rc;
 
 use rune_json::Value;
 
-use super::model::{Cell, Content, MAP_ENDING, Map, MapLayer, MapObject, MapValue, Turn};
+use super::model::{Cell, Content, MAP_ENDING, MOST_PARALLAX, Map, MapLayer, NO_TINT, Turn};
+use super::object::{MOST_POINTS, MapObject, MapValue};
 use super::shape::{MOST_CORNERS, TileShape};
 use super::text::{is, list, whole, word};
 use super::tiles::{Moving, TILES_ENDING, TileSet};
+use crate::sprite::color;
 
 /// Whether a text is such a map.
 pub fn is_tiled(text: &str) -> bool {
@@ -28,10 +30,12 @@ pub fn from_tiled(
 ) -> Result<(Map, Vec<(String, TileSet)>), String> {
     let from = rune_json::parse_owned(text).map_err(|why| why.to_string())?;
     if word(&from, "orientation") != Some("orthogonal") {
-        return Err("only maps can be read whose tiles are in straight rows".to_owned());
+        return Err("only orthogonal maps are supported".to_owned());
     }
     if is(&from, "infinite", false) {
-        return Err("it is endless. In Tiled, take that away in the settings of the map".to_owned());
+        return Err("infinite maps aren't supported. In Tiled, turn off Infinite in the map's \
+            properties"
+            .to_owned());
     }
     let side = |name: &str| {
         whole(&from, name, 1..=super::MOST_TILES)
@@ -59,8 +63,24 @@ pub fn from_tiled(
         }
     }
     sets.sort_by_key(|it| it.first);
-    add_layers(&from, &mut map, &sets, true, 1.0)?;
+    let mut names = BTreeMap::new();
+    name_objects(&from, &mut names);
+    add_layers(&from, &mut map, &Known { sets, names }, true, 1.0)?;
     Ok((map, known))
+}
+
+/// What the layers speak of: the sheets, and the names of objects by their numbers.
+struct Known {
+    sets: Vec<Set>,
+    names: BTreeMap<i64, String>,
+}
+
+fn name_objects(from: &Value, names: &mut BTreeMap<i64, String>) {
+    for layer in list(from, "layers") {
+        name_objects(layer, names);
+        let named = |it: &Value| Some((it.get("id")?.as_i64()?, word(it, "name")?.to_owned()));
+        names.extend(list(layer, "objects").iter().filter_map(named));
+    }
 }
 
 /// The path of a file with another ending.
@@ -76,7 +96,10 @@ pub fn name_of(path: &str) -> String {
 }
 
 fn set_of(from: &Value, folder: &str) -> Result<(String, TileSet), String> {
-    let picture = word(from, "image").ok_or("one of its tilesets has a picture for every tile")?;
+    let picture = word(from, "image").ok_or(
+        "tilesets made from a collection of images aren't \
+        supported",
+    )?;
     let picture =
         if folder.is_empty() { picture.to_owned() } else { format!("{folder}/{picture}") };
     let side = |name: &str| whole(from, name, 1..=1024).unwrap_or(16);
@@ -96,7 +119,7 @@ fn set_of(from: &Value, folder: &str) -> Result<(String, TileSet), String> {
             let time = whole(&list(it, "animation")[0], "duration", 1..=i32::MAX);
             set.moving.insert(tile, Moving { frames, time: time.unwrap_or(100) as u32 });
         }
-        let values = values(it);
+        let values = values(it, &BTreeMap::new());
         if !values.is_empty() {
             set.values.insert(tile, values);
         }
@@ -127,16 +150,21 @@ fn shape_of(from: &Value, tile: [i32; 2]) -> TileShape {
     shape
 }
 
-fn values(from: &Value) -> Vec<(String, MapValue)> {
-    let value =
-        |it: &Value| Some((word(it, "name")?.to_owned(), it.get("value").and_then(MapValue::of)?));
+fn values(from: &Value, names: &BTreeMap<i64, String>) -> Vec<(String, MapValue)> {
+    let value = |it: &Value| {
+        let value = it.get("value")?;
+        let is_link = word(it, "type") == Some("object");
+        let link = value.as_i64().filter(|_| is_link).and_then(|it| names.get(&it));
+        let value = link.cloned().map(MapValue::Object).or_else(|| MapValue::of(value))?;
+        Some((word(it, "name")?.to_owned(), value))
+    };
     list(from, "properties").iter().filter_map(value).collect()
 }
 
 fn add_layers(
     from: &Value,
     map: &mut Map,
-    sets: &[Set],
+    known: &Known,
     is_visible: bool,
     opacity: f64,
 ) -> Result<(), String> {
@@ -146,11 +174,11 @@ fn add_layers(
         let opacity = opacity * it.get("opacity").and_then(Value::as_f64).unwrap_or(1.0);
         let mut layers = match word(it, "type") {
             Some("group") => {
-                add_layers(it, map, sets, is_visible, opacity)?;
+                add_layers(it, map, known, is_visible, opacity)?;
                 continue;
             }
-            Some("tilelayer") => tile_layers(it, name, map, sets)?,
-            Some("objectgroup") => vec![objects(it, name)],
+            Some("tilelayer") => tile_layers(it, name, map, &known.sets)?,
+            Some("objectgroup") => vec![objects(it, name, &known.names)],
             // There is nothing like a picture as a layer.
             _ => continue,
         };
@@ -159,6 +187,11 @@ fn add_layers(
             layer.is_visible = is_visible;
             layer.is_locked = is(it, "locked", false);
             layer.opacity = (opacity.clamp(0.0, 1.0) * 255.0).round() as u8;
+            layer.tint = word(it, "tintcolor").and_then(color).unwrap_or(NO_TINT);
+            layer.parallax = ["parallaxx", "parallaxy"].map(|side| {
+                let part = it.get(side).and_then(Value::as_f64).unwrap_or(1.0);
+                ((part * 100.0).round() as i32).clamp(0, MOST_PARALLAX)
+            });
             map.layers.push(layer.clone());
         }
     }
@@ -168,7 +201,10 @@ fn add_layers(
 /// A layer for each sheet that one from Tiled uses, as ours have a single one.
 fn tile_layers(from: &Value, name: &str, map: &Map, sets: &[Set]) -> Result<Vec<MapLayer>, String> {
     let data = from.get("data").and_then(Value::as_array).ok_or_else(|| {
-        format!("the tiles of `{name}` are packed. In Tiled, set the map's format to CSV")
+        format!(
+            "the layer `{name}` is compressed. In Tiled, set the map's Tile Layer Format to \
+            CSV"
+        )
     })?;
     let width = map.size[0] as usize;
     let mut found: BTreeMap<usize, Vec<Vec<Cell>>> = BTreeMap::new();
@@ -201,7 +237,7 @@ fn tile_layers(from: &Value, name: &str, map: &Map, sets: &[Set]) -> Result<Vec<
     Ok(found.into_iter().map(layer).collect())
 }
 
-fn objects(from: &Value, name: &str) -> MapLayer {
+fn objects(from: &Value, name: &str, names: &BTreeMap<i64, String>) -> MapLayer {
     let mut layer = Map::object_layer(name);
     if let Some(objects) = layer.objects_mut() {
         for it in list(from, "objects") {
@@ -213,20 +249,24 @@ fn objects(from: &Value, name: &str) -> MapLayer {
                 kind: word(it, "class").or(word(it, "type")).unwrap_or_default().to_owned(),
                 at: [number(it, "x"), number(it, "y")],
                 size: [number(it, "width"), number(it, "height")],
-                values: values(it),
+                values: values(it, names),
                 ..MapObject::default()
             };
             // One that is a tile stands on its place, and doesn't hang from it.
             if it.get("gid").is_some() {
                 object.at[1] -= object.size[1];
             }
-            let corners = [list(it, "polygon"), list(it, "polyline")].concat();
+            let [closed, open] = ["polygon", "polyline"].map(|name| list(it, name));
+            let corners = closed.iter().chain(open).take(MOST_POINTS);
+            let corners = corners.map(|it| ["x", "y"].map(|name| number(it, name)));
+            let corners: Vec<_> =
+                corners.map(|[x, y]| [object.at[0] + x, object.at[1] + y]).collect();
             if !corners.is_empty() {
-                let side = |name| corners.iter().map(move |it| number(it, name));
-                let start = ["x", "y"].map(|it| side(it).min().unwrap_or(0));
-                let end = ["x", "y"].map(|it| side(it).max().unwrap_or(0));
-                object.at = [object.at[0] + start[0], object.at[1] + start[1]];
-                object.size = [end[0] - start[0], end[1] - start[1]];
+                object.set_outline(&corners);
+            }
+            // A line that isn't closed is only the box around it here.
+            if closed.len() < 3 {
+                object.corners.clear();
             }
             objects.push(object);
         }
@@ -238,7 +278,7 @@ fn objects(from: &Value, name: &str) -> MapLayer {
 mod tests {
     use super::*;
 
-    const TOWN: &str = r#"{ "tiledversion": "1.10", "orientation": "orthogonal", "infinite": false,
+    const TOWN: &str = r##"{ "tiledversion": "1.10", "orientation": "orthogonal", "infinite": false,
         "width": 3, "height": 1, "tilewidth": 16, "tileheight": 16,
         "tilesets": [
             { "firstgid": 1, "image": "../art/town.png", "tilewidth": 16, "tileheight": 16,
@@ -251,12 +291,13 @@ mod tests {
                   "properties": [{ "name": "wet", "type": "bool", "value": true }] } ] },
             { "firstgid": 101, "source": "sets/inn.tsj" } ],
         "layers": [
-            { "type": "tilelayer", "name": "ground", "opacity": 0.5, "data": [3, 2147483652, 102] },
+            { "type": "tilelayer", "name": "ground", "opacity": 0.5, "parallaxx": 0.25, "tintcolor": "#ff8800", "data": [3, 2147483652, 102] },
             { "type": "group", "visible": false, "layers": [
                 { "type": "objectgroup", "name": "things", "objects": [
-                    { "name": "inn", "type": "door", "x": 16.2, "y": 0, "width": 16, "height": 24,
+                    { "id": 7, "name": "inn", "type": "door", "x": 16.2, "y": 0, "width": 16, "height": 24,
                       "properties": [{ "name": "to", "value": "inn.map" }] },
-                    { "name": "a", "x": 10, "y": 10, "polygon": [{ "x": 0, "y": 0 }, { "x": 5, "y": -3 }] } ] } ] } ] }"#;
+                    { "name": "a", "x": 10, "y": 10, "polygon": [{ "x": 0, "y": 0 }, { "x": 5, "y": -3 }, { "x": 5, "y": 0 }],
+                      "properties": [{ "name": "leads", "type": "object", "value": 7 }] } ] } ] } ] }"##;
 
     fn read(name: &str) -> Option<String> {
         let set = r#"{ "image": "inn.png", "tilewidth": 16, "tileheight": 16, "margin": 1 }"#;
@@ -280,7 +321,11 @@ mod tests {
         assert_eq!((map.layers[0].opacity, map.layers[2].is_visible), (128, false));
         let door = &map.layers[2].objects()[0];
         assert_eq!((door.at, &*door.kind, door.values.len()), ([16, 0], "door", 1));
-        assert_eq!(map.layers[2].objects()[1].area(), crate::sprite::Area::new(10, 7, 5, 3));
+        let field = &map.layers[2].objects()[1];
+        assert_eq!(field.outline(), [[10, 10], [15, 7], [15, 10]]);
+        assert_eq!(field.values, [("leads".to_owned(), MapValue::Object("inn".to_owned()))]);
+        assert_eq!(map.layers[0].tint, [255, 136, 0, 255]);
+        assert_eq!((map.layers[0].parallax, map.layers[2].parallax), ([25, 100], [100, 100]));
         assert_eq!(sets[0].1.picture, "town.png");
         assert_eq!(sets[0].1.shapes[&5], [[0, 8], [16, 8], [16, 16], [0, 16]]);
         assert_eq!(sets[0].1.shapes[&6], [[0, 16], [16, 0], [16, 16]]);
@@ -308,10 +353,10 @@ mod tests {
     #[test]
     fn it_says_what_to_do_in_tiled() {
         let why = |from: &str, to: &str| from_tiled(&TOWN.replace(from, to), read).unwrap_err();
-        assert!(why("\"infinite\": false", "\"infinite\": true").starts_with("it is endless"));
+        assert!(why("\"infinite\": false", "\"infinite\": true").starts_with("infinite maps"));
         assert_eq!(
             why("[3, 2147483652, 102]", "\"eJw=\""),
-            "the tiles of `ground` are packed. In Tiled, set the map's format to CSV"
+            "the layer `ground` is compressed. In Tiled, set the map's Tile Layer Format to CSV"
         );
         assert!(why("inn.tsj", "inn.tsx").contains("embed it in the map"));
         assert!(is_tiled(TOWN) && !is_tiled("{}"));

@@ -7,7 +7,9 @@ use rune_kit::{Button, ButtonVariant};
 
 use super::panels::files::{icon_of, name_of};
 use super::toolbar::TALL;
-use super::{code, docs, document, map, new_tab, preview, song, sound, sprite, tabs, tiles};
+use super::{
+    code, docs, document, map, new_tab, playing, preview, song, sound, sprite, tabs, tiles,
+};
 use crate::app::App;
 use crate::commands::Command;
 use crate::files::Content;
@@ -39,7 +41,11 @@ pub fn page(app: &App, look: &Look, cx: &mut Cx<App>, layer: &mut Vec<El>) -> El
 
 /// What didn't work, until something does.
 fn problem(why: &str, look: &Look) -> El {
-    let words = text(why).font(BODY).color(look.red.ink).wrap().selectable(true);
+    // Reports begin small, as what they are about may come first.
+    let mut letters = why.chars();
+    let first = letters.next().map(|it| it.to_uppercase().to_string()).unwrap_or_default();
+    let words =
+        text(first + letters.as_str()).font(BODY).color(look.red.ink).wrap().selectable(true);
     el().w_full().padding(PAD).child(
         row()
             .key("problem")
@@ -71,10 +77,15 @@ fn welcome(app: &App, look: &Look) -> El {
     let buttons = row()
         .mt(20.0)
         .gap(8.0)
-        .child(button(Command::New, "New game", ButtonVariant::Contrast))
-        .child(button(Command::Open, "Open a game", ButtonVariant::Neutral));
+        .child(button(Command::New, "New Game", ButtonVariant::Contrast))
+        .child(button(Command::Open, "Open Game", ButtonVariant::Neutral));
     let page = page
-        .child(look.hero(&icons::LOGO, ORANGE, "Lumen Studio", "Make a game, or go on with one."))
+        .child(look.hero(
+            &icons::LOGO,
+            ORANGE,
+            "Lumen Studio",
+            "Create a game or open an existing one.",
+        ))
         .child(buttons);
     let games = &app.settings.games;
     if games.is_empty() {
@@ -113,7 +124,7 @@ fn welcome(app: &App, look: &Look) -> El {
             .max_w(420.0)
             .px(20.0)
             .gap(7.0)
-            .child(text("Your games").font(HEADING).color(look.muted).px(14.0))
+            .child(text("Recent").font(HEADING).color(look.muted).px(14.0))
             .child(look.group(games.iter().take(4).map(game))),
     )
 }
@@ -135,9 +146,9 @@ fn body(app: &App, shown: &Shown, look: &Look, cx: &Cx<App>, layer: &mut Vec<El>
                     .w_full()
                     .h_full()
                     .child(sprite::offer(
-                        "This map was made with Tiled. Lumen Studio can make one of its own of it.",
+                        "This map was made with Tiled. Convert it to edit it here.",
                         Command::FromTiled,
-                        "Make it",
+                        "Create",
                         look,
                     ))
                     .child(col().w_full().grow(1.0).min_h(0.0).child(code))
@@ -172,6 +183,7 @@ fn body(app: &App, shown: &Shown, look: &Look, cx: &Cx<App>, layer: &mut Vec<El>
             .on_mount_any(shown.goes_back())
             .on_mount_any(docs::goes_to(*reading)),
         Content::New => new_tab::page(app, look),
+        Content::Game => playing::page(app, look, cx),
         Content::Nothing(why) => {
             let empty = look.empty(icon_of(&opened.file), "Nothing to show", why);
             col().key("nothing").w_full().h_full().center().pb(TALL).child(empty)

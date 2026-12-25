@@ -6,6 +6,7 @@
 use crate::bind::{self, Bound};
 use crate::canvas::{Canvas, Picture, Place};
 use crate::collide::{self, Mover, Shape};
+use crate::color::{self, Color};
 use crate::engine::Engine;
 use crate::json::{self, Value as Json};
 use crate::paint::Area;
@@ -65,6 +66,10 @@ struct Layer {
     name: String,
     is_visible: bool,
     opacity: u8,
+    /// What its tiles are multiplied with.
+    tint: Color,
+    /// How far it goes across and down while the map goes by one.
+    parallax: [f64; 2],
     collision: Collision,
     /// Its place among the sheets of the map. A layer of objects has none.
     sheet: Option<usize>,
@@ -77,6 +82,9 @@ struct Layer {
 struct Object {
     name: String,
     kind: String,
+    /// Where it is, and its corners, with one for a point.
+    at: [f64; 2],
+    points: Vec<[f64; 2]>,
     /// What a game gets.
     value: Value,
 }
@@ -191,6 +199,9 @@ fn value(from: &Json) -> Value {
         Value::Decimal(number)
     } else if let Some(text) = from.as_str() {
         text.to_owned().into()
+    } else if let Some(name) = json::text(from, "object") {
+        // Another object of the map, which a game asks for by its name.
+        name.to_owned().into()
     } else {
         Value::Null
     }
@@ -217,6 +228,11 @@ impl Map {
             let mut layer = Layer {
                 is_visible: it.get("visible").and_then(Json::as_bool).unwrap_or(true),
                 opacity: json::whole(it, "opacity").unwrap_or(255).clamp(0, 255) as u8,
+                tint: json::text(it, "tint").and_then(color::from_hex).unwrap_or(Color::WHITE),
+                parallax: [0, 1].map(|side| {
+                    let part = json::list(it, "parallax").get(side).and_then(Json::as_f64);
+                    part.unwrap_or(1.0)
+                }),
                 collision: match json::text(it, "collision") {
                     Some("all") => Collision::All,
                     Some("nothing") => Collision::Nothing,
@@ -344,6 +360,19 @@ impl Layer {
         }
         Ok(())
     }
+
+    /// Where it is drawn when the map is at a place. A layer that is slower than the map goes a
+    /// part of the way with what is seen. It is where the editor has it as long as the corner of
+    /// the map is in the corner of what is seen, and it stays on whole pixels beside the others.
+    fn corner(&self, engine: &Engine, at: [f64; 2]) -> [f64; 2] {
+        if self.parallax == [1.0; 2] {
+            return at;
+        }
+        let Some([left, top, ..]) = engine.canvas.borrow().visible() else { return at };
+        let seen = [left, top];
+        [0, 1]
+            .map(|side| at[side] + ((seen[side] - at[side]) * (1.0 - self.parallax[side])).round())
+    }
 }
 
 impl Object {
@@ -351,6 +380,21 @@ impl Object {
         let text = |name| json::text(from, name).unwrap_or_default().to_owned();
         let number = |name| from.get(name).map_or(Value::Integer(0), value);
         let (name, kind) = (text("name"), text("kind"));
+        let place = |name| from.get(name).and_then(Json::as_f64).unwrap_or(0.0);
+        let at = [place("x"), place("y")];
+        let size = [place("width"), place("height")];
+        let shape = match from.get("corners").and_then(corners) {
+            Some(corners) => corners,
+            None if size == [0.0; 2] => vec![[0.0; 2]],
+            None => vec![[0.0; 2], [size[0], 0.0], size, [0.0, size[1]]],
+        };
+        let points: Vec<_> = shape.iter().map(|it| [at[0] + it[0], at[1] + it[1]]).collect();
+        let flat = |from: &[[f64; 2]]| {
+            let whole = |it: f64| {
+                if it.fract() == 0.0 { Value::Integer(it as i64) } else { Value::Decimal(it) }
+            };
+            bind::list(from.iter().flatten().map(|it| whole(*it)))
+        };
         let pairs = [
             ("name", name.clone().into()),
             ("kind", kind.clone().into()),
@@ -358,11 +402,22 @@ impl Object {
             ("y", number("y")),
             ("width", number("width")),
             ("height", number("height")),
+            ("points", flat(&points)),
             ("values", values(from.get("values"))),
         ];
         let value =
             Value::Map(pairs.map(|(name, it)| (name.to_owned().into(), it)).into_iter().collect());
-        Object { name, kind, value }
+        Object { name, kind, at, points, value }
+    }
+
+    /// Whether a box is over it.
+    fn is_under(&self, it: Mover) -> bool {
+        if self.points.len() == 1 {
+            let end = [0, 1].map(|side| it.at[side] + it.size[side]);
+            return [0, 1].map(|side| (it.at[side]..=end[side]).contains(&self.at[side]))
+                == [true; 2];
+        }
+        collide::is_blocked(&[Shape::new(self.points.clone(), false)], it)
     }
 }
 
@@ -460,12 +515,13 @@ impl Tilemap {
         for (place, it) in under.iter().enumerate() {
             let layer = &map.layers[*it];
             let Some(sheet) = layer.sheet.map(|it| &map.sheets[it]) else { continue };
+            let at = layer.corner(engine, at);
             let mut seen = self.seen(engine, map, layer, sheet, at);
             if place < among {
                 let foot = |it: &Seen| sheet.foot(it.1);
                 standing.extend(seen.iter().filter_map(|it| {
                     let foot = (it.0[1] + 1) * map.tile[1] + foot(it)?;
-                    Some((at[1] + f64::from(foot), (layer, sheet, *it)))
+                    Some((at[1] + f64::from(foot), (layer, sheet, at, *it)))
                 }));
                 seen.retain(|it| foot(it).is_none());
             }
@@ -473,7 +529,7 @@ impl Tilemap {
         }
         for it in from_the_back(standing, things) {
             match it {
-                Turn::Tile((layer, sheet, tile)) => {
+                Turn::Tile((layer, sheet, at, tile)) => {
                     draw_tiles(engine, map, layer, sheet, at, &[tile]);
                 }
                 // Nothing of the engine is held here, as the game draws with it.
@@ -483,6 +539,7 @@ impl Tilemap {
         for it in over {
             let layer = &map.layers[*it];
             let Some(sheet) = layer.sheet.map(|it| &map.sheets[it]) else { continue };
+            let at = layer.corner(engine, at);
             draw_tiles(engine, map, layer, sheet, at, &self.seen(engine, map, layer, sheet, at));
         }
         Ok(())
@@ -668,7 +725,11 @@ fn draw_tiles(
     let mut canvas = engine.canvas.borrow_mut();
     let size = sheet.size;
     let color = canvas.color;
-    canvas.color.0[3] = (u32::from(color.0[3]) * u32::from(layer.opacity) / 255) as u8;
+    let [red, green, blue, alpha] = layer.tint.0;
+    let alpha = (u32::from(alpha) * u32::from(layer.opacity) / 255) as u8;
+    for (part, by) in canvas.color.0.iter_mut().zip([red, green, blue, alpha]) {
+        *part = (u32::from(*part) * u32::from(by) / 255) as u8;
+    }
     for ([x, y], tile, part) in tiles {
         let corner = [x * map.tile[0], (y + 1) * map.tile[1] - size[1]];
         let corner = [0, 1].map(|side| at[side] + f64::from(corner[side]));
@@ -894,6 +955,11 @@ fn with_tiles(class: Bound<Class<Tilemap>>) -> Bound<Class<Tilemap>> {
             let all = map.layers.iter().flat_map(|it| &it.objects);
             let all = all.filter(|it| kind.is_none_or(|kind| it.kind == kind));
             Ok(bind::list(all.map(|it| it.value.clone())))
+        })
+        .method("getObjectsAt", 2..=4, |_, this, call| {
+            let (map, it) = (this.map(), mover(call, 0)?);
+            let all = map.layers.iter().flat_map(|it| &it.objects);
+            Ok(bind::list(all.filter(|object| object.is_under(it)).map(|it| it.value.clone())))
         })
         .method("getObject", 1, |_, this, call| {
             let (name, map) = (call.string(0)?, this.map());

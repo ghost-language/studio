@@ -33,8 +33,8 @@ pub fn page(app: &App, look: &Look) -> El {
     let nothing = TextEdit::new("");
     let typed = if app.tabs.is_here() { &app.new_tab.typed } else { &nothing };
     let input = TextInput::new(typed)
-        .label("Find a file, a command or a page")
-        .placeholder("Find a file, a command or a page")
+        .label("Search files, commands and documentation")
+        .placeholder("Search files, commands and documentation")
         .leading_icon(&icons::SEARCH)
         .leading_icon_size(16.0)
         .width(None)
@@ -96,11 +96,11 @@ fn first_found(app: &App) -> Vec<Found> {
 fn listed(app: &App, look: &Look) -> El {
     let found = first_found(app);
     if found.is_empty() {
-        return text("Nothing is called that").font(BODY).color(look.faint).px(10.0);
+        return text("No results").font(BODY).color(look.faint).px(10.0);
     }
     let chosen = app.new_tab.chosen.min(found.len() - 1);
-    let row = |(at, it): (usize, &Found)| entry(app, it, at == chosen, look).key(it.key());
-    let list = col().key("found-in-new-tab").role("listbox").label("What is found").w_full();
+    let row = |(at, it): (usize, &Found)| entry(app, it, at == chosen, look).key(it.key(app));
+    let list = col().key("found-in-new-tab").role("listbox").label("Results").w_full();
     list.children(found.iter().enumerate().map(row))
 }
 
@@ -154,7 +154,7 @@ fn offered(app: &App, look: &Look) -> El {
                 .on_press(move |app: &mut App| app.open_file(&it))
         };
         let list = look.group(files.iter().map(file)).key("lately");
-        page = page.child(col().w_full().gap(9.0).child(heading("Recently changed")).child(list));
+        page = page.child(col().w_full().gap(9.0).child(heading("Recently Modified")).child(list));
     }
     let more = |command: Command| {
         let mut it = row()

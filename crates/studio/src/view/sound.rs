@@ -19,8 +19,10 @@ pub fn page(app: &App, sound: &Sound, look: &Look, cx: &Cx<App>) -> El {
     let page = col().w_full().h_full().center().pb(TALL / 2.0);
     let heard = match sound.heard() {
         Some(Ok(heard)) => heard,
-        Some(Err(why)) => return page.child(look.empty(&icons::SOUND, "Nothing to hear", why)),
-        None => return page.child(text("Reading it…").font(BODY).color(look.faint)),
+        Some(Err(why)) => {
+            return page.child(look.empty(&icons::SOUND, "Can't play this file", why));
+        }
+        None => return page.child(text("Loading…").font(BODY).color(look.faint)),
     };
     let width = cx.layout_size_in(&app.tabs.scope(), "shape").map_or(0.0, |size| size[0]);
     let count = ((width + GAP) / (BAR + GAP)) as usize;
@@ -35,7 +37,7 @@ pub fn page(app: &App, sound: &Sound, look: &Look, cx: &Cx<App>) -> El {
     let shape = row()
         .key("shape")
         .role("slider")
-        .label("Where it is played")
+        .label("Playback position")
         .w_full()
         .h(HIGH)
         .gap(GAP)
@@ -72,11 +74,8 @@ fn act(act: fn(&mut Sound)) -> impl Fn(&mut App, &mut Tx) {
 }
 
 fn play(sound: &Sound, look: &Look) -> El {
-    let (image, name) = if sound.is_playing() {
-        (&icons::PAUSE, "Pause")
-    } else {
-        (&icons::PLAY, "Play the sound")
-    };
+    let (image, name) =
+        if sound.is_playing() { (&icons::PAUSE, "Pause") } else { (&icons::PLAY, "Play") };
     let button = row()
         .key("play-sound")
         .role("button")
@@ -91,7 +90,6 @@ fn play(sound: &Sound, look: &Look) -> El {
 }
 
 fn repeat(sound: &Sound, look: &Look) -> El {
-    let it =
-        look.icon_button("loop", &icons::LOOP, "Play it again and again", act(Sound::toggle_loop));
+    let it = look.icon_button("loop", &icons::LOOP, "Loop", act(Sound::toggle_loop));
     if sound.is_looping() { it.fill(look.select) } else { it }
 }

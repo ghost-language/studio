@@ -1,55 +1,51 @@
 # Panels
 
-What is beside the page is made of panels: on the left, on the right and under it. Each one can be
-anywhere, and where they are is the same for every game. It is Ctrl in place of ⌘ on Windows and Linux.
+Panels sit to the left and right of the page and below it. You can move them, and the layout is the same
+for every game. On Windows and Linux, use Ctrl instead of ⌘.
 
-| Panel | What is in it |
+| Panel | |
 |---|---|
-| Files | The files of the game, and the buttons for its menu, this documentation and the settings |
-| Search | What was found in every file of the game. ⇧⌘F opens it. |
-| Outline | What a program declares, or the headings of a page. Press one to go there. The one that the caret is in is marked. |
-| Details | What is known about the open file, and which other files use it |
-| Colours | The colours of a picture that can only be looked at. Press one to copy it. |
-| Game | The values of the game that runs, which can be changed there |
-| Preview | What you work on, as the game will have it |
-| Output | What the game prints, and its reports |
-| Problems | What is wrong in every program of the game, also in those that aren't open |
+| Files | The files of the game, with buttons to switch games and open the documentation and settings |
+| Search | Results of Find in Files and Find All References |
+| Outline | The symbols of a program, the headings of a page or the objects of a map. Click one to go to it. |
+| Details | Information about the open file, and which files use it |
+| Colors | The colors of an image. Click one to copy it. |
+| Game | The variables of the running game, which you can change |
+| Preview | A live preview of what you are working on |
+| Output | What the game prints, and its errors |
+| Problems | Problems in all files of the game |
 
-One that has nothing to show for the open file isn't there, and comes back with the next file that
-gives it something.
+Panels hide when they have nothing to show for the open file.
 
-## Moving them
+## Move a panel
 
-Drag a panel by its tab. The blue area says where it goes:
+Drag a panel by its tab. The blue area shows where it will go:
 
-- **Between tabs**, or into the middle of a group, it is a tab with the others.
-- **At the upper or the lower end of a group**, it gets a place of its own there. Under the page those are
-  the left and the right end.
-- **At the edge of the page**, it opens a side that is closed.
+- **Between tabs**, or in the center of a group, adds it to that group.
+- **At the top or bottom of a group** gives it its own space. In the bottom panel, use the left or right.
+- **At the edge of the page** opens a closed sidebar.
 
-Drag the space between two groups to make one larger. Right-click a tab to move a panel without
-dragging, to hide it, or to show one that is hidden. *Put the panels back* is there too, and in the
-palette (⌘K), as is a command for each panel.
+Drag the space between two groups to resize them. Right-click a tab to move or hide a panel, or to show a
+hidden one. *Reset Panel Layout* restores the default layout.
 
-| Key | |
+| Shortcut | |
 |---|---|
-| ⌘B | Show or hide the left side |
-| ⌘I | Show or hide the right side |
-| ⌘J | Show or hide the bottom |
+| ⌘B | Toggle Left Sidebar |
+| ⌘I | Toggle Right Sidebar |
+| ⌘J | Toggle Bottom Panel |
 
-## The preview
+## The Preview panel
 
-It shows what fits the open file:
+The preview depends on the open file:
 
-- **A sprite** plays the animation that you work on, while you draw. The button in its head holds it at
-  the frame that is open. F7 hides the preview, or shows it.
-- **A sheet of tiles that is drawn on** shows the tile, which moves if it does in the game, and three by three if
-  it repeats.
-- **A map** is seen whole. The frame is what the page shows; press or drag to go somewhere else.
-- **Tiles** show the one that you point at or have chosen, and for a terrain a place to try it.
-- **Markdown** is set as a page beside its source, and follows the caret.
-- **A program** shows the picture, the sprite or the map that the line of the caret names, or the last one
-  before it. The others are under it.
+- **A sprite** plays the current animation as you draw. Click *Pause* to stay on the current frame. F7
+  toggles the preview.
+- **A tileset image** shows the tile you are drawing, animated if the tile is, and repeated 3 × 3 when *Tiled
+  Mode* is on.
+- **A map** is shown as a whole. The frame marks the visible area. Click or drag to go somewhere else.
+- **A tileset** shows the selected tile, or a test area for auto tiles.
+- **Markdown** is shown as a formatted page next to its source.
+- **Code** shows the image, sprite or map that is named closest to the cursor.
 
-Turn the wheel over it to make it larger, and drag to move it. Press the number under it to have it fit again. The
-round button changes what is behind it: checks, dark or light.
+Scroll to zoom and drag to pan. Click the zoom level to fit. The round button switches between a checkered, dark or
+light background.

@@ -4,6 +4,8 @@ use std::collections::HashSet;
 
 use rune::{MenuItem, TextEdit};
 
+use studio_core::Changed;
+
 use super::*;
 use crate::explorer::{FileAct, Naming, Spot};
 use crate::menus::{self, Line};
@@ -313,4 +315,36 @@ fn everything_that_can_be_done_is_found_by_itself() {
     settle(&mut window);
     type_key(&mut window, Key::Enter);
     assert_eq!(opened(&window), new_tab::PLACE);
+}
+
+/// A repository of the game's own, so that nothing of whoever runs this is touched.
+#[test]
+fn files_changed_since_the_last_commit_are_marked() {
+    let game = Game::new("changed");
+    let git = |words: &[&str]| {
+        let mut git = std::process::Command::new("git");
+        git.args(["-c", "user.name=Test", "-c", "user.email=test@example.com"]);
+        git.args(["-c", "commit.gpgsign=false", "-C"]).arg(&game.0).args(words);
+        assert!(git.output().expect("Git is there").status.success(), "{words:?}");
+    };
+    git(&["init", "-q"]);
+    git(&["add", "."]);
+    git(&["commit", "-qm", "All"]);
+    fs::write(game.0.join("resources/new.gs"), "").unwrap();
+    let mut window = window(Some(&game));
+    let of = |app: &App, path: &str| app.comparing.of(path);
+    wait_until(&mut window, "Git answers", |app| {
+        of(app, "resources/new.gs") == Some(Changed::New) && of(app, "main.gs").is_none()
+    });
+    assert_eq!(window.state.comparing.within("resources"), Some(Changed::New));
+
+    fs::write(game.0.join("main.gs"), "let x = 2;\n").unwrap();
+    window.update(|app, _| app.catch_up());
+    wait_until(&mut window, "Git answers again", |app| {
+        of(app, "main.gs") == Some(Changed::Modified)
+    });
+    git(&["add", "."]);
+    git(&["commit", "-qm", "More"]);
+    window.update(|app, _| app.catch_up());
+    wait_until(&mut window, "nothing is changed", |app| of(app, "main.gs").is_none());
 }

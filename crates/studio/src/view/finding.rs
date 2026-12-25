@@ -42,7 +42,7 @@ pub fn bar(app: &App, found: &Found, look: &Look) -> El {
     let is_replacing = finding.is_replacing;
     let more = if is_replacing { &icons::CHEVRON_DOWN } else { &icons::CHEVRON_RIGHT };
     let more = look
-        .icon_button("replace-too", more, "Replace too", |app, _| {
+        .icon_button("replace-too", more, "Toggle Replace", |app, _| {
             app.finding.is_replacing = !app.finding.is_replacing;
         })
         .w(20.0);
@@ -60,14 +60,14 @@ pub fn bar(app: &App, found: &Found, look: &Look) -> El {
     let search = &finding.search;
     let how = row()
         .gap(1.0)
-        .child(toggle(look, "case", &icons::CASE, "Capitals matter", search.is_exact, |it, tx| {
+        .child(toggle(look, "case", &icons::CASE, "Match Case", search.is_exact, |it, tx| {
             it.change_search(|it| it.is_exact = !it.is_exact, tx);
         }))
         .child(toggle(
             look,
             "whole",
             &icons::WHOLE_WORD,
-            "Only whole words",
+            "Match Whole Word",
             search.is_whole,
             |it, tx| it.change_search(|it| it.is_whole = !it.is_whole, tx),
         ))
@@ -81,9 +81,9 @@ pub fn bar(app: &App, found: &Found, look: &Look) -> El {
         ));
     let count = found.all.len();
     let (said, color) = match (&found.why, found.at) {
-        (Some(_), _) => ("Not a pattern".to_owned(), look.red.ink),
+        (Some(_), _) => ("Invalid regular expression".to_owned(), look.red.ink),
         _ if search.words.is_empty() => (String::new(), look.muted),
-        _ if count == 0 => ("None".to_owned(), look.red.ink),
+        _ if count == 0 => ("No results".to_owned(), look.red.ink),
         (_, Some(at)) => (format!("{} of {count}", at + 1), look.muted),
         _ => (format!("{count} found"), look.muted),
     };
@@ -117,7 +117,7 @@ pub fn bar(app: &App, found: &Found, look: &Look) -> El {
                         look,
                         "within",
                         &icons::WITHIN,
-                        "Only in what is selected",
+                        "Find in Selection",
                         is_within,
                         |it, tx| {
                             it.turn_within(tx);
@@ -156,15 +156,15 @@ pub fn bar(app: &App, found: &Found, look: &Look) -> El {
                     .key("replacing")
                     .gap(4.0)
                     .w(BESIDE)
-                    .child(button("replace-one", &icons::REPLACE, "Replace this one", false))
-                    .child(button("replace-all", &icons::REPLACE_ALL, "Replace all of them", true)),
+                    .child(button("replace-one", &icons::REPLACE, "Replace", false))
+                    .child(button("replace-all", &icons::REPLACE_ALL, "Replace All", true)),
             )
     });
     // It is over the text and not on it, so that it hides nothing.
     col()
         .key("finding")
         .role("search")
-        .label("Find in the file")
+        .label("Find")
         .w_full()
         .px(6.0)
         .py(5.0)
@@ -198,7 +198,7 @@ pub fn line(app: &App, count: usize, look: &Look) -> Option<El> {
     let it = row()
         .key("to-line")
         .role("dialog")
-        .label("Go to a line")
+        .label("Go to Line")
         .pin(None, Some(8.0), Some(110.0), None)
         .h(TALL + 14.0)
         .pl(12.0)

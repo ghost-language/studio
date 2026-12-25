@@ -1,8 +1,8 @@
 name: Build
 
-# Builds, tests and archives the `lumen` command for every platform. CI does it for
-# each change, so that a release does nothing for the first time. The editor is not
-# in a release yet: ci.yml builds and tests it.
+# Builds, tests and packs the `lumen` command and Lumen Studio for every platform. CI does
+# it for each change, so that a release does nothing for the first time, and so that the app
+# can be downloaded and tried from the page of a run, under *Artifacts*.
 on:
   workflow_call:
     inputs:
@@ -20,7 +20,7 @@ jobs:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     container: ${{ matrix.container }}
-    timeout-minutes: 45
+    timeout-minutes: 120
     strategy:
       # Knowing which other platforms are broken is the useful part.
       fail-fast: false
@@ -34,15 +34,19 @@ jobs:
           - name: linux_arm64
             os: ubuntu-24.04-arm
             container: quay.io/pypa/manylinux_2_28_aarch64
+          # Both on the same macOS, which only changes when this does.
           - name: darwin_amd64
             os: macos-15-intel
           - name: darwin_arm64
-            os: macos-latest
+            os: macos-15
           - name: windows_amd64
             os: windows-latest
     defaults:
       run:
         shell: bash
+    # Windows would otherwise ask players for the Visual C++ runtime.
+    env:
+      RUSTFLAGS: ${{ startsWith(matrix.name, 'windows') && '-C target-feature=+crt-static' || '' }}
     steps:
 
     - name: Check out Lumen
@@ -53,17 +57,19 @@ jobs:
     - name: Set up Rust
       uses: ./.github/actions/setup-rust
 
-    # Windows would otherwise ask players for the Visual C++ runtime.
-    - name: Build
-      env:
-        RUSTFLAGS: ${{ runner.os == 'Windows' && '-C target-feature=+crt-static' || '' }}
+    # The engine is built and tested on its own first, with the features that it is released
+    # with. Its tests package a game and build one, and run both.
+    - name: Build the engine
       run: cargo build --release --locked -p lumen
 
-    # These package a game and build one, and run both.
-    - name: Test
-      env:
-        RUSTFLAGS: ${{ runner.os == 'Windows' && '-C target-feature=+crt-static' || '' }}
+    - name: Test the engine
       run: cargo test --release --locked -p lumen
+
+    - name: Build the app
+      run: cargo build --release --locked -p studio
+
+    - name: Test the app
+      run: cargo test --release --locked -p studio -p studio-core
 
     # install.sh takes `lumen` from the top of lumen_<version>_<platform>.tar.gz.
     - name: Archive
@@ -83,9 +89,16 @@ jobs:
           cp target/release/lumen stage
           tar -czf "dist-archive/$archive.tar.gz" -C stage lumen LICENSE NOTICES.txt README.md
         fi
-        ls -l dist-archive
 
-    - name: Upload the archive
+    - name: Pack the app
+      env:
+        NAME: ${{ matrix.name }}
+      run: ./package.sh "$NAME"
+
+    - name: Try what was packed
+      run: ./package_test.sh
+
+    - name: Upload the packages
       uses: actions/upload-artifact@v4
       with:
         name: ${{ matrix.name }}

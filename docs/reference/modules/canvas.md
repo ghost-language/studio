@@ -1,6 +1,6 @@
 # lumen:canvas
 
-Everything a game draws, and how: shapes, text, colors, and where on the screen it goes.
+Draws shapes and text, and sets colors, transforms and render targets.
 
 ```ghost
 import "lumen:canvas";
@@ -14,21 +14,20 @@ function draw() {
 }
 ```
 
-Positions are counted from the top left, `x` to the right and `y` down. Everything here is meant for `draw()`.
-Before each frame, the color, the line width, the blend mode, the scissor and the transform are what they were at
-the start, so a frame never depends on the one before it. Only the font stays.
+The origin is the top-left corner, with `x` to the right and `y` down. Call these functions from `draw()`.
+The color, line width, blend mode, scissor and transform are reset before each frame. Only the font is kept.
 
-The classes `Target`, `Quad` and `Shader` come from here too.
+This module also contains the classes `Target`, `Quad` and `Shader`.
 
 ## Shapes
 
 ### `rectangle(x: number, y: number, width: number, height: number)`
 
-The outline of a rectangle, with its top left corner at `x` and `y`.
+Draws the outline of a rectangle, with its top-left corner at `x` and `y`.
 
 ### `filledRectangle(x: number, y: number, width: number, height: number)`
 
-A filled rectangle.
+Draws a filled rectangle.
 
 ```ghost
 import "lumen:canvas";
@@ -44,45 +43,45 @@ function drawHealth(health, most) {
 
 ### `circle(x: number, y: number, radius: number, corners?: number)`
 
-The outline of a circle around `x` and `y`. It has as many corners as it needs to look round, unless you say how many: 6 makes a hexagon.
+Draws the outline of a circle around `x` and `y`. The number of corners is chosen so that it looks round. Set it to draw a regular polygon: 6 makes a hexagon.
 
 ### `filledCircle(x: number, y: number, radius: number, corners?: number)`
 
-A filled circle.
+Draws a filled circle.
 
 ### `ellipse(x: number, y: number, radiusX: number, radiusY: number, corners?: number)`
 
-The outline of an ellipse, with one radius across and one down.
+Draws the outline of an ellipse, with a horizontal and a vertical radius.
 
 ### `filledEllipse(x: number, y: number, radiusX: number, radiusY: number, corners?: number)`
 
-A filled ellipse. Flat ones make good shadows.
+Draws a filled ellipse. Flat ones make good shadows.
 
 ### `arc(x: number, y: number, radius: number, start: number, end: number, corners?: number)`
 
-The outline of a slice of a circle, from one angle to another. Angles are in radians: 0 is to the right, and they go on clockwise.
+Draws the outline of a slice of a circle, from one angle to another. Angles are in radians: 0 points right, and they increase clockwise.
 
 ### `filledArc(x: number, y: number, radius: number, start: number, end: number, corners?: number)`
 
-A filled slice of a circle.
+Draws a filled slice of a circle.
 
 ```ghost
 import "ghost:math";
 import "lumen:canvas";
 
-// How much of a wait is over, as a clock.
-function drawWait(share) {
+// Draws a cooldown as a pie chart.
+function drawCooldown(share) {
     canvas.filledArc(40, 40, 16, -math.pi / 2, -math.pi / 2 + share * math.tau);
 }
 ```
 
 ### `polygon(...points: number)`
 
-The outline of any shape, from the `x` and `y` of each corner. There have to be at least three. One list of numbers works too.
+Draws the outline of a polygon, from the `x` and `y` of each corner. It needs at least three corners. You can also pass a single list of numbers.
 
 ### `filledPolygon(...points: number)`
 
-A filled shape, from the `x` and `y` of each corner.
+Draws a filled polygon, from the `x` and `y` of each corner.
 
 ```ghost
 import "lumen:canvas";
@@ -94,21 +93,21 @@ function draw() {
 
 ### `line(...points: number)`
 
-A line through two points or more, from the `x` and `y` of each. One list of numbers works too.
+Draws a line through two or more points, from the `x` and `y` of each. You can also pass a single list of numbers.
 
 ### `point(...points: number)`
 
-One or more points, from the `x` and `y` of each. `canvas.setPointSize()` says how large they are.
+Draws one or more points, from the `x` and `y` of each. Set their size with `canvas.setPointSize()`.
 
 ## Text
 
 ### `print(text, x: number, y: number, rotation: number = 0, scaleX: number = 1, scaleY: number = scaleX, originX: number = 0, originY: number = 0)`
 
-Writes text, with its top left corner at `x` and `y`. Anything can be given, as it is turned into text.
+Draws text with its top-left corner at `x` and `y`. Values that aren't strings are converted.
 
 ### `printf(text, x: number, y: number, limit: number, align = "left", rotation: number = 0, scaleX: number = 1, scaleY: number = scaleX, originX: number = 0, originY: number = 0)`
 
-Writes text that starts a new line where it would become wider than `limit`. `align` is `"left"`, `"center"` or `"right"`.
+Draws text, wrapped to a maximum width of `limit`. `align` is `"left"`, `"center"` or `"right"`.
 
 ```ghost
 import "lumen:canvas";
@@ -121,21 +120,21 @@ function draw() {
 
 ### `setFont(font: Font)`
 
-Writes with another font from now on. This is the one thing that lasts beyond a frame, so it can be done in `load()`.
+Sets the font for `print()` and `printf()`. Unlike the other settings, the font is kept between frames, so you can set it once in `load()`.
 
 ### `getFont(): Font`
 
-The font that text is written with.
+Returns the current font.
 
 ### `resetFont()`
 
-Goes back to the font that every game starts with.
+Switches back to the default font.
 
 ## Colors and lines
 
 ### `setColor(red: Color | number, green?: number, blue?: number, alpha: number = 1)`
 
-The color to draw with: one `Color`, or red, green and blue from 0 to 255. Images and text are tinted with it, so set it back to `color.white` for those.
+Sets the drawing color: a `Color`, or red, green and blue from 0 to 255. Images and text are tinted with it, so set it to `color.white` to draw images in their own colors.
 
 ```ghost
 import "lumen:canvas";
@@ -151,35 +150,35 @@ function draw() {
 
 ### `getColor(): Color`
 
-The color that is drawn with.
+Returns the drawing color.
 
 ### `setBackgroundColor(red: Color | number, green?: number, blue?: number, alpha: number = 1)`
 
-The color each frame begins with. It stays until it is changed, so once in `load()` is enough.
+Sets the background color. It is kept until you change it, so you can set it once in `load()`.
 
 ### `clear(red?: Color | number, green?: number, blue?: number, alpha: number = 1)`
 
-Fills everything with a color, or with that of the background. The window is cleared for you before each frame. A `Target` isn't.
+Fills everything with a color, or with the background color. The window is cleared automatically before each frame, but a `Target` isn't.
 
 ### `setLineWidth(width: number)`
 
-How wide lines and outlines are, in pixels.
+Sets the width of lines and outlines, in pixels.
 
 ### `getLineWidth(): number`
 
-How wide lines and outlines are.
+Returns the width of lines and outlines, in pixels.
 
 ### `setPointSize(size: number)`
 
-How large the points of `canvas.point()` are, in pixels.
+Sets the size of points, in pixels.
 
 ### `setBlendMode(mode: string)`
 
-How what is drawn mixes with what is there: `"alpha"` covers it, `"add"` makes it brighter, which is right for light and fire, `"multiply"` makes it darker, and `"none"` replaces it.
+Sets how new pixels are combined with those below: `"alpha"` for normal drawing, `"add"` to brighten, such as for light and fire, `"multiply"` to darken, or `"none"` to replace.
 
-## Moving, turning and scaling
+## Transforms
 
-Each of these changes where everything after it is drawn, and they add up: a scale of 2 after a scale of 3 is a scale of 6. Between `canvas.push()` and `canvas.pop()` they only last until the second one. This is how a camera works:
+Transforms apply to everything that is drawn afterwards, and they accumulate: a scale of 2 after a scale of 3 is a scale of 6. Use `canvas.push()` and `canvas.pop()` to limit them. This is how to make a camera:
 
 ```ghost
 import "lumen:canvas";
@@ -190,52 +189,52 @@ function draw() {
     canvas.push();
     canvas.scale(3);
     canvas.translate(-camera.x, -camera.y);
-    // The world is drawn here.
+    // Draw the world here.
     canvas.pop();
 
-    canvas.print("Score", 20, 20); // stays where it is
+    canvas.print("Score", 20, 20); // not affected by the camera
 }
 ```
 
 ### `push(what = "transform")`
 
-Remembers where drawing goes, until `canvas.pop()`. With `"all"` it remembers the color, the widths, the blend mode and the scissor too.
+Saves the current transform until `canvas.pop()`. With `"all"`, it also saves the color, line width, point size, blend mode and scissor.
 
 ### `pop()`
 
-Goes back to what the last `canvas.push()` remembered.
+Restores what the last `canvas.push()` saved.
 
 ### `translate(x: number, y: number)`
 
-Moves everything that is drawn after it.
+Moves everything that is drawn afterwards.
 
 ### `scale(x: number, y: number = x)`
 
-Makes everything after it larger or smaller. A scale below zero mirrors it.
+Scales everything that is drawn afterwards. A negative scale mirrors it.
 
 ### `rotate(angle: number)`
 
-Turns everything after it around the origin, in radians. Move the origin there first with `canvas.translate()`.
+Rotates everything that is drawn afterwards around the origin, in radians. To rotate around another point, move the origin there first with `canvas.translate()`.
 
 ### `shear(x: number, y: number)`
 
-Slants everything after it.
+Slants everything that is drawn afterwards.
 
 ### `origin()`
 
-Forgets every transform, so that 0, 0 is the top left corner of the screen again.
+Resets the transform, so that 0, 0 is the top-left corner of the screen.
 
 ### `toScreen(x: number, y: number): list`
 
-Where on the screen a point would be drawn now, as `[x, y]`.
+Converts a position in the world to a position on the screen, as `[x, y]`.
 
 ### `toWorld(x: number, y: number): list`
 
-Which point is at a place on the screen, as `[x, y]`: what is under a click while there is a camera.
+Converts a position on the screen to a position in the world, as `[x, y]`. Use it to find what was clicked while a camera is active.
 
 ### `getVisible(): list`
 
-The part of the world that can be seen, as `[x, y, width, height]`. Loops over a large world need only go through that.
+Returns the visible part of the world as `[x, y, width, height]`. In a large world, only draw what is inside it.
 
 ```ghost
 import "ghost:math";
@@ -249,32 +248,32 @@ function drawGrid(size) {
 }
 ```
 
-## Where it is drawn
+## Output
 
 ### `width: number`
 
-How wide the window is, or the `Target` that is drawn on.
+The width of the window, or of the current `Target`.
 
 ### `height: number`
 
-How high the window is, or the `Target` that is drawn on.
+The height of the window, or of the current `Target`.
 
 ### `setTarget(target: Target? = null)`
 
-Draws on a `Target` instead of the window. Without one, drawing goes to the window again. A target has no transform of its own until you give it one.
+Draws to a `Target` instead of the window. Call it without an argument to draw to the window again. A target starts without a transform.
 
 ### `setShader(shader: Shader? = null)`
 
-Draws with a `Shader`, or without one again.
+Draws with a `Shader`. Call it without an argument to stop using a shader.
 
 ### `setScissor(x: number, y: number, width: number, height: number)`
 
-Draws only inside of a rectangle, such as a list that scrolls. It is in pixels of the screen, whatever the transform is.
+Limits drawing to a rectangle, such as for a scrolling list. The rectangle is in screen pixels and isn't affected by the transform.
 
 ### `clearScissor()`
 
-Draws everywhere again.
+Removes the scissor.
 
 ### `screenshot(path: string): string`
 
-Saves a picture of the window as a PNG in the folder of the game's saves, and answers where it is.
+Saves a screenshot as a PNG in the game's save folder and returns its path.

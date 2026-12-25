@@ -162,7 +162,7 @@ impl App {
     fn open_beside(&mut self, path: &str) -> bool {
         let files = self.project.iter().flat_map(|it| &it.files);
         let Some(file) = files.into_iter().find(|it| it.path == path).cloned() else {
-            self.problem = Some(format!("There is no `{path}`."));
+            self.problem = Some(format!("Can't find `{path}`."));
             return false;
         };
         let kept = self.shown_path().to_owned();
@@ -243,7 +243,9 @@ impl App {
         }
         let drawn = self.change_sprite(|editor, _| {
             if editor.sprite().frames.len() > 1 {
-                return Err(format!("`{drawn_on}` has frames, and can't be made higher."));
+                return Err(format!(
+                    "`{drawn_on}` has animation frames, so it can't be made taller."
+                ));
             }
             editor.document.paint_in(made.height, &places, &made.tiles)
         });
@@ -257,7 +259,7 @@ impl App {
                 });
             }
             Some(Err(why)) => self.art.note = Some(why),
-            None => self.art.note = Some(format!("`{drawn_on}` can't be drawn on.")),
+            None => self.art.note = Some(format!("`{drawn_on}` can't be edited.")),
         }
     }
 
@@ -273,7 +275,7 @@ impl App {
         let folder = project.folder.join(self.sprites_folder());
         let is_there = |ending: &str| folder.join(format!("{name}.{ending}")).exists();
         let is_there = is_there(TILES_ENDING) || is_there("png");
-        is_there.then(|| format!("There is a `{name}` already."))
+        is_there.then(|| format!("`{name}` already exists."))
     }
 
     /// Makes an empty picture for tiles and the file that says where they are, and opens it.

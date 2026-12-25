@@ -28,32 +28,41 @@ function draw() {
 
 ## Lumen Studio
 
-An app with everything a game needs in one window: its code, sprites, maps, sounds and
-music, the documentation, and a button that plays it. A game that runs can be changed while it does.
+An editor for code, sprites, maps, sound effects and music, with built-in documentation. Press Play to
+run the game, and save a file to update it while it runs.
 
 ```bash
 cargo run -- examples/60_rpg
 ```
 
-A game is a folder with a `main.gs` in it, with or without Lumen Studio: it adds nothing that a game
-has to have. [docs/editor.md](docs/editor.md) says what is in it, and its keys. It isn't part of a
-release yet, so for now it has to be built.
+A game is a folder with a `main.gs` file. Lumen Studio doesn't add project files of its own. See
+[docs/editor.md](docs/editor.md) for its features and keyboard shortcuts.
 
 ## Installation
 
-On macOS and Linux:
+On macOS and Linux, this installs Lumen Studio and the `lumen` command:
 
 ```bash
-curl -fsSL https://github.com/ghost-language/lumen/raw/HEAD/install.sh | sh
+curl -fsSL https://github.com/ghost-language/studio/raw/HEAD/install.sh | sh
 ```
 
-This puts `lumen` in `~/.lumen/bin`, and says how to add that folder to your
-`PATH`. Run it again to update. `LUMEN_VERSION` picks a version and `LUMEN_HOME`
-another folder. To uninstall, delete the folder.
+The app is installed in Applications on macOS, and in the applications menu on Linux. The command is
+installed in `~/.lumen/bin`, and the installer shows how to add that folder to your `PATH`. Run it again to update.
 
-On Windows, download the archive for the
-[latest release](https://github.com/ghost-language/lumen/releases/latest) and put
-`lumen.exe` somewhere in your `PATH`.
+| | |
+|---|---|
+| `LUMEN_STUDIO=no` | Installs only the command |
+| `LUMEN_VERSION=0.3.0-beta.1` | Installs a specific version |
+| `LUMEN_HOME=/opt/lumen` | Installs to another folder |
+
+Set them before `sh`: `curl … | LUMEN_STUDIO=no sh`. To uninstall, delete the folder and the app.
+
+On Windows, download the archive from the
+[releases page](https://github.com/ghost-language/studio/releases), extract it, and open `Lumen Studio.exe`.
+
+Disk images for macOS are also on the releases page. Lumen Studio isn't notarized by Apple yet, so macOS
+blocks a copy that you downloaded with a browser. Open it once, then click *Open Anyway* in System
+Settings, under *Privacy & Security*. The installer above doesn't need this step.
 
 If you installed Lumen with Homebrew, remove that one first with
 `brew uninstall --cask lumen`: the tap no longer gets new versions.
@@ -78,9 +87,9 @@ make check                  # formatting, lints, tests and every example
 | --- | --- |
 | `crates/lumen` | the engine, and the `lumen` command |
 | `crates/studio` | Lumen Studio |
-| `crates/studio-core` | what Lumen Studio knows of games and their files, without an interface |
-| `docs`, `examples` | what there is to read, and games to look at |
-| `go` | Lumen as it was in Go |
+| `crates/studio-core` | the parts of Lumen Studio that work without an interface |
+| `docs`, `examples` | documentation and example games |
+| `go` | the old Go version of Lumen |
 
 On Linux the build needs `libudev-dev` and `pkg-config`, for gamepads.
 
@@ -111,6 +120,9 @@ lumen build mygame -o mygame            # a standalone executable; players just 
 lumen package mygame -o mygame.lumen    # one file; players run `lumen mygame.lumen`
 ```
 
+On a Mac, `-o "My Game.app"` makes an app. On Windows, end the name with `.exe`. Files and folders
+whose names start with a dot, such as `.git`, are left out. In Lumen Studio use *Export Game…*.
+
 A `.lumen` file is a zip of the game's sources and assets with `main.gs` at
 the root. `build` appends that archive to a copy of the Lumen binary, so the
 result is one file with both the engine and the game in it. `lumen fuse` is an
@@ -133,47 +145,47 @@ and a changed game never reads a stale mixture.
 
 ## Documentation
 
-The same pages are in Lumen Studio, where `F1` opens the one about whatever the caret is on.
+The same pages are built into Lumen Studio, where `F1` opens the page for the symbol at the cursor.
 
-| To begin with | |
+| Guide | |
 | --- | --- |
-| [Your first game](docs/guides/first-game.md) | from an empty folder to something that can be played |
-| [The game loop](docs/guides/game-loop.md) | what Lumen calls, and when |
-| [Cameras and large worlds](docs/guides/cameras.md) | moving, turning and scaling what is drawn, and what makes that fast |
-| [Changing a game while it runs](docs/guides/changing.md) | what happens when a file is saved |
+| [Your first game](docs/guides/first-game.md) | Build a small game from an empty folder |
+| [The game loop](docs/guides/game-loop.md) | The functions that Lumen calls in a game |
+| [Cameras and large worlds](docs/guides/cameras.md) | Transforms, cameras and performance |
+| [Hot reload](docs/guides/changing.md) | What happens when you save a file while the game runs |
 
-| Module | What it is for |
+| Module | Description |
 | --- | --- |
-| [`lumen:canvas`](docs/reference/modules/canvas.md) | Everything a game draws, and how: shapes, text, colors, and where on the screen it goes. |
-| [`lumen:color`](docs/reference/modules/color.md) | Colors: some that have a name, and ways to make any other. |
-| [`lumen:image`](docs/reference/modules/image.md) | Pictures, and what is made of them. It has no functions, only classes. |
-| [`lumen:font`](docs/reference/modules/font.md) | Fonts to write with. The class `Font` loads one from a file. |
-| [`lumen:audio`](docs/reference/modules/audio.md) | Sounds and music, one by one and all together. |
-| [`lumen:keyboard`](docs/reference/modules/keyboard.md) | Which keys are down. |
-| [`lumen:mouse`](docs/reference/modules/mouse.md) | Where the mouse is, and its buttons and wheel. |
-| [`lumen:joystick`](docs/reference/modules/joystick.md) | Gamepads. They are counted from 1, and one that isn't there has nothing pressed, so there is nothing to check first. |
-| [`lumen:map`](docs/reference/modules/map.md) | Maps that the map editor made. It has no functions, only the class `Tilemap`. |
-| [`lumen:window`](docs/reference/modules/window.md) | The window, and the space that a game draws in. |
-| [`lumen:timer`](docs/reference/modules/timer.md) | The time, in seconds. |
-| [`lumen:filesystem`](docs/reference/modules/filesystem.md) | What a game saves, in a folder that is all its own, and the files it comes with. |
-| [`lumen:system`](docs/reference/modules/system.md) | The computer that the game runs on. |
-| [`lumen:editor`](docs/reference/modules/editor.md) | Panels in Lumen Studio, for changing a game while it runs. |
-| [`lumen:lumen`](docs/reference/modules/lumen.md) | The engine itself. |
+| [`lumen:canvas`](docs/reference/modules/canvas.md) | Draws shapes and text, and sets colors, transforms and render targets. |
+| [`lumen:color`](docs/reference/modules/color.md) | Creates colors, and has a set of named colors. |
+| [`lumen:image`](docs/reference/modules/image.md) | Contains the classes for images and sprites. |
+| [`lumen:font`](docs/reference/modules/font.md) | Contains the default font, and the class `Font` for loading others. |
+| [`lumen:audio`](docs/reference/modules/audio.md) | Plays sounds and music, and controls the master volume. |
+| [`lumen:keyboard`](docs/reference/modules/keyboard.md) | Reads the keyboard. |
+| [`lumen:mouse`](docs/reference/modules/mouse.md) | Reads the position, buttons and wheel of the mouse. |
+| [`lumen:joystick`](docs/reference/modules/joystick.md) | Reads gamepads. They are numbered from 1. A gamepad that isn't connected has no buttons pressed, so you don't need to check first. |
+| [`lumen:map`](docs/reference/modules/map.md) | Contains the class `Tilemap`, for maps from the map editor. |
+| [`lumen:window`](docs/reference/modules/window.md) | Controls the window and the resolution of the game. |
+| [`lumen:timer`](docs/reference/modules/timer.md) | Measures time. All values are in seconds. |
+| [`lumen:filesystem`](docs/reference/modules/filesystem.md) | Reads and writes save files, and reads files from the game's folder. |
+| [`lumen:system`](docs/reference/modules/system.md) | Information about the computer, the clipboard and the browser. |
+| [`lumen:editor`](docs/reference/modules/editor.md) | Adds panels to Lumen Studio for tuning a game while it runs. |
+| [`lumen:lumen`](docs/reference/modules/lumen.md) | Controls the engine. |
 
-| Class | What it is |
+| Class | Description |
 | --- | --- |
-| [`Image`](docs/reference/classes/image.md) | A picture: a PNG, a JPEG, a GIF or a `.sprite`. |
-| [`Sprite`](docs/reference/classes/sprite.md) | A character or a thing with animations, made in the sprite editor. |
-| [`Spritesheet`](docs/reference/classes/spritesheet.md) | A picture that is cut into frames of the same size, which are counted from 0, row by row. |
-| [`Animation`](docs/reference/classes/animation.md) | Some frames of a `Spritesheet`, one after the other. |
-| [`Tilemap`](docs/reference/classes/tilemap.md) | A map from the map editor: its tiles, what is in the way, and the things on it. |
-| [`Font`](docs/reference/classes/font.md) | What text is written with, in one size. |
-| [`Color`](docs/reference/classes/color.md) | A color, as those in `lumen:color` are. It never changes: what makes another one of it answers that. |
-| [`Source`](docs/reference/classes/source.md) | A sound or a piece of music, from a WAV, OGG or MP3 file. |
-| [`Quad`](docs/reference/classes/quad.md) | A part of a picture, for `drawQuad()` of an `Image`. |
-| [`Target`](docs/reference/classes/target.md) | A picture that a game draws itself, to use it as often as it likes. |
-| [`Shader`](docs/reference/classes/shader.md) | A small program that decides the color of each pixel: for light, water, outlines, or a flash when somebody is hit. |
-| [`Panel`](docs/reference/classes/panel.md) | What the function of `editor.panel()` gets, to say what is on a panel. |
+| [`Image`](docs/reference/classes/image.md) | An image, loaded from a PNG, JPEG, GIF or `.sprite` file. |
+| [`Sprite`](docs/reference/classes/sprite.md) | An animated sprite from the sprite editor. |
+| [`Spritesheet`](docs/reference/classes/spritesheet.md) | An image split into frames of the same size. Frames are numbered from 0, row by row. |
+| [`Animation`](docs/reference/classes/animation.md) | An animation made of frames from a `Spritesheet`. |
+| [`Tilemap`](docs/reference/classes/tilemap.md) | A map from the map editor, with its tiles, collisions and objects. |
+| [`Font`](docs/reference/classes/font.md) | A font for drawing text, at a fixed size. |
+| [`Color`](docs/reference/classes/color.md) | A color, such as those in `lumen:color`. Colors are immutable: methods such as `lerp()` return a new color. |
+| [`Source`](docs/reference/classes/source.md) | A sound effect or a piece of music, loaded from a `.sound`, `.song`, WAV, OGG or MP3 file. |
+| [`Quad`](docs/reference/classes/quad.md) | A rectangular part of an image, for use with `Image.drawQuad()`. |
+| [`Target`](docs/reference/classes/target.md) | An off-screen image that you can draw to. |
+| [`Shader`](docs/reference/classes/shader.md) | A GPU program that computes the color of each pixel, for effects such as lighting, water, outlines or hit flashes. |
+| [`Panel`](docs/reference/classes/panel.md) | Adds controls to a panel in the editor. The function you pass to `editor.panel()` receives one. |
 
 What the language itself has is in [Ghost's documentation](https://github.com/ghost-language/ghost/tree/HEAD/docs).
 
@@ -327,10 +339,6 @@ still missing, roughly in the order it will bite.
 **Cross-compiling.** `lumen build` appends the game to a copy of the Lumen that is
 running, so it builds for the machine it runs on. There is no way yet to build a
 Windows executable from a Mac.
-
-**Reloading fonts and shaders.** `lumen --watch` changes code, pictures, sprites, maps and
-sounds in a game that runs. A font or a shader is read once: a game can make a new one in
-`reloaded(files)`.
 
 **Text input polish.** The pieces are there — `keyboard.startTextInput()` and the
 `textinput` callback — but every game that wants a name entry field has to build

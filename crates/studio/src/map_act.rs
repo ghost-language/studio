@@ -2,7 +2,7 @@
 //! of the list of commands, and the keys, the menus and the tooltips are made from it as well.
 
 use rune::{Icon, Key, KeyEvent, Tx};
-use studio_core::map::{MapTool, Stamp};
+use studio_core::map::{self, MapTool, Stamp};
 use studio_core::sprite::Join;
 
 use crate::act::{Keys, cmd, cmd_shift, key, named, shift};
@@ -27,6 +27,7 @@ pub enum MapAct {
     Down,
     Turn,
     Random,
+    KeepBrush,
     Objects,
     CopyLayer,
     DeleteLayer,
@@ -50,39 +51,40 @@ pub const ALL: &[Row] = &[
     (MapAct::Cut, "Cut", &icons::CUT, cmd('x')),
     (MapAct::Copy, "Copy", &icons::COPY, cmd('c')),
     (MapAct::Paste, "Paste", &icons::PASTE, cmd('v')),
-    (MapAct::Delete, "Delete what is selected", &icons::DELETE, named("Delete")),
-    (MapAct::ChooseAll, "Select all", &icons::SELECT, cmd('a')),
-    (MapAct::ChooseNone, "Select nothing", &icons::CLOSE, cmd('d')),
-    (MapAct::Invert, "Invert the selection", &icons::CONTRAST, cmd_shift('i')),
-    (MapAct::Across, "Flip the brush horizontally", &icons::FLIP_ACROSS, key('x')),
-    (MapAct::Down, "Flip the brush vertically", &icons::FLIP_DOWN, key('y')),
-    (MapAct::Turn, "Rotate the brush", &icons::ROTATE, key('z')),
-    (MapAct::Random, "Pick from the brush at random", &icons::RANDOM, key('r')),
-    (MapAct::Objects, "New layer for objects", &icons::OBJECTS, shift('n')),
-    (MapAct::CopyLayer, "Copy the layer", &icons::COPY_LAYER, None),
-    (MapAct::DeleteLayer, "Delete the layer", &icons::DELETE, None),
-    (MapAct::HideLayer, "Show or hide the layer", &icons::EYE_OFF, shift('x')),
-    (MapAct::CopyObject, "Copy the object", &icons::COPY, cmd_shift('d')),
-    (MapAct::Grid, "Show or hide the grid", &icons::GRID, shift('g')),
-    (MapAct::Solid, "Show what is in the way", &icons::SOLID, shift('s')),
-    (MapAct::Moving, "Play the tiles that move", &icons::PLAY, None),
-    (MapAct::Tiles, "Show or hide what is under the map", &icons::SIDE_BOTTOM, named("Tab")),
-    (MapAct::OpenTiles, "Edit the tileset", &icons::EDIT_TILES, None),
-    (MapAct::Size, "Map size…", &icons::CROP, key('c')),
-    (MapAct::Export, "Export as PNG…", &icons::PICTURE, None),
+    (MapAct::Delete, "Delete", &icons::DELETE, named("Delete")),
+    (MapAct::ChooseAll, "Select All", &icons::SELECT, cmd('a')),
+    (MapAct::ChooseNone, "Deselect", &icons::CLOSE, cmd('d')),
+    (MapAct::Invert, "Invert Selection", &icons::CONTRAST, cmd_shift('i')),
+    (MapAct::Across, "Flip Brush Horizontal", &icons::FLIP_ACROSS, key('x')),
+    (MapAct::Down, "Flip Brush Vertical", &icons::FLIP_DOWN, key('y')),
+    (MapAct::Turn, "Rotate Brush", &icons::ROTATE, key('z')),
+    (MapAct::Random, "Random Tiles", &icons::RANDOM, key('r')),
+    (MapAct::KeepBrush, "Save Brush", &icons::BOOKMARK, None),
+    (MapAct::Objects, "New Object Layer", &icons::OBJECTS, shift('n')),
+    (MapAct::CopyLayer, "Duplicate Layer", &icons::COPY_LAYER, None),
+    (MapAct::DeleteLayer, "Delete Layer", &icons::DELETE, None),
+    (MapAct::HideLayer, "Toggle Layer Visibility", &icons::EYE_OFF, shift('x')),
+    (MapAct::CopyObject, "Duplicate Object", &icons::COPY, cmd_shift('d')),
+    (MapAct::Grid, "Toggle Grid", &icons::GRID, cmd('\'')),
+    (MapAct::Solid, "Show Collision", &icons::SOLID, shift('s')),
+    (MapAct::Moving, "Play Tile Animations", &icons::PLAY, None),
+    (MapAct::Tiles, "Toggle Tileset", &icons::SIDE_BOTTOM, named("Tab")),
+    (MapAct::OpenTiles, "Edit Tileset", &icons::EDIT_TILES, None),
+    (MapAct::Size, "Map Size…", &icons::CROP, key('c')),
+    (MapAct::Export, "Export as Image…", &icons::PICTURE, None),
 ];
 
 /// What the tools are called, and their keys.
 pub const TOOLS: &[(MapTool, &str, &Icon, Option<Keys>)] = &[
-    (MapTool::Select, "Select and move", &icons::SELECT, key('m')),
+    (MapTool::Select, "Select", &icons::SELECT, key('m')),
     (MapTool::Stamp, "Stamp", &icons::STAMP, key('b')),
     (MapTool::Eraser, "Eraser", &icons::CLEAR, key('e')),
-    (MapTool::Pick, "Pick tiles from the map", &icons::PICKER, key('i')),
+    (MapTool::Pick, "Eyedropper", &icons::PICKER, key('i')),
     (MapTool::Fill, "Fill", &icons::BUCKET, key('g')),
     (MapTool::Line, "Line", &icons::LINE, key('l')),
     (MapTool::Rectangle, "Rectangle", &icons::RECTANGLE, key('u')),
     (MapTool::Object, "Object", &icons::OBJECT, key('o')),
-    (MapTool::Hand, "Move the map", &icons::HAND, key('h')),
+    (MapTool::Hand, "Hand", &icons::HAND, key('h')),
     (MapTool::Zoom, "Zoom", &icons::ZOOM, None),
 ];
 
@@ -137,6 +139,16 @@ impl MapAct {
                 tools.terrain.is_none() && !tools.stamp.is_empty()
             }
             MapAct::Random => tools.terrain.is_none(),
+            MapAct::KeepBrush => {
+                let is_known = |it: &map::Brush| {
+                    it.stamp == tools.stamp
+                        && document.at_layer().and_then(|it| it.tiles()) == Some(&*it.tiles)
+                };
+                has_tiles
+                    && tools.terrain.is_none()
+                    && !tools.stamp.is_empty()
+                    && !document.map().brushes.iter().any(is_known)
+            }
             MapAct::CopyLayer | MapAct::DeleteLayer | MapAct::HideLayer => {
                 document.at_layer().is_some()
             }
@@ -200,6 +212,10 @@ impl MapAct {
             MapAct::Down => brush(&mut tools.tools.stamp, Stamp::down),
             MapAct::Turn => brush(&mut tools.tools.stamp, Stamp::right),
             MapAct::Random => tools.tools.is_random = !tools.tools.is_random,
+            MapAct::KeepBrush => {
+                document.keep_brush(&tools.tools.stamp);
+                tools.is_tiles_open = true;
+            }
             MapAct::CopyLayer => {
                 if let Some(mut layer) = document.at_layer().cloned() {
                     layer.name = document.map().free_name(&format!("{} copy", layer.name));
@@ -208,7 +224,7 @@ impl MapAct {
             }
             MapAct::DeleteLayer => document.delete_layer(),
             MapAct::HideLayer => {
-                document.edit_layer("Show or hide", at, |it| it.is_visible = !it.is_visible);
+                document.edit_layer("Toggle Visibility", at, |it| it.is_visible = !it.is_visible);
             }
             MapAct::CopyObject => document.duplicate_object(),
             MapAct::Solid => tools.shows_solid = !tools.shows_solid,
@@ -232,7 +248,7 @@ pub fn resize(AtMap { editor, tools, .. }: &mut AtMap) {
     // What is added or taken goes to the sides that the content isn't at.
     let from = [0, 1].map(|side| (size[side] - was[side]) * at[side] / 2);
     editor.document.choose(None);
-    editor.document.edit("Map size", |map| map.resize(size, from));
+    editor.document.edit("Map Size", |map| map.resize(size, from));
 }
 
 /// The keys that work on a map and aren't in the list: the arrows, Escape, and the size of the
@@ -385,8 +401,8 @@ pub fn on_tiles_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
 
 /// How what is chosen is joined, with what that is called.
 pub const JOINS: [(&str, &str, &Icon, Join); 4] = [
-    ("map-join-new", "Select anew", &icons::SELECT, Join::Replace),
-    ("map-join-add", "Add to the selection (Shift)", &icons::JOIN, Join::Add),
-    ("map-join-take", "Take from the selection (Alt)", &icons::TAKE, Join::Take),
-    ("map-join-both", "Keep what is in both", &icons::BOTH, Join::Both),
+    ("map-join-new", "New Selection", &icons::SELECT, Join::Replace),
+    ("map-join-add", "Add to Selection (Shift)", &icons::JOIN, Join::Add),
+    ("map-join-take", "Subtract from Selection (Alt)", &icons::TAKE, Join::Take),
+    ("map-join-both", "Intersect with Selection", &icons::BOTH, Join::Both),
 ];

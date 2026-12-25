@@ -1,15 +1,17 @@
 //! Changes games while they run, and looks into them as the editor does.
 
 use lumen::engine::{Engine, Nowhere, SIZE};
-use lumen::game::Game;
+use lumen::game::{Event, Game};
 use lumen::gamepad::Pads;
-use lumen::live::link::{ADDRESS, Desk, Place, Spot, ToEditor, ToGame};
+use lumen::input::Button;
+use lumen::live::link::{ADDRESS, Desk, Place, Pointer, Spot, ToEditor, ToGame};
+use lumen::live::screen::SCREEN;
 use lumen::live::{Followed, color};
 use lumen::paint::software::Software;
 use lumen::panel::{Control, ControlKind};
 use lumen::sound::Sound;
 use std::cell::RefCell;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -220,6 +222,35 @@ function draw() {
 }
 
 #[test]
+fn a_layer_moves_at_its_own_speed() {
+    let folder = Folder::new("parallax");
+    folder.paint("land.png", [8, 8], [255; 4]);
+    let tiles = r#"{ "version": 1, "picture": "land.png", "width": 8, "height": 8 }"#;
+    folder.save("land.tiles", tiles);
+    folder.save(
+        "land.map",
+        r##"{ "version": 1, "width": 9, "height": 1, "tileWidth": 8, "tileHeight": 8, "layers": [
+            { "name": "hills", "kind": "tiles", "tiles": "land.tiles", "tint": "#ff0000",
+              "parallax": [0.5, 1], "rows": [". . . . 0"] },
+            { "name": "ground", "kind": "tiles", "tiles": "land.tiles", "rows": ["0 . . . 0"] }
+        ] }"##,
+    );
+    folder.save(
+        "main.gs",
+        r#"
+import "lumen:canvas";
+import { Tilemap } from "lumen:map";
+let land = new Tilemap("land.map");
+function draw() { canvas.translate(-20, 0); land.draw(); }
+"#,
+    );
+    let mut played = Played::new(folder);
+    // The ground went by 20 and the hills by 10.
+    let seen = [2, 13, 23, 29].map(|x| played.pixel(x, 2));
+    assert_eq!(seen, [[0; 3], [255; 3], [255, 0, 0], [255, 0, 0]]);
+}
+
+#[test]
 fn a_sprite_goes_on_with_the_frames_that_it_has_now() {
     let sprite = |folder: &Folder, side: u32, colors: &[[u8; 4]], times: &str, name: &str| {
         let across = side * colors.len() as u32;
@@ -322,6 +353,76 @@ function draw() { town.draw(); window.setTitle(`${town.isSolid(1, 1)}`); }
 }
 
 #[test]
+fn a_shader_is_read_again_and_keeps_its_numbers() {
+    let folder = Folder::new("shader");
+    let old = "struct Numbers { much: f32, tint: vec4f }
+fn paint(pixel: Pixel) -> vec4f { return numbers.tint * numbers.much; }";
+    folder.save("glow.wgsl", old);
+    folder.save(
+        "main.gs",
+        r#"
+import canvas, { Shader } from "lumen:canvas";
+let glow = new Shader("glow.wgsl");
+glow.send("much", 0.5);
+glow.send("tint", [0.25, 0.5, 0.75, 1]);
+function draw() { canvas.setShader(glow); canvas.rectangle("fill", 0, 0, 10, 10); }
+"#,
+    );
+    let mut played = Played::new(folder);
+    played.frame();
+    let numbers = |played: &Played| {
+        let shaders = played.engine.shaders.borrow();
+        let program = shaders[0].1.upgrade().unwrap();
+        let bytes = program.borrow().numbers();
+        bytes.chunks(4).map(|it| f32::from_ne_bytes(it.try_into().unwrap())).collect::<Vec<_>>()
+    };
+    let before = numbers(&played);
+    assert_eq!((before[0], &before[4..]), (0.5, &[0.25, 0.5, 0.75, 1.0][..]));
+    let new = "struct Numbers { more: f32, tint: vec4f, much: f32 }
+fn paint(pixel: Pixel) -> vec4f { return numbers.tint * numbers.much * numbers.more; }";
+    assert_eq!(played.change("glow.wgsl", new), went_on(&["glow.wgsl"]));
+    let after = numbers(&played);
+    assert_eq!((after[0], &after[4..9]), (0.0, &[0.25, 0.5, 0.75, 1.0, 0.5][..]));
+
+    // One with a mistake changes nothing.
+    let refused = played.change("glow.wgsl", "fn paint(pixel: Pixel) -> vec4f { return no; }");
+    assert_eq!(refused.refused, ["glow.wgsl"]);
+    assert_eq!(numbers(&played), after);
+    played.frame();
+}
+
+#[test]
+fn a_font_is_read_again_for_what_is_written_in_it() {
+    let folder = Folder::new("font");
+    let fonts = Path::new(env!("CARGO_MANIFEST_DIR")).join("resources");
+    let copy = |folder: &Folder, name: &str| {
+        std::fs::copy(fonts.join(name), folder.0.join("mine.ttf")).unwrap();
+    };
+    copy(&folder, "mono.ttf");
+    folder.save(
+        "main.gs",
+        r#"
+import { Font } from "lumen:font";
+import "lumen:window";
+let font = new Font("mine.ttf", 20);
+function draw() {
+    font.print("Hi", 0, 0);
+    window.setTitle(`${font.getWidth("il")} ${font.getWidth("WW")} ${font.getSize()}`);
+}
+"#,
+    );
+    let mut played = Played::new(folder);
+    played.frame();
+    assert_eq!(played.title(), "24 24 20");
+    copy(&played.folder, "inter.ttf");
+    assert_eq!(played.follow(&["mine.ttf"]), went_on(&["mine.ttf"]));
+    played.frame();
+    let title = played.title();
+    let sizes: Vec<i32> = title.split(' ').map(|it| it.parse().unwrap()).collect();
+    assert!(sizes[0] < 15 && sizes[1] > 30 && sizes[2] == 20, "{title}");
+}
+
+#[test]
 fn a_sound_is_read_again() {
     let folder = Folder::new("sound");
     let blip = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/everything/blip.wav");
@@ -406,15 +507,18 @@ impl Drop for Process {
 
 impl Process {
     fn new(folder: Folder) -> Process {
-        let desk = Desk::open(|| {}).unwrap();
-        let child = Command::new(env!("CARGO_BIN_EXE_lumen"))
-            .arg(&folder.0)
-            .env("LUMEN_HEADLESS", "1")
-            .env(ADDRESS, desk.address())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .unwrap();
+        Process::shown(folder, false)
+    }
+
+    /// One that the editor shows, if it `has_screen`.
+    fn shown(folder: Folder, has_screen: bool) -> Process {
+        let desk = Desk::open(has_screen, || {}).unwrap();
+        let mut game = Command::new(env!("CARGO_BIN_EXE_lumen"));
+        game.arg(&folder.0).env("LUMEN_HEADLESS", "1").env(ADDRESS, desk.address());
+        if has_screen {
+            game.env(SCREEN, "1");
+        }
+        let child = game.stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
         Process { desk, child, folder, said: RefCell::default() }
     }
 
@@ -479,6 +583,60 @@ editor.panel("Player", (panel) => {
 });
 function update(dt) {}
 "##;
+
+/// A game that shows what it hears.
+const PLAYED: &str = r#"
+import "lumen:canvas";
+import "lumen:color";
+import "lumen:mouse";
+import "lumen:window";
+import "lumen:lumen";
+let shade = color.red;
+function load() { window.setSize(40, 20); }
+function keypressed(key) {
+    if (key == "Space") { shade = color.rgb(0, 255, 0); }
+    if (key == "Escape") { lumen.quit(); }
+}
+function mousepressed(x, y, button) {
+    if (button == "right" and x == 30 and y == 5) { mouse.hideCursor(); }
+}
+function update(dt) {}
+function draw() { canvas.clear(shade); }
+"#;
+
+#[test]
+fn the_editor_shows_a_game_and_plays_it() {
+    let folder = Folder::new("shown");
+    folder.save("main.gs", PLAYED);
+    let mut game = Process::shown(folder, true);
+    let picture = |game: &Process, color: [u8; 4]| {
+        let start = Instant::now();
+        while start.elapsed() < Duration::from_secs(20) {
+            if let Some(it) = game.desk.picture().filter(|it| it.pixels[..4] == color) {
+                return assert_eq!((it.size, it.pixels.len()), ([40, 20], 40 * 20 * 4));
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        panic!("the game never looked like {color:?}");
+    };
+    picture(&game, [224, 60, 60, 255]);
+    let happened = |game: &Process, event| _ = game.desk.say(&ToGame::Happened(event));
+    let press = |name| Event::Key { name, is_down: true, is_repeat: false };
+    happened(&game, press("Space"));
+    picture(&game, [0, 255, 0, 255]);
+    happened(&game, Event::Moved { to: Some([30.0, 5.0]), by: [0.0, 0.0] });
+    happened(&game, Event::Button { button: Button::Right, is_down: true, clicks: 1 });
+    game.until(|heard| (heard == ToEditor::Pointer(Pointer::Hidden)).then_some(()));
+    happened(&game, press("Escape"));
+    let start = Instant::now();
+    while start.elapsed() < Duration::from_secs(20) {
+        if let Some(status) = game.child.try_wait().unwrap() {
+            return assert!(status.success());
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    panic!("the game goes on");
+}
 
 #[test]
 fn the_editor_can_look_into_a_game_and_change_it() {

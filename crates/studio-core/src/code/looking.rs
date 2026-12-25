@@ -27,6 +27,8 @@ pub struct Match {
     pub words: String,
     /// What comes after it.
     pub after: String,
+    /// Whether it is what was looked for. If not, it only might be.
+    pub is_sure: bool,
 }
 
 /// What was found, by the paths of the files.
@@ -102,7 +104,7 @@ pub fn look_through(
     looked
 }
 
-fn matches(text: &str, found: Vec<Range<usize>>) -> Vec<Match> {
+pub(super) fn matches(text: &str, found: Vec<Range<usize>>) -> Vec<Match> {
     let (mut line, mut counted) = (1, 0);
     let one = |range: Range<usize>| {
         line += text[counted..range.start].matches('\n').count();
@@ -128,6 +130,7 @@ fn matches(text: &str, found: Vec<Range<usize>>) -> Vec<Match> {
             words: short(&text[range.start..stop]),
             after: short(&text[stop..end]).replace('\t', " "),
             range,
+            is_sure: true,
         }
     };
     found.into_iter().map(one).collect()

@@ -26,7 +26,7 @@ const EDGE: f32 = 6.0;
 
 /// How far apart notes can be put.
 const SNAPS: &[(&str, u32)] = &[
-    ("Anywhere", 0),
+    ("Off", 0),
     ("1/4", BEAT),
     ("1/8", BEAT / 2),
     ("1/8 T", BEAT / 3),
@@ -66,7 +66,7 @@ fn row_tall(editor: &SongEditor) -> f32 {
 pub fn tools(app: &App, editor: &SongEditor, look: &Look, layer: &mut Vec<El>) -> Vec<El> {
     let art = &app.song_art;
     let snap = SNAPS.iter().find(|it| it.1 == art.snap).map_or("", |it| it.0);
-    let mut snaps = popup(app, "snap".to_owned(), small_button(snap, "Where notes go to", look));
+    let mut snaps = popup(app, "snap".to_owned(), small_button(snap, "Snap to", look));
     for (name, ticks) in SNAPS {
         snaps = snaps.item(MenuItem::new(*name).checked(*ticks == art.snap).on_select(
             |app: &mut App| {
@@ -79,8 +79,7 @@ pub fn tools(app: &App, editor: &SongEditor, look: &Look, layer: &mut Vec<El>) -
     let length = editor.pattern().map_or(BAR, |it| it.length);
     let bars = |count: u32| format!("{count} {}", if count == 1 { "bar" } else { "bars" });
     let written = bars(length.div_ceil(bar));
-    let mut lengths =
-        popup(app, "length".to_owned(), small_button(&written, "How long it is", look));
+    let mut lengths = popup(app, "length".to_owned(), small_button(&written, "Length", look));
     for count in [1, 2, 4, 8, 16] {
         lengths =
             lengths.item(MenuItem::new(bars(count)).checked(length == count * bar).on_select(
@@ -96,7 +95,7 @@ pub fn tools(app: &App, editor: &SongEditor, look: &Look, layer: &mut Vec<El>) -
             Some(it) if !it.name.is_empty() => it.name.clone(),
             _ => format!("Pattern {}", at + 1),
         };
-        let trigger = small_button(&name(editor.pattern), "Which pattern", look);
+        let trigger = small_button(&name(editor.pattern), "Pattern", look);
         let mut menu = popup(app, "pattern".to_owned(), trigger);
         for at in 0..track.patterns.len() {
             menu = menu.item(MenuItem::new(name(at)).checked(at == editor.pattern).on_select(
@@ -107,7 +106,7 @@ pub fn tools(app: &App, editor: &SongEditor, look: &Look, layer: &mut Vec<El>) -
             ));
         }
         menu = menu.separator().item(
-            MenuItem::new("Another one like it").icon(&icons::COPY).on_select(|app: &mut App| {
+            MenuItem::new("Duplicate Pattern").icon(&icons::COPY).on_select(|app: &mut App| {
                 app.song_art.popup = None;
                 app.change_song(SongEditor::copy_pattern);
             }),
@@ -116,7 +115,7 @@ pub fn tools(app: &App, editor: &SongEditor, look: &Look, layer: &mut Vec<El>) -
     }
     all.push(lengths.build(&look.kit, layer));
     all.push(snaps.build(&look.kit, layer));
-    all.push(toggle(look, "tumble", &icons::RANDOM, "Throw some notes in", false, |it| {
+    all.push(toggle(look, "tumble", &icons::RANDOM, "Randomize Notes", false, |it| {
         it.tumble();
     }));
     all
@@ -155,8 +154,8 @@ pub fn roll(app: &App, editor: &SongEditor, look: &Look) -> El {
     let Some(pattern) = editor.pattern() else {
         return el().key("roll").w_full().grow(1.0).min_h(0.0).child(look.empty(
             &icons::GRID,
-            "Nothing to write in",
-            "Double-click in a track to make a pattern.",
+            "No pattern selected",
+            "Double-click a track to create a pattern.",
         ));
     };
     let color = editor.track().map_or(look.soft, |it| color_of(it.color));
@@ -228,7 +227,7 @@ pub fn roll(app: &App, editor: &SongEditor, look: &Look) -> El {
         el().pin(Some(0.0), Some(0.0), Some(0.0), Some(TOUCH)).clip_rounded(0.0).children(names);
     el().key("roll")
         .role("grid")
-        .label("The notes of the pattern")
+        .label("Piano roll")
         .focusable(true)
         .w_full()
         .grow(1.0)
@@ -532,7 +531,7 @@ fn drag(app: &mut App, drag: &mut Drag, tx: &mut Tx) {
                 gone > -5.0 && gone < (note.length as f32 * size).clamp(5.0, 20.0)
             };
             let chosen = editor.notes.clone();
-            editor.change_notes("How hard", true, |pattern| {
+            editor.change_notes("Velocity", true, |pattern| {
                 for note in &mut pattern.notes {
                     if near(note) && (chosen.is_empty() || chosen.contains(&(note.at, note.key))) {
                         note.touch = touch;

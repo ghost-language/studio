@@ -23,7 +23,7 @@ pub fn details(app: &App, look: &Look) -> El {
         }
         Content::Picture { width, height, colors, .. } => {
             facts.push(("Pixels", format!("{width} × {height}")));
-            facts.push(("Colours", colors.len().to_string()));
+            facts.push(("Colors", colors.len().to_string()));
         }
         Content::Sound(sound) => {
             if let Some(Ok(heard)) = sound.heard() {
@@ -41,8 +41,8 @@ pub fn details(app: &App, look: &Look) -> El {
         Content::Tiles(editor) => {
             let (set, [columns, rows]) = (editor.document.set(), editor.grid());
             facts.push(("Tiles", format!("{columns} × {rows}")));
-            facts.push(("Each", format!("{} × {} px", set.tile[0], set.tile[1])));
-            facts.push(("Picture", set.picture.clone()));
+            facts.push(("Tile size", format!("{} × {} px", set.tile[0], set.tile[1])));
+            facts.push(("Image", set.picture.clone()));
         }
         Content::Sprite(editor) => {
             let (sprite, area) = (editor.sprite(), editor.sprite().area());
@@ -63,9 +63,9 @@ pub fn details(app: &App, look: &Look) -> El {
                 let seconds = f64::from(song.length()) / song.speed().max(1.0);
                 facts.push(("Length", wave::time(seconds)));
             }
-            facts.push(("Format", "Notes, not samples".to_owned()));
+            facts.push(("Format", "Notes".to_owned()));
         }
-        Content::Doc(_) | Content::New | Content::Nothing(_) => {}
+        Content::Doc(_) | Content::New | Content::Game | Content::Nothing(_) => {}
     }
     let sprite = match content {
         Content::Sprite(editor) if !editor.is_picture => Some(editor),
@@ -85,7 +85,7 @@ pub fn details(app: &App, look: &Look) -> El {
                 .child(icon(icon_of(file), 18.0).color(look.soft).a11y_hidden()),
         )
         .child(col().grow(1.0).w(0.0).child(line(file.name(), TITLE, look.ink)).child(line(
-            if file.folder().is_empty() { "In the game's folder" } else { file.folder() },
+            if file.folder().is_empty() { "In this game" } else { file.folder() },
             SMALL,
             look.muted,
         )));
@@ -97,12 +97,12 @@ pub fn details(app: &App, look: &Look) -> El {
         table = table.child(look.fact(name, value));
     }
     if let Some(editor) = sprite {
-        let name = "PNG for the game";
+        let name = "Export PNG on save";
         let png = editor.file.exports.as_deref();
         let switch = look.switch(png.is_some(), name, App::turn_export).key("export");
         let about = match png {
-            Some(png) => format!("Whenever it is saved, all its frames go into {png} too."),
-            None => "Only the sprite itself is written.".to_owned(),
+            Some(png) => format!("Saving also exports all frames to {png}."),
+            None => "Saving writes only the sprite file.".to_owned(),
         };
         table = table
             .child(look.rule())
@@ -172,9 +172,9 @@ pub fn colors(app: &App, look: &Look) -> El {
     let title = match app.copied {
         Some(color) => format!("Copied {}", hex(color)),
         None if colors.len() > MOST_COLORS => {
-            format!("The {MOST_COLORS} it uses most, of {}", colors.len())
+            format!("{MOST_COLORS} most used colors of {}", colors.len())
         }
-        None => format!("The {} it uses, the most used first", colors.len()),
+        None => format!("{} colors, most used first", colors.len()),
     };
     let swatches = colors.iter().take(MOST_COLORS).map(|&color| {
         let [r, g, b, a] = color;

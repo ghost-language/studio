@@ -45,7 +45,7 @@ pub fn name(panel: Panel) -> &'static str {
         Panel::Search => "Search",
         Panel::Outline => "Outline",
         Panel::Details => "Details",
-        Panel::Colors => "Colours",
+        Panel::Colors => "Colors",
         Panel::Game => "Game",
         Panel::Preview => "Preview",
         Panel::Output => "Output",
@@ -56,15 +56,15 @@ pub fn name(panel: Panel) -> &'static str {
 /// How it is said that a panel is shown, or hidden.
 pub fn said(panel: Panel) -> [&'static str; 2] {
     match panel {
-        Panel::Files => ["Show the files", "Hide the files"],
-        Panel::Search => ["Show the search", "Hide the search"],
-        Panel::Outline => ["Show the outline", "Hide the outline"],
-        Panel::Details => ["Show the details", "Hide the details"],
-        Panel::Colors => ["Show the colours", "Hide the colours"],
-        Panel::Game => ["Show the game's values", "Hide the game's values"],
-        Panel::Preview => ["Show the preview", "Hide the preview"],
-        Panel::Output => ["Show the output", "Hide the output"],
-        Panel::Problems => ["Show the problems", "Hide the problems"],
+        Panel::Files => ["Show Files", "Hide Files"],
+        Panel::Search => ["Show Search", "Hide Search"],
+        Panel::Outline => ["Show Outline", "Hide Outline"],
+        Panel::Details => ["Show Details", "Hide Details"],
+        Panel::Colors => ["Show Colors", "Hide Colors"],
+        Panel::Game => ["Show Game Variables", "Hide Game Variables"],
+        Panel::Preview => ["Show Preview", "Hide Preview"],
+        Panel::Output => ["Show Output", "Hide Output"],
+        Panel::Problems => ["Show Problems", "Hide Problems"],
     }
 }
 
@@ -93,10 +93,11 @@ impl App {
                 let is_told = |it: &TextEditor| it.is_ghost() || it.has_page();
                 self.reading().is_some()
                     || matches!(content, Some(Content::Text(editor)) if is_told(editor))
+                    // Its other layers are beside it already.
+                    || self.map().is_some_and(|it| it.map().layers.iter().any(|it| !it.objects().is_empty()))
             }
-            Panel::Details => {
-                content.is_some_and(|it| !matches!(it, Content::Doc(_) | Content::New))
-            }
+            Panel::Details => content
+                .is_some_and(|it| !matches!(it, Content::Doc(_) | Content::New | Content::Game)),
             Panel::Colors => matches!(content, Some(Content::Picture { .. })),
             Panel::Game => self.live.is_some(),
             Panel::Preview => match content {

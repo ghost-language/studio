@@ -1,6 +1,6 @@
 # lumen:font
 
-Fonts to write with. The class `Font` loads one from a file.
+Contains the default font, and the class `Font` for loading others.
 
 ```ghost
 import "lumen:canvas";
@@ -17,4 +17,4 @@ function draw() {
 
 ### `system(size?: number): Font`
 
-The font that comes with Lumen, in a size. Without one it is the font that every game starts with.
+Returns the font that comes with Lumen at the given size, or at its default size.

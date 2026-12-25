@@ -14,7 +14,7 @@ use super::panels::files::{icon_of, name_of};
 use super::{docs as pages, suggesting};
 use crate::app::App;
 use crate::commands::Command;
-use crate::docs::{SOUGHT, docs};
+use crate::docs::SOUGHT;
 use crate::icons;
 use crate::new_tab;
 use crate::parts::line;
@@ -43,23 +43,23 @@ pub enum Found {
 
 impl Found {
     /// What it is one of.
-    fn kind(&self) -> &'static str {
+    fn kind(&self, app: &App) -> &'static str {
         match self {
             Found::Command(_) => "Commands",
             Found::File(_) => "Files",
             Found::Game(_) => "Games",
-            Found::Name(..) => "In this file",
-            Found::Doc(spot) => docs().all[spot.doc].shelf.title(),
+            Found::Name(..) => "Symbols",
+            Found::Doc(spot) => app.docs.all[spot.doc].shelf.title(),
         }
     }
 
-    pub fn key(&self) -> String {
+    pub fn key(&self, app: &App) -> String {
         match self {
             Found::Command(command) => format!("do {command:?}"),
             Found::File(file) => format!("open {}", file.path),
             Found::Game(folder) => format!("play {}", folder.display()),
             Found::Name(at, _) => format!("go to {at}"),
-            Found::Doc(spot) => format!("read {}", docs().link(*spot)),
+            Found::Doc(spot) => format!("read {}", app.docs.link(*spot)),
         }
     }
 }
@@ -70,7 +70,7 @@ pub fn found(app: &App, typed: &str) -> Vec<Found> {
         return names(app, typed);
     }
     if let Some(typed) = typed.strip_prefix(SOUGHT) {
-        return docs().search(typed).into_iter().take(MOST).map(Found::Doc).collect();
+        return app.docs.search(typed).into_iter().take(MOST).map(Found::Doc).collect();
     }
     if let Some(typed) = typed.strip_prefix('>') {
         return commands(app, typed);
@@ -104,7 +104,7 @@ pub fn found(app: &App, typed: &str) -> Vec<Found> {
     all.sort_by_key(|(rank, _)| *rank);
     let all = all.into_iter().take(MOST).map(|(_, found)| found);
     // One letter is in all of them, and says nothing of what is looked for.
-    let pages = if typed.trim().len() > 1 { docs().search(typed) } else { Vec::new() };
+    let pages = if typed.trim().len() > 1 { app.docs.search(typed) } else { Vec::new() };
     all.chain(pages.into_iter().take(FEW_PAGES).map(Found::Doc)).collect()
 }
 
@@ -167,14 +167,15 @@ fn on_key(app: &mut App, key: &KeyEvent, tx: &mut Tx) -> bool {
         _ => return false,
     };
     if let Some(found) = found.get(app.chosen) {
-        tx.scroll_into_view_in("found", found.key());
+        tx.scroll_into_view_in("found", found.key(app));
     }
     true
 }
 
 pub fn palette(app: &App, look: &Look, layer: &mut Vec<El>) {
     let is_sought = app.typed.text.starts_with(SOUGHT);
-    let label = if is_sought { "Search the documentation" } else { "Find a file or a command" };
+    let label =
+        if is_sought { "Search Documentation" } else { "Search files, commands and documentation" };
     let input = TextInput::new(&app.typed)
         .label(label)
         .placeholder(label)
@@ -193,30 +194,29 @@ pub fn palette(app: &App, look: &Look, layer: &mut Vec<El>) {
         .key("typed");
     let found = Rc::new(found(app, &app.typed.text));
     let list = if found.is_empty() {
-        let nothing = if is_sought { "Nothing is said of that" } else { "Nothing is called that" };
-        let nothing = text(nothing).font(BODY).color(look.faint);
+        let nothing = text("No results").font(BODY).color(look.faint);
         row().w_full().grow(1.0).px(16.0).pt(14.0).child(nothing)
     } else {
         let (keys, rows, look) = (Rc::clone(&found), Rc::clone(&found), Look::of(look.is_dark));
         let rows = col()
             .key("found-rows")
             .role("listbox")
-            .label("What is found")
+            .label("Results")
             .w_full()
             .padding(6.0)
             .growth(GrowthSpec::default())
             .virtual_rows(
                 found.len(),
                 ROW,
-                move |_: &App, at| Cow::Owned(keys[at].key()),
+                move |app: &App, at| Cow::Owned(keys[at].key(app)),
                 move |app: &App, at| {
                     let it = &rows[at];
                     let entry = entry(app, it, at == app.chosen.min(rows.len() - 1), &look);
                     // What fits best is first once something is typed, whatever it is.
-                    let is_first = at == 0 || rows[at - 1].kind() != it.kind();
+                    let is_first = at == 0 || rows[at - 1].kind(app) != it.kind(app);
                     let is_told = is_first && ["", "@", "?", ">"].contains(&&*app.typed.text);
                     let kind = is_told.then(|| {
-                        let kind = text(it.kind()).font(HEADING).color(look.muted).a11y_hidden();
+                        let kind = text(it.kind(app)).font(HEADING).color(look.muted).a11y_hidden();
                         kind.key("kind").px(10.0).pt(if at == 0 { 6.0 } else { 14.0 }).pb(6.0)
                     });
                     col().w_full().children(kind).child(entry.key("it"))
@@ -231,7 +231,7 @@ pub fn palette(app: &App, look: &Look, layer: &mut Vec<El>) {
             .scroll_margin(6.0)
             .child(rows)
     };
-    Dialog::new("palette", "Find a file or a command")
+    Dialog::new("palette", "Go to File")
         .open(true)
         .header(false)
         .width(560.0)
@@ -282,9 +282,7 @@ fn hints(look: &Look) -> El {
         .child(el().grow(1.0))
         .child(first(">", "Commands"))
         .child(first("?", "Documentation"))
-        .child(first("@", "In this file"))
-        .child(look.key_in("Esc", look.soft))
-        .child(text("Close").font(SMALL).color(look.muted).ml(-10.0))
+        .child(first("@", "Symbols"))
         .a11y_hidden()
 }
 
@@ -320,8 +318,8 @@ fn declared(app: &App, found: &Found, entry: &Entry, is_chosen: bool, look: &Loo
 }
 
 /// A page of the documentation, or something on one, with the start of what it says.
-fn said(spot: Spot, is_chosen: bool, look: &Look) -> El {
-    let doc = &docs().all[spot.doc];
+fn said(spot: Spot, is_chosen: bool, app: &App, look: &Look) -> El {
+    let doc = &app.docs.all[spot.doc];
     let part = spot.part.map(|it| &doc.page.parts[it]);
     let (image, color) = match part {
         Some(part) if part.name.is_some() => suggesting::kind(pages::sort(part), look),
@@ -362,7 +360,7 @@ pub fn entry(app: &App, found: &Found, is_chosen: bool, look: &Look) -> El {
         Found::Command(it) => (it.icon(), it.name(app).to_owned(), String::new(), it.keys()),
         Found::File(it) => (icon_of(it), it.name().to_owned(), it.folder().to_owned(), None),
         Found::Game(it) => (&icons::GAME, name_of(it), "Game".to_owned(), None),
-        Found::Doc(spot) => return said(*spot, is_chosen, look),
+        Found::Doc(spot) => return said(*spot, is_chosen, app, look),
         Found::Name(at, all) => return declared(app, found, &all[*at], is_chosen, look),
     };
     let found = found.clone();

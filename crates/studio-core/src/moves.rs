@@ -195,7 +195,7 @@ impl Project {
         let is_same =
             || from.canonicalize().ok().is_some_and(|it| to.canonicalize().ok() == Some(it));
         if self.has(&it.to) && !is_same() {
-            return Err(format!("there is a `{}` already", it.to));
+            return Err(format!("`{}` already exists", it.to));
         }
         let why = |why| format!("can't move `{}`: {why}", it.from);
         if let Some(folder) = to.parent() {
@@ -228,9 +228,9 @@ impl Project {
     /// Makes a file, and the folders that it is in. There is none at that path yet.
     pub fn make_file(&self, path: &str, text: &str) -> Result<(), String> {
         let place = self.folder.join(path);
-        let why = |why| format!("can't make `{path}`: {why}");
+        let why = |why| format!("can't create `{path}`: {why}");
         if self.has(path) {
-            return Err(format!("there is a `{path}` already"));
+            return Err(format!("`{path}` already exists"));
         }
         if let Some(folder) = place.parent() {
             fs::create_dir_all(folder).map_err(why)?;
@@ -241,10 +241,10 @@ impl Project {
     /// Makes a folder, and those that it is in.
     pub fn make_folder(&self, path: &str) -> Result<(), String> {
         if self.has(path) {
-            return Err(format!("there is a `{path}` already"));
+            return Err(format!("`{path}` already exists"));
         }
         fs::create_dir_all(self.folder.join(path))
-            .map_err(|why| format!("can't make `{path}`: {why}"))
+            .map_err(|why| format!("can't create `{path}`: {why}"))
     }
 }
 
@@ -355,7 +355,7 @@ mod tests {
         game.make_file("enemies/bat.gs", "").unwrap();
         assert_eq!(
             game.make_file("enemies/bat.gs", "").unwrap_err(),
-            "there is a `enemies/bat.gs` already"
+            "`enemies/bat.gs` already exists"
         );
         assert_eq!(game.free_path("art/hero.png"), "art/hero-2.png");
         assert_eq!(game.free_path("art/new.png"), "art/new.png");

@@ -23,6 +23,9 @@ const SMALL: u32 = 512;
 /// How many corners are gathered before they are drawn, whatever comes next.
 const MOST_CORNERS: usize = 1 << 20;
 
+/// How far from the edges of a part the texture is read, in its pixels.
+const INSET: f32 = 1.0 / 128.0;
+
 /// Textures that nothing uses any more. They go once the frame that may still draw
 /// them is done.
 pub type Bin = Rc<RefCell<Vec<TextureId>>>;
@@ -824,8 +827,12 @@ impl Canvas {
             return;
         }
         let [across, down] = size.map(|side| side as f32);
-        let (u0, u1) = (part.x as f32 / across, (part.x + part.width) as f32 / across);
-        let (v0, v1) = (part.y as f32 / down, (part.y + part.height) as f32 / down);
+        // Between two tiles, rounding must not reach what is beside them in the texture.
+        let span = |from: i32, long: i32, all: f32| {
+            ((from as f32 + INSET) / all, ((from + long) as f32 - INSET) / all)
+        };
+        let (u0, u1) = span(part.x, part.width, across);
+        let (v0, v1) = span(part.y, part.height, down);
         let color = self.color.0;
         let corner = |x: f64, y: f64, uv: [f32; 2]| {
             let (x, y) = transform.apply(x, y);
@@ -864,4 +871,38 @@ pub struct Stamp {
     pub part: Area,
     /// Where it goes, from the top left of the line.
     pub at: [i32; 2],
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::paint::software::Software;
+
+    /// A tile of white between others that are black, drawn beside itself at sizes that no
+    /// pixel fits.
+    #[test]
+    fn no_line_is_seen_between_tiles() {
+        let mut canvas = Canvas::new(Box::new(Software::new(200, 40)), 200, 40);
+        // Every second tile is white, so that each of them can be told from what is beside it.
+        let side = PAGE as usize;
+        let pixels: Vec<u8> = (0..side * 16)
+            .flat_map(|at| if at % side / 16 % 2 == 1 { [255; 4] } else { [0, 0, 0, 255] })
+            .collect();
+        let sheet = canvas.painter.make_texture(PAGE, 16, Some(&pixels)).unwrap();
+        for step in 0..400 {
+            let scale = 1.0 + f64::from(step) / 240.0;
+            let tile = Area { x: 16 + step % 60 * 32, y: 0, width: 16, height: 16 };
+            canvas.begin();
+            for at in 0..4 {
+                let place = Place::at(f64::from(at) * 16.0 * scale + 3.5, 2.0);
+                canvas.draw_part(sheet, [PAGE, 16], tile, Place { scale: [scale; 2], ..place });
+            }
+            let seen = canvas.pixels().unwrap();
+            let last = (3.5 + 64.0 * scale) as usize;
+            for (x, y) in (3..last).flat_map(|x| (2..18).map(move |y| (x, y))) {
+                let it = seen[(y * 200 + x) * 4];
+                assert_eq!(it, 255, "a line at {x}, {y}, with tiles {scale} times as large");
+            }
+        }
+    }
 }

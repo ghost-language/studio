@@ -4,6 +4,7 @@ mod auto;
 pub mod code;
 pub mod docs;
 pub mod document;
+mod exporting;
 mod field;
 mod finding;
 mod map;
@@ -18,7 +19,10 @@ mod page;
 mod pages;
 pub mod palette;
 pub mod panels;
+mod picking;
+pub mod playing;
 pub mod preview;
+mod renaming;
 mod report;
 pub mod settings;
 pub mod song;
@@ -68,7 +72,7 @@ pub fn window(app: &App, cx: &mut Cx<App>) -> El {
             .flat_main(true)
             .pane_motion(PaneMotion::new())
             .reduced_motion(is_still)
-            .region_labels("The left side", "The right side")
+            .region_labels("Left sidebar", "Right sidebar")
     };
     // What is under the page is only under that, so the right side stays as tall as it is.
     let is_under = app.is_open(Dock::Bottom);
@@ -126,6 +130,7 @@ pub fn window(app: &App, cx: &mut Cx<App>) -> El {
         None => {}
     }
     new_sprite::closing(app, &look, &mut layer);
+    exporting::exporting(app, &look, &mut layer);
     rune_kit::root(body, layer)
         .font(crate::theme::BODY)
         .color(look.ink)

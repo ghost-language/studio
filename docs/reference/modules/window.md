@@ -1,6 +1,6 @@
 # lumen:window
 
-The window, and the space that a game draws in.
+Controls the window and the resolution of the game.
 
 ```ghost
 import "lumen:window";
@@ -12,73 +12,73 @@ function load() {
 }
 ```
 
-## A space of its own
+## Resolution
 
-By default a game draws in the pixels of the window, so a larger window shows more of the world. With a size of its
-own, a game always has the same space. Lumen scales it to the window, keeps its proportions, and fills what is left
-with black. `window.width` and the mouse are in that space too, so a game doesn't have to know.
+By default, a game draws at the resolution of the window, so a larger window shows more of the world. With a logical size,
+the resolution stays the same: Lumen scales the game to fit the window, keeps its aspect ratio and adds black bars.
+`window.width` and the mouse position use the logical size too.
 
 ### `setLogicalSize(width: number, height: number)`
 
-Gives the game a space of that size, however large the window is.
+Sets a fixed resolution for the game, independent of the size of the window.
 
 ### `clearLogicalSize()`
 
-Draws in the pixels of the window again.
+Uses the resolution of the window again.
 
 ### `getLogicalSize(): list`
 
-The space that the game draws in, as `[width, height]`.
+Returns the resolution of the game as `[width, height]`.
 
 ### `setPixelPerfect(enabled: boolean)`
 
-Scales only by whole numbers, so that every pixel of pixel art has the same size. There may be more black around it.
+Scales the game by whole numbers only, so that all pixels in pixel art have the same size. The black bars may be larger.
 
 ### `scale: number`
 
-How many pixels of the screen one of the game's covers.
+The number of screen pixels for each pixel of the game.
 
 ## Size
 
 ### `width: number`
 
-How wide the space is that the game draws in.
+The width of the game's drawing area.
 
 ### `height: number`
 
-How high the space is that the game draws in.
+The height of the game's drawing area.
 
 ### `setSize(width: number, height: number)`
 
-How large the window is. A 0 keeps what it is.
+Sets the size of the window. A 0 keeps the current width or height.
 
 ### `setMode(width: number, height: number, fullscreen?: boolean)`
 
-Its size, and whether it fills the screen, at once.
+Sets the size of the window and whether it is fullscreen.
 
 ### `getDimensions(): list`
 
-How large the window really is, as `[width, height]`.
+Returns the actual size of the window as `[width, height]`.
 
 ### `getDesktopDimensions(): list`
 
-How large the screen is, as `[width, height]`.
+Returns the size of the screen as `[width, height]`.
 
 ### `setResizable(enabled: boolean)`
 
-Whether somebody can change its size. When they do, `resize()` is called.
+Sets whether the player can resize the window. `resize()` is called when they do.
 
 ### `fullscreen: boolean`
 
-Whether it fills the screen.
+Whether the window is fullscreen.
 
 ### `setFullscreen(enabled: boolean)`
 
-Fills the screen, or stops doing so.
+Turns fullscreen on or off.
 
 ### `toggleFullscreen(): boolean`
 
-Changes from one to the other, and answers whether it fills the screen now.
+Switches between fullscreen and a window. Returns whether the window is now fullscreen.
 
 ```ghost
 import "lumen:window";
@@ -88,52 +88,52 @@ function keypressed(key) {
 }
 ```
 
-## The window itself
+## Window
 
 ### `title: string`
 
-What its title is.
+The title of the window.
 
 ### `setTitle(title: string)`
 
-Gives it another title.
+Sets the title of the window.
 
 ### `setIcon(image: Image)`
 
-Its picture in the taskbar, from an `Image`.
+Sets the icon of the window from an `Image`.
 
 ### `setBorderless(enabled: boolean)`
 
-Takes its frame away, or gives it back.
+Hides or shows the title bar and border of the window.
 
 ### `focused: boolean`
 
-Whether it is the one that somebody uses.
+Whether the window has focus.
 
 ### `setPosition(x: number, y: number)`
 
-Where on the screen it is.
+Moves the window on the screen.
 
 ### `center()`
 
-Puts it in the middle of the screen.
+Centers the window on the screen.
 
 ### `maximize()`
 
-Makes it as large as it can be.
+Maximizes the window.
 
 ### `minimize()`
 
-Puts it away.
+Minimizes the window.
 
 ### `restore()`
 
-Makes it what it was before.
+Restores the window after it was maximized or minimized.
 
 ### `setVsync(enabled: boolean)`
 
-Whether each frame waits for the screen, which is what keeps it from tearing. It does unless you say otherwise.
+Turns vertical sync on or off. It is on by default and prevents tearing.
 
 ### `fps: number`
 
-How many frames there were in the last second.
+The number of frames in the last second.

@@ -8,14 +8,15 @@ use crate::gamepad::Pads;
 use crate::input::Input;
 use crate::paint::Painter;
 use crate::panel::Panels;
+use crate::shader::Program;
 use crate::sound::Sound;
 use crate::sprite::Loaded;
-use crate::text::{Font, SILVER_SIZE};
+use crate::text::{Font, Letters, SILVER_SIZE};
 use crate::tilemap;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 
 /// The version of Lumen.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -124,6 +125,10 @@ pub struct Engine {
     pub sprites: RefCell<HashMap<PathBuf, Rc<Loaded>>>,
     /// The maps, in the same way.
     pub maps: RefCell<HashMap<PathBuf, Rc<tilemap::Loaded>>>,
+    /// The shaders that are in use, by the paths of their files.
+    pub shaders: RefCell<Vec<(PathBuf, Weak<RefCell<Program>>)>>,
+    /// The fonts from files that are in use.
+    pub fonts: RefCell<Vec<(PathBuf, Weak<RefCell<Letters>>)>>,
     /// The font that `canvas.print()` writes with.
     pub font: RefCell<Rc<Font>>,
     /// The one that is there from the start.
@@ -168,6 +173,8 @@ impl Engine {
             canvas: RefCell::new(canvas),
             sprites: RefCell::default(),
             maps: RefCell::default(),
+            shaders: RefCell::default(),
+            fonts: RefCell::default(),
             font: RefCell::new(first_font.clone()),
             first_font,
             // As on every system with a keyboard, a game hears of what is typed from the
@@ -199,6 +206,8 @@ impl Engine {
             canvas,
             sprites,
             maps,
+            shaders,
+            fonts,
             font,
             first_font,
             input,
@@ -214,6 +223,8 @@ impl Engine {
         canvas.borrow_mut().reset(SIZE);
         sprites.borrow_mut().clear();
         maps.borrow_mut().clear();
+        shaders.borrow_mut().clear();
+        fonts.borrow_mut().clear();
         *font.borrow_mut() = first_font.clone();
         let mouse = input.borrow().mouse;
         *input.borrow_mut() = Input { is_typing: true, mouse, ..Input::default() };

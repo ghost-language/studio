@@ -107,11 +107,11 @@ fn export_of(file: &SpriteFile) -> Option<&str> {
 /// Why nothing can have a name, wherever it is.
 pub fn why_no_name(name: &str) -> Option<String> {
     if name.is_empty() {
-        return Some("It needs a name.".to_owned());
+        return Some("Enter a name.".to_owned());
     }
     let is_odd =
         name.starts_with('.') || name.contains(['/', '\\', ':', '*', '?', '"', '<', '>', '|']);
-    is_odd.then(|| "A name can't have a sign such as `/` in it.".to_owned())
+    is_odd.then(|| "A name can't start with a dot or contain / \\ : * ? \" < > |".to_owned())
 }
 
 /// What a file is after it was written.
@@ -232,7 +232,8 @@ impl App {
                 self.art.said = (now != path).then(|| {
                     let name = shown.opened.file.name();
                     format!(
-                        "Kept as {name}, as a PNG has no layers or frames. It writes the PNG too."
+                        "Saved as {name}, because a PNG can't store layers or frames. The PNG is \
+                         updated too."
                     )
                 });
                 if gone.is_there {
@@ -245,7 +246,7 @@ impl App {
                 picture.is_none_or(|it| self.save(&it))
             }
             Err(why) => {
-                self.art.note = Some(format!("It isn't saved: {why}"));
+                self.art.note = Some(format!("Couldn't save: {why}"));
                 false
             }
         }
@@ -454,7 +455,7 @@ impl App {
         let folder = project.folder.join(self.sprites_folder());
         let is_there = |ending: &str| folder.join(format!("{name}.{ending}")).exists();
         if is_there(ENDING) || is_there("png") {
-            return Some(format!("There is a `{name}` already."));
+            return Some(format!("`{name}` already exists."));
         }
         None
     }

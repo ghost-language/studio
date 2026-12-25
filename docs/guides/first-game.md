@@ -1,10 +1,12 @@
 # Your first game
 
-A game in Lumen is a folder with a file called `main.gs`. This page makes one, a little at a time, until there is something to play.
+Build a small game where you collect coins.
 
-## Something on the screen
+A Lumen game is a folder with a file called `main.gs`. Create one with *New Game…*, or make the folder yourself.
 
-Lumen calls `draw()` for every frame. What it draws is what there is to see:
+## Draw something
+
+Lumen calls `draw()` once per frame. Start by drawing a circle:
 
 ```ghost
 import "lumen:canvas";
@@ -16,12 +18,12 @@ function draw() {
 }
 ```
 
-Press Play in the editor, or run `lumen --watch` in its folder. Leave the game running from here on: when you save the file, the game has it at once.
+Press Play in the editor, or run `lumen --watch` in the game's folder. Keep the game running: each time you save, it picks up your changes.
 
-## Something that moves
+## Move the player
 
-`update()` is called before every `draw()`, with how many seconds the last frame took. What changes goes in there. What
-has to be remembered goes in a variable outside of the functions:
+Lumen calls `update()` before each `draw()` and passes the duration of the last frame in seconds. Update the state of the
+game there, and store it in variables outside the functions:
 
 ```ghost
 import "lumen:canvas";
@@ -46,12 +48,12 @@ function draw() {
 }
 ```
 
-**A speed is always multiplied by `dt`.** 180 means 180 pixels in a second then, on a slow computer as on a fast one.
+**Always multiply speeds by `dt`.** The player then moves 180 pixels per second, no matter how fast the computer is.
 
-## Something to do
+## Add coins
 
-Coins to collect make a game of it. Each is a map with a place, and all of them are a list. A coin that is touched goes
-somewhere else:
+Each coin is a map with a position, and all coins are stored in a list. When the player touches a coin, it moves to a new
+random position and the score goes up:
 
 ```ghost
 import "ghost:math";
@@ -104,10 +106,10 @@ function draw() {
 }
 ```
 
-`load()` is called once, before anything else.
+Lumen calls `load()` once, before the first frame.
 
-## Something to look at
+## Next steps
 
-- Draw a character in the sprite editor, and show it with a `Sprite`.
-- Draw a world in the map editor, and walk around in it with a `Tilemap`.
-- Load a sound with a `Source`, and play it when a coin is found.
+- Draw a character in the sprite editor and display it with a `Sprite`.
+- Build a level in the map editor and load it with a `Tilemap`.
+- Create a sound effect, load it with a `Source`, and play it when a coin is collected.

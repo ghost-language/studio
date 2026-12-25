@@ -9,6 +9,7 @@ use crate::act::{self, Act};
 use crate::app::{App, Over};
 use crate::docks;
 use crate::explorer::FileAct;
+use crate::exporting::Exported;
 use crate::icons;
 use crate::live::Live;
 use crate::map_act::{self, MapAct};
@@ -65,6 +66,8 @@ pub enum Command {
     /// Puts every panel where it was at first.
     ResetPanels,
     ReadAgain,
+    /// Makes a file of the game that others can play.
+    Export,
     /// Closes every folder in the list of files.
     CloseFolders,
     /// How large the letters of code are.
@@ -113,7 +116,7 @@ pub fn written(keys: &Chord) -> String {
 
 impl Command {
     /// Every one of the app itself, in the order they are listed.
-    const OWN: [Command; 45] = [
+    const OWN: [Command; 46] = [
         Play,
         Stop,
         Save,
@@ -149,6 +152,7 @@ impl Command {
         Bottom,
         ResetPanels,
         ReadAgain,
+        Export,
         CloseFolders,
         Larger,
         Smaller,
@@ -185,104 +189,106 @@ impl Command {
     pub fn name(self, app: &App) -> &'static str {
         let either = |is: bool, one, other| if is { one } else { other };
         match self {
-            Play => either(app.is_running(), "Play again", "Play"),
+            Play => either(app.is_running(), "Restart", "Play"),
             Stop => "Stop",
-            Keep => "Keep the changes in the code",
+            Keep => "Apply Changes to Code",
             Save => "Save",
-            NewSprite => "New sprite…",
-            NewTiles => "New tileset…",
-            NewMap => "New map…",
-            NewSound => "New sound…",
-            NewSong => "New song…",
+            NewSprite => "New Sprite…",
+            NewTiles => "New Tileset…",
+            NewMap => "New Map…",
+            NewSound => "New Sound…",
+            NewSong => "New Song…",
             FromTiled | MarkTiles | Docs | SearchDocs => self.title(),
             SaveAll | NewTab | Commands | CloseFolders | Search => self.title(),
             SplitRight | SplitDown | NextPage | LastPage | JoinPages => self.title(),
             Larger | Smaller | UsualSize => self.title(),
-            NewFile => "New file…",
-            NewFolder => "New folder…",
+            NewFile => "New File…",
+            NewFolder => "New Folder…",
             Command::File(act) => act.title(),
             Sprite(act) => act.title(),
             Map(act) => act.title(),
             Text(act) => act.title(),
             Song(act) => act.title(),
-            New => "New game…",
-            Open => "Open a game…",
-            Find => "Find a file or a command",
-            Source => either(app.is_source(), "Show the page", "Show the source"),
-            Left => either(app.is_open(Dock::Left), "Hide the left side", "Show the left side"),
-            Right => either(app.is_open(Dock::Right), "Hide the right side", "Show the right side"),
-            Bottom => either(app.is_open(Dock::Bottom), "Hide the bottom", "Show the bottom"),
+            New => "New Game…",
+            Open => "Open Game…",
+            Find => "Go to File",
+            Source => either(app.is_source(), "Show Preview", "Show Source"),
+            Left => either(app.is_open(Dock::Left), "Hide Left Sidebar", "Show Left Sidebar"),
+            Right => either(app.is_open(Dock::Right), "Hide Right Sidebar", "Show Right Sidebar"),
+            Bottom => either(app.is_open(Dock::Bottom), "Hide Bottom Panel", "Show Bottom Panel"),
             Command::Panel(panel) => {
                 let [show, hide] = docks::said(panel);
                 either(app.is_in_sight(panel), hide, show)
             }
             ResetPanels => self.title(),
-            ReadAgain => "Read the folder again",
-            ShowFolder => "Show the folder",
-            OpenOutside => "Open the file in its own app",
-            Theme => either(app.was_dark.get(), "Use the light theme", "Use the dark theme"),
+            ReadAgain => "Refresh Files",
+            Export => "Export Game…",
+            ShowFolder => "Open Game Folder",
+            OpenOutside => "Open in Default App",
+            Theme => either(app.was_dark.get(), "Use Light Theme", "Use Dark Theme"),
             Settings => "Settings…",
-            CloseFile => "Close the file",
-            OpenClosed => "Open what was closed",
-            NextFile => "Next file",
-            LastFile => "Previous file",
+            CloseFile => "Close Tab",
+            OpenClosed => "Reopen Closed Tab",
+            NextFile => "Next Tab",
+            LastFile => "Previous Tab",
         }
     }
 
     /// What it does, whatever is shown now.
     pub fn title(self) -> &'static str {
         match self {
-            Play => "Play, or play again",
-            New => "New game",
-            Open => "Open a game",
-            Source => "Show a page or its source",
-            Left => "Show or hide the left side",
-            Right => "Show or hide the right side",
-            Bottom => "Show or hide the bottom",
+            Play => "Play or Restart",
+            New => "New Game",
+            Open => "Open Game",
+            Source => "Toggle Preview",
+            Left => "Toggle Left Sidebar",
+            Right => "Toggle Right Sidebar",
+            Bottom => "Toggle Bottom Panel",
             Command::Panel(panel) => docks::said(panel)[0],
-            ResetPanels => "Put the panels back",
-            Theme => "Use the other theme",
+            ResetPanels => "Reset Panel Layout",
+            Theme => "Toggle Light or Dark Theme",
             Settings => "Settings",
-            CloseFile => "Close the file",
-            OpenClosed => "Open what was closed",
-            NextFile => "Next file",
-            LastFile => "Previous file",
+            CloseFile => "Close Tab",
+            OpenClosed => "Reopen Closed Tab",
+            NextFile => "Next Tab",
+            LastFile => "Previous Tab",
             Stop => "Stop",
-            Keep => "Keep the changes in the code",
+            Keep => "Apply Changes to Code",
             Save => "Save",
-            SaveAll => "Save everything",
-            NewFile => "New file",
-            NewFolder => "New folder",
-            NewTab => "New tab",
-            SplitRight => "Split to the right",
-            SplitDown => "Split below",
-            NextPage => "Next split",
-            LastPage => "Previous split",
-            JoinPages => "Put all tabs together",
-            Commands => "Find a command",
-            Search => "Search in all files",
-            CloseFolders => "Close all folders",
-            Larger => "Larger letters",
-            Smaller => "Smaller letters",
-            UsualSize => "The usual size of letters",
+            SaveAll => "Save All",
+            NewFile => "New File",
+            NewFolder => "New Folder",
+            NewTab => "New Tab",
+            SplitRight => "Split Right",
+            SplitDown => "Split Down",
+            NextPage => "Next Split",
+            LastPage => "Previous Split",
+            JoinPages => "Join All Splits",
+            Commands => "Command Palette",
+            Search => "Find in Files",
+            CloseFolders => "Collapse All Folders",
+            Larger => "Increase Font Size",
+            Smaller => "Decrease Font Size",
+            UsualSize => "Reset Font Size",
             Command::File(act) => act.title(),
-            NewSprite => "New sprite",
-            NewTiles => "New tileset",
-            NewMap => "New map",
-            NewSound => "New sound",
-            NewSong => "New song",
-            FromTiled => "Make a map of the one from Tiled",
-            MarkTiles => "Use the picture for tiles",
+            NewSprite => "New Sprite",
+            NewTiles => "New Tileset",
+            NewMap => "New Map",
+            NewSound => "New Sound",
+            NewSong => "New Song",
+            FromTiled => "Convert to Lumen Map",
+            MarkTiles => "New Tileset from Image",
             Sprite(act) => act.title(),
             Map(act) => act.title(),
             Text(act) => act.title(),
             Song(act) => act.title(),
-            Find => "Find a file or a command",
-            ReadAgain => "Read the folder again",
-            ShowFolder => "Show the folder",
-            OpenOutside => "Open the file in its own app",
+            Find => "Go to File",
+            ReadAgain => "Refresh Files",
+            Export => "Export Game…",
+            ShowFolder => "Open Game Folder",
+            OpenOutside => "Open in Default App",
             Docs => "Documentation",
-            SearchDocs => "Search the documentation",
+            SearchDocs => "Search Documentation",
         }
     }
 
@@ -327,6 +333,7 @@ impl Command {
             Command::Panel(panel) => docks::icon_of(panel),
             ResetPanels => &icons::COME_BACK,
             ReadAgain => &icons::AGAIN,
+            Export => &icons::PACKAGE,
             ShowFolder => &icons::FOLDER,
             OpenOutside => &icons::OPEN_OUTSIDE,
             Theme => &icons::CONTRAST,
@@ -357,6 +364,7 @@ impl Command {
             Right => &["mod+i"],
             Bottom => &["mod+j"],
             ReadAgain => &["mod+shift+r"],
+            Export => &["mod+shift+e"],
             Settings => &["mod+,"],
             Docs => &["f1"],
             SearchDocs => &["shift+f1"],
@@ -425,6 +433,9 @@ impl Command {
     /// Whether it does anything now.
     pub fn can(self, app: &App) -> bool {
         match self {
+            Export => {
+                app.project.is_some() && !matches!(app.export, Some(Exported::Running { .. }))
+            }
             Play | ReadAgain | ShowFolder | NewSprite | NewTiles | NewMap | NewSound | NewSong => {
                 app.project.is_some()
             }
@@ -513,6 +524,7 @@ impl Command {
             Command::Panel(panel) => app.show_or_hide(panel),
             ResetPanels => app.reset_panels(),
             ReadAgain => app.read_again(),
+            Export => app.ask_for_export(tx),
             ShowFolder => {
                 if let Some(folder) = app.project.as_ref().map(|it| it.folder.clone()) {
                     app.open_outside(&folder, tx);

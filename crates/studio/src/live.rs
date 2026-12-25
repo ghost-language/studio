@@ -10,7 +10,9 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use ghost_lang::host::Value;
+use lumen::game::Event;
 use lumen::live::link::{Desk, Place, Row, Spot, ToEditor, ToGame};
+use lumen::live::screen::Picture;
 use lumen::panel::{Control, ControlKind, literal};
 use rune_kit::{Hsv, NumberFieldState};
 use studio_core::{Edit, write_edits};
@@ -94,10 +96,10 @@ pub struct Unkept {
 }
 
 impl Live {
-    /// Waits for a game. `wake` is called when it has said something.
-    pub fn new(wake: impl Fn() + Send + 'static) -> io::Result<Live> {
+    /// Waits for a game, which brings pictures if it `has_screen`. `wake` is called when it has said something.
+    pub fn new(has_screen: bool, wake: impl Fn() + Clone + Send + 'static) -> io::Result<Live> {
         Ok(Live {
-            desk: Some(Desk::open(wake)?),
+            desk: Some(Desk::open(has_screen, wake)?),
             has_begun: false,
             files: Vec::new(),
             open: HashSet::new(),
@@ -323,6 +325,16 @@ impl Live {
         self.say(&ToGame::Change(panel.to_owned(), at, label.to_owned(), value));
     }
 
+    /// What the game has drawn, if that is new.
+    pub fn picture(&self) -> Option<Picture> {
+        self.desk.as_ref().and_then(Desk::picture)
+    }
+
+    /// Tells the game of a key or the mouse.
+    pub fn happened(&self, event: Event) {
+        self.say(&ToGame::Happened(event));
+    }
+
     /// Runs a line of Ghost.
     pub fn run(&self, line: &str) -> bool {
         self.say(&ToGame::Run(line.to_owned()))
@@ -467,7 +479,7 @@ pub fn sample() -> Option<Live> {
         control("Steps", ControlKind::Shown("1284".into())),
         control("Back to the start", ControlKind::Button),
     ];
-    let mut live = Live::new(|| {}).ok()?;
+    let mut live = Live::new(false, || {}).ok()?;
     let changed = place(&["player", "speed"]);
     for message in [
         ToEditor::Began(vec!["main.gs".into(), "player.gs".into()]),

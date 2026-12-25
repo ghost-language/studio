@@ -5,7 +5,9 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use ghost_lang::host::Value;
-use rune::{Env, Key, KeyEvent, MagnifyEvent, Mods, Runtime, WheelEvent};
+use rune::{
+    Env, Key, KeyEvent, MagnifyEvent, Mods, PhysicalInput, PhysicalKeyCode, Runtime, WheelEvent,
+};
 use rune_codecs::png;
 use rune_kit::syntax::Syntax;
 
@@ -13,7 +15,7 @@ use rune_kit::syntax::Syntax;
 use lumen::panel::{Control, ControlKind};
 #[cfg(unix)]
 use studio_core::print::{Item, Note, NoteKind, Report};
-use studio_core::sprite::{Begin, SpriteFile, Tool, from_png, gif};
+use studio_core::sprite::{Begin, Image, SpriteFile, Tool, from_png, gif, png};
 use studio_core::{Dock, End, Panel, Settings, Side};
 
 use crate::act::Act;
@@ -25,6 +27,7 @@ use crate::fonts::{self, Use};
 use crate::live;
 #[cfg(unix)]
 use crate::live::Live;
+use crate::playing;
 use crate::tabs::Shown;
 use crate::theme::{FONTS, Look};
 use crate::view;
@@ -122,6 +125,10 @@ fn press(window: &mut Runtime<App>, key: &str) {
     settle(window);
 }
 
+fn letters(window: &mut Runtime<App>, words: &str) {
+    words.chars().for_each(|it| type_key(window, Key::Text(it.to_string())));
+}
+
 fn opened(window: &Runtime<App>) -> &str {
     window.state.opened().map_or("", |opened| &opened.file.path)
 }
@@ -154,7 +161,7 @@ fn starts_with_main_and_opens_what_is_pressed() {
     assert_eq!(colors[..], [[255, 0, 0, 255], [0, 0, 255, 255]]);
     assert!(window.find("picture").is_some());
 
-    press(&mut window, "Colours");
+    press(&mut window, "Colors");
     assert!(window.state.is_in_sight(Panel::Colors));
     press(&mut window, "#0000ff");
     assert_eq!(window.state.copied, Some([0, 0, 255, 255]));
@@ -188,7 +195,7 @@ fn finds_files_and_commands_by_what_is_typed() {
     assert_eq!(opened(&window), "resources/hit.wav");
     type_key(&mut window, Key::Command('k'));
     type_key(&mut window, Key::Down);
-    type_key(&mut window, Key::Text("hide the files".to_owned()));
+    type_key(&mut window, Key::Text("hide files".to_owned()));
     type_key(&mut window, Key::Enter);
     assert!(!window.state.is_open(Dock::Left));
 
@@ -259,14 +266,14 @@ fn a_new_game_is_made_and_opened() {
     window.update(|app, tx| Command::New.run(app, tx));
     settle(&mut window);
     type_key(&mut window, Key::Text("a/b".to_owned()));
-    assert_eq!(window.state.no_game.as_deref(), Some("a name can't have `/` in it"));
+    assert_eq!(window.state.no_game.as_deref(), Some("a name can't contain `/`"));
     type_key(&mut window, Key::Enter);
     assert!(window.state.over == Some(Over::NewGame));
     for _ in 0..2 {
         type_key(&mut window, Key::Backspace);
     }
     press(&mut window, "Empty");
-    press(&mut window, "Make it");
+    press(&mut window, "Create");
     assert!(window.state.over.is_none());
     assert_eq!(window.state.project.as_ref().unwrap().name, "a");
     let program = fs::read_to_string(game.0.join("games/a/main.gs")).unwrap();
@@ -276,7 +283,7 @@ fn a_new_game_is_made_and_opened() {
     window.update(|app, tx| Command::New.run(app, tx));
     settle(&mut window);
     type_key(&mut window, Key::Text("a".to_owned()));
-    assert_eq!(window.state.no_game.as_deref(), Some("there is a `a` in that folder already"));
+    assert_eq!(window.state.no_game.as_deref(), Some("`a` already exists in that folder"));
 }
 
 #[test]
@@ -509,6 +516,69 @@ editor.panel("Player", (panel) => {
 });
 "#;
 
+/// A game that says what it hears.
+#[cfg(unix)]
+const HEARD: &str = r#"
+import "ghost:console";
+import "lumen:window";
+function load() { window.setSize(80, 40); }
+function keypressed(key) { console.log("key " + key); }
+function textinput(text) { console.log("text " + text); }
+function mousepressed(x, y, button) { console.log(`${button} ${x} ${y}`); }
+function update(dt) {}
+function draw() {}
+"#;
+
+#[cfg(unix)]
+#[test]
+fn a_game_is_played_in_a_tab() {
+    let game = Game::new("tab");
+    fs::write(game.0.join("main.gs"), HEARD).unwrap();
+    let settings = Settings { plays_in_tab: true, ..real_lumen(&game) };
+    let mut window = window_with(settings, None, Some(&game));
+    press_twice(&mut window, "main.gs");
+    press(&mut window, "play");
+    wait_until(&mut window, "the game is seen", |app| {
+        app.screen.as_ref().is_some_and(|it| it.size == [80.0, 40.0])
+    });
+    assert_eq!(opened(&window), playing::PLACE);
+    settle(&mut window);
+
+    // What is typed goes to the game, and a shortcut doesn't.
+    let key = |key, mods, text: &str| PhysicalInput::Key {
+        key,
+        mods,
+        pressed: true,
+        repeat: false,
+        text: Some(text.to_owned()),
+        consumed_mods: Mods::default(),
+    };
+    window.physical_input(key(PhysicalKeyCode::KeyW, Mods::default(), "w"));
+    let held = Mods { cmd: true, ..Mods::default() };
+    window.physical_input(key(PhysicalKeyCode::KeyR, held, "r"));
+    let (x, y) = window.find(playing::STAGE).unwrap();
+    window.pointer_down(x, y);
+    window.pointer_up(x, y);
+    let said = |app: &App, words: &str| {
+        app.printed.iter().any(|it| matches!(it, Item::Line(line) if line.line.words == words))
+    };
+    wait_until(&mut window, "the game hears of the mouse", |app| said(app, "left 40 20"));
+    let app = &window.state;
+    assert!(said(app, "key W") && said(app, "text w") && !said(app, "key R"));
+
+    // It ends with its tab, or leads back to what was open.
+    press(&mut window, "play");
+    wait_until(&mut window, "the game stops", |app| !app.is_running());
+    assert_eq!(opened(&window), "main.gs");
+    assert!(window.state.screen.is_none());
+    press(&mut window, "play");
+    wait_until(&mut window, "the game is seen again", |app| app.screen.is_some());
+    assert_eq!(opened(&window), playing::PLACE);
+    window.update(|app, _| app.close_shown());
+    wait_until(&mut window, "the game ends with its tab", |app| !app.is_running());
+    assert_eq!(opened(&window), "main.gs");
+}
+
 #[cfg(unix)]
 #[test]
 fn a_game_is_changed_while_it_runs_and_the_changes_are_kept() {
@@ -580,7 +650,7 @@ fn a_game_is_changed_while_it_runs_and_the_changes_are_kept() {
         app.printed.iter().any(|it| matches!(it, Item::Report { .. }))
     });
     wait_until(&mut window, "the game goes on", |app| {
-        let said = "The game goes on with main.gs as it was before";
+        let said = "Couldn't reload main.gs. The game is still running the previous version";
         app.printed.iter().any(|it| matches!(it, Item::Note(note) if note.words == said))
     });
     assert!(window.state.is_running());
@@ -649,7 +719,7 @@ fn another_lumen_can_be_used_and_the_one_in_here_again() {
     assert!(window.find("problem").is_some());
     type_key(&mut window, Key::Command(','));
     press(&mut window, &Page::Playing.key());
-    press(&mut window, "Use the one in here");
+    press(&mut window, "Use Built-in");
     assert!(window.state.settings.lumen.is_none());
 }
 
@@ -823,12 +893,12 @@ fn files_have_tabs() {
     window.secondary_up(was.0, was.1);
     settle(&mut window);
     assert_eq!(window.find("tab b.gs"), Some(was));
-    choose(&mut window, "Close those to the right");
+    choose(&mut window, "Close to the Right");
     assert_eq!(tabs(&window), "c.gs [b.gs]");
     window.secondary_down(was.0, was.1);
     window.secondary_up(was.0, was.1);
     settle(&mut window);
-    choose(&mut window, "Close the others");
+    choose(&mut window, "Close Others");
     assert_eq!(tabs(&window), "[b.gs]");
 
     window.update(|app, _| app.close_all());
@@ -1473,7 +1543,7 @@ fn a_picture_with_layers_becomes_a_sprite_that_writes_the_picture() {
 
     // The picture says who writes it, and leads there.
     press(&mut window, "resources/hero.png");
-    press(&mut window, "Open the sprite");
+    press(&mut window, "Open Sprite");
     assert_eq!(opened(&window), "resources/hero.sprite");
 }
 
@@ -1503,7 +1573,7 @@ fn asks_before_changes_are_lost() {
     press(&mut window, "Cancel");
     assert_eq!((opened(&window), window.state.is_changed()), ("resources/hero.png", true));
     type_key(&mut window, Key::Command('w'));
-    press(&mut window, "Don't save");
+    press(&mut window, "Don't Save");
     assert!(window.state.sprite().is_none());
     press(&mut window, "resources/hero.png");
     assert_eq!(color_at(&window, [0, 0]), [255, 0, 0, 255], "they are gone for good");
@@ -1530,7 +1600,7 @@ fn what_is_not_saved_is_there_again_the_next_time() {
     assert!(window.find("bar").is_some());
     let place = window.state.sprite().unwrap().place.clone();
     assert!(place.is_some_and(|it| it.ends_with("hero.png")), "a map has to know whose it is");
-    press(&mut window, "Go back to the file");
+    press(&mut window, "Discard Changes");
     assert_eq!(color_at(&window, [0, 0]), [255, 0, 0, 255]);
     assert!(!window.state.is_changed() && window.find("bar").is_none());
     let kept = fs::read_dir(game.0.join(".settings/unsaved")).unwrap().count();
@@ -1558,7 +1628,7 @@ fn a_change_from_elsewhere_is_shown_and_nothing_is_lost() {
     window.update(|app, _| app.catch_up());
     settle(&mut window);
     assert_eq!(color_at(&window, [0, 0]), BLACK, "it is still here");
-    press(&mut window, "Use theirs");
+    press(&mut window, "Reload from Disk");
     assert_eq!(color_at(&window, [0, 3]), [1, 2, 3, 255]);
 
     drag(&mut window, [0, 0], [0, 0]);
@@ -1582,7 +1652,7 @@ fn a_sprite_is_made_and_animated() {
     assert!(window.state.no_game.is_some(), "there is a hero already");
     type_key(&mut window, Key::Text("2".to_owned()));
     press(&mut window, "16 × 16");
-    press(&mut window, "Make it");
+    press(&mut window, "Create");
     assert_eq!(opened(&window), "resources/hero2.sprite");
     assert!(game.0.join("resources/hero2.png").exists());
 
@@ -1648,9 +1718,102 @@ fn the_keys_take_tools_and_do_things() {
 
 /// Everything that can be done is done, and none of it fails or leaves anything broken.
 #[test]
+fn a_part_of_a_sprite_gets_a_name() {
+    let game = Game::new("slices");
+    let mut window = sprite(&game);
+    window.update(|app, _| app.art.take(Tool::Slice));
+    window.update(|app, _| {
+        app.change_sprite(|editor, _| editor.document.edit("Size", |it| it.scale(16, 16)));
+    });
+    settle(&mut window);
+    drag(&mut window, [1, 1], [2, 3]);
+    press(&mut window, "slice-name 0");
+    letters(&mut window, "hand");
+    type_key(&mut window, Key::Enter);
+    type_key(&mut window, Key::Command('s'));
+    let file = on_disk(&game, "resources/hero.sprite").sprite;
+    let it = file.slice("hand").unwrap();
+    assert_eq!((it.area.x, it.area.y, it.area.w, it.area.h), (1, 1, 2, 3));
+    // The key that deletes takes the slice, and not what is drawn.
+    type_key(&mut window, Key::Delete);
+    let is = window.state.sprite().unwrap().sprite();
+    assert!(is.slices.is_empty());
+    assert_eq!(is.flatten(0, is.area()), file.flatten(0, file.area()));
+}
+
+#[test]
+fn text_is_typed_on_a_sprite() {
+    let game = Game::new("lettering");
+    let mut window = sprite(&game);
+    window.update(|app, _| {
+        app.change_sprite(|editor, art| {
+            editor.document.edit("Clear", |it| {
+                it.scale(48, 24);
+                it.take(0, 0);
+            });
+            art.set_color([200, 10, 10, 255], false);
+            art.take(Tool::Text);
+        });
+    });
+    settle(&mut window);
+    let red = |window: &Runtime<App>| {
+        let sprite = window.state.sprite().unwrap().sprite();
+        let image = sprite.flatten(0, sprite.area());
+        let bounds = image.bounds();
+        let is_red =
+            image.area().pixels().all(|at| [[0; 4], [200, 10, 10, 255]].contains(&image.get(at)));
+        assert!(is_red);
+        (bounds.x, bounds.w)
+    };
+    let (x, y) = pixel(&window, [4, 2]);
+    window.pointer_down(x, y);
+    window.pointer_up(x, y);
+    settle(&mut window);
+    letters(&mut window, "Hi");
+    let first = red(&window);
+    assert!(first.0 >= 4 && first.1 > 2, "{first:?}");
+    // A click somewhere else takes it there.
+    let (x, y) = pixel(&window, [14, 2]);
+    window.pointer_down(x, y);
+    window.pointer_up(x, y);
+    settle(&mut window);
+    assert_eq!(red(&window), (first.0 + 10, first.1));
+    type_key(&mut window, Key::Enter);
+    assert_eq!(red(&window), (first.0 + 10, first.1));
+    let document = &window.state.sprite().unwrap().document;
+    assert!(document.is_lifted() && window.state.art.asking.is_none());
+    type_key(&mut window, Key::Command('z'));
+    let sprite = window.state.sprite().unwrap().sprite();
+    assert!(sprite.flatten(0, sprite.area()).is_clear());
+}
+
+#[test]
+fn a_reference_image_is_moved_and_never_in_the_picture() {
+    let game = Game::new("reference");
+    let mut window = sprite(&game);
+    let was = window.state.sprite().unwrap().sprite().sheet();
+    let photo = Image::from_fn(40, 20, |_| [9, 200, 9, 255]);
+    fs::write(game.0.join("photo.png"), png(&photo).unwrap()).unwrap();
+    window.update(|app, _| app.take_reference(&game.0.join("photo.png")));
+    settle(&mut window);
+    let area = |window: &Runtime<App>| {
+        window.state.sprite().unwrap().sprite().reference.as_ref().unwrap().area()
+    };
+    let before = area(&window);
+    drag(&mut window, [1, 1], [3, 2]);
+    assert_eq!(area(&window), before.moved([2, 1]));
+    type_key(&mut window, Key::Command('z'));
+    assert_eq!(area(&window), before);
+    press(&mut window, "asking-done");
+    type_key(&mut window, Key::Command('s'));
+    let file = on_disk(&game, "resources/hero.sprite").sprite;
+    assert_eq!((file.sheet(), file.reference.unwrap().area()), (was, before));
+}
+
+#[test]
 fn everything_in_the_list_can_be_done_to_a_sprite() {
     for act in crate::act::ALL.iter().map(|it| it.0) {
-        if matches!(act, Act::ExportGif | Act::ExportSheet) {
+        if matches!(act, Act::ExportGif | Act::ExportSheet | Act::Reference) {
             continue;
         }
         let mut app = App::new(Settings::default(), None);
@@ -1712,4 +1875,41 @@ fn the_first_sprite_goes_into_the_folder_for_pictures() {
     assert_eq!(window(Some(&game)).state.sprites_folder(), "");
     fs::create_dir(game.0.join("resources")).unwrap();
     assert_eq!(window(Some(&game)).state.sprites_folder(), "resources");
+}
+
+/// Instead of `lumen`, a program that says how it was called, or that it can't.
+#[cfg(unix)]
+#[test]
+fn a_game_is_exported_with_the_small_lumen() {
+    use std::os::unix::fs::PermissionsExt;
+
+    use crate::exporting::Exported;
+
+    let game = Game::new("export");
+    let lumen = game.0.join("lumen");
+    let program = "#!/bin/sh\n[ -e \"$2/wrong\" ] && echo 'error: `main.gs` is wrong' >&2 && exit 1\n\
+                   echo \"$1 $3\" >\"$4\"\n";
+    fs::write(&lumen, program).unwrap();
+    fs::set_permissions(&lumen, fs::Permissions::from_mode(0o755)).unwrap();
+    let settings = Settings { lumen: Some(lumen), ..Settings::default() };
+    let mut window = window_with(settings, None, Some(&game));
+    let to = game.0.join("My Game");
+    let end = |window: &mut Runtime<App>| {
+        window.state.export_to(to.clone());
+        assert!(!Command::Export.can(&window.state));
+        wait_until(window, "the export ends", |app| {
+            !matches!(app.export, Some(Exported::Running { .. }))
+        });
+    };
+    end(&mut window);
+    assert_eq!(fs::read_to_string(&to).unwrap(), "build -o\n");
+    assert!(matches!(&window.state.export, Some(Exported::Done(it)) if *it == to));
+    press(&mut window, "Done");
+    assert!(window.state.export.is_none());
+
+    fs::write(game.0.join("wrong"), "").unwrap();
+    end(&mut window);
+    let said =
+        matches!(&window.state.export, Some(Exported::Failed(why)) if why == "`main.gs` is wrong");
+    assert!(said);
 }

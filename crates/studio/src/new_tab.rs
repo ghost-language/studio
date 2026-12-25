@@ -1,11 +1,13 @@
 //! The page of a new tab, which says what could be opened or made and has a field to find it with.
 
 use rune::{TextEdit, Tx};
+use studio_core::docs::Docs;
 use studio_core::{File, Kind};
 
 use crate::app::App;
 use crate::docs;
 use crate::files::{Content, Opened};
+use crate::playing;
 use crate::tabs::Shown;
 
 /// What stands for a path in its tab. No file is called that, as files have no space at the end.
@@ -25,21 +27,23 @@ pub struct NewTab {
 
 /// Whether a path is that of a page of the app, and no file of a game.
 pub fn is_own(path: &str) -> bool {
-    path == PLACE || docs::is_doc(path)
+    [PLACE, playing::PLACE].contains(&path) || docs::is_doc(path)
 }
 
 /// What the tab of such a page has for a file.
-pub fn own_file(path: &str) -> Option<File> {
+pub fn own_file(docs: &Docs, path: &str) -> Option<File> {
     let file = || File { path: path.to_owned(), kind: Kind::Other, size: 0, changed: None };
-    if path == PLACE { Some(file()) } else { docs::file(path) }
+    if [PLACE, playing::PLACE].contains(&path) { Some(file()) } else { docs::file(docs, path) }
 }
 
 /// Opens such a page.
-pub fn open_own(path: &str) -> Option<Shown> {
-    if path != PLACE {
-        return docs::open(path);
-    }
-    let mut shown = Shown::new(Opened { file: own_file(path)?, content: Content::New });
+pub fn open_own(docs: &Docs, path: &str) -> Option<Shown> {
+    let content = match path {
+        PLACE => Content::New,
+        playing::PLACE => Content::Game,
+        _ => return docs::open(docs, path),
+    };
+    let mut shown = Shown::new(Opened { file: own_file(docs, path)?, content });
     shown.is_kept = true;
     Some(shown)
 }
@@ -47,7 +51,7 @@ pub fn open_own(path: &str) -> Option<Shown> {
 impl App {
     /// Shows a new tab. There is only one on each page, as nothing is in it.
     pub fn open_new_tab(&mut self, tx: &mut Tx) {
-        if let Some(shown) = open_own(PLACE) {
+        if let Some(shown) = open_own(&self.docs, PLACE) {
             self.show_tab(shown);
         }
         self.begin_new_tab(tx);

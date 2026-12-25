@@ -5,10 +5,12 @@
 //! written is told in [`ghost_lang::reference`].
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use ghost_lang::reference::{Page, Part};
 
 use crate::code::{Meaning, Sort, fit};
+use crate::game_docs::{self, Made, Written};
 
 /// What a page is about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -17,6 +19,8 @@ pub enum Shelf {
     Start,
     /// What `lumen:` has.
     LumenModules,
+    /// The classes and functions of the game that is open.
+    Game,
     /// The classes in its modules.
     LumenClasses,
     /// The language, one thing after the other.
@@ -31,10 +35,11 @@ pub enum Shelf {
 
 impl Shelf {
     /// Every one, in the order they are listed.
-    pub const ALL: [Shelf; 7] = [
+    pub const ALL: [Shelf; 8] = [
         Shelf::Start,
         Shelf::LumenModules,
         Shelf::LumenClasses,
+        Shelf::Game,
         Shelf::Editor,
         Shelf::Ghost,
         Shelf::GhostModules,
@@ -44,13 +49,14 @@ impl Shelf {
     /// What it is called.
     pub fn title(self) -> &'static str {
         match self {
-            Shelf::Start => "Begin here",
-            Shelf::LumenModules => "Lumen",
-            Shelf::LumenClasses => "Lumen's classes",
-            Shelf::Ghost => "The language",
-            Shelf::GhostModules => "Ghost's modules",
-            Shelf::GhostValues => "Values",
-            Shelf::Editor => "This editor",
+            Shelf::Start => "Getting Started",
+            Shelf::Game => "This Game",
+            Shelf::LumenModules => "Lumen Modules",
+            Shelf::LumenClasses => "Lumen Classes",
+            Shelf::Ghost => "Ghost Language",
+            Shelf::GhostModules => "Ghost Modules",
+            Shelf::GhostValues => "Ghost Values",
+            Shelf::Editor => "Editor",
         }
     }
 
@@ -58,12 +64,13 @@ impl Shelf {
     pub fn one(self) -> &'static str {
         match self {
             Shelf::Start => "Guide",
-            Shelf::LumenModules => "Module of Lumen",
-            Shelf::LumenClasses => "Class of Lumen",
-            Shelf::Ghost => "The language",
-            Shelf::GhostModules => "Module of Ghost",
-            Shelf::GhostValues => "Value",
-            Shelf::Editor => "This editor",
+            Shelf::Game => "This Game",
+            Shelf::LumenModules => "Lumen module",
+            Shelf::LumenClasses => "Lumen class",
+            Shelf::Ghost => "Ghost Language",
+            Shelf::GhostModules => "Ghost module",
+            Shelf::GhostValues => "Ghost value",
+            Shelf::Editor => "Editor",
         }
     }
 
@@ -74,7 +81,7 @@ impl Shelf {
 }
 
 /// A page of the documentation.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Doc {
     /// What it is known by, such as `lumen/reference/modules/canvas.md`.
     pub key: String,
@@ -83,12 +90,14 @@ pub struct Doc {
     /// What it says, taken apart.
     pub page: Page,
     /// All of it, as it was written.
-    pub text: &'static str,
+    pub text: Arc<str>,
+    /// Where that is made, if it is in a game.
+    pub made: Option<Made>,
 }
 
 impl Doc {
     /// What it says before its first heading, without its title and its first paragraph.
-    pub fn lead(&self) -> &'static str {
+    pub fn lead(&self) -> &str {
         let end = self.page.parts.first().map_or(self.text.len(), |it| it.at);
         let text = self.text[..end].split_once('\n').map_or("", |it| it.1).trim_start();
         // The first paragraph is the brief, which has a look of its own.
@@ -97,10 +106,25 @@ impl Doc {
     }
 
     /// What it says under one of its headings.
-    pub fn under(&self, part: usize) -> &'static str {
+    pub fn under(&self, part: usize) -> &str {
         let from = self.page.parts[part].at;
         let to = self.page.parts.get(part + 1).map_or(self.text.len(), |it| it.at);
         self.text[from..to].split_once('\n').map_or("", |it| it.1).trim()
+    }
+
+    /// Whether nothing is said of a member but how it is declared. Those that come with Lumen
+    /// always have something, and what somebody writes often doesn't.
+    pub fn is_bare(&self, part: usize) -> bool {
+        self.made.is_some() && self.page.parts[part].name.is_some() && self.under(part).is_empty()
+    }
+
+    /// What it says first, or what it has if that is nothing.
+    pub fn brief(&self) -> String {
+        if !self.page.brief.is_empty() {
+            return self.page.brief.clone();
+        }
+        let names: Vec<&str> = self.page.parts.iter().filter_map(|it| it.name.as_deref()).collect();
+        names.join(", ")
     }
 
     /// Whether one of its headings is about what comes after it too, and not one of several under
@@ -123,6 +147,10 @@ impl Doc {
     pub fn whole(&self, part: &Part) -> String {
         match part.name.as_deref() {
             Some("new") => format!("new {}", self.page.title),
+            // What is in a file is used without it.
+            Some(name) if self.made.as_ref().is_some_and(|it| it.sort == Sort::File) => {
+                name.to_owned()
+            }
             Some(name) if self.shelf.is_reference() && self.page.title != ALWAYS => {
                 format!("{}.{name}", self.short())
             }
@@ -133,7 +161,7 @@ impl Doc {
 }
 
 /// The page about what needs no import.
-const ALWAYS: &str = "Always there";
+const ALWAYS: &str = "Global";
 
 /// Something that was found: a page, or one of its parts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -148,7 +176,7 @@ pub struct Spot {
 #[derive(Debug, Default)]
 pub struct Docs {
     /// Every one, shelf by shelf.
-    pub all: Vec<Doc>,
+    pub all: Vec<Arc<Doc>>,
     /// The pages by their titles.
     titles: HashMap<String, usize>,
     /// Members that only one page has.
@@ -158,16 +186,46 @@ pub struct Docs {
 impl Docs {
     /// Takes pages apart. Each has its key, its shelf and its text.
     pub fn new(pages: impl IntoIterator<Item = (String, Shelf, &'static str)>) -> Docs {
-        let read = |(key, shelf, text): (String, _, _)| {
+        let read = |(key, shelf, text): (String, Shelf, &str)| {
             let page = Page::read(&key, text);
-            Doc { key, shelf, page, text }
+            Arc::new(Doc { key, shelf, page, text: text.into(), made: None })
         };
-        let mut all: Vec<Doc> = pages.into_iter().map(read).collect();
+        let mut all: Vec<Arc<Doc>> = pages.into_iter().map(read).collect();
         all.sort_by_key(|it| Shelf::ALL.iter().position(|shelf| *shelf == it.shelf));
+        Docs::of(all)
+    }
+
+    /// The same with other pages about a game.
+    pub fn with_game(&self, pages: Vec<Written>) -> Docs {
+        let mut all: Vec<Arc<Doc>> =
+            self.all.iter().filter(|it| it.shelf != Shelf::Game).cloned().collect();
+        let mut own: Vec<Arc<Doc>> = Vec::new();
+        for Written { key, text, made } in pages {
+            let was = self.find(&key).map(|it| &self.all[it]);
+            if let Some(was) = was.filter(|it| *it.text == *text && it.made.as_ref() == Some(&made))
+            {
+                own.push(Arc::clone(was));
+                continue;
+            }
+            let page = Page::read(&key, &text);
+            let (text, made) = (text.into(), Some(made));
+            own.push(Arc::new(Doc { key, shelf: Shelf::Game, page, text, made }));
+        }
+        // Classes by their names, and then the files.
+        own.sort_by_key(|it| (it.page.title.contains('.'), it.page.title.to_lowercase()));
+        all.extend(own);
+        Docs::of(all)
+    }
+
+    fn of(all: Vec<Arc<Doc>>) -> Docs {
         let mut docs = Docs { all, ..Docs::default() };
         let mut members: HashMap<String, Vec<Spot>> = HashMap::new();
         for (doc, it) in docs.all.iter().enumerate() {
-            docs.titles.insert(it.page.title.clone(), doc);
+            // What comes with Lumen has its name first, as the others are after it.
+            docs.titles.entry(it.page.title.clone()).or_insert(doc);
+            if it.shelf == Shelf::Game {
+                continue;
+            }
             for (part, about) in it.page.parts.iter().enumerate() {
                 let spots = members.entry(about.name.clone().unwrap_or_default()).or_default();
                 spots.push(Spot { doc, part: Some(part) });
@@ -181,7 +239,7 @@ impl Docs {
     }
 
     /// The pages of a shelf, with their numbers.
-    pub fn on(&self, shelf: Shelf) -> impl Iterator<Item = (usize, &Doc)> {
+    pub fn on(&self, shelf: Shelf) -> impl Iterator<Item = (usize, &Arc<Doc>)> {
         self.all.iter().enumerate().filter(move |(_, it)| it.shelf == shelf)
     }
 
@@ -203,8 +261,8 @@ impl Docs {
 
     /// The page about something that a program uses, if there is one.
     pub fn about(&self, meaning: &Meaning) -> Option<Spot> {
-        if meaning.at.is_some() {
-            return None;
+        if let Some((path, _)) = &meaning.at {
+            return self.about_own(path, meaning);
         }
         let whole = |doc| Spot { doc, part: None };
         let member = |of: &str| {
@@ -220,6 +278,23 @@ impl Docs {
             _ if meaning.of.is_empty() => member(ALWAYS).filter(|it| it.part.is_some()),
             _ => member(&meaning.of),
         }
+    }
+
+    /// The page about something that a game makes.
+    fn about_own(&self, path: &str, meaning: &Meaning) -> Option<Spot> {
+        let page = |name: Option<&str>| self.find(&game_docs::key(path, name));
+        if meaning.sort == Sort::File {
+            return page(None).map(|doc| Spot { doc, part: None });
+        }
+        let of = Some(meaning.of.as_str()).filter(|it| !it.is_empty());
+        if of.is_none()
+            && let Some(doc) = page(Some(&meaning.name))
+        {
+            return Some(Spot { doc, part: None });
+        }
+        let doc = page(of)?;
+        let name = if meaning.name == "constructor" { "new" } else { &meaning.name };
+        Some(Spot { doc, part: Some(self.all[doc].part(name)?) })
     }
 
     /// The page about what a name holds, such as that of `Sprite` for a variable with one, and what

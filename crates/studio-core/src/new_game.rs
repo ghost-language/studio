@@ -27,8 +27,8 @@ impl Start {
     /// What is in it.
     pub fn about(self) -> &'static str {
         match self {
-            Start::Empty => "The functions that Lumen calls, and nothing else",
-            Start::Player => "A square that the arrow keys move",
+            Start::Empty => "An empty game loop",
+            Start::Player => "A square you move with the arrow keys",
         }
     }
 
@@ -45,16 +45,16 @@ pub fn why_not(folder: &Path, name: &str) -> Option<String> {
     let name = name.trim();
     let wrong = |letter: &char| r#"/\:*?"<>|"#.contains(*letter) || letter.is_control();
     if name.is_empty() {
-        return Some("a game needs a name".to_owned());
+        return Some("enter a name".to_owned());
     }
     if let Some(letter) = name.chars().find(wrong) {
-        return Some(format!("a name can't have `{letter}` in it"));
+        return Some(format!("a name can't contain `{letter}`"));
     }
     if name.starts_with('.') || name.ends_with('.') {
         return Some("a name can't start or end with a dot".to_owned());
     }
     if folder.join(name).exists() {
-        return Some(format!("there is a `{name}` in that folder already"));
+        return Some(format!("`{name}` already exists in that folder"));
     }
     None
 }
@@ -71,7 +71,7 @@ pub fn new_game(folder: &Path, name: &str, start: Start) -> Result<PathBuf, Stri
         fs::create_dir(&game)?;
         fs::write(game.join("main.gs"), start.program())
     };
-    make().map_err(|why: std::io::Error| format!("can't make `{}`: {why}", game.display()))?;
+    make().map_err(|why: std::io::Error| format!("can't create `{}`: {why}", game.display()))?;
     Ok(game)
 }
 
@@ -88,7 +88,7 @@ mod tests {
             assert_eq!(Project::open(&game).unwrap().files[0].path, "main.gs");
         }
         let why = new_game(&folder, "Empty game", Start::Player).unwrap_err();
-        assert_eq!(why, "there is a `Empty game` in that folder already");
+        assert_eq!(why, "`Empty game` already exists in that folder");
         let is_empty = fs::read_to_string(folder.join("Empty game/main.gs")).unwrap();
         assert_eq!(is_empty, Start::Empty.program());
         fs::remove_dir_all(folder).unwrap();
@@ -98,8 +98,8 @@ mod tests {
     fn says_which_names_no_folder_can_have() {
         let why = |name| why_not(Path::new("/nowhere"), name);
         assert_eq!(why("Lamp & Moth 2"), None);
-        assert_eq!(why("  ").unwrap(), "a game needs a name");
-        assert_eq!(why("a/b").unwrap(), "a name can't have `/` in it");
+        assert_eq!(why("  ").unwrap(), "enter a name");
+        assert_eq!(why("a/b").unwrap(), "a name can't contain `/`");
         assert_eq!(why("..").unwrap(), "a name can't start or end with a dot");
     }
 }

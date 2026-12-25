@@ -1,6 +1,6 @@
 # Shader
 
-A small program that decides the color of each pixel: for light, water, outlines, or a flash when somebody is hit.
+A GPU program that computes the color of each pixel, for effects such as lighting, water, outlines or hit flashes.
 
 ```ghost
 import canvas, { Shader } from "lumen:canvas";
@@ -10,13 +10,13 @@ let gray = new Shader("gray.wgsl");
 function draw() {
     gray.send("amount", 0.5);
     canvas.setShader(gray);
-    // What is drawn here goes through it.
+    // Everything drawn here uses the shader.
     canvas.setShader();
 }
 ```
 
-It comes from `lumen:canvas`. The file is written in [WGSL](https://www.w3.org/TR/WGSL/) and has one function,
-`paint`:
+Import it from `lumen:canvas`. Shaders are written in [WGSL](https://www.w3.org/TR/WGSL/) and define a `paint`
+function:
 
 ```wgsl
 struct Numbers { amount: f32 }
@@ -28,22 +28,22 @@ fn paint(pixel: Pixel) -> vec4f {
 }
 ```
 
-| In a shader | What it is |
+| Name | Description |
 | --- | --- |
-| `pixel.position` | where the pixel is, in pixels of the window or target |
-| `pixel.uv` | where it is in the picture, from 0 to 1 |
-| `pixel.color` | the color of the canvas, as four numbers from 0 to 1 |
-| `texel(uv)` | the color of the picture at a place |
-| `texture_size()` | how large the picture is |
-| `time()` | how long the game has been running, in seconds |
-| `numbers` | what the game sent, which `struct Numbers` lists |
+| `pixel.position` | The position of the pixel in the window or target |
+| `pixel.uv` | The position in the image, from 0 to 1 |
+| `pixel.color` | The drawing color, with components from 0 to 1 |
+| `texel(uv)` | The color of the image at a position |
+| `texture_size()` | The size of the image, in pixels |
+| `time()` | The time since the game started, in seconds |
+| `numbers` | The values set with `send()`, declared in `struct Numbers` |
 
-To put one over the whole screen, draw the game on a `Target` first, and then draw that.
+To apply a shader to the whole screen, draw the game to a `Target` first, then draw the target with the shader.
 
 ### `new Shader(path: string)`
 
-Loads one. A mistake in it is reported as one in Ghost is, with its line.
+Loads a shader from the game's folder. Errors in the shader are reported with their line, like errors in Ghost code.
 
 ### `send(name: string, value: number | list | Color)`
 
-Sets one of its `Numbers`: a number, a list of numbers for a vector or a matrix, or a color.
+Sets one of the shader's `Numbers`: a number, a list of numbers for a vector or matrix, or a color.

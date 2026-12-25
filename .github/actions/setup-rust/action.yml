@@ -24,7 +24,8 @@ runs:
       shell: bash
       run: |
         if command -v dnf >/dev/null; then
-          dnf install -y systemd-devel pkgconf-pkg-config
+          # The container also asks EPEL, which has neither of these, and whose mirrors can be broken.
+          dnf install -y --disablerepo='epel*' systemd-devel pkgconf-pkg-config
         else
           sudo apt-get update
           sudo apt-get install --no-install-recommends -y libudev-dev pkg-config

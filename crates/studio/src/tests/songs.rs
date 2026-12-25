@@ -25,10 +25,6 @@ fn act(window: &mut Runtime<App>, act: SongAct) {
     settle(window);
 }
 
-fn letters(window: &mut Runtime<App>, words: &str) {
-    words.chars().for_each(|it| type_key(window, Key::Text(it.to_string())));
-}
-
 fn command(window: &mut Runtime<App>, key: char, shift: bool) {
     let mods = Mods { shift, cmd: true, ..Mods::default() };
     window.key(KeyEvent { key: Key::Command(key), mods });
@@ -42,7 +38,7 @@ fn made(game: &Game, what: Command, name: &str) -> Runtime<App> {
     window.update(|app, tx| what.run(app, tx));
     settle(&mut window);
     letters(&mut window, name);
-    press(&mut window, "Make it");
+    press(&mut window, "Create");
     window
 }
 

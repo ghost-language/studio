@@ -73,7 +73,7 @@ pub fn minimap(
     let key = shown.key();
     el().key("minimap")
         .role("scrollbar")
-        .label("The whole text")
+        .label("Minimap")
         .pin(None, Some(0.0), Some(super::code::BAR), Some(0.0))
         .w(WIDE)
         .clip_rounded(0.0)

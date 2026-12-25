@@ -35,24 +35,24 @@ type Row = (SongAct, &'static str, &'static Icon, Option<Keys>);
 
 /// Every one, in the order they are listed.
 pub const ALL: &[Row] = &[
-    (SongAct::Play, "Play it, or stop", &icons::PLAY, named("Space")),
-    (SongAct::Start, "Go to the start", &icons::FIRST, named("Home")),
-    (SongAct::Repeat, "Play it again and again", &icons::LOOP, cmd('l')),
+    (SongAct::Play, "Play or Stop", &icons::PLAY, named("Space")),
+    (SongAct::Start, "Go to Start", &icons::FIRST, named("Home")),
+    (SongAct::Repeat, "Loop", &icons::LOOP, cmd('l')),
     (SongAct::Undo, "Undo", &icons::UNDO, cmd('z')),
     (SongAct::Redo, "Redo", &icons::REDO, cmd_shift('z')),
     (SongAct::Cut, "Cut", &icons::CUT, cmd('x')),
     (SongAct::Copy, "Copy", &icons::COPY, cmd('c')),
     (SongAct::Paste, "Paste", &icons::PASTE, cmd('v')),
-    (SongAct::Again, "Once more, right after it", &icons::AGAIN, cmd('d')),
-    (SongAct::Delete, "Delete what is selected", &icons::DELETE, named("Delete")),
-    (SongAct::ChooseAll, "Select all notes", &icons::SELECT, cmd('a')),
-    (SongAct::Throw, "Throw some notes in", &icons::RANDOM, None),
-    (SongAct::Other, "Notes or instrument", &icons::GRID, named("Tab")),
-    (SongAct::LowerKeys, "Play an octave lower", &icons::KEYBOARD, key('-')),
-    (SongAct::HigherKeys, "Play an octave higher", &icons::KEYBOARD, key('=')),
-    (SongAct::CopyPattern, "Another pattern like this one", &icons::COPY, None),
-    (SongAct::DeleteTrack, "Delete the track", &icons::DELETE, None),
-    (SongAct::Export, "Write it as a WAV", &icons::EXPORT, None),
+    (SongAct::Again, "Duplicate", &icons::AGAIN, cmd('d')),
+    (SongAct::Delete, "Delete", &icons::DELETE, named("Delete")),
+    (SongAct::ChooseAll, "Select All Notes", &icons::SELECT, cmd('a')),
+    (SongAct::Throw, "Randomize Notes", &icons::RANDOM, None),
+    (SongAct::Other, "Switch Between Notes and Instrument", &icons::GRID, named("Tab")),
+    (SongAct::LowerKeys, "Octave Down", &icons::KEYBOARD, key('-')),
+    (SongAct::HigherKeys, "Octave Up", &icons::KEYBOARD, key('=')),
+    (SongAct::CopyPattern, "Duplicate Pattern", &icons::COPY, None),
+    (SongAct::DeleteTrack, "Delete Track", &icons::DELETE, None),
+    (SongAct::Export, "Export as WAV", &icons::EXPORT, None),
 ];
 
 impl SongAct {

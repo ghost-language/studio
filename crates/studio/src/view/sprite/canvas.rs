@@ -5,13 +5,13 @@ use std::rc::Rc;
 
 use rune::{
     Color, Cursor, Cx, Drag, El, ImageFilter, LineCap, Phase, Pixels, PointerButton, PointerEvent,
-    Shape, Tx, el, row,
+    Shape, Tx, el, row, text,
 };
-use studio_core::sprite::{Area, Brush, Grip, Lattice, Mask, Rgba, Tip, Tool};
+use studio_core::sprite::{Area, Brush, Grip, Lattice, Mask, Place, Rgba, Slice, Tip, Tool};
 
 use super::srgb;
 use crate::app::App;
-use crate::art::{Editor, touch, touch_of};
+use crate::art::{Asking, Editor, touch, touch_of};
 use crate::camera::Camera;
 use crate::pages::on_page;
 use crate::theme::*;
@@ -28,6 +28,8 @@ const DRAWS: f32 = 0.0;
 const PANS: f32 = 1.0;
 const PICKS: f32 = 2.0;
 const ZOOMS: f32 = 3.0;
+const WRITES: f32 = 4.0;
+const SHIFTS: f32 = 5.0;
 
 pub fn canvas(app: &App, editor: &Editor, camera: &Camera, look: &Look, cx: &Cx<App>) -> El {
     let ([left, top, across, down], zoom) = (camera.place(), camera.zoom());
@@ -46,7 +48,7 @@ pub fn canvas(app: &App, editor: &Editor, camera: &Camera, look: &Look, cx: &Cx<
     let mut stage = el()
         .key("stage")
         .role("image")
-        .label("The sprite")
+        .label("Canvas")
         .w_full()
         .h_full()
         .fill(look.block)
@@ -75,6 +77,20 @@ pub fn canvas(app: &App, editor: &Editor, camera: &Camera, look: &Look, cx: &Cx<
         }
     }
     stage = stage.child(ground.key("picture"));
+    let reference = sprite.reference.as_ref().filter(|it| it.is_visible);
+    if let Some((it, (_, pixels))) = reference.zip(editor.reference.as_ref()) {
+        let area = it.area();
+        let [x, y] = seen.pixel([area.x, area.y]);
+        let opacity = f32::from(it.opacity) / 255.0;
+        let picture = el()
+            .key("reference")
+            .absolute(x, y)
+            .size(area.w as f32 * zoom, area.h as f32 * zoom)
+            .pixels(pixels)
+            .image_filter(ImageFilter::Linear)
+            .group_opacity(opacity, opacity);
+        stage = stage.child(picture);
+    }
     if let Some(onion) = &editor.onion {
         stage = stage.child(picture(onion, left, top));
     }
@@ -94,11 +110,18 @@ pub fn canvas(app: &App, editor: &Editor, camera: &Camera, look: &Look, cx: &Cx<
         marks = ants(marks, mask, seen, art.ants);
     }
     marks = corners(marks, editor, seen);
+    let has_slices = art.tools.tool == Tool::Slice;
+    if has_slices {
+        marks = slices(marks, editor, seen, look);
+    }
     marks = held(marks, app, editor, seen);
     if editor.play.is_none() {
         marks = brush(marks, app, editor, seen);
     }
     stage = stage.child(over(marks));
+    if has_slices {
+        stage = stage.children(names(editor, seen, look));
+    }
     if by_tile.is_none() {
         stage = stage.children(axis(app, seen, whole, true, look));
         stage = stage.children(axis(app, seen, whole, false, look));
@@ -117,7 +140,13 @@ fn cursor(app: &App, editor: &Editor, camera: &Camera) -> Cursor {
     }
     let Some(at) = editor.hover else { return Cursor::Crosshair };
     let touch = studio_core::sprite::Touch { at, reach: 7.0 / camera.zoom(), ..Default::default() };
-    match editor.document.grip_at(&art.tools, touch) {
+    let grip = match art.tools.tool {
+        _ if art.asking == Some(Asking::Reference) => return Cursor::Move,
+        Tool::Text => return Cursor::Text,
+        Tool::Slice => editor.document.slice_grip(touch),
+        _ => editor.document.grip_at(&art.tools, touch),
+    };
+    match grip {
         Some(Grip::Inside) => Cursor::Move,
         Some(Grip::Turn) => Cursor::Alias,
         Some(Grip::Side(_, 0)) => Cursor::ResizeEw,
@@ -155,6 +184,8 @@ fn drag(app: &mut App, drag: &mut Drag, tx: &mut Tx) {
         drag.data = match tool {
             _ if button == PointerButton::Middle || art.is_space => PANS,
             Tool::Hand => PANS,
+            _ if art.asking == Some(Asking::Reference) => SHIFTS,
+            Tool::Text => WRITES,
             Tool::Zoom => ZOOMS,
             _ if is_picking => PICKS,
             _ => DRAWS,
@@ -176,6 +207,28 @@ fn drag(app: &mut App, drag: &mut Drag, tx: &mut Tx) {
         if matches!(drag.phase, Phase::Up) && !drag.cancelled() {
             let at = Some([drag.x, drag.y]);
             if is_back || mods.alt { camera.further(at) } else { camera.closer(at) }
+        }
+        return;
+    }
+    if drag.data == WRITES {
+        if matches!(drag.phase, Phase::Up) && !drag.cancelled() {
+            app.begin_text(touch.pixel(), tx);
+        }
+        return;
+    }
+    if drag.data == SHIFTS {
+        let at = [0, 1].map(|side| touch.at[side].round() as i32);
+        if let Some(reference) = &editor.sprite().reference {
+            if matches!(drag.phase, Phase::Down) {
+                art.shift = [reference.at[0] - at[0], reference.at[1] - at[1]];
+            }
+            let at = [at[0] + art.shift[0], at[1] + art.shift[1]];
+            editor.document.slide("Move reference image", |sprite| {
+                if let Some(it) = &mut sprite.reference {
+                    it.at = at;
+                }
+            });
+            editor.refresh(art);
         }
         return;
     }
@@ -222,9 +275,45 @@ fn corners(shape: Shape, editor: &Editor, seen: Seen) -> Shape {
     seen_line(shape, corners.iter().map(middle).collect(), false)
 }
 
-/// The box that a piece is pulled by.
+/// The slices of the sprite.
+fn slices(mut shape: Shape, editor: &Editor, seen: Seen, look: &Look) -> Shape {
+    for (at, it) in editor.sprite().slices.iter().enumerate() {
+        let is_chosen = editor.document.slice() == Some(at);
+        let corners = corners_of(it.area, seen);
+        let fill = look.blue.ink.alpha(if is_chosen { 0.22 } else { 0.1 });
+        shape = shape
+            .fill(corners.clone(), fill)
+            .stroke_with(corners.clone(), true, 3.0, LineCap::Butt, Color::BLACK.alpha(0.3))
+            .stroke_with(corners, true, 1.5, LineCap::Butt, look.blue.ink);
+    }
+    shape
+}
+
+/// What they are called, over them.
+fn names(editor: &Editor, seen: Seen, look: &Look) -> Vec<El> {
+    let named = |it: &Slice| {
+        let [x, y] = seen.pixel([it.area.x, it.area.y]);
+        row()
+            .key(format!("slice {}", it.name))
+            .absolute(x, y - 19.0)
+            .h(16.0)
+            .px(5.0)
+            .items_center()
+            .radius(4.0)
+            .fill(look.page)
+            .border(1.0, look.blue.ink.alpha(0.6))
+            .child(text(it.name.clone()).font(BADGE).color(look.blue.ink))
+            .a11y_hidden()
+    };
+    editor.sprite().slices.iter().map(named).collect()
+}
+
+/// The box that a piece or a slice is pulled by.
 fn held(mut shape: Shape, app: &App, editor: &Editor, seen: Seen) -> Shape {
     let (document, tool) = (&editor.document, app.art.tools.tool);
+    if let Some(it) = document.at_slice().filter(|_| tool == Tool::Slice) {
+        return grips(shape, Place::of(it.area), seen);
+    }
     let is_held = tool == Tool::Move || tool.selects() && !document.is_busy();
     let Some(place) = document.frame_of_chosen().filter(|_| is_held) else { return shape };
     if document.is_waiting() {
@@ -233,6 +322,10 @@ fn held(mut shape: Shape, app: &App, editor: &Editor, seen: Seen) -> Shape {
     if document.is_lifted() {
         shape = seen_line(shape, place.corners().map(|it| seen.at(it)).to_vec(), true);
     }
+    grips(shape, place, seen)
+}
+
+fn grips(mut shape: Shape, place: Place, seen: Seen) -> Shape {
     let sides = [(-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)];
     for (x, y) in sides {
         let [x, y] = seen.at(place.at([x as f32, y as f32]));
@@ -328,8 +421,8 @@ fn axis(app: &App, seen: Seen, whole: Area, is_across: bool, look: &Look) -> Opt
         grip.absolute(4.0, at - 8.0).key("mirror-down").cursor(Cursor::ResizeNs)
     };
     let zoom = seen.zoom[0];
-    let grip = grip.label("Where it is mirrored").on_drag(
-        move |app: &mut App, drag: &mut Drag, _: &mut Tx| {
+    let grip =
+        grip.label("Symmetry axis").on_drag(move |app: &mut App, drag: &mut Drag, _: &mut Tx| {
             let again = &mut app.art.tools.again;
             let sum = if is_across { &mut again.across } else { &mut again.down };
             if matches!(drag.phase, Phase::Down) {
@@ -338,8 +431,7 @@ fn axis(app: &App, seen: Seen, whole: Area, is_across: bool, look: &Look) -> Opt
             let by = if is_across { drag.dx } else { drag.dy };
             // It goes from pixel to pixel and stands between two of them, or in one.
             *sum = Some(((drag.data + 2.0 * by / zoom).round() as i32).clamp(0, most));
-        },
-    );
+        });
     Some(
         el().key(if is_across { "axis-across" } else { "axis-down" })
             .absolute(0.0, 0.0)
