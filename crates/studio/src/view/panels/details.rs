@@ -53,6 +53,18 @@ pub fn details(studio: &Studio, look: &Look) -> El {
                 facts.push(("Animations", sprite.animations.len().to_string()));
             }
         }
+        Content::Song(editor) => {
+            let song = editor.song();
+            if editor.is_sound {
+                facts.push(("Length", format!("{:.2} s", editor.shape.2)));
+            } else {
+                facts.push(("Tracks", song.tracks.len().to_string()));
+                facts.push(("Tempo", format!("{} bpm", song.tempo)));
+                let seconds = f64::from(song.length()) / song.speed().max(1.0);
+                facts.push(("Length", wave::time(seconds)));
+            }
+            facts.push(("Format", "Text, played by the game".to_owned()));
+        }
         Content::Doc(_) | Content::Nothing(_) => {}
     }
     let sprite = match content {

@@ -71,6 +71,7 @@ impl Content {
             Content::Map(it) => Some(&**it),
             Content::Tiles(it) => Some(&**it),
             Content::Text(it) => Some(&**it),
+            Content::Song(it) => Some(&**it),
             _ => None,
         }
     }
@@ -81,6 +82,7 @@ impl Content {
             Content::Map(it) => Some(&mut **it),
             Content::Tiles(it) => Some(&mut **it),
             Content::Text(it) => Some(&mut **it),
+            Content::Song(it) => Some(&mut **it),
             _ => None,
         }
     }
@@ -204,6 +206,12 @@ impl Studio {
                 }
                 put(editor.whole()).map(|()| editor.set_saved()).map(|()| path.to_owned())
             }
+            Content::Song(editor) => editor
+                .bytes()
+                .and_then(|it| String::from_utf8(it).map_err(|why| why.to_string()))
+                .and_then(put)
+                .map(|()| editor.document.set_saved())
+                .map(|()| path.to_owned()),
             _ => return false,
         };
         match written {
@@ -504,6 +512,10 @@ fn go_on_with(content: &mut Content, kept: &[u8]) -> bool {
             let Some(set) = text().and_then(|it| TileSet::read(it).ok()) else { return false };
             editor.document = TileDocument::new(set);
             editor.document.set_saved(false);
+        }
+        Content::Song(editor) => {
+            let Ok(song) = lumen::synth::file::read(kept) else { return false };
+            editor.go_on_with(song);
         }
         Content::Text(editor) => {
             let Some(text) = text() else { return false };

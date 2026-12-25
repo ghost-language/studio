@@ -34,6 +34,8 @@ use crate::maps::MapArt;
 use crate::pictures::Pictures;
 use crate::previewing::Previewing;
 use crate::saving::Bar;
+use crate::song::{self, SongArt};
+use crate::song_act;
 use crate::sound::Sound;
 use crate::suggesting::Suggesting;
 use crate::tabs::{Shown, Tabs};
@@ -62,6 +64,8 @@ pub enum Over {
     NewSprite,
     NewTiles,
     NewMap,
+    NewSound,
+    NewSong,
     Settings,
 }
 
@@ -115,6 +119,7 @@ pub struct Studio {
     /// How the tools for sprites are set, and those for maps.
     pub art: Art,
     pub map_art: MapArt,
+    pub song_art: SongArt,
     /// What is looked for in the text that is seen, and what is wrong in the programs.
     pub finding: Finding,
     pub checking: Checking,
@@ -217,6 +222,7 @@ impl Studio {
             closing: None,
             art: Art::default(),
             map_art: MapArt::default(),
+            song_art: SongArt::default(),
             finding: Finding::default(),
             suggesting: Suggesting::default(),
             checking: Checking::default(),
@@ -288,7 +294,13 @@ impl Studio {
         let has_told = self.follow_game(tx);
         let has_heard =
             self.listen(tx) | has_told | self.follow_checking(tx) | self.follow_suggesting(tx);
-        let is_moving = self.sound().is_some_and(|it| it.heard().is_none() || it.is_playing());
+        let is_song = self.song().is_some_and(song::SongEditor::is_moving);
+        if is_song {
+            self.change_song(song::SongEditor::look);
+            tx.wake_after(Duration::from_millis(16));
+        }
+        let is_moving =
+            is_song | self.sound().is_some_and(|it| it.heard().is_none() || it.is_playing());
         if is_moving {
             tx.wake_after(SOON);
         }
@@ -642,7 +654,13 @@ impl Studio {
         self.pages_after.clear();
         match over {
             Some(
-                Over::Palette | Over::NewGame | Over::NewSprite | Over::NewTiles | Over::NewMap,
+                Over::Palette
+                | Over::NewGame
+                | Over::NewSprite
+                | Over::NewTiles
+                | Over::NewMap
+                | Over::NewSound
+                | Over::NewSong,
             ) => tx.focus_when_shown("typed", false),
             Some(Over::Settings) => {
                 tx.focus_when_shown(self.page.key(), false);
@@ -848,6 +866,7 @@ impl Studio {
         if let Some(sound) = self.sound_mut() {
             sound.hold();
         }
+        self.change_song(song::SongEditor::hold);
     }
 
     /// Gets the rest of the window ready for the file that is seen now.
@@ -1043,6 +1062,9 @@ impl Studio {
         if self.sprite().is_some() && act::on_key(self, key, tx) {
             return true;
         }
+        if self.song().is_some() && song_act::on_key(self, key, tx) {
+            return true;
+        }
         if self.map().is_some() && map_act::on_key(self, key, tx) {
             return true;
         }
@@ -1118,6 +1140,20 @@ impl Studio {
         self.turn_to_shown();
     }
 
+    /// Shows a song that is in no game while it plays, for a picture of the window.
+    fn sample_song(&mut self, song: lumen::synth::Song, seconds: f32) {
+        let is_sound = song.tracks.len() == 1;
+        let name = if is_sound { "power-up.sound" } else { "meadow.song" };
+        let path = format!("resources/{name}");
+        let file = File { path: path.clone(), kind: Kind::Sound, size: 9_310, changed: None };
+        let mut editor = song::SongEditor::new(song, is_sound);
+        editor.stand_at(seconds);
+        let content = Content::Song(Box::new(editor));
+        self.tabs.open(Shown::new(Opened { file, content }));
+        self.tabs.keep(&path);
+        self.turn_to_shown();
+    }
+
     /// Shows a program that is in no game, for a picture of the window. It has a mistake in it.
     fn sample_text(&mut self, change: impl FnOnce(&mut TextEditor)) {
         const PATH: &str = "player.gs";
@@ -1182,6 +1218,42 @@ type Scene = (&'static str, fn(&mut Studio));
 pub const SCENES: &[Scene] = &[
     ("code", |studio| studio.show(".gs")),
     ("text", |studio| studio.sample_text(|_| {})),
+    ("sound", |studio| studio.sample_song(song::make::make(song::make::Sort::PowerUp, 4), 0.42)),
+    ("sound-laser", |studio| {
+        studio.sample_song(song::make::make(song::make::Sort::Laser, 5), 0.1);
+    }),
+    ("song", |studio| {
+        studio.sample_song(song::demo::meadow(), 11.2);
+        studio.change_song(|it| it.choose_track(3));
+    }),
+    ("song-drums", |studio| studio.sample_song(song::demo::meadow(), 3.3)),
+    ("new-sound", |studio| studio.over = Some(Over::NewSound)),
+    ("new-song", |studio| studio.over = Some(Over::NewSong)),
+    ("sound-envelope", |studio| {
+        studio.sample_song(song::make::make(song::make::Sort::Coin, 3), 0.12);
+        studio.song_art.part = song::Part::Section(2);
+    }),
+    ("sound-echo", |studio| {
+        studio.sample_song(song::make::make(song::make::Sort::PowerUp, 4), 0.42);
+        studio.song_art.part = song::Part::Effect(lumen::synth::Kind::Echo);
+    }),
+    ("sound-reverb", |studio| {
+        studio.sample_song(song::make::make(song::make::Sort::Explosion, 4), 0.3);
+        studio.song_art.part = song::Part::Effect(lumen::synth::Kind::Reverb);
+        studio.change_song(|it| {
+            if !it.is_on(song::Part::Effect(lumen::synth::Kind::Reverb)) {
+                it.switch(song::Part::Effect(lumen::synth::Kind::Reverb));
+            }
+        });
+    }),
+    ("song-instrument", |studio| {
+        studio.sample_song(song::demo::meadow(), 11.2);
+        studio.song_art.lower = song::Lower::Instrument;
+        studio.song_art.part = song::Part::Section(3);
+        studio.change_song(|it| {
+            it.choose_track(1);
+        });
+    }),
     ("panels", |studio| {
         studio.sample_text(|_| {});
         let files = Spot::Own { dock: Dock::Right, at: 1 };

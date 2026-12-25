@@ -17,6 +17,7 @@ use studio_core::{File, Kind, Picture, Pictured, Project, palette};
 use crate::art::Editor;
 use crate::docs::Reading;
 use crate::maps::MapEditor;
+use crate::song::SongEditor;
 use crate::sound::Sound;
 use crate::text::TextEditor;
 use crate::tiles::TilesEditor;
@@ -57,6 +58,8 @@ pub enum Content {
     /// What is known of the tiles in a picture.
     Tiles(Box<TilesEditor>),
     Sound(Sound),
+    /// A song, or a sound that is made of notes.
+    Song(Box<SongEditor>),
     /// A page of the documentation.
     Doc(Reading),
     /// Nothing, and why.
@@ -119,6 +122,11 @@ fn read(path: &Path, file: &File) -> Result<Content, String> {
                 height,
                 colors,
             })
+        }
+        Kind::Sound if file.is_song() => {
+            let song = lumen::synth::file::read(&bytes(MOST_TEXT)?).map_err(why)?;
+            let is_sound = file.path.ends_with(".sound");
+            Ok(Content::Song(Box::new(SongEditor::new(song, is_sound))))
         }
         Kind::Sound if file.size > MOST_SOUND => {
             Err(format!("It is {}, which is too much to play.", file.size()))
