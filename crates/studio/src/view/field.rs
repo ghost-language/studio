@@ -3,8 +3,8 @@
 use rune::{El, Key, KeyEvent, Tx, row};
 use rune_kit::TextInput;
 
+use crate::app::App;
 use crate::parts::line;
-use crate::studio::Studio;
 use crate::theme::*;
 
 /// How tall it is.
@@ -12,14 +12,14 @@ const TALL: f32 = 24.0;
 
 /// A field that is known by a key. `set` takes what was typed.
 pub fn field(
-    studio: &Studio,
+    app: &App,
     look: &Look,
     key: &str,
     label: &str,
     value: &str,
-    set: impl Fn(&mut Studio, &str) + Clone + 'static,
+    set: impl Fn(&mut App, &str) + Clone + 'static,
 ) -> El {
-    if studio.art.typing.as_deref() != Some(key) {
+    if app.art.typing.as_deref() != Some(key) {
         let words = if value.is_empty() {
             line(label, SMALL, look.faint)
         } else {
@@ -39,33 +39,33 @@ pub fn field(
             .border(1.0, look.line)
             .hover(look.hover)
             .child(words.grow(1.0))
-            .on_press(move |studio: &mut Studio, tx: &mut Tx| {
-                studio.art.begin_typing(&name, &value);
+            .on_press(move |app: &mut App, tx: &mut Tx| {
+                app.art.begin_typing(&name, &value);
                 tx.focus_when_shown("typed-field", true);
             });
     }
     let end = {
         let key = key.to_owned();
-        move |studio: &mut Studio| {
+        move |app: &mut App| {
             // It ends once: closing the field takes the keys from it as well.
-            if studio.art.typing.as_deref() == Some(&key) {
-                studio.art.typing = None;
-                let words = studio.art.words.text.trim().to_owned();
-                set(studio, &words);
+            if app.art.typing.as_deref() == Some(&key) {
+                app.art.typing = None;
+                let words = app.art.words.text.trim().to_owned();
+                set(app, &words);
             }
         }
     };
     let done = end.clone();
-    TextInput::new(&studio.art.words)
+    TextInput::new(&app.art.words)
         .label(label.to_owned())
         .text_style(SMALL)
         .height(TALL)
         .width(None)
-        .on_edit(|studio: &mut Studio| &mut studio.art.words)
-        .on_key_preview(move |studio: &mut Studio, key: &KeyEvent, tx: &mut Tx| {
+        .on_edit(|app: &mut App| &mut app.art.words)
+        .on_key_preview(move |app: &mut App, key: &KeyEvent, tx: &mut Tx| {
             match key.key {
-                Key::Enter => done(studio),
-                Key::Escape => studio.art.typing = None,
+                Key::Enter => done(app),
+                Key::Escape => app.art.typing = None,
                 _ => return false,
             }
             // The keys are the canvas's again.
@@ -74,9 +74,9 @@ pub fn field(
         })
         .build(&look.kit)
         .key("typed-field")
-        .on_focus_within_change(move |studio: &mut Studio, is_in, _: &mut Tx| {
+        .on_focus_within_change(move |app: &mut App, is_in, _: &mut Tx| {
             if !is_in {
-                end(studio);
+                end(app);
             }
         })
         .w_full()

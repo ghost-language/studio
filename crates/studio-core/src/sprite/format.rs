@@ -216,7 +216,7 @@ impl SpriteFile {
         match version {
             Some(1..=VERSION) => {}
             Some(_) => {
-                return Err("it was made with a newer Lumen, and this one could lose \
+                return Err("it was made with a newer Lumen Studio, and this one could lose \
                  something of it"
                     .to_owned());
             }
@@ -457,7 +457,7 @@ mod tests {
         let why = |from, to| changed(from, to).err().unwrap_or_default();
         assert_eq!(
             why("\"version\": 1", "\"version\": 2"),
-            "it was made with a newer Lumen, and this one could lose something of it"
+            "it was made with a newer Lumen Studio, and this one could lose something of it"
         );
         assert_eq!(why("\"width\": 4", "\"width\": 0"), "`width` in it can't be right");
         assert_eq!(why("cels/2.png", "cels/9.png"), "the picture `cels/9.png` isn't in it");

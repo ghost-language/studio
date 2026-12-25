@@ -4,9 +4,9 @@ use rune::{Cursor, Cx, Drag, El, Tx, col, el, icon, row, text};
 use studio_core::wave;
 
 use super::toolbar::TALL;
+use crate::app::App;
 use crate::icons;
 use crate::sound::Sound;
-use crate::studio::Studio;
 use crate::theme::*;
 
 /// How wide a bar of the shape is, and what is between two.
@@ -15,14 +15,14 @@ const GAP: f32 = 2.0;
 /// How tall the shape is.
 const HIGH: f32 = 150.0;
 
-pub fn page(sound: &Sound, look: &Look, cx: &Cx<Studio>) -> El {
+pub fn page(app: &App, sound: &Sound, look: &Look, cx: &Cx<App>) -> El {
     let page = col().w_full().h_full().center().pb(TALL / 2.0);
     let heard = match sound.heard() {
         Some(Ok(heard)) => heard,
         Some(Err(why)) => return page.child(look.empty(&icons::SOUND, "Nothing to hear", why)),
         None => return page.child(text("Reading it…").font(BODY).color(look.faint)),
     };
-    let width = cx.layout_size("shape").map_or(0.0, |size| size[0]);
+    let width = cx.layout_size_in(&app.tabs.scope(), "shape").map_or(0.0, |size| size[0]);
     let count = ((width + GAP) / (BAR + GAP)) as usize;
     let length = sound.length().max(f64::MIN_POSITIVE);
     let played = (sound.place() / length * count as f64) as usize;
@@ -42,8 +42,8 @@ pub fn page(sound: &Sound, look: &Look, cx: &Cx<Studio>) -> El {
         .items_center()
         .cursor(Cursor::Pointer)
         .children(heard.bars(count).into_iter().enumerate().map(bar))
-        .on_drag(|studio: &mut Studio, drag: &mut Drag, _: &mut Tx| {
-            if let Some(sound) = studio.sound_mut() {
+        .on_drag(|app: &mut App, drag: &mut Drag, _: &mut Tx| {
+            if let Some(sound) = app.sound_mut() {
                 sound.go_to(f64::from(drag.x / drag.w.max(1.0)));
             }
         });
@@ -63,9 +63,9 @@ pub fn page(sound: &Sound, look: &Look, cx: &Cx<Studio>) -> El {
     page.child(inside)
 }
 
-fn act(act: fn(&mut Sound)) -> impl Fn(&mut Studio, &mut Tx) {
-    move |studio, _| {
-        if let Some(sound) = studio.sound_mut() {
+fn act(act: fn(&mut Sound)) -> impl Fn(&mut App, &mut Tx) {
+    move |app, _| {
+        if let Some(sound) = app.sound_mut() {
             act(sound);
         }
     }

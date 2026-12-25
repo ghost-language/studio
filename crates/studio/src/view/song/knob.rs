@@ -4,8 +4,8 @@ use lumen::synth::Unit;
 use rune::{Color, Cursor, Drag, El, LineCap, Phase, Shape, TextStyle, Tx, el};
 
 use super::screen::arc;
+use crate::app::App;
 use crate::song::{SongEditor, Turned};
-use crate::studio::Studio;
 use crate::theme::*;
 
 /// The smallest letters, for names on something that is small itself.
@@ -20,9 +20,9 @@ const FINE: f32 = 1_300.0;
 
 /// Hears a knob being pulled.
 fn pulls(it: El, turned: Turned) -> El {
-    it.on_drag(move |studio: &mut Studio, drag: &mut Drag, tx: &mut Tx| {
+    it.on_drag(move |app: &mut App, drag: &mut Drag, tx: &mut Tx| {
         let mods = tx.mods();
-        studio.change_song(|editor| {
+        app.change_song(|editor| {
             let dial = editor.dial(turned);
             match drag.phase {
                 Phase::Down if drag.clicks >= 2 => {

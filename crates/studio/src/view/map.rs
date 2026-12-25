@@ -12,12 +12,12 @@ use rune_kit::{Menu, MenuItem};
 use studio_core::map::{MapTool, Stamp};
 
 use super::sprite::{FIELD, bar};
+use crate::app::App;
 use crate::camera::Camera;
 use crate::icons;
 use crate::map_act::{MapAct, TOOLS};
 use crate::maps::{MapEditor, MapPopup};
 use crate::parts::line;
-use crate::studio::Studio;
 use crate::theme::*;
 
 /// The least room that the map needs. The tiles make way for it.
@@ -25,48 +25,52 @@ const LEAST: f32 = 180.0;
 /// How wide the strip with the tools is, and how large one is.
 const WIDE: f32 = 42.0;
 const TOOL: f32 = 30.0;
+/// A page that is no wider than this has no room for the layers.
+const NARROW: f32 = 400.0;
 
 pub fn page(
-    studio: &Studio,
+    app: &App,
     editor: &MapEditor,
     camera: &Camera,
     look: &Look,
-    cx: &Cx<Studio>,
+    cx: &Cx<App>,
     layer: &mut Vec<El>,
 ) -> El {
-    let tall = cx.layout_size("map").map_or(0.0, |[_, tall]| tall);
+    let [wide, tall] = cx.layout_size_in(&app.tabs.scope(), "map").unwrap_or_default();
+    // Beside another page it can be so narrow that the map would have no room.
+    let has_layers = wide == 0.0 || wide > NARROW;
     let has_room = tall == 0.0 || tall > LEAST + 200.0;
-    let tiles = (studio.map_art.is_tiles_open && has_room)
-        .then(|| sheet::sheet(studio, editor, look, (tall - LEAST - 60.0).max(110.0), layer));
+    let tiles = (app.map_art.is_tiles_open && has_room)
+        .then(|| sheet::sheet(app, editor, look, (tall - LEAST - 60.0).max(110.0), layer));
     let stage = el()
         .key("canvas-room")
         .grow(1.0)
         .w(0.0)
         .h_full()
-        .child(canvas::canvas(studio, editor, camera, look, cx))
-        .children(layers::asking(studio, editor, look));
+        .child(canvas::canvas(app, editor, camera, look, cx))
+        .children(layers::asking(app, editor, look));
     col()
         .key("map")
         .w_full()
         .h_full()
         .children(crate::saving::Work::upkeep(editor).bar.as_ref().map(|it| bar(it, look)))
-        .child(options::options(studio, editor, look, layer))
+        .child(options::options(app, editor, look, layer))
         .child(
             row()
                 .key("map-middle")
                 .w_full()
                 .grow(1.0)
                 .min_h(0.0)
-                .child(layers::layers(studio, editor, look, layer))
+                .children(has_layers.then(|| layers::layers(app, editor, look, layer)))
                 .child(stage)
-                .child(strip(studio, look)),
+                .child(strip(app, look)),
         )
         .children(tiles)
-        .child(status(studio, editor, look))
+        .child(status(app, editor, look))
 }
 
 /// The tools.
-fn strip(studio: &Studio, look: &Look) -> El {
+fn strip(app: &App, look: &Look) -> El {
     let mut strip = col()
         .key("tools")
         .role("toolbar")
@@ -84,7 +88,7 @@ fn strip(studio: &Studio, look: &Look) -> El {
         if matches!(at, 1 | 7 | 8) {
             strip = strip.child(el().w(18.0).h(1.0).my(3.0).fill(look.line).a11y_hidden());
         }
-        let is_taken = studio.map_art.tools.tool == *tool;
+        let is_taken = app.map_art.tools.tool == *tool;
         let it = row()
             .key(*name)
             .role("button")
@@ -96,20 +100,20 @@ fn strip(studio: &Studio, look: &Look) -> El {
             .center()
             .radius(CONTROL)
             .child(icon(image, 16.0).color(if is_taken { look.ink } else { look.soft }))
-            .on_press(move |studio: &mut Studio| studio.take_map_tool(*tool));
+            .on_press(move |app: &mut App| app.take_map_tool(*tool));
         strip = strip.child(if is_taken { look.raise(it, CONTROL) } else { it.hover(look.hover) });
     }
     strip
 }
 
 /// The line at the very bottom: where the pointer is, or why something can't be done.
-fn status(studio: &Studio, editor: &MapEditor, look: &Look) -> El {
+fn status(app: &App, editor: &MapEditor, look: &Look) -> El {
     let (document, map) = (&editor.document, editor.map());
     let word = |words: String| text(words).font(SMALL).color(look.muted);
     let mut left = row().grow(1.0).w(0.0).gap(12.0).items_center();
-    if let Some(note) = &studio.art.note {
+    if let Some(note) = &app.art.note {
         left = left.child(line(note, SMALL, look.red.ink).key("note").role("alert"));
-    } else if let Some(said) = &studio.art.said {
+    } else if let Some(said) = &app.art.said {
         left = left.child(line(said, SMALL, look.soft).key("said").role("status"));
     } else {
         if let Some(at) = editor.hover.map(|it| document.place(it)).filter(|it| map.area().has(*it))
@@ -163,20 +167,20 @@ fn status(studio: &Studio, editor: &MapEditor, look: &Look) -> El {
 }
 
 /// A button for something that can be done to the map.
-pub fn act_button(studio: &Studio, look: &Look, key: &'static str, act: MapAct, is_on: bool) -> El {
-    super::sprite::toggle(look, key, act.icon(), act.title(), is_on, move |studio, tx| {
-        act.run(studio, tx);
+pub fn act_button(app: &App, look: &Look, key: &'static str, act: MapAct, is_on: bool) -> El {
+    super::sprite::toggle(look, key, act.icon(), act.title(), is_on, move |app, tx| {
+        act.run(app, tx);
     })
     .help_keys(act.keys())
-    .disabled(!act.can(studio))
+    .disabled(!act.can(app))
 }
 
 /// Something that can be done, in a menu.
-fn act_item(studio: &Studio, act: MapAct) -> MenuItem {
-    let item = MenuItem::new(act.title()).icon(act.icon()).disabled(!act.can(studio)).on_select_tx(
-        move |studio: &mut Studio, tx: &mut rune::Tx| {
-            (studio.map_art.popup, studio.map_art.menu) = (None, None);
-            act.run(studio, tx);
+fn act_item(app: &App, act: MapAct) -> MenuItem {
+    let item = MenuItem::new(act.title()).icon(act.icon()).disabled(!act.can(app)).on_select_tx(
+        move |app: &mut App, tx: &mut rune::Tx| {
+            (app.map_art.popup, app.map_art.menu) = (None, None);
+            act.run(app, tx);
         },
     );
     match act.keys() {
@@ -186,29 +190,27 @@ fn act_item(studio: &Studio, act: MapAct) -> MenuItem {
 }
 
 /// A menu that opens from a button.
-pub fn popup_menu(studio: &Studio, key: &'static str, popup: MapPopup, trigger: El) -> Menu {
-    let turn = move |studio: &mut Studio| {
-        let is_open = studio.map_art.popup == Some(popup);
-        studio.map_art.popup = (!is_open).then_some(popup);
+pub fn popup_menu(app: &App, key: &'static str, popup: MapPopup, trigger: El) -> Menu {
+    let turn = move |app: &mut App| {
+        let is_open = app.map_art.popup == Some(popup);
+        app.map_art.popup = (!is_open).then_some(popup);
     };
-    Menu::new(key)
-        .trigger(trigger)
-        .open(studio.map_art.popup == Some(popup))
-        .on_toggle(turn)
-        .on_close(move |studio: &mut Studio| {
-            if studio.map_art.popup == Some(popup) {
-                studio.map_art.popup = None;
+    Menu::new(key).trigger(trigger).open(app.map_art.popup == Some(popup)).on_toggle(turn).on_close(
+        move |app: &mut App| {
+            if app.map_art.popup == Some(popup) {
+                app.map_art.popup = None;
             }
-        })
+        },
+    )
 }
 
 /// The files that tiles can come from, in a menu.
 pub fn tile_items(
-    studio: &Studio,
+    app: &App,
     mut menu: Menu,
-    act: impl Fn(&mut Studio, &str) + Clone + 'static,
+    act: impl Fn(&mut App, &str) + Clone + 'static,
 ) -> Menu {
-    let [sheets, pictures] = studio.tile_files();
+    let [sheets, pictures] = app.tile_files();
     let has_both = !sheets.is_empty() && !pictures.is_empty();
     for (at, files) in [sheets, pictures].into_iter().enumerate() {
         if at == 1 && has_both {
@@ -218,7 +220,7 @@ pub fn tile_items(
         for file in files {
             let (path, act) = (file.path.clone(), act.clone());
             let item = MenuItem::new(file.name()).icon(image);
-            menu = menu.item(item.on_select(move |studio: &mut Studio| act(studio, &path)));
+            menu = menu.item(item.on_select(move |app: &mut App| act(app, &path)));
         }
     }
     menu

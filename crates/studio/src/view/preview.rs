@@ -4,10 +4,10 @@
 use rune::{Cursor, Drag, El, ImageFilter, Key, KeyEvent, MagnifyEvent, Phase, Pixels};
 use rune::{PointerButton, Tx, WheelEvent, el, row, text};
 
+use crate::app::App;
 use crate::camera::Camera;
 use crate::icons;
 use crate::parts::command;
-use crate::studio::Studio;
 use crate::theme::*;
 
 /// How far an arrow key moves it.
@@ -42,8 +42,8 @@ pub fn picture(pixels: &Pixels, camera: &Camera, look: &Look) -> El {
         .child(shown)
 }
 
-fn drag(studio: &mut Studio, drag: &mut Drag, _: &mut Tx) {
-    if let Some(camera) = studio.camera_mut() {
+fn drag(app: &mut App, drag: &mut Drag, _: &mut Tx) {
+    if let Some(camera) = app.camera_mut() {
         pull(camera, drag);
     }
 }
@@ -60,8 +60,8 @@ pub fn pull(camera: &mut Camera, drag: &Drag) {
     }
 }
 
-pub fn wheel(studio: &mut Studio, wheel: WheelEvent, _: &mut Tx) -> bool {
-    studio.camera_mut().map(|camera| turn(camera, wheel)).is_some()
+pub fn wheel(app: &mut App, wheel: WheelEvent, _: &mut Tx) -> bool {
+    app.camera_mut().map(|camera| turn(camera, wheel)).is_some()
 }
 
 /// A wheel draws it larger or smaller, as in other editors, and so do two fingers that go up or
@@ -78,8 +78,8 @@ pub fn turn(camera: &mut Camera, wheel: WheelEvent) {
     }
 }
 
-pub fn magnify(studio: &mut Studio, pinch: MagnifyEvent, _: &mut Tx) -> bool {
-    studio.camera_mut().map(|camera| self::pinch(camera, pinch)).is_some()
+pub fn magnify(app: &mut App, pinch: MagnifyEvent, _: &mut Tx) -> bool {
+    app.camera_mut().map(|camera| self::pinch(camera, pinch)).is_some()
 }
 
 pub fn pinch(camera: &mut Camera, pinch: MagnifyEvent) {
@@ -115,8 +115,8 @@ pub fn on_key(camera: &mut Camera, key: &KeyEvent) -> bool {
 /// buttons.
 pub fn controls(camera: &Camera, is_narrow: bool, look: &Look) -> El {
     let act = |act: fn(&mut Camera)| {
-        move |studio: &mut Studio, _: &mut Tx| {
-            if let Some(camera) = studio.camera_mut() {
+        move |app: &mut App, _: &mut Tx| {
+            if let Some(camera) = app.camera_mut() {
                 act(camera);
             }
         }

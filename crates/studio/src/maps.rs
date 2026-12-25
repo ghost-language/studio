@@ -15,12 +15,12 @@ use studio_core::map::{
 use studio_core::sprite::{Area, Image, png};
 use studio_core::{File, write_file};
 
+use crate::app::App;
 use crate::art::Art;
 use crate::camera::Camera;
 use crate::files::Content;
 use crate::saving::{Upkeep, Work, file_at, why_no_name};
 use crate::sheets::Lent;
-use crate::studio::Studio;
 use crate::tiles::Mark;
 
 /// How often tiles that move are looked at.
@@ -137,7 +137,7 @@ pub struct Part {
 pub struct MapEditor {
     pub document: MapDocument,
     /// The folder it is in, from which its sheets are found.
-    folder: PathBuf,
+    pub folder: PathBuf,
     pub sheets: Sheets,
     stamps: BTreeMap<String, Stamp>,
     /// The pictures of the sheets, to be shown whole.
@@ -395,7 +395,7 @@ pub struct AtMap<'a> {
     pub camera: &'a mut Camera,
 }
 
-impl Studio {
+impl App {
     /// The map that is seen.
     pub fn map(&self) -> Option<&MapEditor> {
         match &self.opened()?.content {
@@ -517,6 +517,9 @@ impl Studio {
 
     /// The folder that a new map goes to: where the others are, or the tiles.
     pub fn maps_folder(&self) -> String {
+        if let Some(folder) = &self.explorer.new_in {
+            return folder.clone();
+        }
         let files = || self.project.iter().flat_map(|it| &it.files);
         let other = files().find(|it| it.is_map());
         let beside = self.map_art.new.tiles.as_deref();

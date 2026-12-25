@@ -8,15 +8,15 @@ use studio_core::sprite::{Rgba, gif, palette, png};
 use studio_core::write_file;
 
 use crate::act;
+use crate::app::App;
 use crate::art::{Art, Asking, Editor};
 use crate::camera::Camera;
 use crate::files::Content;
-use crate::studio::Studio;
 
 /// How often the line around what is chosen goes on.
 const ANTS: Duration = Duration::from_millis(120);
 
-impl Studio {
+impl App {
     /// The sprite that is seen.
     pub fn sprite(&self) -> Option<&Editor> {
         match &self.opened()?.content {
@@ -63,9 +63,12 @@ impl Studio {
 
     /// Goes on with what moves by itself on the canvas.
     pub fn go_on(&mut self, tx: &mut Tx) -> bool {
-        self.look_after(tx);
         let is_other = self.go_on_with_preview(tx);
-        is_other | self.go_on_with_page(tx)
+        is_other
+            | self.on_any(|app| {
+                app.look_after(tx);
+                app.go_on_with_page(tx)
+            })
     }
 
     fn go_on_with_page(&mut self, tx: &mut Tx) -> bool {
@@ -151,18 +154,18 @@ impl Studio {
             directory: self.project.as_ref().map(|it| it.folder.clone()),
             ..FileDialogOptions::default()
         };
-        tx.open_file(options, |studio: &mut Studio, answer, _| {
+        tx.open_file(options, |app: &mut App, answer, _| {
             let read = |path: &Path| {
                 let bytes = std::fs::read(path).map_err(|why| why.to_string())?;
                 palette::read(&String::from_utf8_lossy(&bytes))
             };
             match answer {
                 Ok(Some(path)) => match read(&path) {
-                    Ok(colors) => studio.set_palette(colors),
-                    Err(why) => studio.art.note = Some(format!("can't open the palette: {why}")),
+                    Ok(colors) => app.set_palette(colors),
+                    Err(why) => app.art.note = Some(format!("can't open the palette: {why}")),
                 },
                 Ok(None) => {}
-                Err(why) => studio.art.note = Some(format!("can't ask for a file: {why}")),
+                Err(why) => app.art.note = Some(format!("can't ask for a file: {why}")),
             }
         });
     }
@@ -206,13 +209,13 @@ impl Studio {
             file_name: Some(format!("{}.{ending}", name.to_string_lossy())),
             ..FileDialogOptions::default()
         };
-        tx.save_file(options, move |studio: &mut Studio, answer, _| match answer {
+        tx.save_file(options, move |app: &mut App, answer, _| match answer {
             Ok(Some(path)) => match write_file(&path, &bytes) {
-                Ok(()) => studio.catch_up(),
-                Err(why) => studio.art.note = Some(format!("can't export it: {why}")),
+                Ok(()) => app.catch_up(),
+                Err(why) => app.art.note = Some(format!("can't export it: {why}")),
             },
             Ok(None) => {}
-            Err(why) => studio.art.note = Some(format!("can't ask for a file: {why}")),
+            Err(why) => app.art.note = Some(format!("can't ask for a file: {why}")),
         });
     }
 }

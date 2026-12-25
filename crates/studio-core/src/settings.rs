@@ -5,6 +5,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use crate::pages::Pages;
 use crate::panels::{Dock, Panels};
 
 /// How many games are remembered.
@@ -28,7 +29,9 @@ pub struct Side {
 pub struct OpenTab {
     /// Its path in the game.
     pub path: String,
-    /// Whether it was the one that was seen.
+    /// The page it was on, by its number.
+    pub page: u32,
+    /// Whether it was the one that was seen there.
     pub is_shown: bool,
 }
 
@@ -64,7 +67,7 @@ pub struct Coding {
     pub suggests: bool,
     /// Whether what a call takes is shown while it is written.
     pub shows_calls: bool,
-    /// Whether it is said what a name is that the pointer rests on.
+    /// Whether it is said what a name is that the pointer rests on, without a key that asks.
     pub explains: bool,
     /// Whether what is wrong is said at the end of its line.
     pub says_problems: bool,
@@ -81,7 +84,7 @@ impl Default for Coding {
             has_map: true,
             suggests: true,
             shows_calls: true,
-            explains: true,
+            explains: false,
             says_problems: true,
         }
     }
@@ -99,7 +102,7 @@ impl Coding {
             ("write-map", &mut self.has_map),
             ("write-suggest", &mut self.suggests),
             ("write-calls", &mut self.shows_calls),
-            ("write-explain", &mut self.explains),
+            ("write-explain-all", &mut self.explains),
             ("write-problems", &mut self.says_problems),
         ]
     }
@@ -138,6 +141,8 @@ pub struct Settings {
     pub games: Vec<PathBuf>,
     /// The files of the last game that were open, in order.
     pub tabs: Vec<OpenTab>,
+    /// How the pages were beside each other.
+    pub pages: Pages,
 }
 
 impl Settings {
@@ -151,6 +156,7 @@ impl Settings {
         } else {
             var("XDG_CONFIG_HOME").or_else(|| Some(var("HOME")?.join(".config")))?
         };
+        // The name that the app had at first, so that nobody loses theirs.
         Some(folder.join("Lumen").join("settings"))
     }
 
@@ -180,6 +186,7 @@ impl Settings {
         let mut settings = Settings::default();
         // Where the panels are is only known once every side has been read.
         let (mut docks, mut hidden, mut has_docks) = ([""; 3], "", false);
+        let mut page = 0;
         for line in text.lines() {
             // A name that isn't known was written by a newer version.
             let Some((name, value)) = line.split_once(' ') else { continue };
@@ -195,8 +202,10 @@ impl Settings {
                 "game" if settings.games.len() < MOST_GAMES => settings.games.push(value.into()),
                 "tab" | "shown-tab" => {
                     let is_shown = name == "shown-tab";
-                    settings.tabs.push(OpenTab { path: value.to_owned(), is_shown });
+                    settings.tabs.push(OpenTab { path: value.to_owned(), page, is_shown });
                 }
+                "page" => page = value.parse().unwrap_or(0),
+                "pages" => settings.pages = Pages::parse(value).unwrap_or_default(),
                 "hidden-panels" => (hidden, has_docks) = (value, true),
                 _ if let Some(at) = DOCKS.iter().position(|it| it.1 == name) => {
                     (docks[at], has_docks) = (value, true);
@@ -292,7 +301,14 @@ impl Settings {
                 add(name, path);
             }
         }
+        if self.pages != Pages::default() {
+            add("pages", &self.pages.text());
+        }
+        let mut page = 0;
         for tab in &self.tabs {
+            if std::mem::replace(&mut page, tab.page) != tab.page {
+                add("page", &tab.page.to_string());
+            }
             add(if tab.is_shown { "shown-tab" } else { "tab" }, &tab.path);
         }
         text
@@ -330,16 +346,17 @@ mod tests {
             is_starting_empty: true,
             sidebar: Some(Side { is_open: false, size: 256.5 }),
             lumen: Some("/a folder/lumen".into()),
-            tabs: [("main.gs", false), ("a b/hero.png", true)]
-                .map(|(path, is_shown)| OpenTab { path: path.to_owned(), is_shown })
+            tabs: [("main.gs", 0, false), ("a b/hero.png", 0, true), ("town.map", 3, true)]
+                .map(|(path, page, is_shown)| OpenTab { path: path.to_owned(), page, is_shown })
                 .into(),
+            pages: Pages::parse("across 0.4 0 3").unwrap(),
             ..Settings::default()
         };
         for game in ["/one", "/a game", "/one"] {
             settings.remember(Path::new(game));
         }
         assert_eq!(settings.games, [Path::new("/one"), Path::new("/a game")]);
-        let folder = std::env::temp_dir().join(format!("studio-settings-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("lumen-settings-{}", std::process::id()));
         let file = folder.join("deep/settings");
         assert_eq!(Settings::read(&file), Settings::default());
         settings.write(&file).unwrap();

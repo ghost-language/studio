@@ -115,7 +115,7 @@ pub fn read(text: &str, newest: i64) -> Result<Value, String> {
     match value.get("version").and_then(Value::as_i64) {
         Some(version) if (1..=newest).contains(&version) => Ok(value),
         Some(_) => {
-            Err("it was made with a newer Lumen, and this one could lose something of it"
+            Err("it was made with a newer Lumen Studio, and this one could lose something of it"
                 .to_owned())
         }
         None => Err("it doesn't say its version".to_owned()),

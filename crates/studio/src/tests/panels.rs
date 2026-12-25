@@ -9,7 +9,7 @@ use crate::docks::name;
 
 /// The panels of a side as they are seen, with `|` between groups and `[]` around the one that is
 /// shown.
-fn seen(window: &Runtime<Studio>, dock: Dock) -> String {
+fn seen(window: &Runtime<App>, dock: Dock) -> String {
     if !window.state.is_open(dock) {
         return "closed".to_owned();
     }
@@ -23,7 +23,7 @@ fn seen(window: &Runtime<Studio>, dock: Dock) -> String {
 }
 
 /// Takes a tab by its name, and moves it to a place. It isn't let go.
-fn pull(window: &mut Runtime<Studio>, tab: &str, to: (f32, f32)) {
+fn pull(window: &mut Runtime<App>, tab: &str, to: (f32, f32)) {
     let (x, y) = window.find(tab).unwrap_or_else(|| panic!("no {tab}"));
     window.pointer_down(x, y);
     for part in 1..=10 {
@@ -35,13 +35,13 @@ fn pull(window: &mut Runtime<Studio>, tab: &str, to: (f32, f32)) {
     window.frame(1.0 / 60.0);
 }
 
-fn drop_at(window: &mut Runtime<Studio>, to: (f32, f32)) {
+fn drop_at(window: &mut Runtime<App>, to: (f32, f32)) {
     window.pointer_up(to.0, to.1);
     settle(window);
 }
 
 /// Where one of the groups that are seen is, and how large.
-fn group(window: &Runtime<Studio>, dock: Dock, at: usize) -> [f32; 4] {
+fn group(window: &Runtime<App>, dock: Dock, at: usize) -> [f32; 4] {
     let shown = name(window.state.side(dock)[at].shown);
     window.find_by_role("region", shown).expect("the group is seen").rect
 }
@@ -121,7 +121,7 @@ fn a_panel_that_is_let_go_nowhere_stays() {
 #[test]
 fn the_menu_of_a_tab_moves_hides_and_puts_back() {
     let (_game, mut window) = editing("panels-menu");
-    let open = |window: &mut Runtime<Studio>, tab: &str| {
+    let open = |window: &mut Runtime<App>, tab: &str| {
         let (x, y) = window.find(tab).unwrap();
         window.secondary_down(x, y);
         window.secondary_up(x, y);
@@ -139,10 +139,10 @@ fn the_menu_of_a_tab_moves_hides_and_puts_back() {
     assert_eq!(seen(&window, Dock::Right), "closed");
     assert!(window.state.panels().find(Panel::Details).is_none());
     // The palette brings it back, to the one it is with at first.
-    window.update(|studio, tx| Command::Panel(Panel::Details).run(studio, tx));
+    window.update(|app, tx| Command::Panel(Panel::Details).run(app, tx));
     settle(&mut window);
     assert_eq!(seen(&window, Dock::Left), "[Files] | Outline [Details]");
-    window.update(|studio, tx| Command::ResetPanels.run(studio, tx));
+    window.update(|app, tx| Command::ResetPanels.run(app, tx));
     settle(&mut window);
     assert_eq!(window.state.settings.panels, Panels::default());
     assert_eq!(seen(&window, Dock::Right), "[Outline] Details");
@@ -151,8 +151,8 @@ fn the_menu_of_a_tab_moves_hides_and_puts_back() {
 #[test]
 fn the_edge_between_two_groups_is_moved() {
     let (_game, mut window) = editing("panels-share");
-    window.update(|studio, _| {
-        studio.move_panel(Panel::Details, studio_core::Spot::Own { dock: Dock::Right, at: 1 });
+    window.update(|app, _| {
+        app.move_panel(Panel::Details, studio_core::Spot::Own { dock: Dock::Right, at: 1 });
     });
     settle(&mut window);
     let before = group(&window, Dock::Right, 0)[3];
@@ -171,9 +171,9 @@ fn the_edge_between_two_groups_is_moved() {
 fn the_outline_follows_the_caret_and_leads_somewhere() {
     let (_game, mut window) = editing("panels-outline");
     let path = window.state.shown_path().to_owned();
-    window.update(|studio, _| {
+    window.update(|app, _| {
         let text = "class Hero {\n  speed = 3;\n  walk(by) { return by; }\n}\n";
-        studio.text_mut().unwrap().set_text(text);
+        app.text_mut().unwrap().set_text(text);
     });
     put_caret(&mut window, "return");
     settle(&mut window);
@@ -189,9 +189,9 @@ fn problems_are_listed_also_of_files_that_are_not_open() {
     let game = Game::new("panels-problems");
     fs::write(game.0.join("other.gs"), "let a = 1;\nlet b = a.nothing();\n").unwrap();
     let mut window = window(Some(&game));
-    window.update(|studio, _| studio.reveal(Panel::Problems));
-    let count = |studio: &Studio| studio.problems.get("other.gs").map_or(0, Vec::len);
-    wait_until(&mut window, "it is checked", |studio| count(studio) == 1);
+    window.update(|app, _| app.reveal(Panel::Problems));
+    let count = |app: &App| app.problems.get("other.gs").map_or(0, Vec::len);
+    wait_until(&mut window, "it is checked", |app| count(app) == 1);
     settle(&mut window);
     press(&mut window, "problem other.gs 0");
     assert_eq!(window.state.shown_path(), "other.gs");
@@ -205,14 +205,14 @@ fn problems_are_listed_also_of_files_that_are_not_open() {
 fn the_preview_shows_what_a_program_names() {
     let (game, mut window) = editing("preview-program");
     fs::copy(game.0.join("resources/hero.png"), game.0.join("resources/tree.png")).unwrap();
-    window.update(|studio, _| studio.catch_up());
+    window.update(|app, _| app.catch_up());
     assert!(!window.state.has(Panel::Preview));
-    window.update(|studio, _| {
+    window.update(|app, _| {
         let text = "let a = \"resources/hero.png\";\nlet b = 'tree.png';\n";
-        studio.text_mut().unwrap().set_text(text);
+        app.text_mut().unwrap().set_text(text);
     });
     settle(&mut window);
-    let beside = |window: &Runtime<Studio>| {
+    let beside = |window: &Runtime<App>| {
         window.state.previewing.beside.as_ref().map(|it| it.file.path.clone())
     };
     assert_eq!(seen(&window, Dock::Right), "[Outline] Details | [Preview]");
@@ -235,7 +235,7 @@ fn a_press_on_the_whole_map_goes_there() {
     fs::write(game.0.join("world.map"), map.write()).unwrap();
     let mut window = window(Some(&game));
     press_twice(&mut window, "world.map");
-    window.update(|studio, _| studio.camera_mut().unwrap().zoom_to(2.0, None));
+    window.update(|app, _| app.camera_mut().unwrap().zoom_to(2.0, None));
     settle(&mut window);
     assert!(window.find("sight").is_some());
     let [x, y, wide, tall] = window.find_by_role("image", "world.map").unwrap().rect;

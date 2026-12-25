@@ -17,14 +17,15 @@ use super::map::{act_button, values};
 use super::marks::{blocker, over, seen_line};
 use super::preview;
 use super::sprite::{FIELD, Number, bar, divider, number, srgb};
+use crate::app::App;
 use crate::camera::Camera;
 use crate::commands::Command;
 use crate::icons;
 use crate::map_act::MapAct;
 use crate::maps::MapArt;
+use crate::pages::on_page;
 use crate::parts::line;
 use crate::saving::Work;
-use crate::studio::Studio;
 use crate::theme::*;
 use crate::tiles::{Mark, Marking, TilesEditor, block_of};
 
@@ -33,15 +34,9 @@ const WIDE: f32 = auto::INNER + 2.0 * PAD + 1.0;
 /// From when on tiles have lines between them.
 const GRID_FROM: f32 = 7.0;
 
-pub fn page(
-    studio: &Studio,
-    editor: &TilesEditor,
-    camera: &Camera,
-    look: &Look,
-    cx: &Cx<Studio>,
-) -> El {
+pub fn page(app: &App, editor: &TilesEditor, camera: &Camera, look: &Look, cx: &Cx<App>) -> El {
     let middle = match &editor.picture {
-        Ok(_) => canvas(studio, editor, camera, look, cx),
+        Ok(_) => canvas(app, editor, camera, look, cx),
         Err(why) => {
             let empty = look.empty(&icons::PICTURE, "No picture", why);
             col().key("no-picture").w_full().h_full().center().child(empty)
@@ -52,22 +47,22 @@ pub fn page(
         .w_full()
         .h_full()
         .children(editor.upkeep().bar.as_ref().map(|it| bar(it, look)))
-        .child(options(studio, look))
+        .child(options(app, look))
         .child(
             row()
                 .w_full()
                 .grow(1.0)
                 .min_h(0.0)
-                .child(side(studio, editor, look))
+                .child(side(app, editor, look))
                 .child(el().key("canvas-room").grow(1.0).w(0.0).h_full().child(middle)),
         )
-        .child(status(studio, editor, look))
+        .child(status(app, editor, look))
 }
 
-fn options(studio: &Studio, look: &Look) -> El {
+fn options(app: &App, look: &Look) -> El {
     // Each is as wide as its name, so that all of them fit beside the buttons.
     let mark = |(mark, name, key): &(Mark, &'static str, char)| {
-        let (mark, is_it) = (*mark, *mark == studio.map_art.mark);
+        let (mark, is_it) = (*mark, *mark == app.map_art.mark);
         let it = row()
             .key(format!("mark {name}"))
             .role("tab")
@@ -80,7 +75,7 @@ fn options(studio: &Studio, look: &Look) -> El {
             .items_center()
             .radius(6.0)
             .child(text(*name).font(SMALL).color(if is_it { look.ink } else { look.muted }))
-            .on_press(move |studio: &mut Studio| studio.map_art.mark = mark);
+            .on_press(move |app: &mut App| app.map_art.mark = mark);
         if is_it { look.raise(it, 6.0) } else { it.hover(look.hover) }
     };
     let marks = row()
@@ -89,24 +84,23 @@ fn options(studio: &Studio, look: &Look) -> El {
         .label("What is said of the tiles")
         .gap(2.0)
         .children(Mark::ALL.iter().map(mark));
-    let draw =
-        look.icon_button("draw-tiles", &icons::PENCIL, "Draw on the tileset", |studio, _| {
-            studio.draw_tiles();
-        });
+    let draw = look.icon_button("draw-tiles", &icons::PENCIL, "Draw on the tileset", |app, _| {
+        app.draw_tiles();
+    });
     let right = row()
         .key("options-right")
         .items_center()
         .child(draw)
         .child(divider(look))
         .child(
-            look.icon_button("save", &icons::SAVE, "Save", |studio, _| studio.save_shown())
+            look.icon_button("save", &icons::SAVE, "Save", |app, _| app.save_shown())
                 .help_keys(Command::Save.keys())
-                .disabled(!studio.is_changed()),
+                .disabled(!app.is_changed()),
         )
-        .child(act_button(studio, look, "undo", MapAct::Undo, false))
-        .child(act_button(studio, look, "redo", MapAct::Redo, false))
+        .child(act_button(app, look, "undo", MapAct::Undo, false))
+        .child(act_button(app, look, "redo", MapAct::Redo, false))
         .child(divider(look))
-        .child(act_button(studio, look, "map-grid", MapAct::Grid, studio.map_art.has_grid));
+        .child(act_button(app, look, "map-grid", MapAct::Grid, app.map_art.has_grid));
     row()
         .key("options")
         .w_full()
@@ -137,15 +131,15 @@ pub fn words(look: &Look, words: impl Into<String>) -> El {
     text(words.into()).font(SMALL).color(look.muted).wrap().px(2.0)
 }
 
-fn side(studio: &Studio, editor: &TilesEditor, look: &Look) -> El {
+fn side(app: &App, editor: &TilesEditor, look: &Look) -> El {
     let set = editor.document.set();
-    let mark = match studio.map_art.mark {
-        Mark::Solid => collision(studio, editor, look),
-        Mark::Flags => flags(studio, editor, look),
-        Mark::Terrain => auto::terrains(studio, editor, look),
-        Mark::Depth => depth(studio, editor, look),
-        Mark::Moving => moving(studio, editor, look),
-        Mark::Values => of_tile(studio, editor, look),
+    let mark = match app.map_art.mark {
+        Mark::Solid => collision(app, editor, look),
+        Mark::Flags => flags(app, editor, look),
+        Mark::Terrain => auto::terrains(app, editor, look),
+        Mark::Depth => depth(app, editor, look),
+        Mark::Moving => moving(app, editor, look),
+        Mark::Values => of_tile(app, editor, look),
     };
     col()
         .key("tiles-side")
@@ -155,19 +149,19 @@ fn side(studio: &Studio, editor: &TilesEditor, look: &Look) -> El {
         .border_sides([0.0, 1.0, 0.0, 0.0], look.line)
         .scroll(ScrollSpec::default())
         .child(mark)
-        .child(sizes(studio, set, look))
+        .child(sizes(app, set, look))
 }
 
 /// How large the tiles are, and what is between them.
-fn sizes(studio: &Studio, set: &TileSet, look: &Look) -> El {
+fn sizes(app: &App, set: &TileSet, look: &Look) -> El {
     let side = |key: &'static str,
                 name: &'static str,
                 value: i32,
                 least: i32,
                 change: fn(&mut TileSet, i32)| {
         let it = Number { key, name, value, range: [least, 1024], wide: 76.0, unit: "px" };
-        let field = number(studio, look, it, move |studio, value| {
-            studio.change_tiles(|it, _, _| {
+        let field = number(app, look, it, move |app, value| {
+            app.change_tiles(|it, _, _| {
                 it.document.edit("Size of the tiles", |set| change(set, value));
             });
         });
@@ -195,7 +189,7 @@ pub struct Named<'a> {
 }
 
 pub fn named(
-    studio: &Studio,
+    app: &App,
     look: &Look,
     it: &Named,
     take: fn(&mut TilesEditor, usize),
@@ -204,10 +198,10 @@ pub fn named(
 ) -> El {
     let Named { kind, at, is_taken, .. } = *it;
     let name =
-        field(studio, look, &format!("{kind}-name {at}"), "Name", it.name, move |studio, words| {
+        field(app, look, &format!("{kind}-name {at}"), "Name", it.name, move |app, words| {
             let words = words.to_owned();
             if !words.is_empty() {
-                studio.change_tiles(|it, _, _| {
+                app.change_tiles(|it, _, _| {
                     it.document.edit("Rename", |set| rename(set, at, words));
                 });
             }
@@ -220,8 +214,8 @@ pub fn named(
         .size(20.0, 24.0)
         .center()
         .child(icon(&icons::DELETE, 12.0).color(look.muted))
-        .on_press(move |studio: &mut Studio| {
-            studio.change_tiles(|it, _, _| delete(it, at));
+        .on_press(move |app: &mut App| {
+            app.change_tiles(|it, _, _| delete(it, at));
         });
     let count = text(it.count.to_string()).font(SMALL).color(look.faint).px(4.0);
     row()
@@ -245,8 +239,8 @@ pub fn named(
             line(it.name, SMALL, look.soft).grow(1.0)
         })
         .child(if is_taken { gone } else { count })
-        .on_press(move |studio: &mut Studio| {
-            studio.change_tiles(|it, _, _| take(it, at));
+        .on_press(move |app: &mut App| {
+            app.change_tiles(|it, _, _| take(it, at));
         })
 }
 
@@ -269,24 +263,24 @@ pub fn adds(
         .hover(look.hover)
         .child(icon(&icons::PLUS, 12.0).color(look.muted))
         .child(text(name).font(SMALL).color(look.soft))
-        .on_press(move |studio: &mut Studio, tx: &mut Tx| {
+        .on_press(move |app: &mut App, tx: &mut Tx| {
             let mut added = None;
-            studio.change_tiles(|it, _, _| added = Some(add(it)));
+            app.change_tiles(|it, _, _| added = Some(add(it)));
             if let Some((at, name)) = added {
-                studio.art.begin_typing(&format!("{kind}-name {at}"), &name);
+                app.art.begin_typing(&format!("{kind}-name {at}"), &name);
                 tx.focus_when_shown("typed-field", true);
             }
         });
     row().child(button)
 }
 
-fn flags(studio: &Studio, editor: &TilesEditor, look: &Look) -> El {
+fn flags(app: &App, editor: &TilesEditor, look: &Look) -> El {
     let entry = |(at, it): (usize, &Flag)| {
         let (kind, is_taken) = ("flag", editor.flag == at);
         let it =
             Named { kind, at, name: &it.name, color: it.color, count: it.tiles.len(), is_taken };
         named(
-            studio,
+            app,
             look,
             &it,
             |it, at| it.flag = at,
@@ -314,9 +308,9 @@ const LARGE: f32 = 168.0;
 /// The room around it.
 const AROUND: f32 = 8.0;
 
-fn collision(studio: &Studio, editor: &TilesEditor, look: &Look) -> El {
+fn collision(app: &App, editor: &TilesEditor, look: &Look) -> El {
     let set = editor.document.set();
-    let shape = &studio.map_art.shape;
+    let shape = &app.map_art.shape;
     let ready = |it: Ready| {
         const SIZE: f32 = 18.0;
         let corners = it.corners(set.tile);
@@ -341,14 +335,14 @@ fn collision(studio: &Studio, editor: &TilesEditor, look: &Look) -> El {
             .fill(if is_it { look.red.back } else { Color::TRANSPARENT })
             .hover(if is_it { look.red.back } else { look.hover })
             .child(el().size(SIZE, SIZE).shape(drawn))
-            .on_press(move |studio: &mut Studio| {
-                studio.change_tiles(|editor, tools, _| {
+            .on_press(move |app: &mut App| {
+                app.change_tiles(|editor, tools, _| {
                     tools.shape.corners = it.corners(editor.document.set().tile);
                 });
             })
     };
-    let platform = look.switch(shape.is_platform, "Only from above", |studio| {
-        studio.change_tiles(|editor, tools, _| {
+    let platform = look.switch(shape.is_platform, "Only from above", |app| {
+        app.change_tiles(|editor, tools, _| {
             reshape(editor, tools, |it, _| it.is_platform = !it.is_platform);
         });
     });
@@ -436,8 +430,8 @@ fn large(editor: &TilesEditor, shape: &TileShape, look: &Look) -> El {
         .cursor(Cursor::Crosshair)
         .child(picture)
         .pointer_buttons([PointerButton::Secondary])
-        .on_drag(move |studio: &mut Studio, drag: &mut Drag, tx: &mut Tx| {
-            pull(studio, drag, zoom, tx.button() == PointerButton::Secondary);
+        .on_drag(move |app: &mut App, drag: &mut Drag, tx: &mut Tx| {
+            pull(app, drag, zoom, tx.button() == PointerButton::Secondary);
         });
     row().w_full().justify_center().child(stage)
 }
@@ -455,10 +449,10 @@ fn nearest(corners: &[[i32; 2]], at: [f32; 2], zoom: f32) -> Option<usize> {
 }
 
 /// Pulls a corner of the shape, or makes one between two.
-fn pull(studio: &mut Studio, drag: &mut Drag, zoom: f32, is_other: bool) {
+fn pull(app: &mut App, drag: &mut Drag, zoom: f32, is_other: bool) {
     let to = [drag.x - AROUND, drag.y - AROUND];
     let place = to.map(|it| (it / zoom).round() as i32);
-    studio.change_tiles(|editor, tools, _| {
+    app.change_tiles(|editor, tools, _| {
         let tile = editor.document.set().tile;
         match drag.phase {
             Phase::Down => {
@@ -495,7 +489,7 @@ fn pull(studio: &mut Studio, drag: &mut Drag, zoom: f32, is_other: bool) {
 }
 
 /// What stands, and where its foot is.
-fn depth(studio: &Studio, editor: &TilesEditor, look: &Look) -> El {
+fn depth(app: &App, editor: &TilesEditor, look: &Look) -> El {
     let part = part(look, "Depth")
         .child(words(look, "Drag over all of something that stands, such as a tree or a house. Whoever is in front of its foot covers it, and whoever is behind is covered."))
         .child(words(look, "In a game: map.drawSorted([{ y: hero.y, draw: drawHero }])"));
@@ -511,8 +505,8 @@ fn depth(studio: &Studio, editor: &TilesEditor, look: &Look) -> El {
         wide: 76.0,
         unit: "px",
     };
-    let foot = number(studio, look, foot, move |studio, value| {
-        studio.change_tiles(|it, _, _| {
+    let foot = number(app, look, foot, move |app, value| {
+        app.change_tiles(|it, _, _| {
             let Some(chosen) = it.chosen else { return };
             it.document.edit("Foot", |set| set.set_foot(chosen, columns, value));
         });
@@ -550,8 +544,8 @@ pub fn tile_picture(editor: &TilesEditor, tile: u32, zoom: f32) -> Option<El> {
     Some(el().size(size[0], size[1]).clip_rounded(0.0).child(picture))
 }
 
-fn moving(studio: &Studio, editor: &TilesEditor, look: &Look) -> El {
-    let size = studio.map_art.together;
+fn moving(app: &App, editor: &TilesEditor, look: &Look) -> El {
+    let size = app.map_art.together;
     let side = |at: usize| {
         let it = Number {
             key: ["together-across", "together-down"][at],
@@ -561,7 +555,7 @@ fn moving(studio: &Studio, editor: &TilesEditor, look: &Look) -> El {
             wide: 52.0,
             unit: "",
         };
-        number(studio, look, it, move |studio, value| studio.map_art.together[at] = value)
+        number(app, look, it, move |app, value| app.map_art.together[at] = value)
     };
     let sizes = row()
         .w_full()
@@ -592,8 +586,8 @@ fn moving(studio: &Studio, editor: &TilesEditor, look: &Look) -> El {
         wide: 76.0,
         unit: "ms",
     };
-    let time = number(studio, look, time, move |studio, value| {
-        studio.change_tiles(|editor, tools, _| {
+    let time = number(app, look, time, move |app, value| {
+        app.change_tiles(|editor, tools, _| {
             let tiles = editor.together(tools.together);
             editor.document.edit("Time of the animation", |set| {
                 for it in tiles {
@@ -616,8 +610,8 @@ fn moving(studio: &Studio, editor: &TilesEditor, look: &Look) -> El {
         .hover(look.hover)
         .child(icon(&icons::DELETE, 12.0).color(look.muted))
         .child(text("Take it away").font(SMALL).color(look.soft))
-        .on_press(move |studio: &mut Studio| {
-            studio.change_tiles(|editor, tools, _| {
+        .on_press(move |app: &mut App| {
+            app.change_tiles(|editor, tools, _| {
                 let tiles = editor.together(tools.together);
                 editor.document.edit("Animation", |set| {
                     tiles.iter().for_each(|it| _ = set.moving.remove(it));
@@ -667,7 +661,7 @@ pub fn block(editor: &TilesEditor, first: u32, size: [i32; 2], time: u64, zoom: 
     Area::new(0, 0, size[0], size[1]).pixels().filter_map(one).collect()
 }
 
-fn of_tile(studio: &Studio, editor: &TilesEditor, look: &Look) -> El {
+fn of_tile(app: &App, editor: &TilesEditor, look: &Look) -> El {
     let part = part(look, "Values");
     let Some(chosen) = editor.chosen else {
         return part.child(words(
@@ -677,8 +671,8 @@ fn of_tile(studio: &Studio, editor: &TilesEditor, look: &Look) -> El {
     };
     let none = Vec::new();
     let all = editor.document.set().values.get(&chosen).unwrap_or(&none);
-    let list = values(studio, look, &format!("tile {chosen}"), all, move |studio, edit| {
-        studio.change_tiles(|editor, _, _| {
+    let list = values(app, look, &format!("tile {chosen}"), all, move |app, edit| {
+        app.change_tiles(|editor, _, _| {
             editor.document.edit("Values", |set| {
                 let all = set.values.entry(chosen).or_default();
                 edit(all);
@@ -704,16 +698,10 @@ fn ring(shape: Shape, [x, y, w, h]: [f32; 4]) -> Shape {
     seen_line(shape, vec![[x, y], [x + w, y], [x + w, y + h], [x, y + h]], true)
 }
 
-fn canvas(
-    studio: &Studio,
-    editor: &TilesEditor,
-    camera: &Camera,
-    look: &Look,
-    cx: &Cx<Studio>,
-) -> El {
+fn canvas(app: &App, editor: &TilesEditor, camera: &Camera, look: &Look, cx: &Cx<App>) -> El {
     let ([left, top, across, down], zoom) = (camera.place(), camera.zoom());
-    let room = cx.layout_size("stage").unwrap_or_default();
-    let (art, set) = (&studio.map_art, editor.document.set());
+    let room = cx.layout_size_in(&app.tabs.scope(), "stage").unwrap_or_default();
+    let (art, set) = (&app.map_art, editor.document.set());
     let filter = if zoom >= 1.0 { ImageFilter::Nearest } else { ImageFilter::Linear };
     let picture = editor.picture.as_ref().ok().map(|(_, pixels)| {
         el().absolute(left, top).size(across, down).pixels(pixels).image_filter(filter)
@@ -742,7 +730,7 @@ fn canvas(
             })
         }
         Mark::Flags => flagged(marks, editor, zoom, &place),
-        Mark::Terrain => footprint(sides(marks, editor, &place), studio, editor, &place),
+        Mark::Terrain => footprint(sides(marks, editor, &place), app, editor, &place),
         Mark::Depth => standing(marks, editor, zoom, &place, look),
         Mark::Moving => {
             let taken = editor.together(art.together);
@@ -793,7 +781,7 @@ fn canvas(
     let ground = el().absolute(left, top).size(across, down).pixels_tile(&look.checks, [16.0; 2]);
     let cursor = if camera.is_held() {
         Cursor::Grabbing
-    } else if studio.art.is_space {
+    } else if app.art.is_space {
         Cursor::Grab
     } else {
         Cursor::Crosshair
@@ -809,21 +797,21 @@ fn canvas(
         .cursor(cursor)
         .pointer_buttons([PointerButton::Middle, PointerButton::Secondary])
         .on_drag(drag)
-        .on_pointer_move_local(|studio: &mut Studio, event: PointerEvent, _: &mut Tx| {
-            let at = studio.camera().map(|it| at(it, [event.x, event.y]));
-            studio.change_tiles(|it, _, _| it.hover = at);
-        })
-        .on_hover_change(|studio: &mut Studio, is_over, _| {
+        .on_pointer_move_local(on_page(app, |app: &mut App, event: PointerEvent, _: &mut Tx| {
+            let at = app.camera().map(|it| at(it, [event.x, event.y]));
+            app.change_tiles(|it, _, _| it.hover = at);
+        }))
+        .on_hover_change(on_page(app, |app: &mut App, is_over: bool, _: &mut Tx| {
             if !is_over {
-                studio.change_tiles(|it, _, _| it.hover = None);
+                app.change_tiles(|it, _, _| it.hover = None);
             }
-        })
-        .on_wheel(preview::wheel)
-        .on_magnify(preview::magnify)
+        }))
+        .on_wheel(on_page(app, preview::wheel))
+        .on_magnify(on_page(app, preview::magnify))
         .child(ground.image_filter(ImageFilter::Nearest).key("picture"))
         .children(picture)
         .child(over(marks));
-    el().key(format!("canvas {}", studio.shown_path())).w_full().h_full().child(stage)
+    el().key(format!("canvas {}", app.shown_path())).w_full().h_full().child(stage)
 }
 
 fn at(camera: &Camera, [x, y]: [f32; 2]) -> [f32; 2] {
@@ -866,11 +854,11 @@ fn flagged(
 /// Shows where a layout would go from the tile under the pointer, before it is pressed.
 fn footprint(
     mut shape: Shape,
-    studio: &Studio,
+    app: &App,
     editor: &TilesEditor,
     place: &impl Fn(u32) -> [f32; 4],
 ) -> Shape {
-    let layout = studio.map_art.layout;
+    let layout = app.map_art.layout;
     let set = editor.document.set();
     if editor.is_picking {
         return editor.hovered().map_or(shape.clone(), |it| ring(shape, place(it)));
@@ -958,10 +946,10 @@ fn sides(mut shape: Shape, editor: &TilesEditor, place: &impl Fn(u32) -> [f32; 4
     shape
 }
 
-fn drag(studio: &mut Studio, drag: &mut Drag, tx: &mut Tx) {
+fn drag(app: &mut App, drag: &mut Drag, tx: &mut Tx) {
     let button = tx.button();
-    let is_space = studio.art.is_space;
-    let Some(camera) = studio.camera_mut() else { return };
+    let is_space = app.art.is_space;
+    let Some(camera) = app.camera_mut() else { return };
     if matches!(drag.phase, Phase::Down) {
         drag.data = f32::from(u8::from(button == PointerButton::Middle || is_space));
     }
@@ -977,7 +965,7 @@ fn drag(studio: &mut Studio, drag: &mut Drag, tx: &mut Tx) {
         return;
     }
     let to = at(camera, [drag.x, drag.y]);
-    studio.change_tiles(|editor, tools, _| {
+    app.change_tiles(|editor, tools, _| {
         editor.hover = Some(to);
         match drag.phase {
             Phase::Down => editor.press(tools, to, button == PointerButton::Secondary),
@@ -990,11 +978,11 @@ fn drag(studio: &mut Studio, drag: &mut Drag, tx: &mut Tx) {
     });
 }
 
-fn status(studio: &Studio, editor: &TilesEditor, look: &Look) -> El {
+fn status(app: &App, editor: &TilesEditor, look: &Look) -> El {
     let set = editor.document.set();
     let word = |words: String| text(words).font(SMALL).color(look.muted);
     let mut left = row().grow(1.0).w(0.0).gap(12.0).items_center();
-    if let Some(note) = &studio.art.note {
+    if let Some(note) = &app.art.note {
         left = left.child(line(note, SMALL, look.red.ink).key("note").role("alert"));
     } else if let Some(tile) = editor.hovered() {
         left = left.child(word(format!("Tile {tile}")));
@@ -1020,7 +1008,7 @@ fn status(studio: &Studio, editor: &TilesEditor, look: &Look) -> El {
         .child(word(format!("{columns} × {rows} tiles")))
 }
 
-impl Studio {
+impl App {
     /// Goes on with the tile whose animation is seen.
     pub fn go_on_with_tiles(&self, tx: &mut Tx) -> bool {
         let is_seen = self.map_art.mark == Mark::Moving || self.art.is_previewed;

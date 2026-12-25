@@ -7,11 +7,11 @@ use studio_core::code::Sort;
 use studio_core::docs::{Doc, Shelf, Spot};
 
 use super::{document, suggesting};
+use crate::app::App;
 use crate::commands::Command;
 use crate::docs::{Reading, docs, goes_to_part, part_key};
 use crate::icons;
 use crate::parts::line;
-use crate::studio::Studio;
 use crate::text_act::TextAct;
 use crate::theme::*;
 
@@ -57,20 +57,20 @@ pub fn sort(part: &Part) -> Sort {
 }
 
 /// The keys that work on a page.
-pub fn on_key(studio: &mut Studio, key: &KeyEvent, tx: &mut Tx) -> bool {
+pub fn on_key(app: &mut App, key: &KeyEvent, tx: &mut Tx) -> bool {
     match key.key {
         Key::Command('f') => {
-            studio.search_docs("", tx);
+            app.search_docs("", tx);
             true
         }
         Key::Command(it @ ('[' | ']')) => {
-            studio.go_back(it == '[', tx);
+            app.go_back(it == '[', tx);
             true
         }
         _ => [TextAct::Back, TextAct::Forth].into_iter().any(|act| {
             let is_it = act.is_on(key, tx);
             if is_it {
-                studio.go_back(act == TextAct::Back, tx);
+                app.go_back(act == TextAct::Back, tx);
             }
             is_it
         }),
@@ -87,26 +87,26 @@ pub fn goes_to(reading: Reading) -> impl Fn(&mut Tx) + 'static {
 }
 
 /// What is beside the tabs: going back and forth, home, and finding something.
-pub fn controls(studio: &Studio, look: &Look) -> El {
+pub fn controls(app: &App, look: &Look) -> El {
     let turn = |key, image, name: &str, is_back: bool| {
         let act = if is_back { TextAct::Back } else { TextAct::Forth };
-        look.icon_button(key, image, name, move |studio, tx| studio.go_back(is_back, tx))
-            .disabled(!studio.can_go(is_back))
+        look.icon_button(key, image, name, move |app, tx| app.go_back(is_back, tx))
+            .disabled(!app.can_go(is_back))
             .help_keys(act.keys())
     };
     row()
         .items_center()
         .child(turn("docs-back", &icons::LEFT, "Go back", true))
         .child(turn("docs-forth", &icons::RIGHT, "Go forth again", false))
-        .child(look.icon_button("docs-home", &icons::HOME, "Every page", Studio::show_docs))
-        .child(look.command_button("docs-find", Command::SearchDocs, studio))
+        .child(look.icon_button("docs-home", &icons::HOME, "Every page", App::show_docs))
+        .child(look.command_button("docs-find", Command::SearchDocs, app))
 }
 
 /// The page that is open, or the list of all of them.
-pub fn page(reading: Reading, studio: &Studio, look: &Look) -> El {
+pub fn page(reading: Reading, app: &App, look: &Look) -> El {
     let (inside, most) = match reading.page() {
-        Some(doc) => (one(doc, reading, studio, look), MEASURE),
-        None => (all(studio, look), WIDE),
+        Some(doc) => (one(doc, reading, app, look), MEASURE),
+        None => (all(app, look), WIDE),
     };
     let sheet = col().w_full().max_w(most).child(inside);
     col()
@@ -120,12 +120,12 @@ pub fn page(reading: Reading, studio: &Studio, look: &Look) -> El {
 fn leads(it: El, spot: Spot) -> El {
     it.role("link")
         .focusable(true)
-        .on_press(move |studio: &mut Studio, tx: &mut Tx| studio.read_about(spot, tx))
+        .on_press(move |app: &mut App, tx: &mut Tx| app.read_about(spot, tx))
 }
 
 // The list of all pages.
 
-fn all(studio: &Studio, look: &Look) -> El {
+fn all(app: &App, look: &Look) -> El {
     let find = Command::SearchDocs;
     let mut field = row()
         .key("docs-search")
@@ -146,9 +146,8 @@ fn all(studio: &Studio, look: &Look) -> El {
     if let Some(keys) = find.keys() {
         field = field.child(look.keycap(&keys));
     }
-    let field = look
-        .raise(field, BLOCK)
-        .on_press(move |studio: &mut Studio, tx: &mut Tx| find.run(studio, tx));
+    let field =
+        look.raise(field, BLOCK).on_press(move |app: &mut App, tx: &mut Tx| find.run(app, tx));
     let head = col()
         .key("docs-hero")
         .w_full()
@@ -163,7 +162,7 @@ fn all(studio: &Studio, look: &Look) -> El {
                 .wrap(),
         )
         .child(field);
-    let room = (studio.page_width() - 2.0 * SIDE).min(WIDE);
+    let room = (app.page_width() - 2.0 * SIDE).min(WIDE);
     let across = ((room + GAP) / (TILE + GAP)).floor().clamp(1.0, 3.0) as usize;
     let shelf = |shelf: Shelf| {
         let pages: Vec<_> = docs().on(shelf).collect();
@@ -252,21 +251,21 @@ fn words(
     key: String,
     font: TextStyle,
     doc: &'static Doc,
-    studio: &Studio,
+    app: &App,
     look: &Look,
 ) -> El {
-    document::example(Markdown::new(text), studio, look)
+    document::example(Markdown::new(text), app, look)
         .key(key)
         .selectable(true)
         .html_as_text(false)
         .link_targets(move |link| link.contains("://") || docs().follow(&doc.key, link).is_some())
         .code_link(look.blue.ink, move |words| docs().named(doc, words).map(|it| docs().link(it)))
-        .on_link_tx(|studio: &mut Studio, link, tx| studio.follow(link, tx))
+        .on_link_tx(|app: &mut App, link, tx| app.follow(link, tx))
         .render(&document::style(look).body_font(font))
         .w_full()
 }
 
-fn one(doc: &'static Doc, reading: Reading, studio: &Studio, look: &Look) -> El {
+fn one(doc: &'static Doc, reading: Reading, app: &App, look: &Look) -> El {
     let (image, colors) = mark(doc.shelf);
     let is_reference = doc.shelf.is_reference();
     let above = row()
@@ -282,15 +281,15 @@ fn one(doc: &'static Doc, reading: Reading, studio: &Studio, look: &Look) -> El 
         .wrap()
         .role("heading")
         .mt(10.0);
-    let brief = words(&doc.page.brief, "brief".to_owned(), BRIEF, doc, studio, look);
+    let brief = words(&doc.page.brief, "brief".to_owned(), BRIEF, doc, app, look);
     let mut it = col().key(doc.key.clone()).w_full().child(above).child(title);
     it = it.child(col().w_full().mt(8.0).child(brief));
     let lead = doc.lead();
     if !lead.is_empty() {
-        it = it.child(words(lead, "lead".to_owned(), WORDS, doc, studio, look).mt(14.0));
+        it = it.child(words(lead, "lead".to_owned(), WORDS, doc, app, look).mt(14.0));
     }
     if is_reference && doc.page.parts.len() > 1 {
-        it = it.child(overview(doc, reading, studio, look));
+        it = it.child(overview(doc, reading, app, look));
     }
     let mut last_is_wide = true;
     for (at, part) in doc.page.parts.iter().enumerate() {
@@ -298,7 +297,7 @@ fn one(doc: &'static Doc, reading: Reading, studio: &Studio, look: &Look) -> El 
         if !is_wide && !last_is_wide && is_reference {
             it = it.child(el().w_full().mt(22.0).child(look.rule()));
         }
-        it = it.child(section(at, part, doc, reading, studio, look).mt(if is_wide {
+        it = it.child(section(at, part, doc, reading, app, look).mt(if is_wide {
             44.0
         } else {
             20.0
@@ -309,8 +308,8 @@ fn one(doc: &'static Doc, reading: Reading, studio: &Studio, look: &Look) -> El 
 }
 
 /// What a page has, one line for each, as it is easier to see there what there is.
-fn overview(doc: &'static Doc, reading: Reading, studio: &Studio, look: &Look) -> El {
-    let room = (studio.page_width() - 2.0 * SIDE).min(MEASURE);
+fn overview(doc: &'static Doc, reading: Reading, app: &App, look: &Look) -> El {
+    let room = (app.page_width() - 2.0 * SIDE).min(MEASURE);
     let mut all = col().key("overview").w_full().mt(26.0).gap(18.0);
     let mut group: Vec<El> = Vec::new();
     let mut title: Option<&str> = None;
@@ -358,7 +357,7 @@ fn section(
     part: &Part,
     doc: &'static Doc,
     reading: Reading,
-    studio: &Studio,
+    app: &App,
     look: &Look,
 ) -> El {
     let under = doc.under(at);
@@ -389,7 +388,7 @@ fn section(
     });
     let said = (!under.is_empty()).then(|| {
         let inset = if part.name.is_some() { 25.0 } else { 0.0 };
-        let said = words(under, format!("words {at}"), WORDS, doc, studio, look);
+        let said = words(under, format!("words {at}"), WORDS, doc, app, look);
         col().w_full().pl(inset).pt(if part.name.is_some() { 4.0 } else { 10.0 }).child(said)
     });
     col()
@@ -455,7 +454,7 @@ pub fn contents(reading: Reading, look: &Look) -> El {
                 .hover(look.hover)
                 .child(icon(image, 14.0).color(look.muted))
                 .child(line(it.title(), BODY, look.soft));
-            row.on_press(move |_: &mut Studio, tx: &mut Tx| tx.scroll_key_to(it.title(), 24.0))
+            row.on_press(move |_: &mut App, tx: &mut Tx| tx.scroll_key_to(it.title(), 24.0))
         };
         return col().key("contents").w_full().children(Shelf::ALL.map(shelf));
     };

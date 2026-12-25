@@ -9,8 +9,8 @@ use studio_core::map::{Layout, Sides, Terrain};
 use super::marks::over;
 use super::sprite::{Number, number, srgb};
 use super::tiles::{Named, adds, named, part, tile_picture, words};
+use crate::app::App;
 use crate::parts::line;
-use crate::studio::Studio;
 use crate::theme::*;
 use crate::tiles::{TRIAL, TilesEditor};
 
@@ -114,8 +114,8 @@ fn picture(layout: Layout, side: f32, color: Color, strong: f32) -> El {
 /// How large the picture of a layout is.
 const PICTURE: f32 = 30.0;
 
-fn layouts(studio: &Studio, color: Color, look: &Look) -> El {
-    let taken = studio.map_art.layout;
+fn layouts(app: &App, color: Color, look: &Look) -> El {
+    let taken = app.map_art.layout;
     let entry = |(layout, name, _): &(Layout, &'static str, &'static str)| {
         let (layout, is_taken) = (*layout, *layout == taken);
         let (color, strong) = if is_taken { (color, 1.0) } else { (look.ink, 0.45) };
@@ -131,7 +131,7 @@ fn layouts(studio: &Studio, color: Color, look: &Look) -> El {
             .center()
             .radius(CONTROL)
             .child(picture(layout, PICTURE, color, strong))
-            .on_press(move |studio: &mut Studio| studio.map_art.layout = layout);
+            .on_press(move |app: &mut App| app.map_art.layout = layout);
         if is_taken { look.raise(it, CONTROL) } else { it.hover(look.hover) }
     };
     let rows = LAYOUTS.chunks(5).map(|all| {
@@ -192,7 +192,7 @@ fn shapes(editor: &TilesEditor, at: usize, terrain: &Terrain, look: &Look) -> El
             .h(28.0)
             .center()
             .child(text(name).font(SMALL).color(look.ink))
-            .on_press(|studio: &mut Studio| studio.make_auto_tiles());
+            .on_press(|app: &mut App| app.make_auto_tiles());
         look.raise(button, CONTROL)
     });
     col().w_full().gap(8.0).child(chart).children(make).child(words(look, how))
@@ -221,10 +221,10 @@ pub fn tried(editor: &TilesEditor, wide: f32, look: &Look) -> El {
         .fill(look.block)
         .cursor(Cursor::Crosshair)
         .pointer_buttons([PointerButton::Secondary])
-        .on_drag(move |studio: &mut Studio, drag: &mut Drag, tx: &mut Tx| {
+        .on_drag(move |app: &mut App, drag: &mut Drag, tx: &mut Tx| {
             let is_other = tx.button() == PointerButton::Secondary;
             let at = [(drag.x / one).floor() as i32, (drag.y / tall).floor() as i32];
-            studio.change_tiles(|editor, _, _| match drag.phase {
+            app.change_tiles(|editor, _, _| match drag.phase {
                 Phase::Down => editor.trial.begin(at, is_other),
                 Phase::Up => editor.trial.brush = None,
                 _ => editor.trial.go_over(at),
@@ -268,12 +268,12 @@ fn face(editor: &TilesEditor, terrain: &Terrain, look: &Look) -> El {
         look.raise(it, 6.0)
     };
     let choose = button("choose-face", if is_picking { "Cancel" } else { "Choose…" }, is_picking)
-        .on_press(|studio: &mut Studio| {
-            studio.change_tiles(|it, _, _| it.is_picking = !it.is_picking);
+        .on_press(|app: &mut App| {
+            app.change_tiles(|it, _, _| it.is_picking = !it.is_picking);
         });
     let back = terrain.shown.is_some().then(|| {
-        button("middle-face", "Use the middle", false).on_press(|studio: &mut Studio| {
-            studio.change_tiles(|it, _, _| {
+        button("middle-face", "Use the middle", false).on_press(|app: &mut App| {
+            app.change_tiles(|it, _, _| {
                 let at = it.terrain;
                 it.document.edit("Shown as", |set| set.terrains[at].shown = None);
             });
@@ -310,9 +310,9 @@ fn joins(all: &[Terrain], at: usize, look: &Look) -> El {
             .radius(6.0)
             .child(el().size(9.0, 9.0).radius(3.0).fill(srgb(it.color)))
             .child(text(name.clone()).font(SMALL).color(if is_on { look.ink } else { look.muted }))
-            .on_press(move |studio: &mut Studio| {
+            .on_press(move |app: &mut App| {
                 let name = name.clone();
-                studio.change_tiles(|it, _, _| {
+                app.change_tiles(|it, _, _| {
                     let at = it.terrain;
                     it.document.edit("Goes on into", |set| {
                         let joins = &mut set.terrains[at].joins;
@@ -332,14 +332,14 @@ fn joins(all: &[Terrain], at: usize, look: &Look) -> El {
         .child(row().w_full().flex_wrap().gap(3.0).children(others))
 }
 
-pub fn terrains(studio: &Studio, editor: &TilesEditor, look: &Look) -> El {
+pub fn terrains(app: &App, editor: &TilesEditor, look: &Look) -> El {
     let set = editor.document.set();
     let entry = |(at, it): (usize, &Terrain)| {
         let (kind, is_taken) = ("terrain", editor.terrain == at);
         let it =
             Named { kind, at, name: &it.name, color: it.color, count: it.tiles.len(), is_taken };
         named(
-            studio,
+            app,
             look,
             &it,
             |it, at| (it.terrain, it.is_picking) = (at, false),
@@ -350,8 +350,8 @@ pub fn terrains(studio: &Studio, editor: &TilesEditor, look: &Look) -> El {
     let terrain = set.terrains.get(editor.terrain);
     let color = terrain.map_or(look.blue.ink, |it| srgb(it.color));
     let (name, how) =
-        LAYOUTS.iter().find(|it| it.0 == studio.map_art.layout).map_or(("", ""), |it| (it.1, it.2));
-    let begin = if studio.map_art.layout.size().is_some() {
+        LAYOUTS.iter().find(|it| it.0 == app.map_art.layout).map_or(("", ""), |it| (it.1, it.2));
+    let begin = if app.map_art.layout.size().is_some() {
         "Press its first tile in the picture. "
     } else {
         ""
@@ -364,7 +364,7 @@ pub fn terrains(studio: &Studio, editor: &TilesEditor, look: &Look) -> El {
             (it.terrain, it.document.set().terrains[it.terrain].name.clone())
         }));
     let layout = part(look, "Layout")
-        .child(layouts(studio, color, look))
+        .child(layouts(app, color, look))
         .child(line(name, SMALL, look.ink).pl(2.0))
         .child(words(look, format!("{how} {begin}")));
     let all = col().w_full().child(list).child(layout);
@@ -381,8 +381,8 @@ pub fn terrains(studio: &Studio, editor: &TilesEditor, look: &Look) -> El {
             wide: 62.0,
             unit: "×",
         };
-        let field = number(studio, look, it, move |studio, value| {
-            studio.change_tiles(|it, _, _| {
+        let field = number(app, look, it, move |app, value| {
+            app.change_tiles(|it, _, _| {
                 let at = it.terrain;
                 it.document.edit("How often", |set| {
                     let often = &mut set.terrains[at].often;
@@ -410,7 +410,7 @@ pub fn terrains(studio: &Studio, editor: &TilesEditor, look: &Look) -> El {
             ))
     });
     // It is larger in the preview, if that is seen.
-    let is_here = !terrain.tiles.is_empty() && !studio.art.is_previewed;
+    let is_here = !terrain.tiles.is_empty() && !app.art.is_previewed;
     let drawn = is_here.then(|| part(look, "Try it").child(tried(editor, INNER, look)));
     all.children(drawn)
         .child(part(look, "Shapes").child(shapes(editor, editor.terrain, terrain, look)))

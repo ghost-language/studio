@@ -6,7 +6,10 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use lumen::live::link::{self, ADDRESS, ToEditor};
-use rune::{ColorScheme, FileDialogOptions, Key, KeyEvent, PointerPress, TextEdit, Tx, Waker};
+use rune::{
+    ColorScheme, FileDialogOptions, Key, KeyEvent, PointerPress, PopupItem, PopupMenu, TextEdit,
+    Tx, Waker,
+};
 use rune_kit::shell::PaneState;
 use rune_kit::{CopyButton, CopyButtonState, Hsv, SelectState};
 use studio_core::code::{Ask, Change, Problem};
@@ -14,8 +17,8 @@ use studio_core::map::{self, MapTool, Stamp};
 use studio_core::print::{NoteKind, Output, Place, Said, place_in};
 use studio_core::sprite::{Adjust, Area, Mask, Tool};
 use studio_core::{
-    Dock, End, File, Kind, Letters, OpenTab, Panel, Player, Project, Run, Settings, Side, Spot,
-    Start, folders_of, home, new_game, why_not,
+    Dock, Edge, End, File, Kind, Letters, OpenTab, Panel, Player, Project, Run, Settings, Side,
+    Spot, Start, folders_of, home, new_game, why_not,
 };
 
 use crate::act;
@@ -25,23 +28,26 @@ use crate::checking::Checking;
 use crate::commands::Command;
 use crate::docks::Moving;
 use crate::docs;
+use crate::explorer::{self, Explorer, Naming};
 use crate::files::{self, Content, Opened};
 use crate::finding::Finding;
-use crate::fonts::{self, Use};
+use crate::fonts::{self, SIZES, Use};
 use crate::live::{self, Live};
 use crate::map_act;
 use crate::maps::MapArt;
+use crate::menus;
+use crate::new_tab::{self, NewTab};
 use crate::pictures::Pictures;
 use crate::previewing::Previewing;
 use crate::saving::Bar;
+use crate::searching::Searching;
 use crate::song::{self, SongArt};
 use crate::song_act;
 use crate::sound::Sound;
 use crate::suggesting::Suggesting;
-use crate::tabs::{Shown, Tabs};
+use crate::tabs::{Shown, Tabs, To};
 use crate::text::TextEditor;
 use crate::text_act;
-use crate::view::code::CODE_FIELD;
 use crate::view::panels::output;
 use crate::view::settings::Page;
 use crate::view::{self, preview};
@@ -70,17 +76,28 @@ pub enum Over {
 }
 
 /// The state of the window.
-pub struct Studio {
+pub struct App {
     pub project: Option<Project>,
     /// Why the last thing that was tried didn't work.
     pub problem: Option<String>,
     /// The files that are open.
     pub tabs: Tabs,
+    /// What is being done in the list of files.
+    pub explorer: Explorer,
+    /// What the menu bar says now.
+    pub menus: Vec<(&'static str, Vec<menus::Line>)>,
+    /// The menu of a field, where the system draws none.
+    pub field_menu: Option<(PointerPress, PopupMenu)>,
+    /// What is typed in the new tab.
+    pub new_tab: NewTab,
     /// The tab whose menu is open, and where that is.
     pub tab_menu: Option<(String, PointerPress)>,
     /// The pictures of the page of Markdown that is open.
     pub pictures: Pictures,
     pub is_order_open: bool,
+    pub is_new_open: bool,
+    /// The file that is to be seen in the list of files.
+    reveal: Option<String>,
     /// The folders that are open in the tree.
     pub folders: HashSet<String>,
     pub is_menu_open: bool,
@@ -122,10 +139,13 @@ pub struct Studio {
     pub song_art: SongArt,
     /// What is looked for in the text that is seen, and what is wrong in the programs.
     pub finding: Finding,
+    pub searching: Searching,
     pub checking: Checking,
     /// What is wrong in every program of the game, by their paths.
     pub problems: BTreeMap<String, Vec<Problem>>,
     pub suggesting: Suggesting,
+    /// The drawings that were lent to maps last, by how far each of them was.
+    pub lent: Vec<(String, u64)>,
     /// The tiles that were copied last.
     pub clip: Option<Stamp>,
     /// The game that runs, what it printed, and how the last one ended.
@@ -169,22 +189,22 @@ pub struct Studio {
     waker: Option<Waker>,
 }
 
-impl Studio {
+impl App {
     /// The app as it starts, with the folder it was given or the last game.
-    pub fn start() -> Studio {
+    pub fn start() -> App {
         let file = Settings::place();
         let settings = file.as_deref().map(Settings::read).unwrap_or_default();
         let last = settings.games.first().filter(|_| !settings.is_starting_empty);
         let last = last.filter(|game| game.join("main.gs").is_file()).cloned();
-        let mut studio = Studio::new(settings, file);
+        let mut app = App::new(settings, file);
         if let Some(folder) = rune::extra_args().first().map(PathBuf::from).or(last) {
-            studio.open_project(&folder);
+            app.open_project(&folder);
         }
-        studio
+        app
     }
 
     /// The app without a game.
-    pub fn new(settings: Settings, settings_file: Option<PathBuf>) -> Studio {
+    pub fn new(settings: Settings, settings_file: Option<PathBuf>) -> App {
         let pane = |side: Option<Side>, first: Side, from, to| {
             let side = side.unwrap_or(first);
             let mut pane = PaneState::new(side.size.clamp(from, to)).range(from, to);
@@ -192,13 +212,19 @@ impl Studio {
             pane
         };
         let output = settings.output.unwrap_or(OUTPUT);
-        Studio {
+        App {
             project: None,
             problem: None,
             tabs: Tabs::default(),
+            explorer: Explorer::default(),
+            new_tab: NewTab::default(),
+            menus: Vec::new(),
+            field_menu: None,
             tab_menu: None,
             pictures: Pictures::new(),
             is_order_open: false,
+            is_new_open: false,
+            reveal: None,
             folders: HashSet::new(),
             is_menu_open: false,
             sidebar: pane(settings.sidebar, SIDEBAR, 180.0, 420.0),
@@ -224,9 +250,11 @@ impl Studio {
             map_art: MapArt::default(),
             song_art: SongArt::default(),
             finding: Finding::default(),
+            searching: Searching::default(),
             suggesting: Suggesting::default(),
             checking: Checking::default(),
             problems: BTreeMap::new(),
+            lent: Vec::new(),
             clip: None,
             run: None,
             printed: Output::default(),
@@ -278,6 +306,10 @@ impl Studio {
                 self.use_fonts(tx);
             }
         }
+        self.follow_menus();
+        if let Some(path) = self.reveal.take() {
+            tx.scroll_into_view_in("list", path);
+        }
         // The output has been drawn with the report in it by now. It is read from its start,
         // however long it is.
         let led = self.led_to.take();
@@ -292,15 +324,21 @@ impl Studio {
         }
         // First what the game says of itself, so that its last words aren't lost when it ends.
         let has_told = self.follow_game(tx);
-        let has_heard =
-            self.listen(tx) | has_told | self.follow_checking(tx) | self.follow_suggesting(tx);
-        let is_song = self.song().is_some_and(song::SongEditor::is_moving);
-        if is_song {
-            self.change_song(song::SongEditor::look);
-            tx.wake_after(Duration::from_millis(16));
-        }
-        let is_moving =
-            is_song | self.sound().is_some_and(|it| it.heard().is_none() || it.is_playing());
+        let has_heard = self.listen(tx)
+            | has_told
+            | self.follow_checking(tx)
+            | self.follow_searching(tx)
+            | self.follow_suggesting(tx);
+        self.follow_page(tx);
+        let has_lent = self.lend_again();
+        let is_moving = self.on_any(|app| {
+            let is_song = app.song().is_some_and(song::SongEditor::is_moving);
+            if is_song {
+                app.change_song(song::SongEditor::look);
+                tx.wake_after(Duration::from_millis(16));
+            }
+            is_song | app.sound().is_some_and(|it| it.heard().is_none() || it.is_playing())
+        });
         if is_moving {
             tx.wake_after(SOON);
         }
@@ -309,6 +347,7 @@ impl Studio {
         let is_drawn = self.go_on(tx) | self.example.1.poll(tx.clock());
         led.is_some()
             | is_drawn
+            | has_lent
             | has_heard
             | is_moving
             | std::mem::replace(&mut self.was_moving, is_moving)
@@ -329,11 +368,14 @@ impl Studio {
         self.settings.panel = side(self.panel);
         self.settings.output = Some(Side { is_open: self.wants_output, size: self.output });
         if self.project.is_some() {
-            let tab = |(at, shown): (usize, &Shown)| OpenTab {
+            let tab = |(page, is_shown, shown): (u32, bool, &Shown)| OpenTab {
                 path: shown.path().to_owned(),
-                is_shown: at == self.tabs.at(),
+                page,
+                is_shown,
             };
-            self.settings.tabs = self.tabs.all().iter().enumerate().map(tab).collect();
+            let all = self.tabs.kept().filter(|it| !it.2.is_new());
+            self.settings.tabs = all.map(tab).collect();
+            self.settings.pages = self.tabs.pages().clone();
         }
         let Some(file) = self.settings_file.as_ref().filter(|_| self.settings != self.kept) else {
             return;
@@ -358,22 +400,18 @@ impl Studio {
                 let was = std::mem::take(&mut self.settings.tabs);
                 let is_last = self.settings.games.first() == Some(&project.folder);
                 self.settings.remember(&project.folder);
-                self.tabs = Tabs::default();
+                let pages = std::mem::take(&mut self.settings.pages);
+                self.tabs = if is_last { Tabs::beside(pages) } else { Tabs::default() };
                 self.folders.clear();
                 let files = project.files.clone();
                 self.project = Some(project);
-                let mut seen = None;
                 for tab in was.iter().filter(|_| is_last) {
                     let file = || files.iter().find(|file| file.path == tab.path);
-                    let read = || docs::open(&tab.path).or_else(|| self.read_file(file()?));
+                    let read = || new_tab::open_own(&tab.path).or_else(|| self.read_file(file()?));
                     let Some(shown) = read() else { continue };
-                    self.tabs.open(shown);
-                    self.tabs.keep(&tab.path);
-                    seen = seen.or(tab.is_shown.then_some(&tab.path));
+                    self.tabs.open_as_kept(tab.page, tab.is_shown, shown);
                 }
-                if let Some(path) = seen {
-                    self.tabs.go_to(path);
-                }
+                self.tabs.tidy();
                 if let Some(file) = files.first().filter(|_| self.tabs.all().is_empty())
                     && let Some(shown) = self.read_file(file)
                 {
@@ -618,7 +656,7 @@ impl Studio {
             editor.go_to(at..at);
         }
         self.follow_spot(tx);
-        tx.focus_when_shown(CODE_FIELD, false);
+        self.write_when_shown(tx);
     }
 
     /// Copies an example of a page.
@@ -650,6 +688,7 @@ impl Studio {
         self.typed = TextEdit::new("");
         self.chosen = 0;
         self.no_game = None;
+        self.explorer.new_in = None;
         self.pages_before.clear();
         self.pages_after.clear();
         match over {
@@ -761,7 +800,7 @@ impl Studio {
             }
             return;
         }
-        if self.tabs.all().iter().any(|it| it.path() == file.path) {
+        if self.tabs.every().any(|it| it.path() == file.path) {
             self.go_to_tab(&file.path);
             self.problem = None;
         } else if let Some(shown) = self.read_file(file) {
@@ -772,14 +811,17 @@ impl Studio {
     /// Shows something in its tab, or in a new one.
     pub fn show_tab(&mut self, shown: Shown) {
         let path = shown.path().to_owned();
-        self.leave();
-        if !self.tabs.go_to(&path) {
+        self.put_all_aside();
+        // Another page can have a new tab as well, and this one is asked for here.
+        let is_there = self.tabs.all().iter().any(|it| it.path() == path) || !shown.is_new();
+        if !is_there || !self.tabs.go_to(&path) {
             let has_bar = shown.is_changed();
             self.tabs.open(shown);
             if has_bar {
                 self.tabs.keep(&path);
             }
         }
+        self.hold_hidden();
         self.problem = None;
         self.turn_to_shown();
     }
@@ -789,6 +831,30 @@ impl Studio {
         if self.tabs.shown().is_some_and(|shown| shown.path() != path) {
             self.change_tabs(|tabs| _ = tabs.go_to(path));
         }
+    }
+
+    /// Shows a file of the game by its path. Nothing makes way for it any more.
+    pub fn open_and_keep(&mut self, path: &str) {
+        let files = self.project.iter().flat_map(|it| &it.files);
+        if let Some(file) = files.into_iter().find(|it| it.path == path).cloned() {
+            self.open_file(&file);
+            self.tabs.keep(path);
+        }
+    }
+
+    /// Lists what can be done.
+    pub fn find_command(&mut self, tx: &mut Tx) {
+        self.show_over(Some(Over::Palette), tx);
+        self.typed = TextEdit::new(">");
+    }
+
+    /// Makes the letters of code larger or smaller by so much, or as large as at first.
+    pub fn change_size(&mut self, by: i32, tx: &mut Tx) {
+        let now = Use::Code.style(&self.settings).size;
+        let change = |it: &mut Letters| {
+            it.size = (by != 0).then(|| (now + by as f32).clamp(SIZES[0], SIZES[1]));
+        };
+        self.change_letters(Use::Code, change, tx);
     }
 
     /// Goes to the next file that is open, or the one before.
@@ -836,8 +902,8 @@ impl Studio {
     /// Opens the file again that was closed last, if it is still there.
     pub fn open_closed(&mut self) {
         while let Some((path, at)) = self.tabs.take_closed() {
-            let is_open = self.tabs.all().iter().any(|shown| shown.path() == path);
-            if let Some(shown) = docs::open(&path).filter(|_| !is_open) {
+            let is_open = self.tabs.every().any(|shown| shown.path() == path);
+            if let Some(shown) = new_tab::open_own(&path).filter(|_| !is_open) {
                 return self.change_tabs(|tabs| tabs.open_again(shown, at));
             }
             let Some(project) = self.project.as_ref().filter(|_| !is_open) else { continue };
@@ -849,34 +915,28 @@ impl Studio {
     }
 
     /// Changes which files are open or which one is seen.
-    fn change_tabs(&mut self, change: impl FnOnce(&mut Tabs)) {
+    pub fn change_tabs(&mut self, change: impl FnOnce(&mut Tabs)) {
         let path = |tabs: &Tabs| tabs.shown().map(|shown| shown.path().to_owned());
         let before = path(&self.tabs);
-        self.leave();
+        // What isn't saved is safe, and nothing plays behind another page.
+        self.put_all_aside();
         change(&mut self.tabs);
+        self.hold_hidden();
         if path(&self.tabs) != before {
             self.problem = None;
             self.turn_to_shown();
         }
     }
 
-    /// Nothing plays behind another page, and what isn't saved is safe.
-    fn leave(&mut self) {
-        self.put_all_aside();
-        if let Some(sound) = self.sound_mut() {
-            sound.hold();
-        }
-        self.change_song(song::SongEditor::hold);
-    }
-
     /// Gets the rest of the window ready for the file that is seen now.
     pub fn turn_to_shown(&mut self) {
         let file = self.opened().map(|opened| opened.file.clone());
         self.copied = None;
-        if let Some(file) = file.as_ref().filter(|it| !docs::is_doc(&it.path)) {
+        if let Some(file) = file.as_ref().filter(|it| !new_tab::is_own(&it.path)) {
             self.folders.extend(folders_of(&file.path).map(str::to_owned));
+            self.reveal = Some(file.path.clone());
         }
-        self.pictures.turn_to(self.project.clone().zip(file));
+        self.pictures.turn_to(self.project.clone());
         // What was found is of another text.
         self.finding.within = None;
         self.finding.line = None;
@@ -931,7 +991,7 @@ impl Studio {
         }
         let now = |path: &str| {
             let file = || project.files.iter().find(|file| file.path == path).cloned();
-            docs::file(path).or_else(file)
+            new_tab::own_file(path).or_else(file)
         };
         self.tabs.read_again(is_all, now, |file| files::open(&project, file));
         self.project = Some(project);
@@ -942,28 +1002,28 @@ impl Studio {
 
     /// Asks for a folder to open.
     pub fn ask_for_project(&mut self, tx: &mut Tx) {
-        self.ask_for_folder("Open a game", tx, |studio, folder| studio.open_project(&folder));
+        self.ask_for_folder("Open a game", tx, |app, folder| app.open_project(&folder));
     }
 
     /// Asks for the folder that new games are made in.
     pub fn ask_for_games_folder(&mut self, tx: &mut Tx) {
-        self.ask_for_folder("Choose a folder for your games", tx, |studio, folder| {
-            studio.settings.games_folder = Some(folder);
-            studio.check_name();
-            studio.keep_settings();
+        self.ask_for_folder("Choose a folder for your games", tx, |app, folder| {
+            app.settings.games_folder = Some(folder);
+            app.check_name();
+            app.keep_settings();
         });
     }
 
-    fn ask_for_folder(&mut self, title: &str, tx: &mut Tx, act: fn(&mut Studio, PathBuf)) {
+    fn ask_for_folder(&mut self, title: &str, tx: &mut Tx, act: fn(&mut App, PathBuf)) {
         let options = FileDialogOptions {
             title: title.to_owned(),
             directory: Some(self.games_folder()),
             ..FileDialogOptions::default()
         };
-        tx.open_folder(options, move |studio: &mut Studio, answer, _| match answer {
-            Ok(Some(folder)) => act(studio, folder),
+        tx.open_folder(options, move |app: &mut App, answer, _| match answer {
+            Ok(Some(folder)) => act(app, folder),
             Ok(None) => {}
-            Err(why) => studio.problem = Some(format!("can't ask for a folder: {why}")),
+            Err(why) => app.problem = Some(format!("can't ask for a folder: {why}")),
         });
     }
 
@@ -974,10 +1034,10 @@ impl Studio {
             directory: self.settings.lumen.as_ref().and_then(|it| it.parent()).map(PathBuf::from),
             ..FileDialogOptions::default()
         };
-        tx.open_file(options, |studio: &mut Studio, answer, _| match answer {
-            Ok(Some(lumen)) => studio.choose_lumen(Some(lumen)),
+        tx.open_file(options, |app: &mut App, answer, _| match answer {
+            Ok(Some(lumen)) => app.choose_lumen(Some(lumen)),
             Ok(None) => {}
-            Err(why) => studio.problem = Some(format!("can't ask for a file: {why}")),
+            Err(why) => app.problem = Some(format!("can't ask for a file: {why}")),
         });
     }
 
@@ -1019,14 +1079,15 @@ impl Studio {
 
     /// The keys that work everywhere.
     pub fn on_key(&mut self, key: &KeyEvent, tx: &mut Tx) -> bool {
-        let command = Command::of(key, self);
+        let command = Command::of(key, self, tx);
         if self.closing.is_some() {
             return false;
         }
         if self.over.is_some() {
             // The key that opened the palette closes it too, and the one that closes a file.
-            let is_done = command == Some(Command::Find) && self.over == Some(Over::Palette)
-                || command == Some(Command::CloseFile);
+            let finds = matches!(command, Some(Command::Find | Command::Commands));
+            let is_done =
+                finds && self.over == Some(Over::Palette) || command == Some(Command::CloseFile);
             if is_done {
                 self.show_over(None, tx);
             }
@@ -1038,6 +1099,19 @@ impl Studio {
                 return false;
             }
             command.run(self, tx);
+            return true;
+        }
+        // The tabs by their numbers, and the last one with a 9, as in a browser.
+        if let Key::Command(it @ '1'..='9') = key.key
+            && !key.mods.shift
+            && !key.mods.alt
+        {
+            let all = self.tabs.all();
+            let at =
+                if it == '9' { all.len().checked_sub(1) } else { Some(it as usize - '1' as usize) };
+            if let Some(path) = at.and_then(|at| all.get(at)).map(|it| it.path().to_owned()) {
+                self.go_to_tab(&path);
+            }
             return true;
         }
         if let Some(sound) = self.sound_mut() {
@@ -1109,7 +1183,28 @@ impl Studio {
     }
 }
 
-impl Studio {
+impl App {
+    /// Opens a file beside the page that has the keys, for a picture of the window.
+    fn show_beside(&mut self, end: &str, edge: Edge) {
+        let files = self.project.iter().flat_map(|project| &project.files);
+        let path = files.into_iter().find(|it| it.path.ends_with(end)).map(|it| it.path.clone());
+        if let Some(path) = path {
+            self.put_at(&path, To::Own { pane: self.tabs.here(), edge });
+        }
+    }
+
+    /// Looks for something in all files, for a picture of the window.
+    fn search_for(&mut self, words: &str, with: Option<&str>) {
+        self.show("player.gs");
+        self.searching.is_open = true;
+        self.searching.is_replacing = with.is_some();
+        self.searching.words = TextEdit::new(words);
+        self.searching.with = TextEdit::new(with.unwrap_or_default());
+        self.search_typed();
+        self.search_here();
+        self.reveal(Panel::Search);
+    }
+
     /// Has a game say what it has, for a picture of the window.
     fn sample_game(&mut self) {
         self.live = live::sample();
@@ -1177,6 +1272,27 @@ impl Studio {
         self.turn_to_shown();
     }
 
+    /// Has somebody type the name of a new file, for a picture of the window.
+    fn sample_naming(&mut self, name: &str) {
+        self.explorer.naming = Some(Naming::New { folder: String::new(), is_folder: false });
+        self.explorer.typed = TextEdit::new(name);
+        self.check_naming();
+    }
+
+    /// Shows the menu of a text, for a picture of the window.
+    fn sample_text_menu(&mut self) {
+        let point = PointerPress { x: 470.0, y: 330.0 };
+        let item = |id: &str, name: &str, keys: &str| {
+            let item = PopupItem::new(id, name);
+            keys.parse().map_or(item.clone(), |keys| item.key_equivalent(keys))
+        };
+        let own = PopupMenu::new()
+            .item(item("cut", "Cut", "mod+x"))
+            .item(item("copy", "Copy", "mod+c"))
+            .item(item("paste", "Paste", "mod+v"));
+        self.field_menu = Some((point, menus::with_own(self, &own)));
+    }
+
     /// Shows a page of the documentation beside a program, for a picture of the window.
     fn sample_doc(&mut self, path: &str) {
         self.show("main.gs");
@@ -1212,150 +1328,182 @@ impl Studio {
 pub const PLAY: &str = "--play";
 
 /// A name, and what is done to show it.
-type Scene = (&'static str, fn(&mut Studio));
+type Scene = (&'static str, fn(&mut App));
 
 /// What `--scene` can show, for pictures of the window.
 pub const SCENES: &[Scene] = &[
-    ("code", |studio| studio.show(".gs")),
-    ("text", |studio| studio.sample_text(|_| {})),
-    ("sound", |studio| studio.sample_song(song::make::make(song::make::Sort::PowerUp, 4), 0.42)),
-    ("sound-laser", |studio| {
-        studio.sample_song(song::make::make(song::make::Sort::Laser, 5), 0.1);
+    ("code", |app| app.show(".gs")),
+    ("text", |app| app.sample_text(|_| {})),
+    ("sound", |app| app.sample_song(song::make::make(song::make::Sort::PowerUp, 4), 0.42)),
+    ("sound-laser", |app| {
+        app.sample_song(song::make::make(song::make::Sort::Laser, 5), 0.1);
     }),
-    ("song", |studio| {
-        studio.sample_song(song::demo::meadow(), 11.2);
-        studio.change_song(|it| it.choose_track(3));
+    ("song", |app| {
+        app.sample_song(song::demo::meadow(), 11.2);
+        app.change_song(|it| it.choose_track(3));
     }),
-    ("song-drums", |studio| studio.sample_song(song::demo::meadow(), 3.3)),
-    ("new-sound", |studio| studio.over = Some(Over::NewSound)),
-    ("new-song", |studio| studio.over = Some(Over::NewSong)),
-    ("sound-envelope", |studio| {
-        studio.sample_song(song::make::make(song::make::Sort::Coin, 3), 0.12);
-        studio.song_art.part = song::Part::Section(2);
+    ("song-drums", |app| app.sample_song(song::demo::meadow(), 3.3)),
+    ("new-sound", |app| app.over = Some(Over::NewSound)),
+    ("new-song", |app| app.over = Some(Over::NewSong)),
+    ("sound-envelope", |app| {
+        app.sample_song(song::make::make(song::make::Sort::Coin, 3), 0.12);
+        app.song_art.part = song::Part::Section(2);
     }),
-    ("sound-echo", |studio| {
-        studio.sample_song(song::make::make(song::make::Sort::PowerUp, 4), 0.42);
-        studio.song_art.part = song::Part::Effect(lumen::synth::Kind::Echo);
+    ("sound-echo", |app| {
+        app.sample_song(song::make::make(song::make::Sort::PowerUp, 4), 0.42);
+        app.song_art.part = song::Part::Effect(lumen::synth::Kind::Echo);
     }),
-    ("sound-reverb", |studio| {
-        studio.sample_song(song::make::make(song::make::Sort::Explosion, 4), 0.3);
-        studio.song_art.part = song::Part::Effect(lumen::synth::Kind::Reverb);
-        studio.change_song(|it| {
+    ("sound-reverb", |app| {
+        app.sample_song(song::make::make(song::make::Sort::Explosion, 4), 0.3);
+        app.song_art.part = song::Part::Effect(lumen::synth::Kind::Reverb);
+        app.change_song(|it| {
             if !it.is_on(song::Part::Effect(lumen::synth::Kind::Reverb)) {
                 it.switch(song::Part::Effect(lumen::synth::Kind::Reverb));
             }
         });
     }),
-    ("song-instrument", |studio| {
-        studio.sample_song(song::demo::meadow(), 11.2);
-        studio.song_art.lower = song::Lower::Instrument;
-        studio.song_art.part = song::Part::Section(3);
-        studio.change_song(|it| {
+    ("song-instrument", |app| {
+        app.sample_song(song::demo::meadow(), 11.2);
+        app.song_art.lower = song::Lower::Instrument;
+        app.song_art.part = song::Part::Section(3);
+        app.change_song(|it| {
             it.choose_track(1);
         });
     }),
-    ("panels", |studio| {
-        studio.sample_text(|_| {});
-        let files = Spot::Own { dock: Dock::Right, at: 1 };
-        studio.settings.panels.put(Panel::Files, files);
-        studio.reveal(Panel::Problems);
+    ("new-tab", |app| {
+        app.sample_text(|_| {});
+        if let Some(shown) = new_tab::open_own(new_tab::PLACE) {
+            app.show_tab(shown);
+        }
     }),
-    ("preview-program", |studio| {
-        studio.sample_text(|_| {});
-        if let Some(editor) = studio.text_mut() {
+    ("new-tab-found", |app| {
+        app.sample_text(|_| {});
+        if let Some(shown) = new_tab::open_own(new_tab::PLACE) {
+            app.show_tab(shown);
+        }
+        app.new_tab.typed = TextEdit::new("tile");
+    }),
+    ("files-menu", |app| {
+        app.sample_text(|_| {});
+        let first = app.project.as_ref().and_then(|it| it.files.last()).map(|it| it.path.clone());
+        let spot = explorer::Spot::file(&first.unwrap_or_default());
+        app.explorer.menu = Some((spot, PointerPress { x: 90.0, y: 150.0 }));
+    }),
+    ("files-new", |app| {
+        app.sample_text(|_| {});
+        app.sample_naming("enemies/slime");
+    }),
+    ("files-taken", |app| {
+        app.sample_text(|_| {});
+        app.sample_naming("main");
+    }),
+    ("text-menu", |app| {
+        app.sample_text(|_| {});
+        app.sample_text_menu();
+    }),
+    ("panels", |app| {
+        app.sample_text(|_| {});
+        let files = Spot::Own { dock: Dock::Right, at: 1 };
+        app.settings.panels.put(Panel::Files, files);
+        app.reveal(Panel::Problems);
+    }),
+    ("preview-program", |app| {
+        app.sample_text(|_| {});
+        if let Some(editor) = app.text_mut() {
             let at = editor.text().find("characters.png").unwrap_or(0);
             editor.set_carets(&[[at, at]]);
         }
     }),
-    ("panels-menu", |studio| {
-        studio.sample_text(|_| {});
-        studio.moving.menu = Some((Panel::Outline, PointerPress { x: 960.0, y: 60.0 }));
+    ("panels-menu", |app| {
+        app.sample_text(|_| {});
+        app.moving.menu = Some((Panel::Outline, PointerPress { x: 960.0, y: 60.0 }));
     }),
-    ("panels-tight", |studio| {
-        studio.show("player.gs");
-        studio.sample_game();
-        studio.panel.set_width(200.0);
+    ("panels-tight", |app| {
+        app.show("player.gs");
+        app.sample_game();
+        app.panel.set_width(200.0);
         let outline = Spot::Own { dock: Dock::Bottom, at: 1 };
-        studio.settings.panels.put(Panel::Files, outline);
-        studio.set_open(Dock::Bottom, true);
+        app.settings.panels.put(Panel::Files, outline);
+        app.set_open(Dock::Bottom, true);
     }),
-    ("panels-moving", |studio| {
-        studio.sample_text(|_| {});
-        studio.moving.held = Some(Panel::Files);
-        studio.moving.spot = Some(Spot::Own { dock: Dock::Right, at: 1 });
+    ("panels-moving", |app| {
+        app.sample_text(|_| {});
+        app.moving.held = Some(Panel::Files);
+        app.moving.spot = Some(Spot::Own { dock: Dock::Right, at: 1 });
     }),
-    ("text-problem", |studio| studio.sample_text(|it| it.open_problem(0))),
-    ("text-find", |studio| {
-        studio.sample_text(|_| {});
-        let finding = &mut studio.finding;
+    ("text-problem", |app| app.sample_text(|it| it.open_problem(0))),
+    ("text-find", |app| {
+        app.sample_text(|_| {});
+        let finding = &mut app.finding;
         (finding.is_open, finding.is_replacing) = (true, true);
         finding.words = TextEdit::new("speed");
         finding.with = TextEdit::new("pace");
         finding.search.words = "speed".to_owned();
     }),
-    ("text-line", |studio| {
-        studio.sample_text(|it| {
+    ("text-line", |app| {
+        app.sample_text(|it| {
             it.set_carets(&[[260, 260], [283, 283]]);
         });
-        studio.finding.line = Some(TextEdit::new("13"));
-        studio.settings.code.wraps = true;
+        app.finding.line = Some(TextEdit::new("13"));
+        app.settings.code.wraps = true;
     }),
-    ("text-folded", |studio| {
-        studio.sample_text(|it| {
+    ("text-folded", |app| {
+        app.sample_text(|it| {
             let at = it.text().find("walk(village, dx").unwrap_or_default();
             let line = it.known().line_of(at);
             it.turn_fold(line);
         });
     }),
-    ("text-names", |studio| studio.sample_suggesting("let step = ", "    this.wa", Ask::Names)),
-    ("text-module", |studio| studio.sample_suggesting("let step = ", "    canvas.", Ask::Names)),
-    ("text-import", |studio| {
-        studio.sample_suggesting("let step = ", "    let town = new Ma", Ask::Names);
+    ("text-names", |app| app.sample_suggesting("let step = ", "    this.wa", Ask::Names)),
+    ("text-module", |app| app.sample_suggesting("let step = ", "    canvas.", Ask::Names)),
+    ("text-import", |app| {
+        app.sample_suggesting("let step = ", "    let town = new Ma", Ask::Names);
     }),
-    ("text-call", |studio| {
-        studio.sample_suggesting("let step = ", "    this.walk(village, 1, ", Ask::Call);
+    ("text-call", |app| {
+        app.sample_suggesting("let step = ", "    this.walk(village, 1, ", Ask::Call);
     }),
-    ("text-card", |studio| {
-        studio.sample_text(|it| {
+    ("text-card", |app| {
+        app.sample_text(|it| {
             let at = it.text().find("walk(village, step").unwrap_or_default() + 2;
             it.set_carets(&[[at, at]]);
         });
-        studio.suggest_now(Ask::Name);
+        app.suggest_now(Ask::Name);
+        app.sample_held();
     }),
-    ("text-outline", |studio| {
-        studio.sample_text(|_| {});
-        studio.over = Some(Over::Palette);
-        studio.typed = TextEdit::new("@");
-        studio.chosen = 2;
+    ("text-outline", |app| {
+        app.sample_text(|_| {});
+        app.over = Some(Over::Palette);
+        app.typed = TextEdit::new("@");
+        app.chosen = 2;
     }),
-    ("docs", |studio| studio.sample_doc("docs:")),
-    ("docs-module", |studio| studio.sample_doc("docs:lumen/reference/modules/canvas.md")),
-    ("docs-part", |studio| studio.sample_doc("docs:lumen/reference/modules/canvas.md#5")),
-    ("docs-class", |studio| studio.sample_doc("docs:lumen/reference/classes/sprite.md")),
-    ("docs-guide", |studio| studio.sample_doc("docs:lumen/guides/first-game.md")),
-    ("docs-tour", |studio| studio.sample_doc("docs:ghost/tour.md")),
-    ("docs-search", |studio| {
-        studio.sample_text(|_| {});
-        studio.over = Some(Over::Palette);
-        studio.typed = TextEdit::new("?rot");
+    ("docs", |app| app.sample_doc("docs:")),
+    ("docs-module", |app| app.sample_doc("docs:lumen/reference/modules/canvas.md")),
+    ("docs-part", |app| app.sample_doc("docs:lumen/reference/modules/canvas.md#5")),
+    ("docs-class", |app| app.sample_doc("docs:lumen/reference/classes/sprite.md")),
+    ("docs-guide", |app| app.sample_doc("docs:lumen/guides/first-game.md")),
+    ("docs-tour", |app| app.sample_doc("docs:ghost/tour.md")),
+    ("docs-search", |app| {
+        app.sample_text(|_| {});
+        app.over = Some(Over::Palette);
+        app.typed = TextEdit::new("?rot");
     }),
-    ("docs-card", |studio| {
-        studio.sample_text(|it| {
+    ("docs-card", |app| {
+        app.sample_text(|it| {
             let at = it.text().find("isDown").unwrap_or_default() + 2;
             it.set_carets(&[[at, at]]);
         });
-        studio.suggest_now(Ask::Name);
+        app.suggest_now(Ask::Name);
     }),
-    ("picture", |studio| studio.show(".png")),
-    ("colors", |studio| {
-        studio.show(".png");
-        studio.reveal(Panel::Colors);
+    ("picture", |app| app.show(".png")),
+    ("colors", |app| {
+        app.show(".png");
+        app.reveal(Panel::Colors);
     }),
-    ("sprite", |studio| studio.sample_sprite(0)),
-    ("sprite-move", |studio| {
-        studio.sample_sprite(2);
-        studio.art.take(Tool::Move);
-        studio.change_sprite(|editor, art| {
+    ("sprite", |app| app.sample_sprite(0)),
+    ("sprite-move", |app| {
+        app.sample_sprite(2);
+        app.art.take(Tool::Move);
+        app.change_sprite(|editor, art| {
             art.onion = Some([1, 1]);
             editor.document.go_to_layer(1);
             let area = Area::new(7, 5, 18, 20);
@@ -1364,50 +1512,50 @@ pub const SCENES: &[Scene] = &[
                 .choose(Some(Mask::from_fn(area, |at| editor.document.color_at(at, false)[3] > 0)));
         });
     }),
-    ("sprite-adjust", |studio| {
-        studio.sample_sprite(0);
-        studio.change_sprite(|editor, art| {
+    ("sprite-adjust", |app| {
+        app.sample_sprite(0);
+        app.change_sprite(|editor, art| {
             let adjust = Adjust { hue: 120.0, saturation: 0.1, ..Adjust::default() };
             art.asking = Some(Asking::Adjust(adjust));
             act::try_out(editor, art);
         });
     }),
-    ("sprite-size", |studio| {
-        studio.sample_sprite(0);
-        studio.art.asking = Some(Asking::Size([48, 48], [1, 2]));
+    ("sprite-size", |app| {
+        app.sample_sprite(0);
+        app.art.asking = Some(Asking::Size([48, 48], [1, 2]));
     }),
-    ("sprite-brush", |studio| {
-        studio.sample_sprite(0);
-        studio.art.tools.brush.size = 7;
-        studio.art.popup = Some(Popup::Brush);
+    ("sprite-brush", |app| {
+        app.sample_sprite(0);
+        app.art.tools.brush.size = 7;
+        app.art.popup = Some(Popup::Brush);
     }),
-    ("sprite-found", |studio| {
-        studio.sample_sprite(0);
-        studio.change_sprite(|editor, _| {
+    ("sprite-found", |app| {
+        app.sample_sprite(0);
+        app.change_sprite(|editor, _| {
             editor.document.set_unsaved();
             editor.upkeep.bar = Some(Bar::Found);
         });
     }),
-    ("sprite-close", |studio| {
-        studio.sample_sprite(0);
-        studio.change_sprite(|editor, _| editor.document.set_unsaved());
-        studio.close_shown();
+    ("sprite-close", |app| {
+        app.sample_sprite(0);
+        app.change_sprite(|editor, _| editor.document.set_unsaved());
+        app.close_shown();
     }),
-    ("map", |studio| studio.show(".map")),
-    ("map-draw", |studio| {
-        studio.show(".map");
-        studio.map_art.shows_solid = true;
-        studio.change_map(|it| {
+    ("map", |app| app.show(".map")),
+    ("map-draw", |app| {
+        app.show(".map");
+        app.map_art.shows_solid = true;
+        app.change_map(|it| {
             let cells = [0, 1, 50, 51].map(|it| map::Cell::new(it + 1)).to_vec();
             it.tools.tools.stamp = Stamp { w: 2, h: 2, cells };
             it.camera.zoom_to(2.0, None);
             it.editor.hover = Some([400.0, 400.0]);
         });
     }),
-    ("map-objects", |studio| {
-        studio.show(".map");
-        studio.map_art.tools.tool = MapTool::Object;
-        studio.change_map(|it| {
+    ("map-objects", |app| {
+        app.show(".map");
+        app.map_art.tools.tool = MapTool::Object;
+        app.change_map(|it| {
             let map = it.editor.map();
             let at = map.layers.iter().position(|it| !it.has_tiles()).unwrap_or_default();
             it.editor.document.go_to_layer(at);
@@ -1415,167 +1563,203 @@ pub const SCENES: &[Scene] = &[
             it.camera.zoom_to(2.0, None);
         });
     }),
-    ("map-new", |studio| {
-        studio.begin_map();
-        studio.over = Some(Over::NewMap);
+    ("map-new", |app| {
+        app.begin_map();
+        app.over = Some(Over::NewMap);
     }),
-    ("tiles", |studio| studio.show(".tiles")),
-    ("sheet", |studio| studio.show_sheet()),
-    ("new-tiles", |studio| {
-        studio.over = Some(Over::NewTiles);
-        studio.typed = TextEdit::new("town");
+    ("tiles", |app| app.show(".tiles")),
+    ("sheet", |app| app.show_sheet()),
+    ("new-tiles", |app| {
+        app.over = Some(Over::NewTiles);
+        app.typed = TextEdit::new("town");
     }),
-    ("tiles-shape", |studio| studio.show_marks(crate::tiles::Mark::Solid)),
-    ("tiles-flags", |studio| studio.show_marks(crate::tiles::Mark::Flags)),
-    ("tiles-terrains", |studio| studio.show_marks(crate::tiles::Mark::Terrain)),
-    ("tiles-made", |studio| {
-        studio.show_marks(crate::tiles::Mark::Terrain);
-        studio.make_auto_tiles();
+    ("tiles-shape", |app| app.show_marks(crate::tiles::Mark::Solid)),
+    ("tiles-flags", |app| app.show_marks(crate::tiles::Mark::Flags)),
+    ("tiles-terrains", |app| app.show_marks(crate::tiles::Mark::Terrain)),
+    ("tiles-made", |app| {
+        app.show_marks(crate::tiles::Mark::Terrain);
+        app.make_auto_tiles();
     }),
-    ("tiles-depth", |studio| studio.show_marks(crate::tiles::Mark::Depth)),
-    ("tiles-moving", |studio| studio.show_marks(crate::tiles::Mark::Moving)),
-    ("sprite-animation", |studio| {
-        studio.sample_sprite(3);
-        studio.art.timeline = 260.0;
-        studio.change_sprite(|editor, art| art.ask_animation(editor.sprite(), 1));
+    ("tiles-depth", |app| app.show_marks(crate::tiles::Mark::Depth)),
+    ("tiles-moving", |app| app.show_marks(crate::tiles::Mark::Moving)),
+    ("sprite-animation", |app| {
+        app.sample_sprite(3);
+        app.art.timeline = 260.0;
+        app.change_sprite(|editor, art| art.ask_animation(editor.sprite(), 1));
     }),
-    ("new-sprite", |studio| {
-        studio.over = Some(Over::NewSprite);
-        studio.typed = TextEdit::new("slime");
+    ("new-sprite", |app| {
+        app.over = Some(Over::NewSprite);
+        app.typed = TextEdit::new("slime");
     }),
-    ("tabs", |studio| {
+    ("tabs", |app| {
         for end in ["main.gs", "player.gs", "README.md", "chime.wav"] {
-            studio.show(end);
-            studio.tabs.keep(end);
+            app.show(end);
+            app.tabs.keep(end);
         }
-        studio.show("player.gs");
+        app.show("player.gs");
     }),
-    ("many-tabs", |studio| {
-        let files = studio.project.iter().flat_map(|project| &project.files);
+    ("split-docs", |app| {
+        app.show("player.gs");
+        app.show_beside("README.md", Edge::Right);
+    }),
+    ("split-map", |app| {
+        app.show("player.gs");
+        app.show_beside(".map", Edge::Right);
+        app.show_beside("hero.sprite", Edge::Bottom);
+    }),
+    ("split-code", |app| {
+        app.show("main.gs");
+        app.show_beside("player.gs", Edge::Bottom);
+    }),
+    ("split-moving", |app| {
+        app.show("player.gs");
+        app.show_beside("README.md", Edge::Right);
+        app.moving.page = Some(To::Own { pane: app.tabs.here(), edge: Edge::Bottom });
+    }),
+    ("split-tab-moving", |app| {
+        app.show("main.gs");
+        app.show_beside("README.md", Edge::Right);
+        app.moving.page = Some(To::Tab { pane: app.tabs.here(), at: 0 });
+    }),
+    ("split-new", |app| {
+        app.show("player.gs");
+        let shown = new_tab::open_own(new_tab::PLACE);
+        let to = To::Own { pane: app.tabs.here(), edge: Edge::Right };
+        app.change_tabs(|tabs| shown.into_iter().for_each(|it| tabs.open_at(it, to)));
+    }),
+    ("search", |app| app.search_for("player", None)),
+    ("search-replace", |app| app.search_for("sheet", Some("picture"))),
+    ("search-done", |app| {
+        app.search_for("picture", Some("sheet"));
+        app.searching.done =
+            Some(crate::searching::Done { count: 12, files: crate::searching::sample() });
+    }),
+    ("many-tabs", |app| {
+        let files = app.project.iter().flat_map(|project| &project.files);
         for file in files.cloned().collect::<Vec<_>>() {
-            studio.open_file(&file);
-            studio.tabs.keep(&file.path);
+            app.open_file(&file);
+            app.tabs.keep(&file.path);
         }
-        studio.show("characters.png");
+        app.show("characters.png");
     }),
-    ("closer", |studio| {
-        studio.show(".png");
-        if let Some(camera) = studio.camera_mut() {
+    ("closer", |app| {
+        app.show(".png");
+        if let Some(camera) = app.camera_mut() {
             camera.zoom_to(12.0, None);
             camera.move_by([300.0, 800.0]);
         }
     }),
-    ("page", |studio| studio.show(".md")),
-    ("source", |studio| {
-        studio.show(".md");
-        studio.show_source(true);
+    ("page", |app| app.show(".md")),
+    ("source", |app| {
+        app.show(".md");
+        app.show_source(true);
     }),
-    ("shader", |studio| studio.show(".wgsl")),
-    ("data", |studio| studio.show(".json")),
-    ("kinds", |studio| {
-        studio.settings.is_by_type = true;
-        studio.show(".png");
+    ("shader", |app| app.show(".wgsl")),
+    ("data", |app| app.show(".json")),
+    ("kinds", |app| {
+        app.settings.is_by_type = true;
+        app.show(".png");
     }),
-    ("order", |studio| studio.is_order_open = true),
-    ("sound", |studio| studio.show(".wav")),
-    ("menu", |studio| studio.is_menu_open = true),
-    ("welcome", |studio| {
-        studio.project = None;
-        studio.tabs = Tabs::default();
+    ("order", |app| app.is_order_open = true),
+    ("sound", |app| app.show(".wav")),
+    ("menu", |app| app.is_menu_open = true),
+    ("welcome", |app| {
+        app.project = None;
+        app.tabs = Tabs::default();
     }),
-    ("palette", |studio| studio.over = Some(Over::Palette)),
-    ("finding", |studio| {
-        studio.over = Some(Over::Palette);
-        studio.typed = TextEdit::new("pl");
-        studio.chosen = 1;
+    ("palette", |app| app.over = Some(Over::Palette)),
+    ("finding", |app| {
+        app.over = Some(Over::Palette);
+        app.typed = TextEdit::new("pl");
+        app.chosen = 1;
     }),
-    ("new", |studio| {
-        studio.over = Some(Over::NewGame);
-        studio.typed = TextEdit::new("Lamp and Moth");
+    ("new", |app| {
+        app.over = Some(Over::NewGame);
+        app.typed = TextEdit::new("Lamp and Moth");
     }),
-    ("settings", |studio| {
-        studio.over = Some(Over::Settings);
+    ("settings", |app| {
+        app.over = Some(Over::Settings);
     }),
-    ("appearance", |studio| {
-        studio.over = Some(Over::Settings);
-        studio.page = Page::Appearance;
+    ("appearance", |app| {
+        app.over = Some(Over::Settings);
+        app.page = Page::Appearance;
     }),
-    ("fonts", |studio| {
-        studio.over = Some(Over::Settings);
-        studio.turn_to(Page::Fonts);
+    ("fonts", |app| {
+        app.over = Some(Over::Settings);
+        app.turn_to(Page::Fonts);
     }),
-    ("font", |studio| {
-        studio.over = Some(Over::Settings);
-        studio.turn_to(Page::Fonts);
-        studio.turn_to(Page::Font(Use::Code));
+    ("font", |app| {
+        app.over = Some(Over::Settings);
+        app.turn_to(Page::Fonts);
+        app.turn_to(Page::Font(Use::Code));
     }),
-    ("letters", |studio| {
-        studio.settings.interface_letters.family = Some("DejaVu Sans".to_owned());
-        studio.settings.code_letters = Letters {
+    ("letters", |app| {
+        app.settings.interface_letters.family = Some("DejaVu Sans".to_owned());
+        app.settings.code_letters = Letters {
             family: Some("DejaVu Sans Mono".to_owned()),
             size: Some(14.0),
             ..Letters::default()
         };
-        studio.settings.output_letters =
+        app.settings.output_letters =
             Letters { family: Some("FreeMono".to_owned()), size: Some(15.0), ..Letters::default() };
-        studio.show("main.gs");
-        studio.print(&["Loaded 6 sounds", "Loaded the world"], include_str!("report.txt"));
+        app.show("main.gs");
+        app.print(&["Loaded 6 sounds", "Loaded the world"], include_str!("report.txt"));
     }),
-    ("writing", |studio| {
-        studio.over = Some(Over::Settings);
-        studio.page = Page::Code;
+    ("writing", |app| {
+        app.over = Some(Over::Settings);
+        app.page = Page::Code;
     }),
-    ("playing", |studio| {
-        studio.over = Some(Over::Settings);
-        studio.page = Page::Playing;
+    ("playing", |app| {
+        app.over = Some(Over::Settings);
+        app.page = Page::Playing;
     }),
-    ("keyboard", |studio| {
-        studio.over = Some(Over::Settings);
-        studio.page = Page::Keyboard;
+    ("keyboard", |app| {
+        app.over = Some(Over::Settings);
+        app.page = Page::Keyboard;
     }),
-    ("about", |studio| {
-        studio.over = Some(Over::Settings);
-        studio.page = Page::About;
+    ("about", |app| {
+        app.over = Some(Over::Settings);
+        app.page = Page::About;
     }),
-    ("output", |studio| {
-        studio.show("main.gs");
-        studio.end = Some(End::Failed);
-        if let Some(shown) = studio.tabs.shown_mut() {
+    ("output", |app| {
+        app.show("main.gs");
+        app.end = Some(End::Failed);
+        if let Some(shown) = app.tabs.shown_mut() {
             shown.line = Some(3);
         }
-        studio.print(&["Loaded 6 sounds", "Loaded the world"], include_str!("report.txt"));
+        app.print(&["Loaded 6 sounds", "Loaded the world"], include_str!("report.txt"));
     }),
-    ("problems", |studio| {
-        studio.show("main.gs");
-        studio.end = Some(End::Failed);
-        studio.print(&[], include_str!("problems.txt"));
+    ("problems", |app| {
+        app.show("main.gs");
+        app.end = Some(End::Failed);
+        app.print(&[], include_str!("problems.txt"));
     }),
-    ("tuned", |studio| {
-        studio.show("player.gs");
-        studio.sample_game();
-        studio.printed.note(NoteKind::Good, "Reloaded player.gs");
-        studio.printed.note(NoteKind::Typed, "player.speed * 2");
-        studio.printed.note(NoteKind::Answer, "300");
-        studio.reveal(Panel::Output);
+    ("tuned", |app| {
+        app.show("player.gs");
+        app.sample_game();
+        app.printed.note(NoteKind::Good, "Reloaded player.gs");
+        app.printed.note(NoteKind::Typed, "player.speed * 2");
+        app.printed.note(NoteKind::Answer, "300");
+        app.reveal(Panel::Output);
     }),
-    ("color", |studio| {
-        studio.show("player.gs");
-        studio.sample_game();
-        if let Some(live) = &mut studio.live {
+    ("color", |app| {
+        app.show("player.gs");
+        app.sample_game();
+        if let Some(live) = &mut app.live {
             live.picking = Some(("control Player/5".to_owned(), Hsv::from_srgb8([249, 176, 76])));
         }
     }),
-    ("ended", |studio| {
-        studio.show("player.gs");
-        studio.sample_game();
-        studio.end = Some(End::Well);
-        if let Some(live) = &mut studio.live {
+    ("ended", |app| {
+        app.show("player.gs");
+        app.sample_game();
+        app.end = Some(End::Well);
+        if let Some(live) = &mut app.live {
             live.end();
         }
     }),
-    ("alone", |studio| {
-        studio.show(".png");
-        studio.sidebar.set_open(false);
-        studio.panel.set_open(false);
+    ("alone", |app| {
+        app.show(".png");
+        app.sidebar.set_open(false);
+        app.panel.set_open(false);
     }),
 ];

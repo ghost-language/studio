@@ -8,6 +8,7 @@ mod outline;
 pub mod output;
 mod preview;
 mod problems;
+mod search;
 
 use rune::{
     Cursor, Cx, Drag, El, PayloadHover, PayloadHoverPhase, Phase, PointerPress, ScrollSpec, Tx,
@@ -18,10 +19,11 @@ use studio_core::{Dock, Panel, Spot};
 
 use super::EDGE;
 use super::toolbar::TALL;
+use crate::app::App;
 use crate::commands::Command;
 use crate::docks::{Seen, icon_of, name};
 use crate::icons;
-use crate::studio::Studio;
+use crate::parts::at_once;
 use crate::theme::*;
 
 /// The least that a group has, in points, down a side and along the bottom.
@@ -58,17 +60,17 @@ impl Inside {
 
 /// What is the same for a whole side.
 struct Side<'a> {
-    studio: &'a Studio,
+    app: &'a App,
     look: &'a Look,
     dock: Dock,
 }
 
 /// The panels on the left, under the name of the app.
-pub fn left(studio: &Studio, look: &Look, cx: &Cx<Studio>, layer: &mut Vec<El>) -> El {
-    if !studio.can_open(Dock::Left) {
+pub fn left(app: &App, look: &Look, cx: &Cx<App>, layer: &mut Vec<El>) -> El {
+    if !app.can_open(Dock::Left) {
         return el();
     }
-    let side = Side { studio, look, dock: Dock::Left };
+    let side = Side { app, look, dock: Dock::Left };
     col()
         .key("sidebar")
         .w_full()
@@ -78,21 +80,21 @@ pub fn left(studio: &Studio, look: &Look, cx: &Cx<Studio>, layer: &mut Vec<El>) 
 }
 
 /// Those on the right.
-pub fn right(studio: &Studio, look: &Look, cx: &Cx<Studio>, layer: &mut Vec<El>) -> El {
-    if !studio.can_open(Dock::Right) {
+pub fn right(app: &App, look: &Look, cx: &Cx<App>, layer: &mut Vec<El>) -> El {
+    if !app.can_open(Dock::Right) {
         return el();
     }
-    let side = Side { studio, look, dock: Dock::Right };
+    let side = Side { app, look, dock: Dock::Right };
     row().w_full().h_full().px(EDGE).pb(EDGE).child(side.groups(cx, layer))
 }
 
 /// Those under the page.
-pub fn bottom(studio: &Studio, look: &Look, cx: &Cx<Studio>, layer: &mut Vec<El>) -> El {
-    let side = Side { studio, look, dock: Dock::Bottom };
-    let room = |side| if studio.is_open(side) { 0.0 } else { EDGE };
+pub fn bottom(app: &App, look: &Look, cx: &Cx<App>, layer: &mut Vec<El>) -> El {
+    let side = Side { app, look, dock: Dock::Bottom };
+    let room = |side| if app.is_open(side) { 0.0 } else { EDGE };
     el().key("output-room")
         .w_full()
-        .h(studio.output)
+        .h(app.output)
         .pl(room(Dock::Left))
         .pr(room(Dock::Right))
         .pb(EDGE)
@@ -103,12 +105,12 @@ pub fn bottom(studio: &Studio, look: &Look, cx: &Cx<Studio>, layer: &mut Vec<El>
 /// The upper edge of the bottom, which makes it taller.
 fn taller() -> El {
     el().key("output-grip").h(6.0).cursor(Cursor::ResizeNs).hit().on_drag(
-        |studio: &mut Studio, drag: &mut Drag, _: &mut Tx| {
+        |app: &mut App, drag: &mut Drag, _: &mut Tx| {
             if matches!(drag.phase, Phase::Down) {
-                drag.data = studio.output;
+                drag.data = app.output;
             }
-            let most = studio.height.get() - ABOVE;
-            studio.output = (drag.data - drag.dy).clamp(RANGE[0], RANGE[1].min(most).max(RANGE[0]));
+            let most = app.height.get() - ABOVE;
+            app.output = (drag.data - drag.dy).clamp(RANGE[0], RANGE[1].min(most).max(RANGE[0]));
         },
     )
 }
@@ -123,8 +125,8 @@ impl Side<'_> {
     }
 
     /// Its groups, with something between each two to make one larger and the other smaller.
-    fn groups(&self, cx: &Cx<Studio>, layer: &mut Vec<El>) -> El {
-        let seen = self.studio.side(self.dock);
+    fn groups(&self, cx: &Cx<App>, layer: &mut Vec<El>) -> El {
+        let seen = self.app.side(self.dock);
         let mut all = if self.is_across() { row() } else { col() };
         for (at, it) in seen.iter().enumerate() {
             if at > 0 {
@@ -140,7 +142,7 @@ impl Side<'_> {
     }
 
     /// The gap between two groups, which can be moved.
-    fn between(&self, one: &Seen, other: &Seen, cx: &Cx<Studio>) -> El {
+    fn between(&self, one: &Seen, other: &Seen, cx: &Cx<App>) -> El {
         let (dock, is_across) = (self.dock, self.is_across());
         let long = |it: &Seen| {
             let size = cx.layout_size(&self.key(it.at)).unwrap_or_default();
@@ -150,8 +152,8 @@ impl Side<'_> {
         let (first, second) = (one.at, other.at);
         let least = LEAST[usize::from(is_across)] / points.max(1.0) * shares;
         let grip = el().key(format!("grip {:?} {first}", self.dock)).hit().on_drag(
-            move |studio: &mut Studio, drag: &mut Drag, _: &mut Tx| {
-                let Some(it) = studio.panels().groups(dock).get(first) else { return };
+            move |app: &mut App, drag: &mut Drag, _: &mut Tx| {
+                let Some(it) = app.panels().groups(dock).get(first) else { return };
                 if matches!(drag.phase, Phase::Down) {
                     drag.data = it.share;
                 }
@@ -159,7 +161,7 @@ impl Side<'_> {
                 let share = drag.data + by / points.max(1.0) * shares;
                 let share = share.max(least).min(shares - least).max(0.1);
                 let shares = [(first, share), (second, shares - share)];
-                studio.settings.panels.share(dock, shares);
+                app.settings.panels.share(dock, shares);
             },
         );
         if is_across {
@@ -169,13 +171,13 @@ impl Side<'_> {
         }
     }
 
-    fn group(&self, seen: &Seen, is_last: bool, cx: &Cx<Studio>, layer: &mut Vec<El>) -> El {
-        let (studio, look) = (self.studio, self.look);
+    fn group(&self, seen: &Seen, is_last: bool, cx: &Cx<App>, layer: &mut Vec<El>) -> El {
+        let (app, look) = (self.app, self.look);
         let key = self.key(seen.at);
         let size = cx.layout_size(&key).unwrap_or_default();
-        let mut inside = inside(studio, seen.shown, look, cx, layer);
+        let mut inside = inside(app, seen.shown, look, cx, layer);
         if self.is_across() && is_last {
-            let close = |studio: &mut Studio, _: &mut Tx| studio.toggle(Dock::Bottom);
+            let close = |app: &mut App, _: &mut Tx| app.toggle(Dock::Bottom);
             let close = look.icon_button("close-output", &icons::CLOSE, "Hide the bottom", close);
             inside.buttons.push(close);
             inside.wide += 28.0;
@@ -184,8 +186,16 @@ impl Side<'_> {
             .card(col().key(key.clone()).role("region").label(name(seen.shown)).w_full().h_full())
             .padding(1.0);
         let card = card.child(self.head(seen, &key, size, inside.buttons, inside.wide, cx, layer));
-        let body = col().key("inside").w_full().grow(1.0).min_h(0.0).child(inside.body);
-        let card = card.child(body).children(self.mark(seen, &key, size, cx));
+        // What is about the open file is another one's with the next.
+        let of = match seen.shown {
+            Panel::Files | Panel::Search | Panel::Output | Panel::Problems | Panel::Game => "",
+            _ => app.shown_path(),
+        };
+        let body = col().key(format!("inside {} {of}", name(seen.shown))).w_full().h_full();
+        let body = at_once(body.child(inside.body));
+        let card = card
+            .child(el().key("inside").w_full().grow(1.0).min_h(0.0).child(body))
+            .children(self.mark(seen, &key, size, cx));
         self.takes(card, seen, &key, size, cx)
     }
 
@@ -199,13 +209,13 @@ impl Side<'_> {
         size: [f32; 2],
         buttons: Vec<El>,
         wide: f32,
-        cx: &Cx<Studio>,
+        cx: &Cx<App>,
         layer: &mut Vec<El>,
     ) -> El {
         let look = self.look;
         let named = |it: &(usize, Panel)| {
             45.0 + rune::text::measure(name(it.1), &[], BODY, None).0
-                + if badge(self.studio, it.1).is_some() { 24.0 } else { 0.0 }
+                + if badge(self.app, it.1).is_some() { 24.0 } else { 0.0 }
         };
         let all: f32 = seen.panels.iter().map(named).sum();
         let is_tight = size[0] > 0.0 && all + wide + 10.0 > size[0];
@@ -215,9 +225,9 @@ impl Side<'_> {
         });
         let tabs = row().key("panel-tabs").role("tablist").h_full().children(tabs);
         let tabs = tabs.children(self.gap(seen, key, cx));
-        let tabs = match &self.studio.moving.menu {
+        let tabs = match &self.app.moving.menu {
             Some((panel, point)) if seen.panels.iter().any(|it| it.1 == *panel) => {
-                menu(self.studio, *panel, *point, tabs, look, layer)
+                menu(self.app, *panel, *point, tabs, look, layer)
             }
             _ => tabs,
         };
@@ -227,7 +237,7 @@ impl Side<'_> {
     fn tab(&self, panel: Panel, is_seen: bool, is_first: bool, is_named: bool) -> El {
         let (look, label, image) = (self.look, name(panel), icon_of(panel));
         let color = if is_seen { look.ink } else { look.muted };
-        let count = badge(self.studio, panel);
+        let count = badge(self.app, panel);
         let words = row()
             .gap(6.0)
             .items_center()
@@ -249,27 +259,27 @@ impl Side<'_> {
             .tab(image, words, color, is_seen, is_first)
             .key(label)
             .label(label)
-            .on_press(move |studio: &mut Studio| {
-                studio.turn_panel_to(panel);
-                studio.keep_settings();
+            .on_press(move |app: &mut App| {
+                app.turn_panel_to(panel);
+                app.keep_settings();
             })
-            .on_secondary_press(move |studio: &mut Studio, point: PointerPress, _: &mut Tx| {
-                studio.moving.menu = Some((panel, point));
+            .on_secondary_press(move |app: &mut App, point: PointerPress, _: &mut Tx| {
+                app.moving.menu = Some((panel, point));
             })
             .drag_payload(panel)
-            .drag_preview(move |_: &Studio| held(panel, &ghost))
-            .on_payload_drag_start(move |studio: &mut Studio, _, _| {
-                studio.moving.held = Some(panel);
+            .drag_preview(move |_: &App| held(panel, &ghost))
+            .on_payload_drag_start(move |app: &mut App, _, _| {
+                app.moving.held = Some(panel);
             })
-            .on_payload_drag_end(|studio: &mut Studio, _, _| {
-                studio.moving.held = None;
-                studio.moving.spot = None;
+            .on_payload_drag_end(|app: &mut App, _, _| {
+                app.moving.held = None;
+                app.moving.spot = None;
             });
         if help.is_empty() { it } else { it.help(help) }
     }
 
     /// Where the tabs of a group end, from its left side.
-    fn ends(&self, seen: &Seen, key: &str, cx: &Cx<Studio>) -> Vec<(f32, f32)> {
+    fn ends(&self, seen: &Seen, key: &str, cx: &Cx<App>) -> Vec<(f32, f32)> {
         let from = cx.layout(key).unwrap_or_default()[0];
         let place = |it: &(usize, Panel)| cx.layout_in(key, name(it.1));
         let places = seen.panels.iter().filter_map(place);
@@ -277,7 +287,7 @@ impl Side<'_> {
     }
 
     /// Has a group take the panels that are let go over it.
-    fn takes(&self, card: El, seen: &Seen, key: &str, size: [f32; 2], cx: &Cx<Studio>) -> El {
+    fn takes(&self, card: El, seen: &Seen, key: &str, size: [f32; 2], cx: &Cx<App>) -> El {
         let place = Place {
             dock: self.dock,
             group: seen.at,
@@ -289,22 +299,26 @@ impl Side<'_> {
                 .collect(),
             size,
         };
-        card.accepts_payload(|_: &Studio, it| it.is::<Panel>())
-            .on_payload_hover(move |studio: &mut Studio, hover: &PayloadHover, _: &mut Tx| {
+        // One that is seen there by itself would be where it is.
+        let alone = seen.panels.first().map(|it| it.1).filter(|_| seen.panels.len() == 1);
+        card.accepts_payload(|_: &App, it| it.is::<Panel>())
+            .on_payload_hover(move |app: &mut App, hover: &PayloadHover, _: &mut Tx| {
                 let at = hover.point().filter(|_| hover.phase() != PayloadHoverPhase::Leave);
                 let spot = at.map(|it| place.spot([it.x, it.y]));
                 let panel = hover.payload().downcast_ref::<Panel>();
-                studio.moving.spot = panel
+                app.moving.spot = panel
                     .zip(spot)
-                    .filter(|(panel, spot)| studio.panels().moves(**panel, *spot))
+                    .filter(|(panel, spot)| {
+                        Some(**panel) != alone && app.panels().moves(**panel, *spot)
+                    })
                     .map(|it| it.1);
             })
             .on_payload_drop_as(let_go)
     }
 
     /// The line between two tabs that a panel would go to.
-    fn gap(&self, seen: &Seen, key: &str, cx: &Cx<Studio>) -> Option<El> {
-        let Some(Spot::Tab { dock, group, at }) = self.studio.moving.spot else { return None };
+    fn gap(&self, seen: &Seen, key: &str, cx: &Cx<App>) -> Option<El> {
+        let Some(Spot::Tab { dock, group, at }) = self.app.moving.spot else { return None };
         if (dock, group) != (self.dock, seen.at) {
             return None;
         }
@@ -319,9 +333,9 @@ impl Side<'_> {
     }
 
     /// The part of a group that a panel would have.
-    fn mark(&self, seen: &Seen, key: &str, size: [f32; 2], cx: &Cx<Studio>) -> Option<El> {
+    fn mark(&self, seen: &Seen, key: &str, size: [f32; 2], cx: &Cx<App>) -> Option<El> {
         let _ = (key, cx);
-        let spot = self.studio.moving.spot?;
+        let spot = self.app.moving.spot?;
         let [wide, tall] = size;
         let whole = [4.0, HEAD + 4.0, wide - 10.0, tall - HEAD - 10.0];
         let half = |is_after: bool| {
@@ -334,7 +348,7 @@ impl Side<'_> {
             Spot::Own { dock, at } if dock == self.dock && at == seen.at => half(false),
             Spot::Own { dock, at } if dock == self.dock && at == seen.at + 1 => {
                 // The one under it has the place as well, and shows it if it is seen.
-                let is_shown = self.studio.side(dock).iter().any(|it| it.at == at);
+                let is_shown = self.app.side(dock).iter().any(|it| it.at == at);
                 if is_shown {
                     return None;
                 }
@@ -347,7 +361,7 @@ impl Side<'_> {
 }
 
 /// What says where a panel would go.
-fn marked(look: &Look) -> El {
+pub fn marked(look: &Look) -> El {
     let blue = look.blue.ink;
     el().key("mark").radius(CONTROL).fill(blue.alpha(0.16)).border(1.5, blue.alpha(0.8))
 }
@@ -366,11 +380,11 @@ fn held(panel: Panel, look: &Look) -> El {
 }
 
 /// A panel is let go.
-fn let_go(studio: &mut Studio, panel: &Panel, _: rune::PointerEvent, _: &mut Tx) {
-    if let Some(spot) = studio.moving.spot.take() {
-        studio.move_panel(*panel, spot);
+fn let_go(app: &mut App, panel: &Panel, _: rune::PointerEvent, _: &mut Tx) {
+    if let Some(spot) = app.moving.spot.take() {
+        app.move_panel(*panel, spot);
     }
-    studio.moving.held = None;
+    app.moving.held = None;
 }
 
 /// A group, for whoever moves a panel over it.
@@ -408,16 +422,15 @@ impl Place {
 
 /// The sides that are closed, where a panel can be moved all the same: the one under the page, or
 /// those beside it. They are over the page only while somebody holds one.
-pub fn edges(studio: &Studio, look: &Look, is_under: bool) -> Vec<El> {
-    if studio.moving.held.is_none() {
+pub fn edges(app: &App, look: &Look, is_under: bool) -> Vec<El> {
+    if app.moving.held.is_none() {
         return Vec::new();
     }
-    let closed = Dock::ALL
-        .into_iter()
-        .filter(|it| !studio.is_open(*it) && (*it == Dock::Bottom) == is_under);
+    let closed =
+        Dock::ALL.into_iter().filter(|it| !app.is_open(*it) && (*it == Dock::Bottom) == is_under);
     let edge = |dock: Dock| {
-        let spot = Spot::Own { dock, at: studio.panels().groups(dock).len() };
-        let is_it = studio.moving.spot == Some(spot);
+        let spot = Spot::Own { dock, at: app.panels().groups(dock).len() };
+        let is_it = app.moving.spot == Some(spot);
         let image = match dock {
             Dock::Left => &icons::SIDE_LEFT,
             Dock::Right => &icons::SIDE_RIGHT,
@@ -439,10 +452,10 @@ pub fn edges(studio: &Studio, look: &Look, is_under: bool) -> Vec<El> {
             Dock::Bottom => it.pin(Some(0.0), None, Some(0.0), Some(0.0)).h(REACH),
         };
         it.hit()
-            .accepts_payload(|_: &Studio, it| it.is::<Panel>())
-            .on_payload_hover(move |studio: &mut Studio, hover: &PayloadHover, _: &mut Tx| {
+            .accepts_payload(|_: &App, it| it.is::<Panel>())
+            .on_payload_hover(move |app: &mut App, hover: &PayloadHover, _: &mut Tx| {
                 let is_over = hover.phase() != PayloadHoverPhase::Leave;
-                studio.moving.spot = is_over.then_some(spot);
+                app.moving.spot = is_over.then_some(spot);
             })
             .on_payload_drop_as(let_go)
     };
@@ -451,78 +464,73 @@ pub fn edges(studio: &Studio, look: &Look, is_under: bool) -> Vec<El> {
 
 /// What can be done with a panel, and which ones there are.
 fn menu(
-    studio: &Studio,
+    app: &App,
     panel: Panel,
     point: PointerPress,
     tabs: El,
     look: &Look,
     layer: &mut Vec<El>,
 ) -> El {
-    let here = studio.panels().find(panel);
+    let here = app.panels().find(panel);
     let to = |words: &str, dock: Dock, image| {
         // By itself on that side it is there already.
         let spot = Spot::Own { dock, at: usize::MAX };
         MenuItem::new(words)
             .icon(image)
-            .disabled(here.is_some_and(|it| it.0 == dock) && !studio.panels().moves(panel, spot))
-            .on_select(move |studio: &mut Studio| {
-                studio.moving.menu = None;
-                studio.move_panel(panel, spot);
+            .disabled(here.is_some_and(|it| it.0 == dock) && !app.panels().moves(panel, spot))
+            .on_select(move |app: &mut App| {
+                app.moving.menu = None;
+                app.move_panel(panel, spot);
             })
     };
     let mut menu = context_menu("panel-menu", tabs, Some(point))
         .label("The panel")
         .min_width(210.0)
-        .on_close(|studio: &mut Studio| studio.moving.menu = None)
+        .on_close(|app: &mut App| app.moving.menu = None)
         .item(to("Move to the left", Dock::Left, &icons::SIDE_LEFT))
         .item(to("Move to the right", Dock::Right, &icons::SIDE_RIGHT))
         .item(to("Move to the bottom", Dock::Bottom, &icons::SIDE_BOTTOM))
         .separator();
     for panel in Panel::ALL {
-        let is_there = studio.panels().find(panel).is_some();
+        let is_there = app.panels().find(panel).is_some();
         menu = menu.item(MenuItem::new(name(panel)).checked(is_there).on_select(
-            move |studio: &mut Studio| {
-                studio.moving.menu = None;
+            move |app: &mut App| {
+                app.moving.menu = None;
                 if is_there {
-                    studio.settings.panels.hide(panel);
-                    studio.keep_settings();
+                    app.settings.panels.hide(panel);
+                    app.keep_settings();
                 } else {
-                    studio.show_or_hide(panel);
+                    app.show_or_hide(panel);
                 }
             },
         ));
     }
-    let reset = Command::ResetPanels.item(studio);
+    let reset = Command::ResetPanels.item(app);
     menu.separator().item(reset).build(&look.kit, layer)
 }
 
 /// How much there is that somebody should know of, on the tab of a panel.
-fn badge(studio: &Studio, panel: Panel) -> Option<String> {
+fn badge(app: &App, panel: Panel) -> Option<String> {
     let count =
-        if panel == Panel::Problems { studio.problems.values().map(Vec::len).sum() } else { 0 };
+        if panel == Panel::Problems { app.problems.values().map(Vec::len).sum() } else { 0 };
     (count > 0).then(|| if count > 99 { "99+".to_owned() } else { count.to_string() })
 }
 
-fn inside(
-    studio: &Studio,
-    panel: Panel,
-    look: &Look,
-    cx: &Cx<Studio>,
-    layer: &mut Vec<El>,
-) -> Inside {
+fn inside(app: &App, panel: Panel, look: &Look, cx: &Cx<App>, layer: &mut Vec<El>) -> Inside {
     match panel {
-        Panel::Files => files::files(studio, look, layer),
-        Panel::Output => output::output(studio, look),
-        Panel::Problems => problems::problems(studio, look),
-        Panel::Outline => Inside::new(sheet(panel, outline::outline(studio, look))),
-        Panel::Details => Inside::new(sheet(panel, details::details(studio, look))),
-        Panel::Colors => Inside::new(sheet(panel, within(details::colors(studio, look)))),
+        Panel::Files => files::files(app, look, layer),
+        Panel::Search => search::search(app, look),
+        Panel::Output => output::output(app, look),
+        Panel::Problems => problems::problems(app, look),
+        Panel::Outline => Inside::new(sheet(panel, outline::outline(app, look))),
+        Panel::Details => Inside::new(sheet(panel, details::details(app, look))),
+        Panel::Colors => Inside::new(sheet(panel, within(details::colors(app, look)))),
         Panel::Game => {
-            let (inside, foot) = game::game(studio, look, layer);
+            let (inside, foot) = game::game(app, look, layer);
             let all = col().w_full().h_full().child(sheet(panel, within(inside))).children(foot);
             Inside::new(all)
         }
-        Panel::Preview => preview::preview(studio, look, cx),
+        Panel::Preview => preview::preview(app, look, cx),
     }
 }
 

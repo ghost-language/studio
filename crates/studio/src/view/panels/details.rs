@@ -6,16 +6,16 @@ use studio_core::{File, Kind, wave};
 
 use super::ROW;
 use super::files::icon_of;
+use crate::app::App;
 use crate::files::{Content, Opened};
 use crate::parts::line;
-use crate::studio::Studio;
 use crate::theme::*;
 
 /// A picture with more colours than this was not drawn with a palette.
 const MOST_COLORS: usize = 256;
 
-pub fn details(studio: &Studio, look: &Look) -> El {
-    let Some(Opened { file, content }) = studio.opened() else { return el() };
+pub fn details(app: &App, look: &Look) -> El {
+    let Some(Opened { file, content }) = app.opened() else { return el() };
     let mut facts = vec![("Kind", file.what().to_owned()), ("Size", file.size())];
     match content {
         Content::Text(editor) => {
@@ -65,7 +65,7 @@ pub fn details(studio: &Studio, look: &Look) -> El {
             }
             facts.push(("Format", "Notes, not samples".to_owned()));
         }
-        Content::Doc(_) | Content::Nothing(_) => {}
+        Content::Doc(_) | Content::New | Content::Nothing(_) => {}
     }
     let sprite = match content {
         Content::Sprite(editor) if !editor.is_picture => Some(editor),
@@ -99,7 +99,7 @@ pub fn details(studio: &Studio, look: &Look) -> El {
     if let Some(editor) = sprite {
         let name = "PNG for the game";
         let png = editor.file.exports.as_deref();
-        let switch = look.switch(png.is_some(), name, Studio::turn_export).key("export");
+        let switch = look.switch(png.is_some(), name, App::turn_export).key("export");
         let about = match png {
             Some(png) => format!("Whenever it is saved, all its frames go into {png} too."),
             None => "Only the sprite itself is written.".to_owned(),
@@ -117,7 +117,7 @@ pub fn details(studio: &Studio, look: &Look) -> El {
             )
             .child(text(about).font(SMALL).color(look.faint).wrap());
     }
-    let used = studio.used.iter().filter(|it| it.0 == file.path).flat_map(|it| &it.1);
+    let used = app.used.iter().filter(|it| it.0 == file.path).flat_map(|it| &it.1);
     let used: Vec<El> = used.map(|(by, at)| use_of(by, *at, look)).collect();
     if used.is_empty() {
         return table;
@@ -150,8 +150,8 @@ fn use_of(by: &File, at: usize, look: &Look) -> El {
         .child(el().grow(1.0))
         .children(number)
         .on_press(
-            move |studio: &mut Studio, tx: &mut Tx| {
-                if is_text { studio.go_to(&place, tx) } else { studio.open_file(&by) }
+            move |app: &mut App, tx: &mut Tx| {
+                if is_text { app.go_to(&place, tx) } else { app.open_file(&by) }
             },
         )
 }
@@ -165,11 +165,11 @@ fn channels(count: u16) -> String {
 }
 
 /// The colours of a picture. Pressing one copies it.
-pub fn colors(studio: &Studio, look: &Look) -> El {
-    let Some(Content::Picture { colors, .. }) = studio.opened().map(|it| &it.content) else {
+pub fn colors(app: &App, look: &Look) -> El {
+    let Some(Content::Picture { colors, .. }) = app.opened().map(|it| &it.content) else {
         return el();
     };
-    let title = match studio.copied {
+    let title = match app.copied {
         Some(color) => format!("Copied {}", hex(color)),
         None if colors.len() > MOST_COLORS => {
             format!("The {MOST_COLORS} it uses most, of {}", colors.len())
@@ -187,9 +187,9 @@ pub fn colors(studio: &Studio, look: &Look) -> El {
             .fill(Color::srgba_u8(r, g, b, a))
             .border(1.0, look.line)
             .focusable(true)
-            .on_press(move |studio: &mut Studio, tx: &mut Tx| {
+            .on_press(move |app: &mut App, tx: &mut Tx| {
                 tx.copy(hex(color));
-                studio.copied = Some(color);
+                app.copied = Some(color);
             })
     });
     col()

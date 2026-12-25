@@ -5,9 +5,10 @@ use rune::{Icon, PointerPress};
 use rune_kit::shell::PaneState;
 use studio_core::{Dock, Panel, Panels, Spot};
 
+use crate::app::App;
 use crate::files::Content;
 use crate::icons;
-use crate::studio::Studio;
+use crate::tabs::To;
 use crate::text::TextEditor;
 use crate::view::EDGE;
 
@@ -23,6 +24,8 @@ pub struct Moving {
     pub spot: Option<Spot>,
     /// The panel whose menu is open, and where that is.
     pub menu: Option<(Panel, PointerPress)>,
+    /// Where the tab or the file would go that is held over a page.
+    pub page: Option<To>,
 }
 
 /// A group as it is seen now: without the panels that have nothing to show.
@@ -39,6 +42,7 @@ pub struct Seen {
 pub fn name(panel: Panel) -> &'static str {
     match panel {
         Panel::Files => "Files",
+        Panel::Search => "Search",
         Panel::Outline => "Outline",
         Panel::Details => "Details",
         Panel::Colors => "Colours",
@@ -53,6 +57,7 @@ pub fn name(panel: Panel) -> &'static str {
 pub fn said(panel: Panel) -> [&'static str; 2] {
     match panel {
         Panel::Files => ["Show the files", "Hide the files"],
+        Panel::Search => ["Show the search", "Hide the search"],
         Panel::Outline => ["Show the outline", "Hide the outline"],
         Panel::Details => ["Show the details", "Hide the details"],
         Panel::Colors => ["Show the colours", "Hide the colours"],
@@ -66,6 +71,7 @@ pub fn said(panel: Panel) -> [&'static str; 2] {
 pub fn icon_of(panel: Panel) -> &'static Icon {
     match panel {
         Panel::Files => &icons::FOLDER,
+        Panel::Search => &icons::SEARCH,
         Panel::Outline => &icons::LIST_TREE,
         Panel::Details => &icons::INFO,
         Panel::Colors => &icons::COLORS,
@@ -76,18 +82,21 @@ pub fn icon_of(panel: Panel) -> &'static Icon {
     }
 }
 
-impl Studio {
+impl App {
     /// Whether a panel has something to show. One that hasn't makes way for the others.
     pub fn has(&self, panel: Panel) -> bool {
         let content = self.opened().map(|it| &it.content);
         match panel {
             Panel::Files => true,
+            Panel::Search => self.searching.is_open,
             Panel::Outline => {
                 let is_told = |it: &TextEditor| it.is_ghost() || it.has_page();
                 self.reading().is_some()
                     || matches!(content, Some(Content::Text(editor)) if is_told(editor))
             }
-            Panel::Details => content.is_some_and(|it| !matches!(it, Content::Doc(_))),
+            Panel::Details => {
+                content.is_some_and(|it| !matches!(it, Content::Doc(_) | Content::New))
+            }
             Panel::Colors => matches!(content, Some(Content::Picture { .. })),
             Panel::Game => self.live.is_some(),
             Panel::Preview => match content {
@@ -179,6 +188,16 @@ impl Studio {
 
     /// How wide the page is.
     pub fn page_width(&self) -> f32 {
+        let here = self.tabs.here();
+        let part = self.tabs.pages().places().into_iter().find(|it| it.0 == here);
+        let part = part.map_or(1.0, |(_, [_, _, wide, _])| wide);
+        // Each side that is not the window's has half of what is between two.
+        let between = if part < 1.0 { EDGE / 2.0 } else { 0.0 };
+        self.desk_width() * part - between
+    }
+
+    /// How wide everything between the sides is.
+    pub fn desk_width(&self) -> f32 {
         let side = |pane: PaneState| if pane.is_open() { pane.width() } else { EDGE };
         self.width.get() - side(self.left()) - side(self.right())
     }
@@ -191,7 +210,7 @@ impl Studio {
                 let side = self.side(Dock::Bottom);
                 let all: f32 = side.iter().map(|it| it.share).sum();
                 let own = side.iter().find(|it| it.at == at).map_or(all, |it| it.share);
-                self.page_width() * own / all.max(0.1)
+                self.desk_width() * own / all.max(0.1)
             }
             _ => self.panel.width(),
         }
@@ -219,9 +238,13 @@ impl Studio {
 
     /// Shows a panel, or hides its side if it is seen already and alone there.
     pub fn show_or_hide(&mut self, panel: Panel) {
-        if self.is_in_sight(panel) {
+        let is_in_sight = self.is_in_sight(panel);
+        if panel == Panel::Search {
+            self.searching.is_open = !is_in_sight;
+        }
+        if is_in_sight && panel != Panel::Search {
             self.settings.panels.hide(panel);
-        } else {
+        } else if !is_in_sight {
             self.reveal(panel);
         }
         self.keep_settings();

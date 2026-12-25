@@ -5,11 +5,11 @@ use rune_kit::{Button, ButtonVariant, MenuItem, TextInput, context_menu};
 use studio_core::map::{Collision, Content, MOST_TILES, MapLayer, MapObject, MapValue};
 
 use super::{act_item, color_of, popup_menu, tile_items};
+use crate::app::App;
 use crate::icons;
 use crate::map_act::{MapAct, resize};
 use crate::maps::{MapEditor, MapPopup};
 use crate::parts::line;
-use crate::studio::Studio;
 use crate::theme::*;
 use crate::view::field::field;
 use crate::view::sprite::{Number, drop_down, number};
@@ -19,18 +19,18 @@ const WIDE: f32 = 204.0;
 const ROW: f32 = 28.0;
 const PAD: f32 = 10.0;
 
-pub fn layers(studio: &Studio, editor: &MapEditor, look: &Look, layer: &mut Vec<El>) -> El {
+pub fn layers(app: &App, editor: &MapEditor, look: &Look, layer: &mut Vec<El>) -> El {
     let map = editor.map();
     // The uppermost is the first one.
-    let rows = (0..map.layers.len()).rev().map(|at| layer_row(studio, editor, look, at));
+    let rows = (0..map.layers.len()).rev().map(|at| layer_row(app, editor, look, at));
     let none = map.layers.is_empty().then(|| {
         let words = "The map has no layers yet. Add one with the plus.";
         text(words).font(SMALL).color(look.muted).wrap().px(PAD).py(8.0)
     });
     let list = col().key("layer-list").w_full().px(5.0).py(5.0).gap(1.0).children(rows);
-    let list = menu(studio, look, list.children(none), layer);
+    let list = menu(app, look, list.children(none), layer);
     let about = editor.document.at_layer().map(|it| match &it.content {
-        Content::Tiles { collision, .. } => of_tiles(studio, editor, look, it, *collision, layer),
+        Content::Tiles { collision, .. } => of_tiles(app, editor, look, it, *collision, layer),
         Content::Objects(_) => of_objects(editor, look, it),
     });
     col()
@@ -39,7 +39,7 @@ pub fn layers(studio: &Studio, editor: &MapEditor, look: &Look, layer: &mut Vec<
         .h_full()
         .fill(look.page)
         .border_sides([0.0, 1.0, 0.0, 0.0], look.line)
-        .child(head(studio, look, layer))
+        .child(head(app, look, layer))
         .child(
             col()
                 .key("layers-scroll")
@@ -52,13 +52,13 @@ pub fn layers(studio: &Studio, editor: &MapEditor, look: &Look, layer: &mut Vec<
         )
 }
 
-fn head(studio: &Studio, look: &Look, layer: &mut Vec<El>) -> El {
+fn head(app: &App, look: &Look, layer: &mut Vec<El>) -> El {
     let trigger = look.icon_button("new-layer", &icons::PLUS, "New layer", |_, _| {});
-    let menu = popup_menu(studio, "new-layer", MapPopup::NewLayer, trigger).min_width(210.0);
-    let menu = tile_items(studio, menu.group_label("Tileset"), |studio, path| {
-        studio.add_layer(Some(path));
+    let menu = popup_menu(app, "new-layer", MapPopup::NewLayer, trigger).min_width(210.0);
+    let menu = tile_items(app, menu.group_label("Tileset"), |app, path| {
+        app.add_layer(Some(path));
     });
-    let menu = menu.separator().item(act_item(studio, MapAct::Objects));
+    let menu = menu.separator().item(act_item(app, MapAct::Objects));
     row()
         .w_full()
         .h(34.0)
@@ -71,8 +71,8 @@ fn head(studio: &Studio, look: &Look, layer: &mut Vec<El>) -> El {
 }
 
 /// The menu of a layer.
-fn menu(studio: &Studio, look: &Look, list: El, layer: &mut Vec<El>) -> El {
-    if studio.map_art.menu.is_none() {
+fn menu(app: &App, look: &Look, list: El, layer: &mut Vec<El>) -> El {
+    if app.map_art.menu.is_none() {
         return list;
     }
     let groups: [&[MapAct]; 3] = [
@@ -80,21 +80,21 @@ fn menu(studio: &Studio, look: &Look, list: El, layer: &mut Vec<El>) -> El {
         &[MapAct::Objects, MapAct::OpenTiles],
         &[MapAct::DeleteLayer],
     ];
-    let mut menu = context_menu("map-layer-menu", list, studio.map_art.menu)
+    let mut menu = context_menu("map-layer-menu", list, app.map_art.menu)
         .min_width(220.0)
-        .on_close(|studio: &mut Studio| studio.map_art.menu = None);
+        .on_close(|app: &mut App| app.map_art.menu = None);
     for (at, group) in groups.into_iter().enumerate() {
         if at > 0 {
             menu = menu.separator();
         }
         for act in group {
-            menu = menu.item(act_item(studio, *act));
+            menu = menu.item(act_item(app, *act));
         }
     }
     menu.build(&look.kit, layer)
 }
 
-fn layer_row(studio: &Studio, editor: &MapEditor, look: &Look, at: usize) -> El {
+fn layer_row(app: &App, editor: &MapEditor, look: &Look, at: usize) -> El {
     let it = &editor.map().layers[at];
     let is_here = editor.document.layer() == at;
     let small = |key: &'static str, image, name: &'static str, color: Color| {
@@ -114,8 +114,8 @@ fn layer_row(studio: &Studio, editor: &MapEditor, look: &Look, at: usize) -> El 
     } else {
         small("eye", &icons::EYE_OFF, "Show the layer", look.faint)
     };
-    let eye = eye.on_press(move |studio: &mut Studio| {
-        studio.change_map(|it| {
+    let eye = eye.on_press(move |app: &mut App| {
+        app.change_map(|it| {
             let document = &mut it.editor.document;
             document.edit_layer("Show or hide", at, |it| it.is_visible = !it.is_visible);
         });
@@ -125,8 +125,8 @@ fn layer_row(studio: &Studio, editor: &MapEditor, look: &Look, at: usize) -> El 
     } else {
         small("lock", &icons::LOCK_OPEN, "Lock the layer", look.faint).group_opacity(0.0, 1.0)
     };
-    let lock = lock.on_press(move |studio: &mut Studio| {
-        studio.change_map(|it| {
+    let lock = lock.on_press(move |app: &mut App| {
+        app.change_map(|it| {
             it.editor.document.edit_layer("Lock", at, |it| it.is_locked = !it.is_locked);
         });
     });
@@ -136,17 +136,17 @@ fn layer_row(studio: &Studio, editor: &MapEditor, look: &Look, at: usize) -> El 
         _ => look.soft,
     };
     let key = format!("map-layer {at}");
-    let words = match &studio.art.typing {
-        Some(typed) if *typed == key => TextInput::new(&studio.art.words)
+    let words = match &app.art.typing {
+        Some(typed) if *typed == key => TextInput::new(&app.art.words)
             .label("The name of the layer")
             .text_style(SMALL)
             .height(20.0)
             .width(None)
-            .on_edit(|studio: &mut Studio| &mut studio.art.words)
-            .on_key_preview(move |studio: &mut Studio, key: &rune::KeyEvent, tx: &mut Tx| {
+            .on_edit(|app: &mut App| &mut app.art.words)
+            .on_key_preview(move |app: &mut App, key: &rune::KeyEvent, tx: &mut Tx| {
                 match key.key {
-                    rune::Key::Enter => rename(studio, at),
-                    rune::Key::Escape => studio.art.typing = None,
+                    rune::Key::Enter => rename(app, at),
+                    rune::Key::Escape => app.art.typing = None,
                     _ => return false,
                 }
                 tx.blur();
@@ -154,9 +154,9 @@ fn layer_row(studio: &Studio, editor: &MapEditor, look: &Look, at: usize) -> El 
             })
             .build(&look.kit)
             .key("layer-field")
-            .on_focus_within_change(move |studio: &mut Studio, is_in, _: &mut Tx| {
+            .on_focus_within_change(move |app: &mut App, is_in, _: &mut Tx| {
                 if !is_in {
-                    rename(studio, at);
+                    rename(app, at);
                 }
             })
             .grow(1.0),
@@ -182,26 +182,26 @@ fn layer_row(studio: &Studio, editor: &MapEditor, look: &Look, at: usize) -> El 
         .child(icon(image, 13.0).color(color).a11y_hidden())
         .child(words)
         .child(lock)
-        .on_press(move |studio: &mut Studio| {
-            studio.change_map(|it| {
+        .on_press(move |app: &mut App| {
+            app.change_map(|it| {
                 it.editor.document.settle();
                 it.editor.document.go_to_layer(at);
             });
         })
-        .on_double_press(move |studio: &mut Studio, tx: &mut Tx| {
-            let name = studio.map().map(|it| it.map().layers[at].name.clone());
-            studio.art.begin_typing(&typed, &name.unwrap_or_default());
+        .on_double_press(move |app: &mut App, tx: &mut Tx| {
+            let name = app.map().map(|it| it.map().layers[at].name.clone());
+            app.art.begin_typing(&typed, &name.unwrap_or_default());
             tx.focus_when_shown("layer-field", true);
         })
-        .on_secondary_press(move |studio: &mut Studio, point: PointerPress, _: &mut Tx| {
-            studio.change_map(|it| it.editor.document.go_to_layer(at));
-            studio.map_art.menu = Some(point);
+        .on_secondary_press(move |app: &mut App, point: PointerPress, _: &mut Tx| {
+            app.change_map(|it| it.editor.document.go_to_layer(at));
+            app.map_art.menu = Some(point);
         })
-        .on_drag(move |studio: &mut Studio, drag: &mut Drag, _: &mut Tx| {
+        .on_drag(move |app: &mut App, drag: &mut Drag, _: &mut Tx| {
             // One that is pulled goes over the one it is pulled to, or under it.
             let by = (drag.dy / (ROW + 1.0)).round() as i32;
             if matches!(drag.phase, Phase::Up) && !drag.cancelled() && by != 0 {
-                studio.change_map(|it| {
+                app.change_map(|it| {
                     let last = it.editor.map().layers.len() as i32 - 1;
                     let to = (at as i32 - by).clamp(0, last) as usize;
                     it.editor.document.move_layer(at, to);
@@ -210,15 +210,15 @@ fn layer_row(studio: &Studio, editor: &MapEditor, look: &Look, at: usize) -> El 
         })
 }
 
-fn rename(studio: &mut Studio, at: usize) {
-    if studio.art.typing.take().is_none() {
+fn rename(app: &mut App, at: usize) {
+    if app.art.typing.take().is_none() {
         return;
     }
-    let name = studio.art.words.text.trim().to_owned();
+    let name = app.art.words.text.trim().to_owned();
     if name.is_empty() {
         return;
     }
-    studio.change_map(|it| {
+    app.change_map(|it| {
         let is_taken = it
             .editor
             .map()
@@ -268,7 +268,7 @@ fn short(it: Collision) -> &'static str {
 }
 
 fn of_tiles(
-    studio: &Studio,
+    app: &App,
     editor: &MapEditor,
     look: &Look,
     it: &MapLayer,
@@ -284,8 +284,8 @@ fn of_tiles(
         wide: 64.0,
         unit: "%",
     };
-    let opacity = number(studio, look, opacity, move |studio, value| {
-        studio.change_map(|it| {
+    let opacity = number(app, look, opacity, move |app, value| {
+        app.change_map(|it| {
             let to = (value * 255 / 100) as u8;
             it.editor.document.edit_layer("Opacity", at, |it| it.opacity = to);
         });
@@ -293,12 +293,12 @@ fn of_tiles(
     let trigger = drop_down(look, short(collision), "What is in the way of a player here")
         .key("collision")
         .max_w(116.0);
-    let mut menu = popup_menu(studio, "collision", MapPopup::Collision, trigger).min_width(250.0);
+    let mut menu = popup_menu(app, "collision", MapPopup::Collision, trigger).min_width(250.0);
     for one in Collision::ALL {
         let item = MenuItem::new(one.title()).checked(one == collision);
-        menu = menu.item(item.on_select(move |studio: &mut Studio| {
-            studio.map_art.popup = None;
-            studio.change_map(|it| {
+        menu = menu.item(item.on_select(move |app: &mut App| {
+            app.map_art.popup = None;
+            app.change_map(|it| {
                 it.editor.document.edit_layer("In the way", at, |it| {
                     if let Content::Tiles { collision, .. } = &mut it.content {
                         *collision = one;
@@ -339,10 +339,10 @@ fn of_objects(editor: &MapEditor, look: &Look, layer: &MapLayer) -> El {
             .hover(if is_it { look.select } else { look.hover })
             .child(row().w(10.0).center().child(dot))
             .child(line(name, SMALL, if is_it { look.ink } else { look.soft }).grow(1.0))
-            .on_press(move |studio: &mut Studio| {
-                studio.change_map(|it| it.editor.document.choose_object(Some(at)));
+            .on_press(move |app: &mut App| {
+                app.change_map(|it| it.editor.document.choose_object(Some(at)));
             })
-            .on_double_press(move |studio: &mut Studio, _: &mut Tx| studio.go_to_object(at))
+            .on_double_press(move |app: &mut App, _: &mut Tx| app.go_to_object(at))
     };
     let list = col().w_full().gap(1.0).children(objects.iter().enumerate().map(entry));
     let hint = objects.is_empty().then(|| {
@@ -353,27 +353,26 @@ fn of_objects(editor: &MapEditor, look: &Look, layer: &MapLayer) -> El {
 }
 
 /// Changes the object that is chosen.
-fn change(studio: &mut Studio, name: &'static str, edit: impl FnOnce(&mut MapObject)) {
-    studio.change_map(|it| it.editor.document.edit_object(name, edit));
+fn change(app: &mut App, name: &'static str, edit: impl FnOnce(&mut MapObject)) {
+    app.change_map(|it| it.editor.document.edit_object(name, edit));
 }
 
 /// The object that is chosen, under the map: what it is, and what else is to be known of it.
-pub fn of_object(studio: &Studio, look: &Look, it: &MapObject) -> El {
-    let name = field(studio, look, "object-name", "Name", &it.name, |studio, words| {
-        change(studio, "Rename the object", |it| it.name = words.to_owned());
+pub fn of_object(app: &App, look: &Look, it: &MapObject) -> El {
+    let name = field(app, look, "object-name", "Name", &it.name, |app, words| {
+        change(app, "Rename the object", |it| it.name = words.to_owned());
     });
-    let kind =
-        field(studio, look, "object-kind", "Kind, such as door", &it.kind, |studio, words| {
-            change(studio, "Kind of object", |it| it.kind = words.to_owned());
-        });
+    let kind = field(app, look, "object-kind", "Kind, such as door", &it.kind, |app, words| {
+        change(app, "Kind of object", |it| it.kind = words.to_owned());
+    });
     let side = |key: &'static str,
                 name: &'static str,
                 value: i32,
                 least: i32,
                 set: fn(&mut MapObject, i32)| {
         let it = Number { key, name, value, range: [least, 1 << 20], wide: 66.0, unit: "" };
-        let field = number(studio, look, it, move |studio, value| {
-            change(studio, name, |it| set(it, value));
+        let field = number(app, look, it, move |app, value| {
+            change(app, name, |it| set(it, value));
         });
         let letter = &name[..1];
         row()
@@ -393,8 +392,8 @@ pub fn of_object(studio: &Studio, look: &Look, it: &MapObject) -> El {
         .justify_between()
         .child(side("object-w", "Width", it.size[0], 0, |it, to| it.size[0] = to))
         .child(side("object-h", "Height", it.size[1], 0, |it, to| it.size[1] = to));
-    let values = values(studio, look, "object", &it.values, |studio, edit| {
-        change(studio, "Values", |it| edit(&mut it.values));
+    let values = values(app, look, "object", &it.values, |app, edit| {
+        change(app, "Values", |it| edit(&mut it.values));
     });
     let column = || col().gap(8.0).px(14.0).py(12.0);
     let is = column()
@@ -425,37 +424,31 @@ pub type Edit = Box<dyn FnOnce(&mut Vec<(String, MapValue)>)>;
 
 /// What else is to be known of something: names with values, which a game reads.
 pub fn values(
-    studio: &Studio,
+    app: &App,
     look: &Look,
     of: &str,
     all: &[(String, MapValue)],
-    edit: impl Fn(&mut Studio, Edit) + Clone + 'static,
+    edit: impl Fn(&mut App, Edit) + Clone + 'static,
 ) -> El {
     let more = edit.clone();
     let entry = |(at, (name, value)): (usize, &(String, MapValue))| {
         let [first, other, gone] = [edit.clone(), edit.clone(), edit.clone()];
-        let key = field(
-            studio,
-            look,
-            &format!("{of}-value-name {at}"),
-            "Name",
-            name,
-            move |studio, words| {
+        let key =
+            field(app, look, &format!("{of}-value-name {at}"), "Name", name, move |app, words| {
                 let words = words.to_owned();
                 if !words.is_empty() {
-                    first(studio, Box::new(move |all| all[at].0 = words));
+                    first(app, Box::new(move |all| all[at].0 = words));
                 }
-            },
-        );
+            });
         let value = field(
-            studio,
+            app,
             look,
             &format!("{of}-value {at}"),
             "Value",
             &value.text(),
-            move |studio, words| {
+            move |app, words| {
                 let value = MapValue::typed(words);
-                other(studio, Box::new(move |all| all[at].1 = value));
+                other(app, Box::new(move |all| all[at].1 = value));
             },
         );
         let close = row()
@@ -466,8 +459,8 @@ pub fn values(
             .size(18.0, 24.0)
             .center()
             .child(icon(&icons::CLOSE, 11.0).color(look.faint))
-            .on_press(move |studio: &mut Studio| {
-                gone(studio, Box::new(move |all| _ = all.remove(at)));
+            .on_press(move |app: &mut App| {
+                gone(app, Box::new(move |all| _ = all.remove(at)));
             });
         row()
             .key(format!("value {at}"))
@@ -490,9 +483,9 @@ pub fn values(
         .hover(look.hover)
         .child(icon(&icons::PLUS, 12.0).color(look.muted))
         .child(text("Add a value").font(SMALL).color(look.soft))
-        .on_press(move |studio: &mut Studio| {
+        .on_press(move |app: &mut App| {
             more(
-                studio,
+                app,
                 Box::new(|all| {
                     let names = (1..)
                         .map(|at| if at == 1 { "value".to_owned() } else { format!("value{at}") });
@@ -506,10 +499,10 @@ pub fn values(
 }
 
 /// What is asked before the map gets another size.
-pub fn asking(studio: &Studio, editor: &MapEditor, look: &Look) -> Option<El> {
-    let (size, at) = studio.map_art.asking?;
+pub fn asking(app: &App, editor: &MapEditor, look: &Look) -> Option<El> {
+    let (size, at) = app.map_art.asking?;
     let was = editor.map().size;
-    let set = |studio: &mut Studio, to: ([i32; 2], [i32; 2])| studio.map_art.asking = Some(to);
+    let set = |app: &mut App, to: ([i32; 2], [i32; 2])| app.map_art.asking = Some(to);
     let side = |part: usize| {
         let it = Number {
             key: ["map-width", "map-height"][part],
@@ -519,10 +512,10 @@ pub fn asking(studio: &Studio, editor: &MapEditor, look: &Look) -> Option<El> {
             wide: 84.0,
             unit: "tiles",
         };
-        let field = number(studio, look, it, move |studio, value| {
+        let field = number(app, look, it, move |app, value| {
             let mut size = size;
             size[part] = value;
-            set(studio, (size, at));
+            set(app, (size, at));
         });
         row()
             .w_full()
@@ -548,7 +541,7 @@ pub fn asking(studio: &Studio, editor: &MapEditor, look: &Look) -> Option<El> {
             } else {
                 look.select
             }))
-            .on_press(move |studio: &mut Studio| set(studio, (size, [x, y])))
+            .on_press(move |app: &mut App| set(app, (size, [x, y])))
     };
     let spots = (0..3).map(|y| row().children((0..3).map(|x| spot(x, y))));
     let signed = |it: i32| if it > 0 { format!("+{it}") } else { it.to_string() };
@@ -563,10 +556,10 @@ pub fn asking(studio: &Studio, editor: &MapEditor, look: &Look) -> Option<El> {
                 .child(text(more).font(SMALL).color(look.faint)),
         )
         .child(col().children(spots));
-    let button = |name: &'static str, variant, act: fn(&mut Studio)| {
+    let button = |name: &'static str, variant, act: fn(&mut App)| {
         Button::new(name)
             .variant(variant)
-            .on_press(move |studio: &mut Studio, _: &mut Tx| act(studio))
+            .on_press(move |app: &mut App, _: &mut Tx| act(app))
             .build(&look.kit)
             .key(name)
     };
@@ -595,7 +588,7 @@ pub fn asking(studio: &Studio, editor: &MapEditor, look: &Look) -> Option<El> {
     Some(look.raise(card, CARD).pin(Some(10.0), Some(10.0), None, None))
 }
 
-impl Studio {
+impl App {
     /// Brings an object into the middle of what is seen.
     fn go_to_object(&mut self, at: usize) {
         self.change_map(|it| {

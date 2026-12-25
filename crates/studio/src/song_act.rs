@@ -4,9 +4,9 @@
 use rune::{Icon, Key, KeyEvent, Tx};
 
 use crate::act::{Keys, cmd, cmd_shift, key, named};
+use crate::app::App;
 use crate::icons;
 use crate::song::{Lower, SongEditor};
-use crate::studio::Studio;
 
 /// Something that can be done to a song.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -78,32 +78,32 @@ impl SongAct {
     }
 
     /// Whether it does anything now.
-    pub fn can(self, studio: &Studio) -> bool {
-        let Some(editor) = studio.song() else { return false };
+    pub fn can(self, app: &App) -> bool {
+        let Some(editor) = app.song() else { return false };
         let has_notes = editor.pattern().is_some_and(|it| !it.notes.is_empty());
         match self {
             SongAct::Undo => editor.document.can_undo().is_some(),
             SongAct::Redo => editor.document.can_redo().is_some(),
             SongAct::Cut | SongAct::Copy => !editor.notes.is_empty(),
-            SongAct::Paste => !studio.song_art.notes.is_empty() && editor.pattern().is_some(),
+            SongAct::Paste => !app.song_art.notes.is_empty() && editor.pattern().is_some(),
             SongAct::Again | SongAct::Delete => !editor.notes.is_empty() || editor.clip.is_some(),
             SongAct::ChooseAll => has_notes,
             SongAct::Throw => editor.pattern().is_some(),
             SongAct::CopyPattern => !editor.is_sound && editor.pattern().is_some(),
             SongAct::Other => !editor.is_sound,
             SongAct::DeleteTrack => !editor.is_sound && editor.track().is_some(),
-            SongAct::LowerKeys => studio.song_art.octave > 1,
-            SongAct::HigherKeys => studio.song_art.octave < 7,
+            SongAct::LowerKeys => app.song_art.octave > 1,
+            SongAct::HigherKeys => app.song_art.octave < 7,
             SongAct::Play | SongAct::Start | SongAct::Repeat | SongAct::Export => true,
         }
     }
 
     /// Does it, if it can be done now.
-    pub fn run(self, studio: &mut Studio, _: &mut Tx) {
-        if !self.can(studio) {
+    pub fn run(self, app: &mut App, _: &mut Tx) {
+        if !self.can(app) {
             return;
         }
-        let art = &mut studio.song_art;
+        let art = &mut app.song_art;
         match self {
             SongAct::Other => {
                 let is_notes = art.lower == Lower::Notes;
@@ -111,26 +111,26 @@ impl SongAct {
             }
             SongAct::LowerKeys | SongAct::HigherKeys => {
                 art.octave += if self == SongAct::HigherKeys { 1 } else { -1 };
-                studio.change_song(SongEditor::lift_all);
+                app.change_song(SongEditor::lift_all);
             }
-            SongAct::Export => studio.export_wav(),
+            SongAct::Export => app.export_wav(),
             SongAct::Copy | SongAct::Cut => {
-                if let Some(notes) = studio.song().map(SongEditor::chosen_notes) {
-                    studio.song_art.notes = notes;
+                if let Some(notes) = app.song().map(SongEditor::chosen_notes) {
+                    app.song_art.notes = notes;
                 }
                 if self == SongAct::Cut {
-                    studio.change_song(SongEditor::delete_notes);
+                    app.change_song(SongEditor::delete_notes);
                 }
             }
             SongAct::Paste => {
                 let (notes, snap) = (art.notes.clone(), art.snap);
-                studio.change_song(|it| it.paste(&notes, snap));
+                app.change_song(|it| it.paste(&notes, snap));
             }
             SongAct::Again => {
                 let snap = art.snap;
-                studio.change_song(|it| it.repeat_chosen(snap));
+                app.change_song(|it| it.repeat_chosen(snap));
             }
-            _ => studio.change_song(|it| match self {
+            _ => app.change_song(|it| match self {
                 SongAct::Play => it.play_or_stop(),
                 SongAct::Start => it.go_to(0.0),
                 SongAct::Repeat => it.turn_repeating(),
@@ -163,22 +163,22 @@ fn played(letter: char, is_drums: bool) -> Option<usize> {
 }
 
 /// The keys while a song is seen. Says whether it was one.
-pub fn on_key(studio: &mut Studio, event: &KeyEvent, tx: &mut Tx) -> bool {
+pub fn on_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     let mods = event.mods;
     let is_plain = !mods.cmd && !mods.alt && !mods.ctrl;
     match &event.key {
         Key::Text(typed) if is_plain => {
             let mut letters = typed.chars().flat_map(char::to_lowercase);
-            let octave = studio.song_art.octave;
+            let octave = app.song_art.octave;
             if let Some(letter) = letters.next()
-                && let Some(editor) = studio.song_mut()
+                && let Some(editor) = app.song_mut()
                 && editor.press(letter, octave)
             {
                 return true;
             }
         }
         Key::Escape => {
-            let Some(editor) = studio.song_mut() else { return false };
+            let Some(editor) = app.song_mut() else { return false };
             editor.lift_all();
             let had = !editor.notes.is_empty() || editor.clip.is_some();
             editor.notes.clear();
@@ -186,7 +186,7 @@ pub fn on_key(studio: &mut Studio, event: &KeyEvent, tx: &mut Tx) -> bool {
             return had;
         }
         Key::Left | Key::Right | Key::Up | Key::Down if is_plain => {
-            let step = if mods.shift { lumen::synth::BAR } else { studio.song_art.snap.max(1) };
+            let step = if mods.shift { lumen::synth::BAR } else { app.song_art.snap.max(1) };
             let rows = if mods.shift { 12 } else { 1 };
             let by = match event.key {
                 Key::Left => [-i64::from(step), 0],
@@ -194,13 +194,13 @@ pub fn on_key(studio: &mut Studio, event: &KeyEvent, tx: &mut Tx) -> bool {
                 Key::Up => [0, -rows],
                 _ => [0, rows],
             };
-            return studio.song_mut().is_some_and(|it| it.move_by(by));
+            return app.song_mut().is_some_and(|it| it.move_by(by));
         }
         _ => {}
     }
     match SongAct::of(event, tx.key_base()) {
         Some(act) => {
-            act.run(studio, tx);
+            act.run(app, tx);
             true
         }
         None => false,

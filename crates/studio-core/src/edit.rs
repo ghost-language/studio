@@ -89,7 +89,7 @@ mod tests {
 
     #[test]
     fn writes_only_the_values_and_only_if_all_are_there() {
-        let folder = std::env::temp_dir().join(format!("studio-edit-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("lumen-edit-{}", std::process::id()));
         fs::create_dir_all(&folder).unwrap();
         let read = |name: &str| fs::read_to_string(folder.join(name)).unwrap();
         fs::write(folder.join("a.gs"), "let x = 1; // one\r\nlet y = \"é\";").unwrap();

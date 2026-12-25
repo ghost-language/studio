@@ -13,13 +13,13 @@ use rune_kit::{Menu, MenuItem, NumberField, NumberFieldState, ScrubPhase};
 use studio_core::sprite::Rgba;
 
 use crate::act::Act;
+use crate::app::App;
 use crate::art::{Editor, Popup};
 use crate::camera::Camera;
 use crate::commands::Command;
 use crate::icons;
 use crate::parts::line;
 use crate::saving::Bar;
-use crate::studio::Studio;
 use crate::theme::*;
 
 /// The least room that the canvas needs. The timeline makes way for it.
@@ -28,42 +28,42 @@ const LEAST: f32 = 180.0;
 pub const FIELD: f32 = 24.0;
 
 pub fn page(
-    studio: &Studio,
+    app: &App,
     editor: &Editor,
     camera: &Camera,
     look: &Look,
-    cx: &Cx<Studio>,
+    cx: &Cx<App>,
     layer: &mut Vec<El>,
 ) -> El {
-    let tall = cx.layout_size("sprite").map_or(0.0, |[_, tall]| tall);
+    let tall = cx.layout_size_in(&app.tabs.scope(), "sprite").map_or(0.0, |[_, tall]| tall);
     let has_room = tall == 0.0 || tall > LEAST + 200.0;
-    let timeline = (studio.art.is_timeline_open && has_room)
-        .then(|| timeline::timeline(studio, editor, look, (tall - LEAST - 60.0).max(110.0), layer));
+    let timeline = (app.art.is_timeline_open && has_room)
+        .then(|| timeline::timeline(app, editor, look, (tall - LEAST - 60.0).max(110.0), layer));
     let stage = el()
         .key("canvas-room")
         .grow(1.0)
         .w(0.0)
         .h_full()
-        .child(canvas::canvas(studio, editor, camera, look, cx));
+        .child(canvas::canvas(app, editor, camera, look, cx));
     col()
         .key("sprite")
         .w_full()
         .h_full()
         .children(editor.upkeep.bar.as_ref().map(|it| bar(it, look)))
-        .child(options::options(studio, editor, look, layer))
+        .child(options::options(app, editor, look, layer))
         .child(
             row()
                 .key("sprite-middle")
                 .w_full()
                 .grow(1.0)
                 .min_h(0.0)
-                .child(colors::colors(studio, editor, look, layer))
+                .child(colors::colors(app, editor, look, layer))
                 .child(stage)
-                .child(strip::strip(studio, look, layer))
-                .children(asking::asking(studio, editor, look)),
+                .child(strip::strip(app, look, layer))
+                .children(asking::asking(app, editor, look)),
         )
         .children(timeline)
-        .child(status(studio, editor, look))
+        .child(status(app, editor, look))
 }
 
 /// What is to be known about the file, and what can be done about it.
@@ -78,7 +78,7 @@ pub fn bar(bar: &Bar, look: &Look) -> El {
             ("A sprite writes this picture, so what you draw here is lost when it does.", look.blue)
         }
     };
-    let button = |name: &'static str, act: fn(&mut Studio)| {
+    let button = |name: &'static str, act: fn(&mut App)| {
         row()
             .key(name)
             .role("button")
@@ -91,18 +91,17 @@ pub fn bar(bar: &Bar, look: &Look) -> El {
             .hover(tint.ink.alpha(0.12))
             .focusable(true)
             .child(text(name).font(SMALL).color(tint.ink))
-            .on_press(move |studio: &mut Studio| act(studio))
+            .on_press(move |app: &mut App| act(app))
     };
     let buttons = match bar {
-        Bar::Found => vec![
-            button("Go back to the file", Studio::use_theirs),
-            button("Save", Studio::save_shown),
-        ],
-        Bar::Clash => {
-            vec![button("Use theirs", Studio::use_theirs), button("Keep mine", Studio::keep_mine)]
+        Bar::Found => {
+            vec![button("Go back to the file", App::use_theirs), button("Save", App::save_shown)]
         }
-        Bar::Gone => vec![button("Save", Studio::save_shown)],
-        Bar::MadeBy(_) => vec![button("Open the sprite", Studio::open_maker)],
+        Bar::Clash => {
+            vec![button("Use theirs", App::use_theirs), button("Keep mine", App::keep_mine)]
+        }
+        Bar::Gone => vec![button("Save", App::save_shown)],
+        Bar::MadeBy(_) => vec![button("Open the sprite", App::open_maker)],
     };
     row()
         .key("bar")
@@ -133,7 +132,7 @@ pub fn offer(words: &str, command: Command, name: &'static str, look: &Look) -> 
         .hover(tint.ink.alpha(0.12))
         .focusable(true)
         .child(text(name).font(SMALL).color(tint.ink))
-        .on_press(move |studio: &mut Studio, tx: &mut Tx| command.run(studio, tx));
+        .on_press(move |app: &mut App, tx: &mut Tx| command.run(app, tx));
     row()
         .key("offer")
         .role("status")
@@ -149,13 +148,13 @@ pub fn offer(words: &str, command: Command, name: &'static str, look: &Look) -> 
 }
 
 /// The line at the very bottom: where the pointer is, or why something can't be done.
-fn status(studio: &Studio, editor: &Editor, look: &Look) -> El {
+fn status(app: &App, editor: &Editor, look: &Look) -> El {
     let (document, sprite) = (&editor.document, editor.sprite());
     let word = |words: String| text(words).font(SMALL).color(look.muted);
     let mut left = row().grow(1.0).w(0.0).gap(12.0).items_center();
-    if let Some(note) = &studio.art.note {
+    if let Some(note) = &app.art.note {
         left = left.child(line(note, SMALL, look.red.ink).key("note").role("alert"));
-    } else if let Some(said) = &studio.art.said {
+    } else if let Some(said) = &app.art.said {
         left = left.child(line(said, SMALL, look.soft).key("said").role("status"));
     } else {
         if let Some([x, y]) = editor.pixel() {
@@ -230,25 +229,25 @@ pub fn toggle(
     image: &'static Icon,
     label: &str,
     is_on: bool,
-    act: impl Fn(&mut Studio, &mut Tx) + 'static,
+    act: impl Fn(&mut App, &mut Tx) + 'static,
 ) -> El {
     let it = look.icon_button(key, image, label, act).checked(is_on);
     if is_on { it.fill(look.select) } else { it }
 }
 
 /// A button for something that can be done to the sprite.
-pub fn act_button(studio: &Studio, look: &Look, key: &'static str, act: Act, is_on: bool) -> El {
-    toggle(look, key, act.icon(), act.title(), is_on, move |studio, tx| act.run(studio, tx))
+pub fn act_button(app: &App, look: &Look, key: &'static str, act: Act, is_on: bool) -> El {
+    toggle(look, key, act.icon(), act.title(), is_on, move |app, tx| act.run(app, tx))
         .help_keys(act.keys())
-        .disabled(!act.can(studio))
+        .disabled(!act.can(app))
 }
 
 /// Something that can be done, in a menu.
-fn act_item(studio: &Studio, act: Act) -> MenuItem {
-    let item = MenuItem::new(act.title()).icon(act.icon()).disabled(!act.can(studio)).on_select_tx(
-        move |studio: &mut Studio, tx: &mut Tx| {
-            (studio.art.popup, studio.art.menu) = (None, None);
-            act.run(studio, tx);
+fn act_item(app: &App, act: Act) -> MenuItem {
+    let item = MenuItem::new(act.title()).icon(act.icon()).disabled(!act.can(app)).on_select_tx(
+        move |app: &mut App, tx: &mut Tx| {
+            (app.art.popup, app.art.menu) = (None, None);
+            act.run(app, tx);
         },
     );
     match act.keys() {
@@ -258,17 +257,17 @@ fn act_item(studio: &Studio, act: Act) -> MenuItem {
 }
 
 /// A menu that opens from a button.
-fn popup_menu(studio: &Studio, key: &'static str, popup: Popup, trigger: El) -> Menu {
+fn popup_menu(app: &App, key: &'static str, popup: Popup, trigger: El) -> Menu {
     Menu::new(key)
         .trigger(trigger)
-        .open(studio.art.popup == Some(popup))
-        .on_toggle(move |studio: &mut Studio| {
-            let is_open = studio.art.popup == Some(popup);
-            studio.art.popup = (!is_open).then_some(popup);
+        .open(app.art.popup == Some(popup))
+        .on_toggle(move |app: &mut App| {
+            let is_open = app.art.popup == Some(popup);
+            app.art.popup = (!is_open).then_some(popup);
         })
-        .on_close(move |studio: &mut Studio| {
-            if studio.art.popup == Some(popup) {
-                studio.art.popup = None;
+        .on_close(move |app: &mut App| {
+            if app.art.popup == Some(popup) {
+                app.art.popup = None;
             }
         })
 }
@@ -303,15 +302,15 @@ pub struct Number {
 }
 
 pub fn number(
-    studio: &Studio,
+    app: &App,
     look: &Look,
     it: Number,
-    set: impl Fn(&mut Studio, i32) + Clone + 'static,
+    set: impl Fn(&mut App, i32) + Clone + 'static,
 ) -> El {
     let Number { key, name, value, range: [least, most], wide, unit } = it;
     let shown = Some(f64::from(value));
     let new = NumberFieldState::new(shown);
-    let state = studio.art.numbers.get(key).unwrap_or(&new);
+    let state = app.art.numbers.get(key).unwrap_or(&new);
     let (scrub, commit) = (set.clone(), set);
     let within = move |value: f64| (value.round() as i32).clamp(least, most);
     let mut field = NumberField::new(state)
@@ -326,16 +325,16 @@ pub fn number(
         .text_style(SMALL)
         .height(FIELD)
         .width(Some(wide))
-        .on_edit_opt(move |studio: &mut Studio| {
+        .on_edit_opt(move |app: &mut App| {
             let new = || NumberFieldState::new(shown);
-            Some(studio.art.numbers.entry(key.to_owned()).or_insert_with(new))
+            Some(app.art.numbers.entry(key.to_owned()).or_insert_with(new))
         })
-        .on_scrub(move |studio: &mut Studio, value, _: ScrubPhase, _: &mut Tx| {
-            scrub(studio, within(value));
+        .on_scrub(move |app: &mut App, value, _: ScrubPhase, _: &mut Tx| {
+            scrub(app, within(value));
         })
-        .on_commit(move |studio: &mut Studio, value| {
+        .on_commit(move |app: &mut App, value| {
             if let Some(value) = value {
-                commit(studio, within(value));
+                commit(app, within(value));
             }
         });
     if !unit.is_empty() {
@@ -343,7 +342,7 @@ pub fn number(
     }
     let field = field.build(&look.kit).key(key).help(name);
     // Return is done with it, so that the keys are the canvas's again.
-    field.chain_on_key_preview(|_: &mut Studio, key: &rune::KeyEvent, tx: &mut Tx| {
+    field.chain_on_key_preview(|_: &mut App, key: &rune::KeyEvent, tx: &mut Tx| {
         let is_done = key.key == rune::Key::Enter;
         if is_done {
             tx.blur();

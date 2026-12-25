@@ -20,9 +20,9 @@ use lumen::synth::{
     BAR, BEAT, Clip, Dial, Effect, Instrument, Kind, Note, Pad, Patch, Pattern, Song, Track, Unit,
 };
 
+use crate::app::App;
 use crate::files::Content;
 use crate::saving::{Upkeep, Work};
-use crate::studio::Studio;
 use desk::Desk;
 use document::SongDocument;
 
@@ -935,7 +935,7 @@ impl Work for SongEditor {
     }
 }
 
-impl Studio {
+impl App {
     /// The song that is seen, or the sound.
     pub fn song(&self) -> Option<&SongEditor> {
         match &self.opened()?.content {
@@ -963,6 +963,9 @@ impl Studio {
 
     /// The folder that a new sound or song goes to: where the others are, or the pictures.
     pub fn songs_folder(&self) -> String {
+        if let Some(folder) = &self.explorer.new_in {
+            return folder.clone();
+        }
         let mut files = self.project.iter().flat_map(|it| &it.files);
         let other = files.clone().find(|it| it.is_song());
         match other.or_else(|| files.find(|it| it.kind == studio_core::Kind::Sound)) {

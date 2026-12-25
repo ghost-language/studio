@@ -1,7 +1,7 @@
-# Lumen's editor
+# Lumen Studio
 
 An app for making games with [Lumen](https://github.com/ghost-language/lumen), in Rust on
-[Rune](https://github.com/anomalyco/rune). It was called Studio. Lumen is a part of it, so there is
+[Rune](https://github.com/anomalyco/rune). The engine is a part of it, so there is
 nothing else to install to play a game.
 
 It opens a game's folder and shows its code, pages, pictures, sounds and data. It makes a new
@@ -26,9 +26,13 @@ in the settings.
 |---|---|
 | ⌘R | Play the game, or play it again |
 | ⌘. | Stop it |
-| ⌘K | Find a file, a command or a game |
-| ⌘S | Save the sprite, or keep what was changed in the running game in its code |
-| ⌘N | Make a new game |
+| ⌘K, or ⌘P | Find a file, a command or a game |
+| ⇧⌘P | Find a command |
+| ⇧⌘F | Search in all files, and replace |
+| ⌘T | A new tab, which finds or makes what is to be in it |
+| ⌘N | Make a file |
+| ⌘S | Save the file, or keep what was changed in the running game in its code |
+| ⌥⌘S | Save everything that is open |
 | ⇧⌘N | Make a new sprite |
 | ⇧⌘M | Make a new map |
 | ⌘O | Open a game |
@@ -36,16 +40,19 @@ in the settings.
 | ⌘, | Settings |
 | ⌘W | Close the file |
 | ⇧⌘T | Open what was closed |
-| ⌃Tab and ⌃⇧Tab | Go to the next file that is open, or the one before |
+| ⌃Tab and ⌃⇧Tab, or ⇧⌘] and ⇧⌘[ | Go to the next file that is open, or the one before |
+| ⌘1 to ⌘8, and ⌘9 | Go to the tab with that number, or to the last |
+| ⌘\, ⌥⌘\ | Split the page to the right, or below |
+| ⌥⌘→, ⌥⌘← | Go to the next split, or the one before |
 | ⌘B | Show or hide the left side, with the files |
 | ⌘I | Show or hide the right side, with the outline, the details, the preview and the game that runs |
 | ⌘J | Show or hide the bottom, with what the game prints and what is wrong |
 | ⌘E | Show Markdown as a page or as it was written |
 | Space | Play a sound, or pause it |
 | ← and → | Go back or forward in it |
-| ⌘+ and ⌘−, or + and − | Draw a picture larger or smaller |
-| ⌘0, or 0 | Let it fit |
-| ⌘1, or 1 | Draw it as large as it is |
+| ⌘+ and ⌘−, or + and − | Draw a picture larger or smaller, or the letters of code |
+| ⌘0, or 0 | Let it fit, or have the letters as they were |
+| 1 | Draw a picture as large as it is |
 | Arrows | Move it |
 
 ## A game that is changed while it runs
@@ -96,8 +103,14 @@ change it. A song has up to eight tracks of patterns, written with the mouse or 
 Programs are written in the editor too. What is wrong is said at the end of its line while you write,
 in Ghost's words, and its whole report opens under it. What could be
 written is suggested with what is known of it, F12 goes to where something is made, and a minimap shows the
-whole file. There are several carets, folding, finding with patterns, and the keys that you know from VS
+whole file. There are several carets, folding, finding with patterns in one file or in all of them, and the keys that you know from VS
 Code. [docs/code.md](docs/code.md) lists them.
+
+## Files
+
+⌘N makes a file where you type its name, and a right-click on one renames, copies, moves or throws it
+away. What names a file in the game's code, its maps and its tiles is changed with it.
+[docs/files.md](docs/files.md) has all of it.
 
 ## Panels
 
@@ -115,8 +128,10 @@ searches it, and F1 in a program opens the page about what the caret is on.
 ## Using it
 
 Every file that is open has a tab. One that is only looked at makes way for the next: double-click
-the file or its tab to keep it. Drag a tab to put it elsewhere, click it with the middle button to
-close it, and right-click it for more. The files of the last game are open again next time.
+the file or its tab to keep it. Drag a tab to put it elsewhere, or to a side of the page to see two
+files at once: a program and its documentation, or a map and the program that loads it. Click a tab
+with the middle button to close it, and right-click it for more. The files of the last game are open
+again next time.
 
 The interface, the code and the output each have a font of their own in the settings, and the last two
 a weight, a size and a line height.

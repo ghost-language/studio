@@ -4,40 +4,37 @@ use std::path::PathBuf;
 
 use rune::{Cx, El, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant};
-use studio_core::Dock;
 
 use super::panels::files::{icon_of, name_of};
 use super::toolbar::TALL;
-use super::{EDGE, code, docs, document, map, preview, song, sound, sprite, tabs, tiles};
+use super::{code, docs, document, map, new_tab, preview, song, sound, sprite, tabs, tiles};
+use crate::app::App;
 use crate::commands::Command;
 use crate::files::Content;
 use crate::icons;
-use crate::parts::line;
-use crate::studio::Studio;
+use crate::parts::{at_once, line};
 use crate::tabs::Shown;
 use crate::theme::*;
 
 /// How far what is on a page is from its edge.
 const PAD: f32 = 14.0;
 
-pub fn page(studio: &Studio, look: &Look, cx: &mut Cx<Studio>, layer: &mut Vec<El>) -> El {
-    if let Some(camera) = studio.camera() {
-        camera.set_room(cx.layout_size("stage").unwrap_or_default());
+pub fn page(app: &App, look: &Look, cx: &mut Cx<App>, layer: &mut Vec<El>) -> El {
+    if let Some(camera) = app.camera() {
+        camera.set_room(cx.layout_size_in(&app.tabs.scope(), "stage").unwrap_or_default());
     }
     let mut card = col().key("page").grow(1.0).min_h(0.0).w_full().padding(1.0);
-    if studio.opened().is_some() {
-        card = card.child(tabs::head(studio, look, cx, layer));
+    if app.opened().is_some() {
+        card = card.child(tabs::head(app, look, layer));
     }
-    if let Some(why) = &studio.problem {
+    if let Some(why) = app.problem.as_ref().filter(|_| app.tabs.is_here()) {
         card = card.child(problem(why, look));
     }
-    card = card.child(match studio.tabs.shown() {
-        Some(shown) => body(studio, shown, look, cx, layer),
-        None => welcome(studio, look),
+    card = card.child(match app.tabs.shown() {
+        Some(shown) => body(app, shown, look, cx, layer),
+        None => at_once(welcome(app, look)),
     });
-    let left = if studio.is_open(Dock::Left) { 0.0 } else { EDGE };
-    let right = if studio.is_open(Dock::Right) { 0.0 } else { EDGE };
-    row().w_full().h_full().pb(EDGE).pl(left).pr(right).child(look.card(card).h_full())
+    look.card(card).h_full()
 }
 
 /// What didn't work, until something does.
@@ -57,16 +54,17 @@ fn problem(why: &str, look: &Look) -> El {
 }
 
 /// The page before there is a game.
-fn welcome(studio: &Studio, look: &Look) -> El {
-    let page = col().key("welcome").w_full().grow(1.0).center().pb(TALL);
-    if studio.project.is_some() {
-        return page.child(look.empty(&icons::FILE, "No file is open", &tabs::hint()));
+fn welcome(app: &App, look: &Look) -> El {
+    if app.project.is_some() {
+        let page = col().key("no-file").w_full().grow(1.0).min_h(0.0);
+        return page.child(new_tab::page(app, look));
     }
+    let page = col().key("welcome").w_full().grow(1.0).center().pb(TALL);
     let button = |command: Command, name: &str, variant| {
         Button::new(name)
             .icon(command.icon())
             .variant(variant)
-            .on_press(move |studio: &mut Studio, tx: &mut Tx| command.run(studio, tx))
+            .on_press(move |app: &mut App, tx: &mut Tx| command.run(app, tx))
             .build(&look.kit)
             .key(name.to_owned())
     };
@@ -76,9 +74,9 @@ fn welcome(studio: &Studio, look: &Look) -> El {
         .child(button(Command::New, "New game", ButtonVariant::Contrast))
         .child(button(Command::Open, "Open a game", ButtonVariant::Neutral));
     let page = page
-        .child(look.hero(&icons::LOGO, ORANGE, "Lumen", "Make a game, or go on with one."))
+        .child(look.hero(&icons::LOGO, ORANGE, "Lumen Studio", "Make a game, or go on with one."))
         .child(buttons);
-    let games = &studio.settings.games;
+    let games = &app.settings.games;
     if games.is_empty() {
         return page;
     }
@@ -105,7 +103,7 @@ fn welcome(studio: &Studio, look: &Look) -> El {
                     .child(line(&place, SMALL, look.muted)),
             )
             .child(icon(&icons::RIGHT, 14.0).color(look.faint).a11y_hidden())
-            .on_press(move |studio: &mut Studio| studio.open_project(&folder))
+            .on_press(move |app: &mut App| app.open_project(&folder))
     };
     page.child(
         col()
@@ -120,24 +118,24 @@ fn welcome(studio: &Studio, look: &Look) -> El {
     )
 }
 
-fn body(studio: &Studio, shown: &Shown, look: &Look, cx: &Cx<Studio>, layer: &mut Vec<El>) -> El {
+fn body(app: &App, shown: &Shown, look: &Look, cx: &Cx<App>, layer: &mut Vec<El>) -> El {
     let opened = &shown.opened;
     let inside = match &opened.content {
         Content::Text(editor) if shown.is_page() => match &editor.known().page {
-            Some(page) => document::page(page, studio, look)
+            Some(page) => document::page(page, app, look)
                 .key(shown.key())
                 .on_scroll_offset(shown.hears_scroll())
                 .on_mount_any(shown.goes_back()),
             None => el(),
         },
         Content::Text(editor) => {
-            let code = code::page(studio, shown, editor, look, cx);
+            let code = code::page(app, shown, editor, look, cx);
             if editor.is_tiled {
                 col()
                     .w_full()
                     .h_full()
                     .child(sprite::offer(
-                        "This map was made with Tiled. Lumen can make one of its own of it.",
+                        "This map was made with Tiled. Lumen Studio can make one of its own of it.",
                         Command::FromTiled,
                         "Make it",
                         look,
@@ -155,28 +153,30 @@ fn body(studio: &Studio, shown: &Shown, look: &Look, cx: &Cx<Studio>, layer: &mu
             None => el(),
         },
         Content::Sprite(editor) => match &shown.camera {
-            Some(camera) => sprite::page(studio, editor, camera, look, cx, layer),
+            Some(camera) => sprite::page(app, editor, camera, look, cx, layer),
             None => el(),
         },
         Content::Map(editor) => match &shown.camera {
-            Some(camera) => map::page(studio, editor, camera, look, cx, layer),
+            Some(camera) => map::page(app, editor, camera, look, cx, layer),
             None => el(),
         },
         Content::Tiles(editor) => match &shown.camera {
-            Some(camera) => tiles::page(studio, editor, camera, look, cx),
+            Some(camera) => tiles::page(app, editor, camera, look, cx),
             None => el(),
         },
-        Content::Sound(sound) => sound::page(sound, look, cx).key(opened.file.path.clone()),
-        Content::Song(editor) => song::page(studio, editor, look, cx, layer),
-        Content::Doc(reading) => docs::page(*reading, studio, look)
+        Content::Sound(sound) => sound::page(app, sound, look, cx).key(opened.file.path.clone()),
+        Content::Song(editor) => song::page(app, editor, look, cx, layer),
+        Content::Doc(reading) => docs::page(*reading, app, look)
             .key(shown.key())
             .on_scroll_offset(shown.hears_scroll())
             .on_mount_any(shown.goes_back())
             .on_mount_any(docs::goes_to(*reading)),
+        Content::New => new_tab::page(app, look),
         Content::Nothing(why) => {
             let empty = look.empty(icon_of(&opened.file), "Nothing to show", why);
             col().key("nothing").w_full().h_full().center().pb(TALL).child(empty)
         }
     };
-    row().key("body").w_full().grow(1.0).min_h(0.0).child(inside)
+    let page = col().key(format!("page of {}", shown.path())).w_full().h_full().child(inside);
+    row().key("body").w_full().grow(1.0).min_h(0.0).child(at_once(page))
 }

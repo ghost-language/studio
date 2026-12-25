@@ -276,7 +276,7 @@ mod tests {
 
     impl Folder {
         fn new(name: &str, files: &[&str]) -> Folder {
-            let folder = std::env::temp_dir().join(format!("studio-{name}-{}", std::process::id()));
+            let folder = std::env::temp_dir().join(format!("lumen-{name}-{}", std::process::id()));
             for file in files {
                 let path = folder.join(file);
                 fs::create_dir_all(path.parent().unwrap()).unwrap();

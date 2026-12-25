@@ -69,7 +69,7 @@ mod tests {
 
     #[test]
     fn what_is_wrong_is_found_in_what_is_saved_and_in_what_is_not() {
-        let folder = std::env::temp_dir().join(format!("studio-check-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("lumen-check-{}", std::process::id()));
         std::fs::create_dir_all(folder.join("scenes")).unwrap();
         let write = |path: &str, text: &str| std::fs::write(folder.join(path), text).unwrap();
         write("scenes/boss.gs", "export let boss = 1;\nlet a = nam;\n");

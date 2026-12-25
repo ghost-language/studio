@@ -4,32 +4,32 @@ use rune::{Color, El, Key, KeyEvent, Shape, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Dialog, TextInput};
 use studio_core::{Start, shown};
 
+use crate::app::App;
 use crate::icons;
 use crate::parts::line;
-use crate::studio::Studio;
 use crate::theme::*;
 
 /// How large the picture of what a game starts with is.
 const PICTURE: [f32; 2] = [196.0, 110.0];
 
-pub fn new_game(studio: &Studio, look: &Look, layer: &mut Vec<El>) {
-    let input = TextInput::new(&studio.typed)
+pub fn new_game(app: &App, look: &Look, layer: &mut Vec<El>) {
+    let input = TextInput::new(&app.typed)
         .label("Name")
         .placeholder("My game")
-        .invalid(studio.no_game.is_some())
+        .invalid(app.no_game.is_some())
         .width(None)
-        .on_edit(|studio: &mut Studio| &mut studio.typed)
-        .on_change(|studio: &mut Studio, _| studio.check_name())
-        .on_key_preview(|studio: &mut Studio, key: &KeyEvent, tx: &mut Tx| {
+        .on_edit(|app: &mut App| &mut app.typed)
+        .on_change(|app: &mut App, _| app.check_name())
+        .on_key_preview(|app: &mut App, key: &KeyEvent, tx: &mut Tx| {
             let is_enter = key.key == Key::Enter;
             if is_enter {
-                studio.make_game(tx);
+                app.make_game(tx);
             }
             is_enter
         })
         .build(&look.kit)
         .key("typed");
-    let folder = studio.games_folder();
+    let folder = app.games_folder();
     let entry = |name: &str| {
         row()
             .w_full()
@@ -39,7 +39,7 @@ pub fn new_game(studio: &Studio, look: &Look, layer: &mut Vec<El>) {
             .items_center()
             .child(row().w(52.0).child(text(name).font(BODY).color(look.ink)))
     };
-    let choose = button("Choose…", ButtonVariant::Neutral, look, Studio::ask_for_games_folder);
+    let choose = button("Choose…", ButtonVariant::Neutral, look, App::ask_for_games_folder);
     let fields = look.group([
         entry("Name").child(el().grow(1.0).w(0.0).child(input)),
         entry("In")
@@ -48,8 +48,8 @@ pub fn new_game(studio: &Studio, look: &Look, layer: &mut Vec<El>) {
     ]);
     let starts = Start::ALL.map(|start| {
         let picture = picture(start);
-        look.choice(start.name(), picture, studio.start == start)
-            .on_press(move |studio: &mut Studio| studio.start = start)
+        look.choice(start.name(), picture, app.start == start)
+            .on_press(move |app: &mut App| app.start = start)
     });
     let starts = row()
         .key("starts")
@@ -59,12 +59,12 @@ pub fn new_game(studio: &Studio, look: &Look, layer: &mut Vec<El>) {
         .justify_between()
         .children(starts);
     // It has its line also when there is nothing to say, so that nothing moves while one types.
-    let (words, color) = match &studio.no_game {
+    let (words, color) = match &app.no_game {
         Some(why) => (&**why, look.red.ink),
-        None => (studio.start.about(), look.muted),
+        None => (app.start.about(), look.muted),
     };
     let mut said = line(words, SMALL, color).key("no-game");
-    if studio.no_game.is_some() {
+    if app.no_game.is_some() {
         said = said.role("alert");
     }
     let foot = row()
@@ -72,10 +72,10 @@ pub fn new_game(studio: &Studio, look: &Look, layer: &mut Vec<El>) {
         .gap(8.0)
         .items_center()
         .child(row().grow(1.0).w(0.0).child(said))
-        .child(button("Cancel", ButtonVariant::Neutral, look, |studio, tx| {
-            studio.show_over(None, tx);
+        .child(button("Cancel", ButtonVariant::Neutral, look, |app, tx| {
+            app.show_over(None, tx);
         }))
-        .child(button("Make it", ButtonVariant::Contrast, look, Studio::make_game));
+        .child(button("Make it", ButtonVariant::Contrast, look, App::make_game));
     let hero = look.hero(
         &icons::PLAYER,
         PURPLE,
@@ -87,7 +87,7 @@ pub fn new_game(studio: &Studio, look: &Look, layer: &mut Vec<El>) {
         .header(false)
         .fit()
         .width(480.0)
-        .on_close_tx(|studio: &mut Studio, tx| studio.show_over(None, tx))
+        .on_close_tx(|app: &mut App, tx| app.show_over(None, tx))
         .child(
             col()
                 .w_full()
@@ -107,7 +107,7 @@ fn button(
     name: &'static str,
     variant: ButtonVariant,
     look: &Look,
-    act: impl Fn(&mut Studio, &mut Tx) + 'static,
+    act: impl Fn(&mut App, &mut Tx) + 'static,
 ) -> El {
     Button::new(name).variant(variant).on_press(act).build(&look.kit).key(name)
 }

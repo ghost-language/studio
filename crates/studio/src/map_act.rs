@@ -6,9 +6,9 @@ use studio_core::map::{MapTool, Stamp};
 use studio_core::sprite::Join;
 
 use crate::act::{Keys, cmd, cmd_shift, key, named, shift};
+use crate::app::App;
 use crate::icons;
 use crate::maps::AtMap;
-use crate::studio::Studio;
 use crate::tiles::Mark;
 
 /// Something that can be done to a map.
@@ -109,8 +109,8 @@ impl MapAct {
     }
 
     /// Whether it does anything now.
-    pub fn can(self, studio: &Studio) -> bool {
-        if let Some(editor) = studio.tiles() {
+    pub fn can(self, app: &App) -> bool {
+        if let Some(editor) = app.tiles() {
             return match self {
                 MapAct::Undo => editor.document.can_undo().is_some(),
                 MapAct::Redo => editor.document.can_redo().is_some(),
@@ -118,11 +118,11 @@ impl MapAct {
                 _ => false,
             };
         }
-        let Some(editor) = studio.map() else { return false };
+        let Some(editor) = app.map() else { return false };
         let document = &editor.document;
         let has_choice = document.chosen().is_some();
         let has_tiles = document.at_layer().is_some_and(|it| it.has_tiles());
-        let tools = &studio.map_art.tools;
+        let tools = &app.map_art.tools;
         match self {
             MapAct::Undo => document.can_undo().is_some(),
             MapAct::Redo => document.can_redo().is_some(),
@@ -131,7 +131,7 @@ impl MapAct {
             MapAct::Delete => {
                 document.why_not().is_none() && (has_choice || document.object().is_some())
             }
-            MapAct::Paste => studio.clip.is_some(),
+            MapAct::Paste => app.clip.is_some(),
             MapAct::ChooseNone => has_choice,
             MapAct::Across | MapAct::Down | MapAct::Turn => {
                 tools.terrain.is_none() && !tools.stamp.is_empty()
@@ -147,39 +147,39 @@ impl MapAct {
     }
 
     /// Does it, if it can be done now.
-    pub fn run(self, studio: &mut Studio, tx: &mut Tx) {
-        if !self.can(studio) {
+    pub fn run(self, app: &mut App, tx: &mut Tx) {
+        if !self.can(app) {
             return;
         }
-        (studio.art.note, studio.art.said) = (None, None);
+        (app.art.note, app.art.said) = (None, None);
         match self {
-            MapAct::Export => return studio.export_map(tx),
-            MapAct::OpenTiles => return studio.open_sheet(),
-            MapAct::Objects => return studio.add_layer(None),
+            MapAct::Export => return app.export_map(tx),
+            MapAct::OpenTiles => return app.open_sheet(),
+            MapAct::Objects => return app.add_layer(None),
             MapAct::Paste => {
                 // What was copied is put down where somebody wants it, as often as they want.
-                let clip = studio.clip.clone();
-                let tools = &mut studio.map_art.tools;
+                let clip = app.clip.clone();
+                let tools = &mut app.map_art.tools;
                 (tools.stamp, tools.terrain) = (clip.unwrap_or(tools.stamp.clone()), None);
                 (tools.tool, tools.is_random) = (MapTool::Stamp, false);
                 return;
             }
             MapAct::Copy | MapAct::Cut => {
-                studio.clip = studio.map().and_then(|it| it.document.copy()).or(studio.clip.take());
+                app.clip = app.map().and_then(|it| it.document.copy()).or(app.clip.take());
             }
             MapAct::Grid => {
-                studio.map_art.has_grid = !studio.map_art.has_grid;
+                app.map_art.has_grid = !app.map_art.has_grid;
                 return;
             }
             _ => {}
         }
         let is_back = self == MapAct::Undo;
         if matches!(self, MapAct::Undo | MapAct::Redo)
-            && studio.change_tiles(|it, _, _| it.document.go(is_back)).is_some()
+            && app.change_tiles(|it, _, _| it.document.go(is_back)).is_some()
         {
             return;
         }
-        studio.change_map(|it| self.act(it));
+        app.change_map(|it| self.act(it));
     }
 
     fn act(self, AtMap { editor, tools, .. }: &mut AtMap) {
@@ -237,22 +237,22 @@ pub fn resize(AtMap { editor, tools, .. }: &mut AtMap) {
 
 /// The keys that work on a map and aren't in the list: the arrows, Escape, and the size of the
 /// brush.
-pub fn on_key(studio: &mut Studio, event: &KeyEvent, tx: &mut Tx) -> bool {
+pub fn on_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     let base = tx.key_base();
     let is_plain = !event.mods.cmd && !event.mods.alt && !event.mods.ctrl;
     match &event.key {
         Key::Text(it) if it == " " && is_plain => {
-            studio.art.is_space = true;
+            app.art.is_space = true;
             return true;
         }
         Key::Text(it) if is_plain && (it == "[" || it == "]") => {
-            let tools = &mut studio.map_art.tools;
+            let tools = &mut app.map_art.tools;
             tools.size = (tools.size + if it == "]" { 1 } else { -1 }).clamp(1, MOST_SIZE);
             return true;
         }
-        Key::Escape => return studio.change_map(escape).unwrap_or(false),
-        Key::Enter if is_plain && studio.map_art.asking.is_some() => {
-            studio.change_map(resize);
+        Key::Escape => return app.change_map(escape).unwrap_or(false),
+        Key::Enter if is_plain && app.map_art.asking.is_some() => {
+            app.change_map(resize);
             return true;
         }
         Key::Left | Key::Right | Key::Up | Key::Down if is_plain => {
@@ -263,18 +263,18 @@ pub fn on_key(studio: &mut Studio, event: &KeyEvent, tx: &mut Tx) -> bool {
                 _ => [0, 1],
             };
             let is_far = event.mods.shift;
-            return studio.change_map(|it| arrow(it, by, is_far)).unwrap_or(false);
+            return app.change_map(|it| arrow(it, by, is_far)).unwrap_or(false);
         }
         _ => {}
     }
     let tool = TOOLS.iter().find(|it| it.3.is_some_and(|keys| keys.are(event, base)));
     if let Some((tool, ..)) = tool {
-        studio.take_map_tool(*tool);
+        app.take_map_tool(*tool);
         return true;
     }
     match MapAct::of(event, base) {
         Some(act) => {
-            act.run(studio, tx);
+            act.run(app, tx);
             true
         }
         None => false,
@@ -284,7 +284,7 @@ pub fn on_key(studio: &mut Studio, event: &KeyEvent, tx: &mut Tx) -> bool {
 /// How many places the eraser has on a side at most, and a terrain.
 pub const MOST_SIZE: i32 = 32;
 
-impl Studio {
+impl App {
     /// Takes a tool for maps. One for tiles is no use on a layer of objects, and the other way
     /// round, so it goes to the nearest layer that it is for.
     pub fn take_map_tool(&mut self, tool: MapTool) {
@@ -346,22 +346,22 @@ fn arrow(AtMap { editor, tools, .. }: &mut AtMap, by: [i32; 2], is_far: bool) ->
 }
 
 /// The keys that work on the tiles of a sheet and aren't in the list.
-pub fn on_tiles_key(studio: &mut Studio, event: &KeyEvent, tx: &mut Tx) -> bool {
+pub fn on_tiles_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     let base = tx.key_base();
     let is_plain = !event.mods.cmd && !event.mods.alt && !event.mods.ctrl;
     match &event.key {
         Key::Text(it) if is_plain => {
             if it == " " {
-                studio.art.is_space = true;
+                app.art.is_space = true;
                 return true;
             }
             if let Some((mark, ..)) = Mark::ALL.iter().find(|mark| it.chars().eq([mark.2])) {
-                studio.map_art.mark = *mark;
+                app.map_art.mark = *mark;
                 return true;
             }
         }
         Key::Escape => {
-            let is_done = studio.change_tiles(|editor, _, art| {
+            let is_done = app.change_tiles(|editor, _, art| {
                 if editor.document.is_busy() {
                     editor.release(false);
                     return true;
@@ -374,9 +374,9 @@ pub fn on_tiles_key(studio: &mut Studio, event: &KeyEvent, tx: &mut Tx) -> bool 
         }
         _ => {}
     }
-    match MapAct::of(event, base).filter(|it| it.can(studio)) {
+    match MapAct::of(event, base).filter(|it| it.can(app)) {
         Some(act) => {
-            act.run(studio, tx);
+            act.run(app, tx);
             true
         }
         None => false,

@@ -11,10 +11,11 @@ use studio_core::sprite::{Animation, Blend, Picked, Spot, Way};
 
 use super::{FIELD, Number, act_button, act_item, divider, drop_down, number, popup_menu, srgb};
 use crate::act::Act;
+use crate::app::App;
 use crate::art::{Editor, Listed, Popup};
 use crate::icons;
+use crate::pages::on_page;
 use crate::parts::line;
-use crate::studio::Studio;
 use crate::theme::*;
 
 /// How tall a layer is, how wide a frame is, and how wide the names are.
@@ -31,27 +32,21 @@ const LEAST: f32 = 110.0;
 /// How many frames or rows are made at a time while it is scrolled.
 const BLOCK: usize = 8;
 
-pub fn timeline(
-    studio: &Studio,
-    editor: &Editor,
-    look: &Look,
-    most: f32,
-    layer: &mut Vec<El>,
-) -> El {
+pub fn timeline(app: &App, editor: &Editor, look: &Look, most: f32, layer: &mut Vec<El>) -> El {
     let (document, sprite) = (&editor.document, editor.sprite());
-    let wide = (NAMES + sprite.frames.len() as f32 * FRAME + 20.0).max(studio.page_width() - 2.0);
+    let wide = (NAMES + sprite.frames.len() as f32 * FRAME + 20.0).max(app.page_width() - 2.0);
     let mut table = col().key("timeline-table").w(wide);
     if !sprite.animations.is_empty() {
-        table = table.child(tags(studio, editor, look));
+        table = table.child(tags(app, editor, look));
     }
     let mut top = col().sticky_top(0.0);
-    top = top.child(numbers(studio, editor, look));
+    top = top.child(numbers(editor, look));
     table = table.child(top);
     // The uppermost layer is the first one.
     let listed = (0..sprite.layers.len()).rev().filter(|at| sprite.is_listed(*at));
-    let rows = in_sight(studio.art.sight[1], sprite.layers.len());
+    let rows = in_sight(editor.sight[1], sprite.layers.len());
     for (row, at) in listed.enumerate() {
-        table = table.child(track(studio, editor, look, at, rows.contains(&row)));
+        table = table.child(track(app, editor, look, at, rows.contains(&row)));
         if document.layer() == at && editor.play.is_none() {
             // Going to a cel brings it out from under the names and the numbers.
             let top = if sprite.animations.is_empty() { 0.0 } else { TAGS };
@@ -69,7 +64,7 @@ pub fn timeline(
         .grow(1.0)
         .min_h(0.0)
         .scroll_xy()
-        .on_scroll_offset_state(|studio: &mut Studio, at: ScrollPos, tx: &mut Tx| {
+        .on_scroll_offset_state(on_page(app, |app: &mut App, at: ScrollPos, tx: &mut Tx| {
             // In steps, so that most of the way nothing has to be made again.
             let part = |at: f32, room: f32, size: f32| {
                 let first = (at / size / BLOCK as f32).max(0.0) as usize * BLOCK;
@@ -79,20 +74,20 @@ pub fn timeline(
                 part(at.offset[0], at.viewport[0], FRAME),
                 part(at.offset[1], at.viewport[1], ROW),
             ];
-            if studio.art.sight == sight {
+            let Some(editor) = app.sprite_mut() else { return };
+            if std::mem::replace(&mut editor.sight, sight) == sight {
                 tx.live_only();
             }
-            studio.art.sight = sight;
-        })
+        }))
         .child(table);
-    let body = menus(studio, look, scroll, layer);
+    let body = menus(app, look, scroll, layer);
     col()
         .key("timeline")
         .w_full()
-        .h(studio.art.timeline.clamp(LEAST, most.max(LEAST)))
+        .h(app.art.timeline.clamp(LEAST, most.max(LEAST)))
         .fill(look.page)
         .border_sides([1.0, 0.0, 0.0, 0.0], look.line)
-        .child(buttons(studio, editor, look, layer))
+        .child(buttons(app, editor, look, layer))
         .child(body)
         .child(edge(most))
 }
@@ -109,25 +104,25 @@ fn edge(most: f32) -> El {
         .h(6.0)
         .cursor(Cursor::ResizeNs)
         .hit()
-        .on_drag(move |studio: &mut Studio, drag: &mut Drag, _: &mut Tx| {
+        .on_drag(move |app: &mut App, drag: &mut Drag, _: &mut Tx| {
             if matches!(drag.phase, Phase::Down) {
-                drag.data = studio.art.timeline;
+                drag.data = app.art.timeline;
             }
-            studio.art.timeline = (drag.data - drag.dy).clamp(LEAST, most.max(LEAST));
+            app.art.timeline = (drag.data - drag.dy).clamp(LEAST, most.max(LEAST));
         })
 }
 
-fn buttons(studio: &Studio, editor: &Editor, look: &Look, layer: &mut Vec<El>) -> El {
+fn buttons(app: &App, editor: &Editor, look: &Look, layer: &mut Vec<El>) -> El {
     let (document, sprite) = (&editor.document, editor.sprite());
-    let art = &studio.art;
-    let button = |key, act| act_button(studio, look, key, act, false);
+    let art = &app.art;
+    let button = |key, act| act_button(app, look, key, act, false);
     let is_playing = editor.play.is_some();
     let name = if is_playing { "Stop" } else { "Play" };
     let image = if is_playing { &icons::PAUSE } else { &icons::PLAY };
     let play = look
-        .icon_button("play-frames", image, name, |studio, tx| Act::Play.run(studio, tx))
+        .icon_button("play-frames", image, name, |app, tx| Act::Play.run(app, tx))
         .help_keys(Act::Play.keys())
-        .disabled(!Act::Play.can(studio));
+        .disabled(!Act::Play.can(app));
     let left = row()
         .w(NAMES)
         .items_center()
@@ -146,7 +141,7 @@ fn buttons(studio: &Studio, editor: &Editor, look: &Look, layer: &mut Vec<El>) -
         unit: "ms",
     };
     // Keys and menus do the rest where there is no room for all of it.
-    let has_room = studio.page_width() > 860.0;
+    let has_room = app.page_width() > 860.0;
     let wide = |key, act| has_room.then(|| button(key, act));
     let middle = row()
         .items_center()
@@ -161,8 +156,8 @@ fn buttons(studio: &Studio, editor: &Editor, look: &Look, layer: &mut Vec<El>) -
         .child(button("delete-frame", Act::DeleteFrame))
         .child(button("animation", Act::Animation))
         .child(divider(look))
-        .child(number(studio, look, time, |studio, value| {
-            studio.change_sprite(|editor, _| {
+        .child(number(app, look, time, |app, value| {
+            app.change_sprite(|editor, _| {
                 let frames = editor.document.frames();
                 editor.document.edit("Frame time", |sprite| {
                     sprite.frames[frames].iter_mut().for_each(|it| it.time = value as u32);
@@ -172,11 +167,11 @@ fn buttons(studio: &Studio, editor: &Editor, look: &Look, layer: &mut Vec<El>) -
     let at = document.layer();
     let shown = &sprite.layers[at];
     let blend = drop_down(look, shown.blend.title(), "How the layer is laid over those below");
-    let mut blends = popup_menu(studio, "blend-menu", Popup::Blend, blend.key("blend"));
+    let mut blends = popup_menu(app, "blend-menu", Popup::Blend, blend.key("blend"));
     for blend in Blend::ALL {
         blends = blends.item(MenuItem::new(blend.title()).radio(blend == shown.blend).on_select(
-            move |studio: &mut Studio| {
-                studio.change_sprite(|editor, _| {
+            move |app: &mut App| {
+                app.change_sprite(|editor, _| {
                     let at = editor.document.layer();
                     editor.document.edit("Blend mode", |sprite| sprite.layers[at].blend = blend);
                 });
@@ -195,22 +190,22 @@ fn buttons(studio: &Studio, editor: &Editor, look: &Look, layer: &mut Vec<El>) -
         .gap(4.0)
         .items_center()
         .child(blends.build(&look.kit, layer))
-        .child(number(studio, look, opacity, |studio, value| {
-            studio.change_sprite(|editor, _| {
+        .child(number(app, look, opacity, |app, value| {
+            app.change_sprite(|editor, _| {
                 let at = editor.document.layer();
                 let opacity = (value * 255 / 100) as u8;
                 editor.document.edit("Layer opacity", |sprite| sprite.layers[at].opacity = opacity);
             });
         }))
         .child(divider(look))
-        .child(act_button(studio, look, "onion", Act::Onion, art.onion.is_some()))
-        .child(act_button(studio, look, "small-button", Act::Preview, art.is_previewed))
+        .child(act_button(app, look, "onion", Act::Onion, art.onion.is_some()))
+        .child(act_button(app, look, "small-button", Act::Preview, art.is_previewed))
         .child(look.icon_button(
             "close-timeline",
             &icons::CLOSE,
             "Hide the timeline",
-            |studio, tx| {
-                Act::Timeline.run(studio, tx);
+            |app, tx| {
+                Act::Timeline.run(app, tx);
             },
         ));
     row()
@@ -239,12 +234,12 @@ fn corner(look: &Look, tall: f32) -> El {
 }
 
 /// The animations, over their frames.
-fn tags(studio: &Studio, editor: &Editor, look: &Look) -> El {
+fn tags(app: &App, editor: &Editor, look: &Look) -> El {
     let sprite = editor.sprite();
     let tag = |(at, it): (usize, &Animation)| {
         let Animation { name, from, to, color, .. } = it;
         let color = srgb(*color);
-        let is_asked = studio.art.animation == Some(at);
+        let is_asked = app.art.animation == Some(at);
         let wide = (to - from + 1) as f32 * FRAME;
         row()
             .key(format!("tag {at}"))
@@ -262,8 +257,8 @@ fn tags(studio: &Studio, editor: &Editor, look: &Look) -> El {
             .child(line(name, KEY, look.ink))
             .on_press({
                 let from = *from;
-                move |studio: &mut Studio| {
-                    studio.change_sprite(|editor, art| {
+                move |app: &mut App| {
+                    app.change_sprite(|editor, art| {
                         editor.document.go_to_frame(from);
                         art.ask_animation(editor.sprite(), at);
                     });
@@ -280,10 +275,10 @@ fn tags(studio: &Studio, editor: &Editor, look: &Look) -> El {
 }
 
 /// The numbers of the frames. A press goes there, and a drag picks some.
-fn numbers(studio: &Studio, editor: &Editor, look: &Look) -> El {
+fn numbers(editor: &Editor, look: &Look) -> El {
     let (document, sprite) = (&editor.document, editor.sprite());
     let picked = document.frames();
-    let frames = in_sight(studio.art.sight[0], sprite.frames.len());
+    let frames = in_sight(editor.sight[0], sprite.frames.len());
     let number = |at: usize| {
         let is_seen = document.frame() == at;
         let is_picked = document.picked().is_some() && picked.contains(&at);
@@ -303,17 +298,17 @@ fn numbers(studio: &Studio, editor: &Editor, look: &Look) -> El {
             .fill(fill)
             .hover(look.hover)
             .child(text((at + 1).to_string()).font(KEY).color(color))
-            .on_drag(move |studio: &mut Studio, drag: &mut Drag, _: &mut Tx| {
+            .on_drag(move |app: &mut App, drag: &mut Drag, _: &mut Tx| {
                 let to = at as i32 + ((drag.start_x + drag.dx) / FRAME).floor() as i32;
-                pick(studio, (at, to), None, matches!(drag.phase, Phase::Down));
+                pick(app, (at, to), None, matches!(drag.phase, Phase::Down));
             })
-            .on_secondary_press(move |studio: &mut Studio, point: PointerPress, _: &mut Tx| {
-                studio.change_sprite(|editor, _| {
+            .on_secondary_press(move |app: &mut App, point: PointerPress, _: &mut Tx| {
+                app.change_sprite(|editor, _| {
                     if !editor.document.frames().contains(&at) {
                         editor.document.go_to_frame(at);
                     }
                 });
-                studio.art.menu = Some((Listed::Frame, point));
+                app.art.menu = Some((Listed::Frame, point));
             })
     };
     row()
@@ -332,13 +327,8 @@ fn before(frames: &Range<usize>) -> El {
 }
 
 /// Picks frames from one to another, on some layers or on all of them.
-fn pick(
-    studio: &mut Studio,
-    (from, to): (usize, i32),
-    layers: Option<(usize, i32)>,
-    is_first: bool,
-) {
-    studio.change_sprite(|editor, art| {
+fn pick(app: &mut App, (from, to): (usize, i32), layers: Option<(usize, i32)>, is_first: bool) {
+    app.change_sprite(|editor, art| {
         let sprite = editor.sprite();
         let to = to.clamp(0, sprite.frames.len() as i32 - 1) as usize;
         let listed: Vec<usize> =
@@ -370,12 +360,12 @@ fn pick(
 }
 
 /// A layer, with what is drawn on it in each frame.
-fn track(studio: &Studio, editor: &Editor, look: &Look, at: usize, is_in_sight: bool) -> El {
+fn track(app: &App, editor: &Editor, look: &Look, at: usize, is_in_sight: bool) -> El {
     let (document, sprite) = (&editor.document, editor.sprite());
     let it = &sprite.layers[at];
     let is_here = document.layer() == at;
     let back = if is_here { look.hover } else { Color::TRANSPARENT };
-    let frames = in_sight(studio.art.sight[0], sprite.frames.len());
+    let frames = in_sight(editor.sight[0], sprite.frames.len());
     let room = before(&frames);
     let cells = frames.filter(|_| is_in_sight).map(|frame| cell(editor, look, at, frame));
     row()
@@ -383,12 +373,12 @@ fn track(studio: &Studio, editor: &Editor, look: &Look, at: usize, is_in_sight: 
         .w_full()
         .h(ROW)
         .fill(back)
-        .child(name(studio, editor, look, at))
+        .child(name(app, editor, look, at))
         .child(room)
         .children(cells)
 }
 
-fn name(studio: &Studio, editor: &Editor, look: &Look, at: usize) -> El {
+fn name(app: &App, editor: &Editor, look: &Look, at: usize) -> El {
     let (document, sprite) = (&editor.document, editor.sprite());
     let it = &sprite.layers[at];
     let is_here = document.layer() == at;
@@ -412,8 +402,8 @@ fn name(studio: &Studio, editor: &Editor, look: &Look, at: usize) -> El {
         [&icons::EYE, &icons::EYE_OFF],
         ["Hide the layer", "Show the layer"],
     )
-    .on_press(move |studio: &mut Studio| {
-        studio.change_sprite(|editor, _| {
+    .on_press(move |app: &mut App| {
+        app.change_sprite(|editor, _| {
             editor.document.edit("Show or hide", |sprite| {
                 sprite.layers[at].is_visible = !sprite.layers[at].is_visible;
             });
@@ -426,8 +416,8 @@ fn name(studio: &Studio, editor: &Editor, look: &Look, at: usize) -> El {
         ["Lock the layer", "Unlock the layer"],
     );
     let lock = if it.is_locked { lock } else { lock.group_opacity(0.0, 1.0) };
-    let lock = lock.on_press(move |studio: &mut Studio| {
-        studio.change_sprite(|editor, _| {
+    let lock = lock.on_press(move |app: &mut App| {
+        app.change_sprite(|editor, _| {
             editor.document.edit("Lock", |sprite| {
                 sprite.layers[at].is_locked = !sprite.layers[at].is_locked;
             });
@@ -441,17 +431,17 @@ fn name(studio: &Studio, editor: &Editor, look: &Look, at: usize) -> El {
         look.soft
     };
     let key = format!("layer {}", it.id);
-    let words = match &studio.art.typing {
-        Some(typed) if *typed == key => TextInput::new(&studio.art.words)
+    let words = match &app.art.typing {
+        Some(typed) if *typed == key => TextInput::new(&app.art.words)
             .label("The name of the layer")
             .text_style(SMALL)
             .height(20.0)
             .width(None)
-            .on_edit(|studio: &mut Studio| &mut studio.art.words)
-            .on_key_preview(move |studio: &mut Studio, key, tx: &mut Tx| {
+            .on_edit(|app: &mut App| &mut app.art.words)
+            .on_key_preview(move |app: &mut App, key, tx: &mut Tx| {
                 match key.key {
-                    rune::Key::Enter => rename(studio, at),
-                    rune::Key::Escape => studio.art.typing = None,
+                    rune::Key::Enter => rename(app, at),
+                    rune::Key::Escape => app.art.typing = None,
                     _ => return false,
                 }
                 tx.blur();
@@ -459,9 +449,9 @@ fn name(studio: &Studio, editor: &Editor, look: &Look, at: usize) -> El {
             })
             .build(&look.kit)
             .key("layer-field")
-            .on_focus_within_change(move |studio: &mut Studio, is_in, _: &mut Tx| {
+            .on_focus_within_change(move |app: &mut App, is_in, _: &mut Tx| {
                 if !is_in {
-                    rename(studio, at);
+                    rename(app, at);
                 }
             })
             .grow(1.0),
@@ -478,8 +468,8 @@ fn name(studio: &Studio, editor: &Editor, look: &Look, at: usize) -> El {
                 .size(16.0, 20.0)
                 .center()
                 .child(icon(image, 12.0).color(look.muted))
-                .on_press(move |studio: &mut Studio| {
-                    studio.change_sprite(|editor, _| {
+                .on_press(move |app: &mut App| {
+                    app.change_sprite(|editor, _| {
                         editor.document.edit("Group", |sprite| {
                             sprite.layers[at].is_open = !sprite.layers[at].is_open;
                         });
@@ -503,44 +493,44 @@ fn name(studio: &Studio, editor: &Editor, look: &Look, at: usize) -> El {
         .child(start)
         .child(words)
         .child(lock)
-        .on_press(move |studio: &mut Studio| {
-            studio.change_sprite(|editor, _| {
+        .on_press(move |app: &mut App| {
+            app.change_sprite(|editor, _| {
                 editor.document.pick(None);
                 editor.document.go_to_layer(at);
             });
         })
-        .on_double_press(move |studio: &mut Studio, tx: &mut Tx| {
-            let words = studio.sprite().map(|it| it.sprite().layers[at].name.clone());
-            studio.art.begin_typing(&key, &words.unwrap_or_default());
+        .on_double_press(move |app: &mut App, tx: &mut Tx| {
+            let words = app.sprite().map(|it| it.sprite().layers[at].name.clone());
+            app.art.begin_typing(&key, &words.unwrap_or_default());
             tx.focus_when_shown("layer-field", false);
         })
-        .on_secondary_press(move |studio: &mut Studio, point: PointerPress, _: &mut Tx| {
-            studio.change_sprite(|editor, _| editor.document.go_to_layer(at));
-            studio.art.menu = Some((Listed::Layer, point));
+        .on_secondary_press(move |app: &mut App, point: PointerPress, _: &mut Tx| {
+            app.change_sprite(|editor, _| editor.document.go_to_layer(at));
+            app.art.menu = Some((Listed::Layer, point));
         })
-        .on_drag(move |studio: &mut Studio, drag: &mut Drag, _: &mut Tx| {
+        .on_drag(move |app: &mut App, drag: &mut Drag, _: &mut Tx| {
             // One that is pulled goes over the one it is pulled to, or under it.
             let by = (drag.dy / ROW).round() as i32;
             if matches!(drag.phase, Phase::Up) && !drag.cancelled() && by != 0 {
-                move_layer(studio, id, by);
+                move_layer(app, id, by);
             }
         })
 }
 
-fn rename(studio: &mut Studio, at: usize) {
-    if studio.art.typing.take().is_none() {
+fn rename(app: &mut App, at: usize) {
+    if app.art.typing.take().is_none() {
         return;
     }
-    let name = studio.art.words.text.trim().to_owned();
-    studio.change_sprite(|editor, _| {
+    let name = app.art.words.text.trim().to_owned();
+    app.change_sprite(|editor, _| {
         if !name.is_empty() && at < editor.sprite().layers.len() {
             editor.document.edit("Rename", |sprite| sprite.layers[at].name = name);
         }
     });
 }
 
-fn move_layer(studio: &mut Studio, id: u32, by: i32) {
-    studio.change_sprite(|editor, _| {
+fn move_layer(app: &mut App, id: u32, by: i32) {
+    app.change_sprite(|editor, _| {
         let sprite = editor.sprite();
         let listed: Vec<usize> =
             (0..sprite.layers.len()).rev().filter(|at| sprite.is_listed(*at)).collect();
@@ -604,7 +594,7 @@ fn cell(editor: &Editor, look: &Look, at: usize, frame: usize) -> El {
         .child(el().absolute(1.0, 1.0).size(FRAME - 3.0, ROW - 3.0).radius(4.0).fill(fill))
         .child(el().absolute(0.0, 0.0).size(FRAME, ROW).shape(shape))
         .hover(look.hover)
-        .on_drag(move |studio: &mut Studio, drag: &mut Drag, tx: &mut Tx| {
+        .on_drag(move |app: &mut App, drag: &mut Drag, tx: &mut Tx| {
             let over = |at: f32, size: f32| (at / size).floor() as i32;
             let to = frame as i32 + over(drag.start_x + drag.dx, FRAME);
             let down = over(drag.start_y + drag.dy, ROW);
@@ -614,28 +604,28 @@ fn cell(editor: &Editor, look: &Look, at: usize, frame: usize) -> El {
             }
             if drag.data == 1.0 {
                 if matches!(drag.phase, Phase::Up) && !drag.cancelled() && to != frame as i32 {
-                    move_cel(studio, at, frame, to, tx.mods().cmd);
+                    move_cel(app, at, frame, to, tx.mods().cmd);
                 }
                 return;
             }
             if !drag.cancelled() {
-                pick(studio, (frame, to), Some((at, down)), matches!(drag.phase, Phase::Down));
+                pick(app, (frame, to), Some((at, down)), matches!(drag.phase, Phase::Down));
             }
         })
-        .on_secondary_press(move |studio: &mut Studio, point: PointerPress, _: &mut Tx| {
-            studio.change_sprite(|editor, _| {
+        .on_secondary_press(move |app: &mut App, point: PointerPress, _: &mut Tx| {
+            app.change_sprite(|editor, _| {
                 if !is_picked {
                     editor.document.pick(None);
                     editor.document.go_to_frame(frame);
                     editor.document.go_to_layer(at);
                 }
             });
-            studio.art.menu = Some((Listed::Cel, point));
+            app.art.menu = Some((Listed::Cel, point));
         })
 }
 
-fn move_cel(studio: &mut Studio, layer: usize, from: usize, to: i32, is_copy: bool) {
-    studio.change_sprite(|editor, _| {
+fn move_cel(app: &mut App, layer: usize, from: usize, to: i32, is_copy: bool) {
+    app.change_sprite(|editor, _| {
         let to = to.clamp(0, editor.sprite().frames.len() as i32 - 1) as usize;
         let name = if is_copy { "Copy cel" } else { "Move cel" };
         editor.document.edit(name, |sprite| sprite.move_cel((layer, from), (layer, to), is_copy));
@@ -644,8 +634,8 @@ fn move_cel(studio: &mut Studio, layer: usize, from: usize, to: i32, is_copy: bo
 }
 
 /// The menu of what was pressed with the right button, and the page of an animation.
-fn menus(studio: &Studio, look: &Look, scroll: El, layer: &mut Vec<El>) -> El {
-    let Some((listed, point)) = studio.art.menu else { return asked(studio, look, scroll) };
+fn menus(app: &App, look: &Look, scroll: El, layer: &mut Vec<El>) -> El {
+    let Some((listed, point)) = app.art.menu else { return asked(app, look, scroll) };
     let groups: &[&[Act]] = match listed {
         Listed::Layer => &[
             &[Act::NewLayer, Act::NewGroup, Act::CopyLayer],
@@ -666,34 +656,33 @@ fn menus(studio: &Studio, look: &Look, scroll: El, layer: &mut Vec<El>) -> El {
     };
     let mut menu = context_menu("cel-menu", scroll, Some(point))
         .min_width(220.0)
-        .on_close(|studio: &mut Studio| studio.art.menu = None);
+        .on_close(|app: &mut App| app.art.menu = None);
     for (at, group) in groups.iter().enumerate() {
         if at > 0 {
             menu = menu.separator();
         }
         for act in *group {
-            menu = menu.item(act_item(studio, *act));
+            menu = menu.item(act_item(app, *act));
         }
     }
     menu.build(&look.kit, layer)
 }
 
 /// What is asked about an animation, under the layers.
-fn asked(studio: &Studio, look: &Look, scroll: El) -> El {
-    let editor = studio.sprite();
-    let asked =
-        studio.art.animation.and_then(|at| Some((at, editor?.sprite().animations.get(at)?)));
+fn asked(app: &App, look: &Look, scroll: El) -> El {
+    let editor = app.sprite();
+    let asked = app.art.animation.and_then(|at| Some((at, editor?.sprite().animations.get(at)?)));
     let Some((at, it)) = asked else { return scroll };
-    let field = TextInput::new(&studio.art.words)
+    let field = TextInput::new(&app.art.words)
         .label("What a game calls it")
         .text_style(SMALL)
         .height(FIELD)
         .width(Some(150.0))
-        .on_edit(|studio: &mut Studio| &mut studio.art.words)
-        .on_change(move |studio: &mut Studio, _: &mut Tx| {
-            let name = studio.art.words.text.trim().to_owned();
+        .on_edit(|app: &mut App| &mut app.art.words)
+        .on_change(move |app: &mut App, _: &mut Tx| {
+            let name = app.art.words.text.trim().to_owned();
             if !name.is_empty() {
-                change(studio, at, |it| it.name = name);
+                change(app, at, |it| it.name = name);
             }
         })
         .build(&look.kit)
@@ -710,7 +699,7 @@ fn asked(studio: &Studio, look: &Look, scroll: El) -> El {
             .items_center()
             .radius(6.0)
             .child(text(way.title()).font(SMALL).color(if is_it { look.ink } else { look.muted }))
-            .on_press(move |studio: &mut Studio| change(studio, at, |it| it.way = way));
+            .on_press(move |app: &mut App| change(app, at, |it| it.way = way));
         if is_it { look.raise(button, 6.0) } else { button.hover(look.hover) }
     });
     let bar = row()
@@ -730,9 +719,9 @@ fn asked(studio: &Studio, look: &Look, scroll: El) -> El {
             "delete-animation",
             &icons::DELETE,
             "Forget the animation",
-            move |studio, _| {
-                studio.art.animation = None;
-                studio.change_sprite(|editor, _| {
+            move |app, _| {
+                app.art.animation = None;
+                app.change_sprite(|editor, _| {
                     editor.document.edit("Delete animation", |sprite| {
                         if at < sprite.animations.len() {
                             sprite.animations.remove(at);
@@ -741,14 +730,14 @@ fn asked(studio: &Studio, look: &Look, scroll: El) -> El {
                 });
             },
         ))
-        .child(look.icon_button("close-animation", &icons::CLOSE, "Done", |studio, _| {
-            studio.art.animation = None;
+        .child(look.icon_button("close-animation", &icons::CLOSE, "Done", |app, _| {
+            app.art.animation = None;
         }));
     col().w_full().grow(1.0).min_h(0.0).child(scroll).child(bar)
 }
 
-fn change(studio: &mut Studio, at: usize, change: impl FnOnce(&mut Animation)) {
-    studio.change_sprite(|editor, _| {
+fn change(app: &mut App, at: usize, change: impl FnOnce(&mut Animation)) {
+    app.change_sprite(|editor, _| {
         editor.document.edit("Animation", |sprite| {
             if let Some(it) = sprite.animations.get_mut(at) {
                 change(it);

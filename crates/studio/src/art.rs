@@ -107,8 +107,6 @@ pub struct Art {
     pub is_timeline_open: bool,
     /// How tall it is.
     pub timeline: f32,
-    /// The first frame and the first row that are in sight there, and how many are.
-    pub sight: [[usize; 2]; 2],
     /// The animation whose name and way are asked, by its place.
     pub animation: Option<usize>,
     /// The layer whose menu is open, or the cel's, and where that is.
@@ -144,7 +142,6 @@ impl Default for Art {
             is_still: false,
             is_timeline_open: true,
             timeline: 168.0,
-            sight: [[0, 64], [0, 32]],
             animation: None,
             menu: None,
             numbers: HashMap::new(),
@@ -256,6 +253,8 @@ pub struct Editor {
     onion_of: Option<(u64, usize, [usize; 2])>,
     /// Where the pointer is, on the sprite.
     pub hover: Option<[f32; 2]>,
+    /// The first frame and the first row of the timeline that are in sight, and how many are.
+    pub sight: [[usize; 2]; 2],
     /// Whether it plays on the canvas.
     pub play: Option<Play>,
     /// What the small window shows, which always plays.
@@ -322,6 +321,7 @@ impl Editor {
             onion: None,
             onion_of: None,
             hover: None,
+            sight: [[0, 64], [0, 32]],
             play: None,
             preview: None,
             preview_of: (0, 0),
@@ -339,6 +339,11 @@ impl Editor {
         self.place = Some(place.to_owned());
         self.look_for_tiles();
         self
+    }
+
+    pub fn goes_to(&mut self, place: &Path) {
+        self.place = Some(place.to_owned());
+        self.look_for_tiles();
     }
 
     pub fn sprite(&self) -> &Sprite {

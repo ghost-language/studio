@@ -10,9 +10,9 @@ use rune_kit::{InlineBoxItem, InlineDecorations, Markdown, MarkdownStyle, Missin
 
 use studio_core::headings;
 
+use crate::app::App;
 use crate::files::{self, Page};
 use crate::icons;
-use crate::studio::Studio;
 use crate::theme::*;
 
 /// How wide its lines are at most: about seventy letters, which is what is easy to read.
@@ -31,9 +31,9 @@ pub fn heading_key(at: usize) -> String {
     format!("heading {at}")
 }
 
-pub fn page(page: &Page, studio: &Studio, look: &Look) -> El {
-    let wide = (studio.page_width() - 2.0 * SIDE).min(MEASURE);
-    let sheet = col().w_full().max_w(MEASURE).child(words(page, wide, &style(look), studio, look));
+pub fn page(page: &Page, app: &App, look: &Look) -> El {
+    let wide = (app.page_width() - 2.0 * SIDE).min(MEASURE);
+    let sheet = col().w_full().max_w(MEASURE).child(words(page, wide, &style(look), app, look));
     col()
         .w_full()
         .h_full()
@@ -42,12 +42,12 @@ pub fn page(page: &Page, studio: &Studio, look: &Look) -> El {
 }
 
 /// The page beside its source, where there is less room.
-pub fn beside(page: &Page, wide: f32, studio: &Studio, look: &Look) -> El {
+pub fn beside(page: &Page, wide: f32, app: &App, look: &Look) -> El {
     const SIDE: f32 = 18.0;
     let room = (wide - 2.0 * SIDE).min(MEASURE);
     let is_small = room < 420.0;
     let style = if is_small { small(style(look)) } else { style(look) };
-    let sheet = col().w_full().max_w(MEASURE).child(words(page, room, &style, studio, look));
+    let sheet = col().w_full().max_w(MEASURE).child(words(page, room, &style, app, look));
     col()
         .key("page-beside")
         .w_full()
@@ -66,20 +66,23 @@ fn small(style: MarkdownStyle) -> MarkdownStyle {
         .heading_font(3, heading(14.5, 21.0))
 }
 
-fn words(page: &Page, wide: f32, style: &MarkdownStyle, studio: &Studio, look: &Look) -> El {
-    let (pictures, others) = (studio.pictures.clone(), studio.pictures.clone());
+fn words(page: &Page, wide: f32, style: &MarkdownStyle, app: &App, look: &Look) -> El {
+    let (pictures, others) = (app.pictures.clone(), app.pictures.clone());
+    let file = app.opened().map(|it| it.file.clone());
+    let from = file.clone();
     let in_tables = Rc::clone(&page.in_tables);
-    example(Markdown::from_shared(Arc::clone(&page.text)), studio, look)
+    example(Markdown::from_shared(Arc::clone(&page.text)), app, look)
         .key("words")
         .selectable(true)
         .block_keys(headings(&page.text).iter().map(|it| (it.at, heading_key(it.at))))
         .html_as_text(false)
-        .images(move |link| pictures.get(link).map(|shown| shown.image))
+        .images(move |link| pictures.get(from.as_ref()?, link).map(|shown| shown.image))
         // Rune draws pictures only outside of tables, and in one just writes what they are.
         .on_inline_text(move |_, words| {
             let nothing = InlineDecorations::new();
             let Some(it) = in_tables.iter().find(|it| it.words == words) else { return nothing };
-            let Some(shown) = others.get(&it.link) else { return nothing };
+            let shown = file.as_ref().and_then(|file| others.get(file, &it.link));
+            let Some(shown) = shown else { return nothing };
             let [across, down] = shown.size;
             let scale = ((wide / it.columns as f32 - 2.0 * CELL) / across).clamp(0.01, 1.0);
             let (across, down) = (across * scale, down * scale);
@@ -98,21 +101,21 @@ fn words(page: &Page, wide: f32, style: &MarkdownStyle, studio: &Studio, look: &
         .missing_image(MissingImage::AltText)
         // One that leads to a place in the same page would do nothing.
         .link_targets(|link| !link.starts_with('#'))
-        .on_link_tx(|studio: &mut Studio, link, tx| studio.follow(link, tx))
+        .on_link_tx(|app: &mut App, link, tx| app.follow(link, tx))
         .render(style)
 }
 
 /// Some code on a page, with a button that copies it while the pointer is over it.
-pub fn example(it: Markdown, studio: &Studio, look: &Look) -> Markdown {
-    let copied = studio.example.1.is_copied().then(|| studio.example.0.clone());
+pub fn example(it: Markdown, app: &App, look: &Look) -> Markdown {
+    let copied = app.example.1.is_copied().then(|| app.example.0.clone());
     let look = Look::of(look.is_dark);
     let key = (copied.clone(), look.is_dark);
     let frame = move |card: El, code: &CodeFrame<'_>| {
         let (source, is_copied) = (code.source.to_owned(), copied.as_deref() == Some(code.source));
         let (image, name) =
             if is_copied { (&icons::CHECK, "Copied") } else { (&icons::COPY, "Copy") };
-        let copy = look.icon_button("copy-example", image, name, move |studio, tx| {
-            studio.copy_example(&source, tx);
+        let copy = look.icon_button("copy-example", image, name, move |app, tx| {
+            app.copy_example(&source, tx);
         });
         let copy = look.raise(row().child(copy), CONTROL).pin(None, Some(8.0), Some(8.0), None);
         // It stays for as long as it says that it is done.

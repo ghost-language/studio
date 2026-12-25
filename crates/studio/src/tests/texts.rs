@@ -8,7 +8,7 @@ use crate::view::code::CODE_FIELD;
 const PLAYER: &str = "import \"lumen:canvas\";\n\nclass Player {\n  speed = 90;\n\n  draw() \
                       {\n    canvas.setColor(1, 1, 1);\n  }\n}\n\nlet player = new Player();\n";
 
-pub fn editing(name: &str) -> (Game, Runtime<Studio>) {
+pub fn editing(name: &str) -> (Game, Runtime<App>) {
     let game = Game::new(name);
     fs::write(game.0.join("main.gs"), PLAYER).unwrap();
     let mut window = window(Some(&game));
@@ -16,13 +16,13 @@ pub fn editing(name: &str) -> (Game, Runtime<Studio>) {
     (game, window)
 }
 
-pub fn text(window: &Runtime<Studio>) -> &TextEditor {
+pub fn text(window: &Runtime<App>) -> &TextEditor {
     window.state.text().unwrap()
 }
 
-pub fn put_caret(window: &mut Runtime<Studio>, after: &str) {
-    window.update(|studio, tx| {
-        let editor = studio.text_mut().unwrap();
+pub fn put_caret(window: &mut Runtime<App>, after: &str) {
+    window.update(|app, tx| {
+        let editor = app.text_mut().unwrap();
         let at = editor.text().find(after).unwrap() + after.len();
         editor.go_to(at..at);
         tx.focus(CODE_FIELD, false);
@@ -30,12 +30,12 @@ pub fn put_caret(window: &mut Runtime<Studio>, after: &str) {
     settle(window);
 }
 
-fn run(window: &mut Runtime<Studio>, act: TextAct) {
-    window.update(|studio, tx| act.run(studio, tx));
+fn run(window: &mut Runtime<App>, act: TextAct) {
+    window.update(|app, tx| act.run(app, tx));
     settle(window);
 }
 
-fn type_words(window: &mut Runtime<Studio>, words: &str) {
+fn type_words(window: &mut Runtime<App>, words: &str) {
     for letter in words.chars() {
         type_key(window, if letter == '\n' { Key::Enter } else { Key::Text(letter.to_string()) });
     }
@@ -55,7 +55,7 @@ fn a_program_is_written_and_saved() {
     assert!(shown.is_changed() && shown.is_kept);
     assert_eq!(fs::read_to_string(&file).unwrap(), PLAYER);
 
-    window.update(|studio, tx| Command::Save.run(studio, tx));
+    window.update(|app, tx| Command::Save.run(app, tx));
     settle(&mut window);
     assert_eq!(fs::read_to_string(&file).unwrap(), text(&window).text());
     assert!(!window.state.tabs.shown().unwrap().is_changed());
@@ -74,7 +74,7 @@ fn a_program_is_formatted_as_it_is_saved() {
     window.state.settings.code.is_formatted = true;
     put_caret(&mut window, "new Player();");
     type_words(&mut window, "\nlet  a=1;");
-    window.update(|studio, tx| Command::Save.run(studio, tx));
+    window.update(|app, tx| Command::Save.run(app, tx));
     settle(&mut window);
     let saved = fs::read_to_string(game.0.join("main.gs")).unwrap();
     assert!(saved.ends_with("\nlet a = 1;\n"), "{saved:?}");
@@ -83,7 +83,7 @@ fn a_program_is_formatted_as_it_is_saved() {
 
     // One that isn't whole is saved as it is.
     type_words(&mut window, "\nlet  b=");
-    window.update(|studio, tx| Command::Save.run(studio, tx));
+    window.update(|app, tx| Command::Save.run(app, tx));
     settle(&mut window);
     let saved = fs::read_to_string(game.0.join("main.gs")).unwrap();
     assert!(saved.contains("let  b="), "{saved:?}");
@@ -95,10 +95,10 @@ fn a_program_is_formatted_as_it_is_saved() {
 #[test]
 fn what_is_wrong_is_said_while_somebody_writes() {
     let (_game, mut window) = editing("problems");
-    let count = |studio: &Studio| studio.text().map_or(0, |it| it.known().problems.len());
+    let count = |app: &App| app.text().map_or(0, |it| it.known().problems.len());
     put_caret(&mut window, "canvas.setColor(1, 1, 1);");
     type_words(&mut window, "\nthis.sped");
-    wait_until(&mut window, "it is found", |studio| count(studio) > 0);
+    wait_until(&mut window, "it is found", |app| count(app) > 0);
     // A name that is still being written is no mistake yet.
     type_key(&mut window, Key::Escape);
     settle(&mut window);
@@ -115,7 +115,7 @@ fn what_is_wrong_is_said_while_somebody_writes() {
     type_words(&mut window, "e");
     put_caret(&mut window, "this.speed");
     type_words(&mut window, " = 1;");
-    wait_until(&mut window, "it is right", |studio| count(studio) == 0);
+    wait_until(&mut window, "it is right", |app| count(app) == 0);
 }
 
 #[test]
@@ -123,7 +123,7 @@ fn words_are_found_and_others_written_instead() {
     let (_game, mut window) = editing("found");
     run(&mut window, TextAct::Find);
     type_words(&mut window, "player");
-    let found = |window: &Runtime<Studio>| {
+    let found = |window: &Runtime<App>| {
         let found = window.state.finding.look(text(window));
         (found.at.map(|it| it + 1), found.all.len())
     };
@@ -169,18 +169,18 @@ fn a_line_is_gone_to_and_what_is_in_it_folded() {
 fn the_source_of_a_page_is_written_in() {
     let (game, mut window) = editing("page");
     fs::write(game.0.join("notes.md"), "# Notes\n").unwrap();
-    window.update(|studio, tx| Command::ReadAgain.run(studio, tx));
+    window.update(|app, tx| Command::ReadAgain.run(app, tx));
     settle(&mut window);
     press(&mut window, "notes.md");
     assert!(window.state.text().is_none());
-    window.update(|studio, tx| Command::Source.run(studio, tx));
+    window.update(|app, tx| Command::Source.run(app, tx));
     settle(&mut window);
     put_caret(&mut window, "# Notes");
     type_words(&mut window, "\n\nHello");
-    window.update(|studio, tx| Command::Source.run(studio, tx));
+    window.update(|app, tx| Command::Source.run(app, tx));
     settle(&mut window);
     assert!(window.state.text().is_none());
-    window.update(|studio, tx| Command::Save.run(studio, tx));
+    window.update(|app, tx| Command::Save.run(app, tx));
     assert_eq!(fs::read_to_string(game.0.join("notes.md")).unwrap(), "# Notes\n\nHello\n");
 }
 
@@ -211,12 +211,12 @@ fn the_text_is_gone_through_in_the_minimap() {
 
     let mut settings = window.state.settings.clone();
     settings.code.has_map = false;
-    window.update(|studio, _| studio.settings = settings);
+    window.update(|app, _| app.settings = settings);
     settle(&mut window);
     assert!(window.find("minimap").is_none());
 }
 
-fn names(window: &Runtime<Studio>) -> Vec<String> {
+fn names(window: &Runtime<App>) -> Vec<String> {
     let Some(names) = window.state.names() else { return Vec::new() };
     (0..names.found.len()).map(|it| names.meaning(it).unwrap().name.clone()).collect()
 }
@@ -227,12 +227,12 @@ fn what_could_be_written_is_suggested() {
     let (game, mut window) = editing("suggested");
     let town = "/// Where all of them live.\nexport class Town { open(gate, wide) {} }\n";
     fs::write(game.0.join("town.gs"), town).unwrap();
-    window.update(|studio, tx| Command::ReadAgain.run(studio, tx));
+    window.update(|app, tx| Command::ReadAgain.run(app, tx));
     settle(&mut window);
 
     put_caret(&mut window, "setColor(1, 1, 1);");
     type_words(&mut window, "\nthis.");
-    wait_until(&mut window, "there are names", |studio| studio.names().is_some());
+    wait_until(&mut window, "there are names", |app| app.names().is_some());
     settle(&mut window);
     assert_eq!(names(&window), ["draw", "speed", "toString"]);
     assert!(window.find("names").is_some() && window.find("name 1").is_some());
@@ -245,7 +245,7 @@ fn what_could_be_written_is_suggested() {
 
     // The one that is meant is gone to with the arrows, and Escape closes the list.
     type_words(&mut window, " = this.");
-    wait_until(&mut window, "there are names", |studio| studio.names().is_some());
+    wait_until(&mut window, "there are names", |app| app.names().is_some());
     type_key(&mut window, Key::Down);
     assert_eq!(window.state.names().unwrap().at, 1);
     type_key(&mut window, Key::Escape);
@@ -257,7 +257,7 @@ fn what_could_be_written_is_suggested() {
     // One from another file comes with its import, and both are undone at once.
     let before = text(&window).text().to_owned();
     type_words(&mut window, "\nnew To");
-    wait_until(&mut window, "there are names", |studio| studio.names().is_some());
+    wait_until(&mut window, "there are names", |app| app.names().is_some());
     assert_eq!(names(&window)[0], "Town");
     settle(&mut window);
     press(&mut window, "name 0");
@@ -267,19 +267,19 @@ fn what_could_be_written_is_suggested() {
     assert!(made.contains("    new Town\n"));
     run(&mut window, TextAct::Undo);
     assert!(!text(&window).text().contains("import { Town"));
-    window.update(|studio, _| studio.text_mut().unwrap().set_text(&before));
+    window.update(|app, _| app.text_mut().unwrap().set_text(&before));
 
     // Words are no code, and nobody who doesn't want it has it.
     put_caret(&mut window, "this.speed;");
     type_words(&mut window, " // this.");
     assert!(window.state.names().is_none());
-    window.update(|studio, _| studio.settings.code.suggests = false);
+    window.update(|app, _| app.settings.code.suggests = false);
     type_words(&mut window, "\nthis.");
     std::thread::sleep(std::time::Duration::from_millis(100));
     settle(&mut window);
     assert!(window.state.names().is_none());
     run(&mut window, TextAct::Suggest);
-    wait_until(&mut window, "it was asked for", |studio| studio.names().is_some());
+    wait_until(&mut window, "it was asked for", |app| app.names().is_some());
 }
 
 /// A call says what it takes until it is left.
@@ -290,15 +290,15 @@ fn a_call_says_what_it_takes() {
     type_words(&mut window, "\njump(high, far) {}");
     put_caret(&mut window, "setColor(1, 1, 1);");
     type_words(&mut window, "\nthis.jump(");
-    let argument = |studio: &Studio| studio.call().map(|it| it.argument);
-    wait_until(&mut window, "it is known", |studio| argument(studio) == Some(0));
+    let argument = |app: &App| app.call().map(|it| it.argument);
+    wait_until(&mut window, "it is known", |app| argument(app) == Some(0));
     settle(&mut window);
     assert!(window.find("call").is_some());
     assert_eq!(window.state.call().unwrap().meaning.written, "jump(high, far)");
     type_words(&mut window, "1, ");
-    wait_until(&mut window, "it is the second", |studio| argument(studio) == Some(1));
+    wait_until(&mut window, "it is the second", |app| argument(app) == Some(1));
     type_words(&mut window, "2);");
-    wait_until(&mut window, "it is left", |studio| studio.call().is_none());
+    wait_until(&mut window, "it is left", |app| app.call().is_none());
 }
 
 /// What a name is can be asked for, and gone to, and come back from.
@@ -306,23 +306,33 @@ fn a_call_says_what_it_takes() {
 fn a_name_is_explained_and_gone_to() {
     let (game, mut window) = editing("explained");
     fs::write(game.0.join("town.gs"), "\n/// Where they live.\nexport class Town {}\n").unwrap();
-    window.update(|studio, tx| Command::ReadAgain.run(studio, tx));
+    window.update(|app, tx| Command::ReadAgain.run(app, tx));
     put_caret(&mut window, "import \"lumen:canvas\";");
     type_words(&mut window, "\nimport { Town } from \"town\";");
     let at = text(&window).text().find("Town").unwrap() + 2;
 
-    window.update(|studio, tx| studio.point_at(Some(at), tx));
-    wait_until(&mut window, "it is said", |studio| studio.card().is_some());
+    // Going past a name says nothing.
+    window.update(|app, tx| app.point_at(Some(at), tx));
+    std::thread::sleep(std::time::Duration::from_millis(700));
     settle(&mut window);
-    assert!(window.find("card").is_some());
+    assert!(window.state.card().is_none());
+    // It is asked for with a key, and stays when that is let go.
+    let held = Mods { cmd: true, ..Mods::default() };
+    window.update(|app, tx| app.hold(held, tx));
+    wait_until(&mut window, "it is said", |app| app.card().is_some());
+    assert_eq!(window.state.leading(), Some(at - 2..at + 2));
+    window.update(|app, tx| app.hold(Mods::default(), tx));
+    settle(&mut window);
+    assert!(window.state.card().is_some() && window.state.leading().is_none());
+    assert!(window.find("made").is_some(), "it leads to where that is made");
     let meaning = window.state.card().unwrap().meaning.as_ref().unwrap();
     assert_eq!((meaning.about.as_str(), meaning.name.as_str()), ("Where they live.", "Town"));
-    window.update(|studio, tx| studio.point_at(None, tx));
-    wait_until(&mut window, "it goes", |studio| studio.card().is_none());
+    window.update(|app, tx| app.point_at(None, tx));
+    wait_until(&mut window, "it goes", |app| app.card().is_none());
 
-    window.update(|studio, _| studio.text_mut().unwrap().set_carets(&[[at, at]]));
+    window.update(|app, _| app.text_mut().unwrap().set_carets(&[[at, at]]));
     run(&mut window, TextAct::ToMade);
-    wait_until(&mut window, "it is there", |studio| studio.text().unwrap().path == "town.gs");
+    wait_until(&mut window, "it is there", |app| app.text().unwrap().path == "town.gs");
     let [from, to] = text(&window).caret();
     assert_eq!(&text(&window).text()[from..to], "Town");
     run(&mut window, TextAct::Back);
@@ -331,14 +341,44 @@ fn a_name_is_explained_and_gone_to() {
     assert_eq!(text(&window).path, "town.gs");
 }
 
+/// A key that begins like the one that asks isn't it.
+#[test]
+fn copying_asks_nothing_of_what_the_pointer_is_on() {
+    let (_game, mut window) = editing("held");
+    let at = text(&window).text().find("import").unwrap() + 2;
+    window.update(|app, tx| app.point_at(Some(at), tx));
+    window.update(|app, tx| app.hold(Mods { cmd: true, ..Mods::default() }, tx));
+    let copy = KeyEvent { key: Key::Command('c'), mods: Mods { cmd: true, ..Mods::default() } };
+    window.update(|app, tx| _ = app.suggest_on_key(&copy, tx));
+    std::thread::sleep(std::time::Duration::from_millis(400));
+    settle(&mut window);
+    assert!(window.state.card().is_none());
+}
+
+/// What is wrong is said without a key.
+#[test]
+fn a_problem_says_what_it_is_when_the_pointer_rests_on_it() {
+    let (_game, mut window) = editing("wrong");
+    put_caret(&mut window, "import \"lumen:canvas\";");
+    type_words(&mut window, "\nlet it = nowhere;");
+    wait_until(&mut window, "it is found", |app| {
+        app.text().is_some_and(|it| !it.known().problems.is_empty())
+    });
+    let at = text(&window).text().find("nowhere").unwrap() + 2;
+    window.update(|app, tx| app.point_at(Some(at), tx));
+    wait_until(&mut window, "it is said", |app| {
+        app.card().is_some_and(|it| it.problem.is_some() && it.meaning.is_none())
+    });
+}
+
 /// What a file declares is a list to go through.
 #[test]
 fn something_in_the_file_is_gone_to() {
     let (_game, mut window) = editing("listed");
     run(&mut window, TextAct::ToName);
-    assert_eq!(crate::view::palette::found(&window.state).len(), 4);
+    assert_eq!(crate::view::palette::found(&window.state, &window.state.typed.text).len(), 4);
     type_words(&mut window, "dr");
-    assert_eq!(crate::view::palette::found(&window.state).len(), 1);
+    assert_eq!(crate::view::palette::found(&window.state, &window.state.typed.text).len(), 1);
     type_key(&mut window, Key::Enter);
     settle(&mut window);
     let [from, to] = text(&window).caret();

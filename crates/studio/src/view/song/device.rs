@@ -10,9 +10,9 @@ use lumen::synth::{Instrument, Kind, Unit};
 use super::knob::knob;
 use super::screen::{self, Ink, Now};
 use super::{popup, small_button};
+use crate::app::App;
 use crate::parts::line;
 use crate::song::{Part, SongEditor, Turned, presets};
-use crate::studio::Studio;
 use crate::theme::*;
 
 /// How tall the tabs are, what is written on the screen, and the knobs under it.
@@ -22,8 +22,8 @@ const KNOBS: f32 = 74.0;
 const KNOB: f32 = 48.0;
 
 /// A tab for each part, with a lamp that turns it on and off.
-fn tabs(studio: &Studio, editor: &SongEditor, look: &Look, accent: Color) -> El {
-    let chosen = studio.song_art.part;
+fn tabs(app: &App, editor: &SongEditor, look: &Look, accent: Color) -> El {
+    let chosen = app.song_art.part;
     let tab = |part: Part| {
         let (is_it, is_on) = (part == chosen, editor.is_on(part));
         let ink = if is_it {
@@ -48,9 +48,9 @@ fn tabs(studio: &Studio, editor: &SongEditor, look: &Look, accent: Color) -> El 
                 .help(label)
                 .checked(is_on)
                 .hover(look.select)
-                .on_press(move |studio: &mut Studio| {
-                    studio.song_art.part = part;
-                    studio.change_song(|editor| editor.switch(part));
+                .on_press(move |app: &mut App| {
+                    app.song_art.part = part;
+                    app.change_song(|editor| editor.switch(part));
                 });
         }
         let it = col()
@@ -67,7 +67,7 @@ fn tabs(studio: &Studio, editor: &SongEditor, look: &Look, accent: Color) -> El 
             .radius(CONTROL)
             .child(line(part.name(), SMALL, ink))
             .child(lamp)
-            .on_press(move |studio: &mut Studio| studio.song_art.part = part);
+            .on_press(move |app: &mut App| app.song_art.part = part);
         if is_it { it.fill(look.select) } else { it.hover(look.hover) }
     };
     let mut all = row().w_full().h(TABS).gap(2.0).items_center();
@@ -109,8 +109,8 @@ fn words(editor: &SongEditor, part: Part, look: &Look) -> El {
                 .items_center()
                 .radius(6.0)
                 .child(text(*word).font(SMALL).color(if is_it { look.ink } else { look.muted }))
-                .on_press(move |studio: &mut Studio| {
-                    studio.change_song(|editor| {
+                .on_press(move |app: &mut App| {
+                    app.change_song(|editor| {
                         editor.turn(turned, at as f32);
                         editor.settle();
                     });
@@ -139,8 +139,8 @@ fn pulled(part: Part) -> [usize; 2] {
 
 /// Hears the screen being pulled.
 fn pulls(it: El, part: Part) -> El {
-    it.cursor(Cursor::Move).on_drag(move |studio: &mut Studio, drag: &mut Drag, _: &mut Tx| {
-        studio.change_song(|editor| {
+    it.cursor(Cursor::Move).on_drag(move |app: &mut App, drag: &mut Drag, _: &mut Tx| {
+        app.change_song(|editor| {
             if drag.phase == Phase::Up {
                 return editor.settle();
             }
@@ -210,7 +210,7 @@ fn knobs(editor: &SongEditor, part: Part, look: &Look, accent: Color) -> El {
 }
 
 /// The instruments to begin with, and the drums of a kit to choose one from.
-pub fn head(studio: &Studio, editor: &SongEditor, look: &Look, layer: &mut Vec<El>) -> Vec<El> {
+pub fn head(app: &App, editor: &SongEditor, look: &Look, layer: &mut Vec<El>) -> Vec<El> {
     let mut all = Vec::new();
     if let Some(pads) = editor.pads() {
         for (at, pad) in pads.iter().enumerate() {
@@ -229,8 +229,8 @@ pub fn head(studio: &Studio, editor: &SongEditor, look: &Look, layer: &mut Vec<E
                 .hover(look.hover)
                 .child(text(pad.name.clone()).font(SMALL).color(ink));
             let pad = if is_it { pad.fill(look.select) } else { pad };
-            all.push(pad.on_press(move |studio: &mut Studio| {
-                studio.change_song(|editor| {
+            all.push(pad.on_press(move |app: &mut App| {
+                app.change_song(|editor| {
                     editor.pad = at;
                     editor.strike(key);
                 });
@@ -239,16 +239,16 @@ pub fn head(studio: &Studio, editor: &SongEditor, look: &Look, layer: &mut Vec<E
         return all;
     }
     let trigger = small_button("Instruments", "Begin with another instrument", look);
-    let mut menu = popup(studio, "presets".to_owned(), trigger);
+    let mut menu = popup(app, "presets".to_owned(), trigger);
     let mut group = "";
     for preset in presets::PRESETS {
         if !group.is_empty() && group != preset.group {
             menu = menu.separator();
         }
         group = preset.group;
-        menu = menu.item(MenuItem::new(preset.name).on_select(move |studio: &mut Studio| {
-            studio.song_art.popup = None;
-            studio.change_song(|editor| {
+        menu = menu.item(MenuItem::new(preset.name).on_select(move |app: &mut App| {
+            app.song_art.popup = None;
+            app.change_song(|editor| {
                 editor.change_patch("Another instrument", |it| *it = (preset.make)());
                 if matches!(editor.track().map(|it| &it.instrument), Some(Instrument::Synth(_))) {
                     editor.strike(60);
@@ -261,15 +261,15 @@ pub fn head(studio: &Studio, editor: &SongEditor, look: &Look, layer: &mut Vec<E
 }
 
 /// The whole instrument.
-pub fn device(studio: &Studio, editor: &SongEditor, look: &Look, accent: Color) -> El {
-    let part = studio.song_art.part;
+pub fn device(app: &App, editor: &SongEditor, look: &Look, accent: Color) -> El {
+    let part = app.song_art.part;
     col()
         .key("device")
         .w_full()
         .grow(1.0)
         .min_h(0.0)
         .px(8.0)
-        .child(tabs(studio, editor, look, accent))
+        .child(tabs(app, editor, look, accent))
         .child(drawn(editor, part, look, accent))
         .child(knobs(editor, part, look, accent))
 }

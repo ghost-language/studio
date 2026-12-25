@@ -5,15 +5,15 @@ use rune_kit::{Placement, Popover};
 use studio_core::sprite::Tool;
 
 use crate::act::about;
+use crate::app::App;
 use crate::art::{GROUPS, Popup};
-use crate::studio::Studio;
 use crate::theme::*;
 
 /// How wide the strip is, and how large a tool in it.
 const WIDE: f32 = 42.0;
 const TOOL: f32 = 30.0;
 
-pub fn strip(studio: &Studio, look: &Look, layer: &mut Vec<El>) -> El {
+pub fn strip(app: &App, look: &Look, layer: &mut Vec<El>) -> El {
     let mut strip = col()
         .key("tools")
         .role("toolbar")
@@ -31,14 +31,14 @@ pub fn strip(studio: &Studio, look: &Look, layer: &mut Vec<El>) -> El {
         if matches!(at, 2 | 5 | 10) {
             strip = strip.child(el().w(18.0).h(1.0).my(3.0).fill(look.line).a11y_hidden());
         }
-        strip = strip.child(tool(studio, look, at, group, layer));
+        strip = strip.child(tool(app, look, at, group, layer));
     }
     strip
 }
 
-fn tool(studio: &Studio, look: &Look, at: usize, group: &[Tool], layer: &mut Vec<El>) -> El {
-    let shown = studio.art.last[at];
-    let is_taken = group.contains(&studio.art.tools.tool);
+fn tool(app: &App, look: &Look, at: usize, group: &[Tool], layer: &mut Vec<El>) -> El {
+    let shown = app.art.last[at];
+    let is_taken = group.contains(&app.art.tools.tool);
     let (name, image, keys) = about(shown);
     let popup = Popup::Group(at);
     let has_more = group.len() > 1;
@@ -55,13 +55,13 @@ fn tool(studio: &Studio, look: &Look, at: usize, group: &[Tool], layer: &mut Vec
         .radius(CONTROL)
         .pointer_buttons([PointerButton::Secondary])
         .child(icon(image, 16.0).color(if is_taken { look.ink } else { look.soft }))
-        .on_press(move |studio: &mut Studio, tx: &mut Tx| {
+        .on_press(move |app: &mut App, tx: &mut Tx| {
             // One more press on the tool that is taken shows those it shares its place with.
             if has_more && (is_taken || tx.button() == PointerButton::Secondary) {
-                let is_open = studio.art.popup == Some(popup);
-                studio.art.popup = (!is_open).then_some(popup);
+                let is_open = app.art.popup == Some(popup);
+                app.art.popup = (!is_open).then_some(popup);
             } else {
-                take(studio, shown);
+                take(app, shown);
             }
         });
     if has_more {
@@ -71,12 +71,12 @@ fn tool(studio: &Studio, look: &Look, at: usize, group: &[Tool], layer: &mut Vec
         );
     }
     it = if is_taken { look.raise(it, CONTROL) } else { it.hover(look.hover) };
-    if !has_more || studio.art.popup != Some(popup) {
+    if !has_more || app.art.popup != Some(popup) {
         return it;
     }
     let row_of = |tool: &Tool| {
         let (tool, (name, image, keys)) = (*tool, about(*tool));
-        let is_it = studio.art.tools.tool == tool;
+        let is_it = app.art.tools.tool == tool;
         row()
             .key(name)
             .role("menuitem")
@@ -93,7 +93,7 @@ fn tool(studio: &Studio, look: &Look, at: usize, group: &[Tool], layer: &mut Vec
             .child(text(name).font(BODY).color(look.ink))
             .child(el().grow(1.0).min_w(18.0))
             .children(keys.map(|it| look.keycap(&it.written())))
-            .on_press(move |studio: &mut Studio| take(studio, tool))
+            .on_press(move |app: &mut App| take(app, tool))
     };
     Popover::new(format!("tools {at}"))
         .label("More tools")
@@ -102,13 +102,13 @@ fn tool(studio: &Studio, look: &Look, at: usize, group: &[Tool], layer: &mut Vec
         .gutter(8.0)
         .padding(5.0)
         .open(true)
-        .on_close(|studio: &mut Studio| studio.art.popup = None)
+        .on_close(|app: &mut App| app.art.popup = None)
         .child(col().min_w(190.0).children(group.iter().map(row_of)))
         .build(&look.kit, layer)
 }
 
-fn take(studio: &mut Studio, tool: Tool) {
-    studio.change_sprite(|editor, art| {
+fn take(app: &mut App, tool: Tool) {
+    app.change_sprite(|editor, art| {
         editor.document.finish_with(Some(&art.tools));
         art.take(tool);
     });

@@ -10,13 +10,13 @@ use studio_core::map::{
 };
 use studio_core::sprite::{Area, Image, from_png};
 
+use crate::app::App;
 use crate::art::Art;
 use crate::camera::Camera;
 use crate::files::Content;
 use crate::maps::MapArt;
 use crate::saving::{Upkeep, Work};
 use crate::sheets::Lent;
-use crate::studio::Studio;
 
 /// What a press on a tile says of it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -123,7 +123,7 @@ pub enum Marking {
 pub struct TilesEditor {
     pub document: TileDocument,
     /// The folder it is in, from which its picture is found.
-    folder: PathBuf,
+    pub folder: PathBuf,
     /// The picture as large as it is, or why there is none.
     pub picture: Result<([i32; 2], Pixels), String>,
     /// The same to be read from.
@@ -519,7 +519,7 @@ pub fn block_of(layout: Layout, from: [i32; 2], to: [i32; 2]) -> Area {
     }
 }
 
-impl Studio {
+impl App {
     /// The file of a sheet that is seen.
     pub fn tiles(&self) -> Option<&TilesEditor> {
         match &self.opened()?.content {

@@ -6,13 +6,13 @@ use studio_core::print::{Part, Place};
 
 use super::Inside;
 use super::files::icon_of;
+use crate::app::App;
 use crate::icons;
 use crate::parts::line;
-use crate::studio::Studio;
 use crate::theme::*;
 
-pub fn problems(studio: &Studio, look: &Look) -> Inside {
-    let count: usize = studio.problems.values().map(Vec::len).sum();
+pub fn problems(app: &App, look: &Look) -> Inside {
+    let count: usize = app.problems.values().map(Vec::len).sum();
     if count == 0 {
         let well = row()
             .key("no-problems")
@@ -30,12 +30,12 @@ pub fn problems(studio: &Studio, look: &Look) -> Inside {
             );
         return Inside::new(well);
     }
-    let all = studio.problems.iter().map(|(path, all)| {
+    let all = app.problems.iter().map(|(path, all)| {
         let rows = all.iter().enumerate().map(|(at, it)| problem(path, at, it, look));
         col()
             .key(format!("problems {path}"))
             .w_full()
-            .child(file(studio, path, all.len(), look))
+            .child(file(app, path, all.len(), look))
             .children(rows)
     });
     let body = col()
@@ -50,8 +50,8 @@ pub fn problems(studio: &Studio, look: &Look) -> Inside {
 }
 
 /// The file that those under it are in.
-fn file(studio: &Studio, path: &str, count: usize, look: &Look) -> El {
-    let file = studio.project.iter().flat_map(|it| &it.files).find(|it| it.path == path);
+fn file(app: &App, path: &str, count: usize, look: &Look) -> El {
+    let file = app.project.iter().flat_map(|it| &it.files).find(|it| it.path == path);
     let image = file.map_or(&icons::CODE, icon_of);
     row()
         .w_full()
@@ -94,7 +94,7 @@ fn problem(path: &str, at: usize, it: &Problem, look: &Look) -> El {
             el().grow(1.0).w(0.0).child(text(it.said.clone()).font(BODY).color(look.prose).wrap()),
         )
         .child(text(number).font(CODE).color(look.faint))
-        .on_press(move |studio: &mut Studio, tx: &mut Tx| {
-            studio.go_and_remember(&to, range.clone(), tx);
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            app.go_and_remember(&to, range.clone(), tx);
         })
 }

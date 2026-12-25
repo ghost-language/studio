@@ -5,8 +5,8 @@
 use rune::{Color, Cursor, El, Shape, Span, TextStyle, Tx, col, el, icon, row, text};
 use studio_core::print::{Call, CodeRow, Hue, Paint, Painted, Part, Place, Report};
 
+use crate::app::App;
 use crate::icons;
-use crate::studio::Studio;
 use crate::theme::*;
 
 /// How tall a row of marks is that has only the lines down from the values.
@@ -90,7 +90,7 @@ fn link(place: &Place, words: String, style: TextStyle, look: &Look) -> El {
         .radius(4.0)
         .hover(look.blue.back)
         .child(text(words).font(style).color(look.blue.ink))
-        .on_press(move |studio: &mut Studio, tx: &mut Tx| studio.go_to(&place, tx))
+        .on_press(move |app: &mut App, tx: &mut Tx| app.go_to(&place, tx))
 }
 
 fn whole(place: &Place) -> String {
@@ -99,7 +99,7 @@ fn whole(place: &Place) -> String {
 
 /// A report that a game has printed, whose number is `at`.
 pub fn report(at: usize, report: &Report, look: &Look) -> El {
-    let copy = move |studio: &Studio| studio.report_text(at);
+    let copy = move |app: &App| app.report_text(at);
     let card = card(report, look, copy, None);
     col().w_full().px(10.0).py(5.0).child(look.raise(card, BLOCK))
 }
@@ -109,7 +109,7 @@ pub fn report(at: usize, report: &Report, look: &Look) -> El {
 pub fn card(
     report: &Report,
     look: &Look,
-    words: impl Fn(&Studio) -> Option<String> + 'static,
+    words: impl Fn(&App) -> Option<String> + 'static,
     close: Option<El>,
 ) -> El {
     let badge = row()
@@ -120,12 +120,11 @@ pub fn card(
         .fill(look.red.ink)
         .child(text(report.badge.clone()).font(BADGE).color(look.page));
     let title = TextStyle { size: 14.0, ..TITLE };
-    let copy =
-        look.icon_button("copy-report", &icons::COPY, "Copy the report", move |studio, tx| {
-            if let Some(words) = words(studio) {
-                tx.copy(words);
-            }
-        });
+    let copy = look.icon_button("copy-report", &icons::COPY, "Copy the report", move |app, tx| {
+        if let Some(words) = words(app) {
+            tx.copy(words);
+        }
+    });
     let message = sentence(&report.message, title, look.ink, look).key("message").w_full();
     let heading = row()
         .w_full()

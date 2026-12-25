@@ -28,8 +28,12 @@ choose, Tab or Enter writes it, and Esc closes the list. Letters can be left out
 - What is written above a function in `///` stands beside it. So comments are worth writing.
 - Where Ghost can't be sure what a value is, it goes by what is first put in it.
 
-While you write a call, what it takes is shown over it, with the argument you are at. When the pointer
-rests on a name, a card says what that is.
+While you write a call, what it takes is shown over it, with the argument you are at.
+
+**Hold ⌘ over a name** and a card says what that is, what is written about it, and leads to its page
+in the documentation or to where your game makes it. The name is a link then: press it to go there. The
+card stays when you let go of ⌘, for as long as the pointer is on it. Going past a name without ⌘ says
+nothing, unless something is wrong there. *Explain names without a key* in the settings changes that.
 
 **F12 goes to where something is made**, and so does a press with ⌘ held. ⌃- goes back. ⇧⌘O lists
 everything that the file declares, as does an `@` in the palette.
@@ -37,7 +41,7 @@ everything that the file declares, as does an `@` in the palette.
 ## Reading about something
 
 F1 opens the page about whatever the caret is on: a module, a function, a class or a kind of value. So
-does *Read more* on the card, and F12 on what is not made in your game. ⌃- goes back to where you wrote.
+does *Documentation* on the card of a name, and beside what is suggested, and F12 on what is not made in your game. ⌃- goes back to where you wrote.
 
 ⇧F1 searches all the pages, as does a `?` in the palette. On a page, ⌘F searches too, ⌘[ and ⌘] go back
 and forth, and an example has a button that copies it.
@@ -50,6 +54,19 @@ whether it is a pattern are the three buttons beside the field. In a pattern, wh
 name what was found: `$1` is the first part in brackets, and `${name}` one with a name.
 
 If several lines were selected, only those are looked through. The dotted button turns that on and off.
+
+## Finding in the whole game
+
+⇧⌘F looks through every program, page and data file of the game, and begins with what is selected. What is
+typed in an open file counts, also before it is saved. Pictures, sounds, maps and tilesets are left out.
+
+Press a line to go there, or Enter and ⇧Enter in the field for the next one and the one before. Press a
+file to fold what is in it. Esc closes the panel.
+
+The arrow before the field opens a second one, for what is written instead. Every line then says what it
+will be. The button beside the field replaces all of them, and the one that a row has under the pointer
+those in one file, or only that one. Files that aren't open are written at once. An open one is saved too,
+unless it had changes that weren't. **Undo** takes all of it back, except in a file that was changed since.
 
 ## Keys
 
@@ -80,6 +97,10 @@ Each of these is in the palette (⌘K) too, and in the settings under *Keyboard*
 | Go back, and forth again | ⌃- ⌃⇧- | Alt ← → |
 | Format | ⇧⌥F | the same |
 | Wrap long lines | ⌥Z | the same |
+| Larger letters, smaller, as they were | ⌘+ ⌘- ⌘0 | the same |
+
+A right-click has what is needed most: going to where something is made, reading about it, cut, copy and
+paste, finding, commenting and formatting.
 
 `12:5` goes to the fifth letter of line 12. A press on the number of a line selects it, and a drag
 over the numbers all of those.
