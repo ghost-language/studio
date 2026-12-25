@@ -49,6 +49,11 @@ strip = "symbols"
 [profile.dev.package."*"]
 opt-level = 2
 
+# That leaves out what is in this workspace, but the engine draws games and makes their sounds,
+# also while the editor is worked on.
+[profile.dev.package.lumen]
+opt-level = 2
+
 # One of its checks is wrong at this commit: it stops the app when a page changes beside a long
 # list that doesn't ("clean span own mismatch"). A release has no such checks.
 [profile.dev.package.rune-runtime-paint]

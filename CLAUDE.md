@@ -19,7 +19,8 @@ All crates have one version, and get Ghost and Rune at the commits that the `Car
 ```bash
 cargo run -- examples/60_rpg             # open a game in the editor
 cargo run -p lumen -- examples/60_rpg    # only play it
-cargo test --workspace
+cargo test -p lumen                      # not with `--workspace`: these start the `lumen` that was built
+cargo test -p studio -p studio-core
 cargo fmt --all && cargo clippy --workspace --all-targets -- -D warnings
 make check                               # those, and every example without a window
 ```
