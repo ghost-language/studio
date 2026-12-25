@@ -1,8 +1,7 @@
 # Lumen Studio: the plan
 
-A clean, minimal app for making games with [Lumen](https://github.com/ghost-language/lumen),
-with tools for sprites, maps, sounds and code. This is the plan it is built by, which began
-as `docs/editor.md` in Lumen. §9 says what is built.
+A clean, minimal app for making games with Lumen, with tools for sprites, maps, sounds and
+code. This is the plan it is built by. §9 says what is built.
 
 What was asked for:
 
@@ -19,16 +18,17 @@ What was asked for:
 In December 2026:
 
 1. **Rust on Rune.**
-2. **This repository**, which starts afresh: the Ghost version of Studio is in the history,
-   and neither its code nor its design is carried over. The crates `studio` and `studio-core` are the
-   app, and `lumen` is the engine.
+2. **One repository with the engine.** It was Studio's, and has the history of both. The Ghost
+   version of Studio is in there, and neither its code nor its design is carried over. The crates
+   `studio` and `studio-core` are the app, and `lumen` is the engine.
 3. **A format of our own for maps**, around what our games need. Tiled's JSON is an
    inspiration for it, not something to stay compatible with.
 4. **Lumen's logo**, shared.
 5. **Godot and Picotron are the inspiration for the tools**, Picotron most of all for
    sprites, sounds and maps. **Affect UI is the one for the shell and the look.**
 6. **The app is Lumen Studio, and the engine is Lumen.** Beside the logo and in a Mac's menu bar it
-   is Lumen for short, as Visual Studio Code is Code. One app and one install: it is the editor, and it is the `lumen` command. How is in §5.
+   is Lumen for short, as Visual Studio Code is Code. One app and one install: it is the editor, and
+   it is the `lumen` command. How is in §5.
 7. **Errors look as Ghost's own do** on a terminal, and **the settings are laid out as Apple's
    are**: the pages on the left with a coloured tile each, and rows in groups.
 
@@ -54,8 +54,7 @@ another platform than the one it runs on.
 ## 2. What it is built with
 
 Rust, on [Rune](https://github.com/anomalyco/rune)'s interface library, with Lumen as a
-crate once a game runs inside the app. Facts about Rune, at the commit that `Cargo.toml`
-pins, which is the one Lumen does:
+crate. Facts about Rune, at the commit that `Cargo.toml` pins:
 
 - `rune-kit-core` has a code editor with folding, several carets and highlighting that can
   be replaced; a timeline; zooming and panning; a tree; tables; menus; a colour picker; a
@@ -76,8 +75,8 @@ formats are in `studio-core`, which knows of no interface at all.
 ## 3. How it looks and feels
 
 The error window is the reference. Run a game that fails, or see
-`docs/error-window.png` and `docs/error-window-light.png` in Lumen.
-Its code is the specification, all of it in Lumen's repository:
+[error-window.png](error-window.png) and [error-window-light.png](error-window-light.png).
+Its code is the specification, all of it in `crates/lumen`:
 
 | What | Where |
 |---|---|
@@ -214,8 +213,8 @@ It is built in three steps. The first two are there: writing, finding, folding, 
 formatting and what is wrong while somebody writes; and then what could be written, what something is
 when it is pointed at, what a call takes, going to where it is made, and what a file declares. Ghost
 answers those (`Checker::for_editing`), so the editor has no idea of its own of what a program means.
-Renaming is left of that. The third is finding in every file with results that can be edited where they
-are found, and colours shown where a program names them. The problems
+Renaming is left of that. Of the third, finding and replacing in every file is there. Editing a result
+where it is found is left, and colours shown where a program names them. The problems
 of every file have a panel, and so has the outline, and the preview shows the pictures that a program names.
 
 From VS Code are its keys, folding and the headings at the top. From Zed are the calm page, and problems
@@ -226,7 +225,7 @@ As in Godot, all of it is in the editor, and what somebody writes leads there: F
 on its card, and F12 on what is not made in the game. A page has a list of what is on it, links to others,
 and examples that can be copied. One search goes through everything.
 
-The pages are Markdown and nothing else. Each is kept beside what it is about, in Ghost, in Lumen or here,
+The pages are Markdown and nothing else. Each is kept with what it is about, in Ghost or here,
 and is as readable on GitHub. In Ghost and in Lumen a test fails when something has no entry, when an entry
 is of something that isn't there, and when an example has a mistake. What an editor says while somebody
 writes comes from the same entries. Pages for a game's own classes, from its `///` comments, are left.
@@ -243,7 +242,7 @@ the app               windows, panels, the Kit, input           → Rune
 **One app called Lumen Studio.** Somebody installs one thing. Opening it gives the editor, and
 `lumen` on a terminal does what it does today.
 
-- **Lumen is a part of the editor.** It is a crate that the app is built with, at a fixed commit.
+- **Lumen is a part of the editor.** It is a crate that the app is built with.
   To play a game the app starts itself once more with `--play <folder>`, and is Lumen then. So
   Lumen is never missing, and a game still has a process of its own.
 - The settings can name another `lumen` to run games with, for whoever works on it.
@@ -251,9 +250,9 @@ the app               windows, panels, the Kit, input           → Rune
   into the game, so with everything in one program every game would carry the editor. The small
   `lumen` has to come along for that, as a second program in the app or as something to fetch.
   It is also what `lumen` on a terminal would be.
-- **The code stays in this repository for now**, and moves to Lumen's later, with the engine,
-  `studio-core` and `studio` as three crates of one workspace: one version, one commit of Rune,
-  one release. Until then a new Lumen comes in here by its commit in `Cargo.toml`.
+- **The engine, `studio-core` and the app are three crates of one workspace**: one version, one
+  commit of Rune, one release. A release has only the small `lumen` so far, until what is above
+  is decided.
 
 - **`studio-core` has no interface**, so that all of it is tested without one: a list of
   strokes in, a file out.
@@ -270,8 +269,7 @@ the app               windows, panels, the Kit, input           → Rune
 
 ## 6. What Lumen may have to add
 
-Lumen is worked on in its own session. Ask for these there when a phase needs them, and add
-nothing to Lumen that is only for the editor.
+Nothing is added to the engine that is only for the editor.
 
 | What | For | When |
 |---|---|---|
@@ -292,13 +290,13 @@ didn't, from its manual as it was in December 2026. All of it was agreed to.
 | Tabs, and little room between things | Tabs over the page, which look and work as in VS Code, and a tighter shell | **Built** |
 | [Hot reload](https://defold.com/manuals/hot-reload/): a changed file is run again in the game that runs, which keeps what it has, and `on_reload` is called | Saving a file changes the running game, see §8 | **Built** |
 | A field to type into under the console, which works in the call that is stopped | A line under the output that runs Ghost in the running game: `player.health = 100;` | **Built** |
-| [Search in all files](https://defold.com/manuals/editor/), with the results beside the console | The same, as a panel beside the output | 4 |
-| Two pages beside each other | For a map and its code | 4 |
-| Changed Files: what is new, changed or gone since the last commit, with its difference | A mark on a file in the tree that was changed, and no more than that | 4 |
-| [The tile map](https://defold.com/manuals/tilemap/): Space shows the tiles over the map, Shift picks a tile or a block of them from it, X and Y flip the brush, and Z turns it | The same keys. They are quick, and the map stays large. | 3 |
-| Outline: what is in the open file, with an eye to hide a part | The layers of a sprite are in its timeline. **Built.** The functions of a file have a panel. **Built.** The objects of a map, there too | 4 |
-| New files from templates in the project | *New sprite* is a command. Code and maps from a menu on the tree | 3 |
-| Breakpoints, stepping, and what each name holds | Later. Ghost's machine has nothing to stop at yet. | after 5 |
+| [Search in all files](https://defold.com/manuals/editor/), with the results beside the console | The same, as a panel beside the output, which also replaces | **Built** |
+| Two pages beside each other | For a map and its code, or any two files, beside or under each other | **Built** |
+| Changed Files: what is new, changed or gone since the last commit, with its difference | A mark on a file in the tree that was changed, and no more than that | Left |
+| [The tile map](https://defold.com/manuals/tilemap/): Space shows the tiles over the map, Shift picks a tile or a block of them from it, X and Y flip the brush, and Z turns it | X, Y and Z are the same. Space moves what is open, as everywhere here, and the tiles are under the map. | **Built** |
+| Outline: what is in the open file, with an eye to hide a part | The layers of a sprite are in its timeline. **Built.** The functions of a file have a panel. **Built.** The objects of a map, there too | Left |
+| New files from templates in the project | Files of every kind from the menu of the tree, a new tab or the palette, without templates of a project | **Built** |
+| Breakpoints, stepping, and what each name holds | Later. Ghost's machine has nothing to stop at yet. | After 5 |
 
 ## 8. A game that is changed while it runs
 

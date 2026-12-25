@@ -212,7 +212,6 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 [[package]]
 name = "lumen"
 version = "0.3.0"
-source = "git+https://github.com/ghost-language/lumen?rev=31a06e40a71e346beca63aa687aa4fb392cb525c#31a06e40a71e346beca63aa687aa4fb392cb525c"
 dependencies = [
  "ghost-lang",
  "gilrs",
@@ -1205,7 +1204,7 @@ checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
 
 [[package]]
 name = "studio"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "ghost-lang",
  "lumen",
@@ -1219,7 +1218,7 @@ dependencies = [
 
 [[package]]
 name = "studio-core"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "ghost-lang",
  "regex",
