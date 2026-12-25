@@ -13,7 +13,6 @@ repository = "https://github.com/ghost-language/lumen"
 
 [workspace.dependencies]
 lumen = { path = "crates/lumen" }
-studio-core = { path = "crates/studio-core" }
 # Without its default features it is only what reads a program, with no server and no time zones.
 ghost-lang = { git = "https://github.com/ghost-language/ghost", rev = "2c862cfe5fb20b1bdba221e2a35322bea83d3052", default-features = false }
 # To find things in a text. Ghost has it already, for its own patterns.

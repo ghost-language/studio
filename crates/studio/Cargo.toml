@@ -15,7 +15,7 @@ rune-codecs.workspace = true
 rune-jpeg.workspace = true
 rune-kit.workspace = true
 rune-media-av.workspace = true
-studio-core.workspace = true
+studio-core = { path = "../studio-core" }
 
 [lints]
 workspace = true
