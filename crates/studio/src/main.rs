@@ -22,6 +22,8 @@ mod pictures;
 mod previewing;
 mod saving;
 mod sheets;
+mod song;
+mod song_act;
 mod sound;
 mod sprites;
 mod studio;

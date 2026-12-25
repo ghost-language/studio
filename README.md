@@ -28,8 +28,8 @@ function draw() {
 
 ## The editor
 
-An app with everything a game needs in one window: its code, sprites and maps, the documentation,
-and a button that plays it. A game that runs can be changed while it does.
+An app with everything a game needs in one window: its code, sprites, maps, sounds and
+music, the documentation, and a button that plays it. A game that runs can be changed while it does.
 
 ```bash
 cargo run -- examples/60_rpg

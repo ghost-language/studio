@@ -123,6 +123,7 @@ impl Keys {
                     Key::Home => it == "Home",
                     Key::End => it == "End",
                     Key::Delete | Key::Backspace => it == "Delete",
+                    Key::Text(typed) => it == "Space" && typed == " ",
                     _ => false,
                 };
                 is_it && mods.shift == self.is_shift && !mods.ctrl

@@ -193,11 +193,15 @@ these rules:
   layers as rows of tiles, and objects.
 - It says which version of the format it is, and what a newer one added survives being saved.
 
-### Sounds
-A generator for jumps, coins, hits and lasers in the manner of sfxr, with a button for a
-random one and a few sliders; and a view of any `.wav` to cut, fade and loop. Saves `.wav`.
-The sliders of a generated one go in a chunk of that file, which players skip, so that it
-can be opened again. Music is out of it for now.
+### Sounds and music
+As small as Picotron's: a few notes, an instrument with five parts and five effects, and one picture and
+four knobs for whichever is open. Buttons make a coin, a jump or a laser to begin with. A song has up to
+eight tracks of patterns, each with a volume and a switch, and no mixer or automation.
+`docs/sounds.md` is how it is used.
+
+A `.sound` and a `.song` hold notes and instruments, not samples. The game plays them with the same
+code as the editor, so it can change a song while it plays. Cutting and fading a `.wav` is out of it for
+now.
 
 ### Code
 Rune's code editor with Ghost's own scanner for colours and its parser for mistakes while
@@ -358,7 +362,7 @@ Each phase ends with something that is useful on its own, and with a check.
 | **1. A home for a game** | Open a folder, the files, the palette, new game, Play with its output, pictures and sounds shown, settings. | A game made in VS Code is nicer to run from here than from a terminal. |
 | **2. Sprites** | The sprite editor | The hero of a new example was drawn in it, and is in the game without a line changed. |
 | **3. Maps** | The map editor | The map of `60_rpg` is one of ours, is changed, is saved, and works in the game. |
-| **4. Sounds and code** | The generator, the wave view, the code editor | A small game is made from an empty folder without leaving the app. |
+| **4. Sounds and code** | The editors for sounds, music and code | A small game is made from an empty folder without leaving the app. |
 | **5. Together** | The game inside the editor as a choice (its own window stays the default), and what the first games showed was missing | |
 
 Phases 0 and 1 are built. It opens a game, shows its files as a tree or by type, colours its
@@ -369,8 +373,8 @@ The files that are open are tabs, which are there again next time.
 A game is changed while it runs, by saving a file or in the panel (§8).
 
 The editor for sprites is built as well. Phase 2 is done when the hero of a new example was drawn in
-it, which nobody has done yet. The editor for maps is built too, the one for code but for its third
-step, and the documentation. Lumen's cut-down JetBrains Mono still stands in for the whole one, so
+it, which nobody has done yet. The editor for maps is built too, the ones for sounds and music, the one for code
+but for its third step, and the documentation. Lumen's cut-down JetBrains Mono still stands in for the whole one, so
 letters that it lacks come from another font.
 
 Sprites come before maps because a map needs tiles, and code comes late because everybody

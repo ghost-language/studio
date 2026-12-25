@@ -38,7 +38,7 @@ impl Kind {
         match end.as_deref() {
             Some("gs") => Kind::Code,
             Some("png" | "jpg" | "jpeg" | "gif" | "sprite") => Kind::Picture,
-            Some("wav" | "ogg" | "mp3") => Kind::Sound,
+            Some("wav" | "ogg" | "mp3" | "sound" | "song") => Kind::Sound,
             Some("json" | "tmj" | MAP_ENDING | TILES_ENDING) => Kind::Data,
             _ => Kind::Other,
         }
@@ -87,6 +87,8 @@ impl File {
             (Kind::Code, _) => "Ghost code",
             (Kind::Picture, Some(ENDING)) => "Sprite",
             (Kind::Picture, _) => "Picture",
+            (Kind::Sound, Some("song")) => "Song",
+            (Kind::Sound, Some("sound")) => "Sound effect",
             (Kind::Sound, _) => "Sound",
             (Kind::Data, Some(MAP_ENDING)) => "Map",
             (Kind::Data, Some(TILES_ENDING)) => "Tiles",
@@ -100,6 +102,11 @@ impl File {
     /// Whether it is a sprite with its layers and frames.
     pub fn is_sprite(&self) -> bool {
         self.what() == "Sprite"
+    }
+
+    /// Whether it is a song, or a sound that is made of notes.
+    pub fn is_song(&self) -> bool {
+        matches!(self.what(), "Song" | "Sound effect")
     }
 
     /// Whether it is a map.

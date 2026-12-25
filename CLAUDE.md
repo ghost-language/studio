@@ -69,6 +69,13 @@ what it has to look like.
 - `view/settings.rs` has a page for each thing. A new setting is a field of `Settings` in
   `studio_core`, a row there, and a word in `Page::words` so that it is found.
 - `sound.rs` reads and plays the open sound, in a thread, and `studio_core::wave` measures it.
+- `song.rs` is a `.song` or a `.sound` that is open, a `SongEditor`: a sound is a song with one track and
+  one pattern. What it is, what it sounds like and how it is written is Lumen's (`lumen::synth`), so a
+  game plays the same as the editor. `song/document.rs` has its undo, `song/desk.rs` plays it,
+  `song/presets.rs` and `song/make.rs` have the instruments and the sounds to begin with, and
+  `song_act.rs` everything that can be done to one, with its keys and the piano of letters.
+  `view/song.rs` draws it. Each part of an instrument is one picture (`view/song/screen.rs`) and exactly
+  four knobs. That is on purpose: a new part has four as well, and a mixer or automation is too much.
 - `camera.rs` is how large a preview is drawn and which part of it is seen. It knows nothing
   of Rune, and every editor that has something to zoom uses it. `view/preview.rs` gives it
   the wheel, the drags, the keys and the buttons.
@@ -87,7 +94,7 @@ what it has to look like.
   used only if it is still about what is at the caret: `Studio::names`, `card` and `call` say so, and
   `view/suggesting.rs` draws nothing else.
 - `docs.rs` has the documentation: Ghost's pages (`ghost_lang::reference::PAGES`), Lumen's
-  (`lumen::modules::PAGES`) and four about the editor, both from `docs/`. They are Markdown, and tests hold
+  (`lumen::modules::PAGES`) and five about the editor, both from `docs/`. They are Markdown, and tests hold
   them to what they are about. Ghost's are in its own repository, so correct one there. `studio_core::docs`
   puts them in order, searches them and follows their links, and `view/docs.rs` draws the first page and the
   others. A page is open in a tab like a file, as `docs:` and its place.

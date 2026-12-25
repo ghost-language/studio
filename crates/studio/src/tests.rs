@@ -35,6 +35,7 @@ use crate::view::settings::Page;
 mod docs;
 mod maps;
 mod panels;
+mod songs;
 mod texts;
 
 /// A small game, which is there for one test.
@@ -214,12 +215,14 @@ fn the_folders_of_a_file_that_is_opened_are_open() {
 /// No two commands have the same key, and each key does what the list says it does.
 #[test]
 fn every_command_has_a_key_of_its_own() {
-    // What is done to a picture, to a map and to a text are never there together.
+    // What is done to a picture, to a map, to a text and to a song are never there together.
     let of_maps = |it: &Command| matches!(it, Command::Map(_));
     let of_sprites = |it: &Command| matches!(it, Command::Sprite(_));
     let of_texts = |it: &Command| matches!(it, Command::Text(_));
-    for those in [of_maps, of_sprites, of_texts] {
-        let others = |it: &Command| (of_maps(it) || of_sprites(it) || of_texts(it)) && !those(it);
+    let of_songs = |it: &Command| matches!(it, Command::Song(_));
+    let all = [of_maps, of_sprites, of_texts, of_songs];
+    for those in all {
+        let others = |it: &Command| all.iter().any(|is| is(it)) && !those(it);
         let mut keys: Vec<String> = Command::all()
             // The key that saves keeps what was changed in a game when there is nothing to save.
             // F1 reads about what is at the caret, and opens the list of pages elsewhere.

@@ -11,10 +11,10 @@ macro_rules! icons {
 
 icons! {
     ADD_FOLDER = "folder-plus";
-    APP = "app-window";
     AGAIN = "rotate-cw";
     ALL_LAYERS = "layers";
     ANIMATION = "film";
+    APP = "app-window";
     ASTERISK = "asterisk";
     BACK = "rotate-ccw";
     BLUR = "droplet";
@@ -36,10 +36,10 @@ icons! {
     CLOSE = "x";
     CODE = "file-text";
     COLORS = "palette";
+    COME_BACK = "corner-up-left";
     COMMENT = "message-square-code";
     CONTOUR = "signature";
     CONTRAST = "contrast";
-    COME_BACK = "corner-up-left";
     COPY = "copy";
     COPY_LAYER = "copy-plus";
     CROP = "crop";
@@ -49,9 +49,11 @@ icons! {
     DELETE = "trash-2";
     DIAMOND = "diamond";
     DOWN = "arrow-down";
+    DRUM = "drum";
     EDIT_TILES = "layout-dashboard";
     ENTER = "corner-down-left";
     EQUAL = "equal";
+    EXPORT = "file-output";
     EYE = "eye";
     EYE_OFF = "eye-off";
     FILE = "file";
@@ -69,15 +71,16 @@ icons! {
     GRADIENT = "blend";
     GRID = "grid-3x3";
     HAND = "hand";
+    HEARD = "volume-2";
     HELP = "lightbulb";
+    HOME = "house";
+    INFO = "info";
     IN_TILE = "frame";
     JOIN = "squares-unite";
     JUMBLE = "shuffle";
-    HOME = "house";
     KEYBOARD = "keyboard";
     LASSO = "lasso";
     LAST = "skip-forward";
-    INFO = "info";
     LEFT = "arrow-left";
     LINE = "slash";
     LIST = "list-filter";
@@ -93,6 +96,7 @@ icons! {
     MIRROR_DOWN = "flip-vertical";
     MORE = "ellipsis";
     MOVE = "move";
+    MUSIC = "music";
     NEW = "circle-plus";
     OBJECT = "map-pin";
     OBJECTS = "shapes";
@@ -137,6 +141,7 @@ icons! {
     SIDE_BOTTOM = "panel-bottom";
     SIDE_LEFT = "panel-left";
     SIDE_RIGHT = "panel-right";
+    SILENT = "volume-x";
     SOLID = "brick-wall";
     SOUND = "audio-lines";
     SOURCE = "code";

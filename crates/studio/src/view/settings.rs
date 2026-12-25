@@ -19,6 +19,7 @@ use crate::files;
 use crate::fonts::{self, LINES, SIZES, Use};
 use crate::icons;
 use crate::parts::line;
+use crate::song_act;
 use crate::studio::Studio;
 use crate::text_act;
 use crate::theme::*;
@@ -785,6 +786,9 @@ fn keyboard(look: &Look) -> Vec<El> {
     let of_code = text_act::ALL.iter().map(|it| Command::Text(it.0));
     let of_code: Vec<Command> = of_code.filter(|it| it.keys().is_some()).collect();
     parts.push(group(("Code", &of_code)));
+    let of_songs = song_act::ALL.iter().map(|it| Command::Song(it.0));
+    let of_songs: Vec<Command> = of_songs.filter(|it| it.keys().is_some()).collect();
+    parts.push(group(("Songs", &of_songs)));
     let other = [
         ("Play a sound, or pause it", "Space"),
         ("Go back or forward in a sound", "← →"),

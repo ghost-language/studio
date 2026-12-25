@@ -6,8 +6,8 @@ called Studio. The engine is a part of it, so there is nothing else to install t
 It opens a game's folder and shows its code, pages, pictures, sounds and data. It makes a new
 game, runs one, and shows what it prints: a mistake is drawn as Ghost draws it, and leads to its
 line. While a game runs, it can be changed, and what was changed kept in its code. It has an editor
-for sprites with layers, frames and animations, and one for maps and their tiles. Code and sounds are
-edited in other apps for now. [plan.md](plan.md) says what it is to become and in
+for sprites with layers, frames and animations, one for maps and their tiles, one for code, and one for
+sounds and music. [plan.md](plan.md) says what it is to become and in
 which order.
 
 ```bash
@@ -82,6 +82,13 @@ finished sheet. Whenever it is saved it can write a PNG beside it, which is what
 A map has layers of tiles and objects. Tiles are drawn in the editor for sprites, and a page of their
 own says which part of each is in the way, what it is, and how it moves. `new Tilemap("town.map")` has
 all of that in a game. [maps.md](maps.md) has the tools, the keys and the format.
+
+## Sounds and music
+
+A sound begins with a button: a coin, a jump, a laser. Each press makes another one, and four knobs at a time
+change it. A song has up to eight tracks of patterns, written with the mouse or played on the keyboard.
+`new Source("coin.sound")` and `new Source("town.song")` play them in a game.
+[sounds.md](sounds.md) has all of it.
 
 ## Code
 
