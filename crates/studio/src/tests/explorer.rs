@@ -74,7 +74,7 @@ fn the_menu_of_a_folder_makes_things_in_it() {
     window.secondary_down(x, y);
     window.secondary_up(x, y);
     settle(&mut window);
-    assert!(window.find_by_role("menuitem", "Move to the Trash").is_ok());
+    assert!(window.find_by_role("menuitem", FileAct::Trash.title()).is_ok());
     choose(&mut window, "New");
     choose(&mut window, "Folder…");
     words(&mut window, "tiles");
