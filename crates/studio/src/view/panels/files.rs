@@ -75,7 +75,7 @@ pub fn top(look: &Look, cx: &Cx<App>) -> El {
         .items_center()
         .window_drag()
         .child(icon(&icons::LOGO, 18.0).color(look.ink).a11y_hidden())
-        .child(text("Lumen Studio").font(BRAND).color(look.ink).ml(7.0))
+        .child(line("Lumen Studio", BRAND, look.ink).ml(7.0))
 }
 
 /// What can be made in a folder, or beside what is seen if none is said. Nothing is a line between
