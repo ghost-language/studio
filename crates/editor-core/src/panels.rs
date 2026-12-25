@@ -6,6 +6,8 @@
 pub enum Panel {
     /// The files of the game.
     Files,
+    /// What was found in all of them.
+    Search,
     /// What is in the file that is open: its functions, or its headings.
     Outline,
     /// What is known of it.
@@ -24,8 +26,9 @@ pub enum Panel {
 
 impl Panel {
     /// Every one, in the order they are listed.
-    pub const ALL: [Panel; 8] = [
+    pub const ALL: [Panel; 9] = [
         Panel::Files,
+        Panel::Search,
         Panel::Outline,
         Panel::Details,
         Panel::Colors,
@@ -39,6 +42,7 @@ impl Panel {
     fn word(self) -> &'static str {
         match self {
             Panel::Files => "files",
+            Panel::Search => "search",
             Panel::Outline => "outline",
             Panel::Details => "details",
             Panel::Colors => "colors",
@@ -118,7 +122,7 @@ impl Default for Panels {
         let right = [Panel::Outline, Panel::Details, Panel::Colors, Panel::Game];
         Panels {
             docks: [
-                vec![group(&[Panel::Files], 1.0)],
+                vec![group(&[Panel::Files, Panel::Search], 1.0)],
                 vec![group(&right, 1.4), group(&[Panel::Preview], 1.0)],
                 vec![group(&[Panel::Output, Panel::Problems], 1.0)],
             ],
@@ -312,18 +316,18 @@ mod tests {
     #[test]
     fn a_panel_goes_into_another_group_or_gets_one_of_its_own() {
         let mut panels = Panels::default();
-        let first = "files* | outline* details colors game preview* | output* problems";
+        let first = "files* search | outline* details colors game preview* | output* problems";
         assert_eq!(sides(&panels), first);
         panels.put(Panel::Files, Spot::Tab { dock: Dock::Right, group: 0, at: 1 });
         assert_eq!(
             sides(&panels),
-            " | outline files* details colors game preview* | output* problems"
+            "search* | outline files* details colors game preview* | output* problems"
         );
         panels.put(Panel::Files, Spot::Own { dock: Dock::Left, at: 0 });
         panels.put(Panel::Preview, Spot::Own { dock: Dock::Left, at: 9 });
         assert_eq!(
             sides(&panels),
-            "files* preview* | outline details* colors game | output* problems"
+            "files* search* preview* | outline details* colors game | output* problems"
         );
         // Beside the output, which is then seen with it.
         panels.put(Panel::Problems, Spot::Own { dock: Dock::Bottom, at: 0 });
@@ -360,7 +364,7 @@ mod tests {
         let mut panels = Panels::default();
         panels.hide(Panel::Colors);
         panels.hide(Panel::Preview);
-        assert_eq!(sides(&panels), "files* | outline* details game | output* problems");
+        assert_eq!(sides(&panels), "files* search | outline* details game | output* problems");
         assert_eq!(panels.hidden(), "colors preview");
         panels.show(Panel::Colors);
         assert!(sides(&panels).contains("| outline* colors details game |"));
@@ -383,6 +387,9 @@ mod tests {
         assert_eq!(panels.groups(Dock::Right)[1].share, SHARES[1]);
         // One that is there twice, one that nobody knows, and all the others.
         let read = Panels::parse(["game moon* game NaN", "preview*,, game", ""], "colors");
-        assert_eq!(sides(&read), "files* game* outline details | preview* | output* problems");
+        assert_eq!(
+            sides(&read),
+            "files* search game* outline details | preview* | output* problems"
+        );
     }
 }

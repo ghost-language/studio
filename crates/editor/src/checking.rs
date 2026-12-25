@@ -76,6 +76,7 @@ impl App {
 
     fn check_after(&mut self, pause: Duration) {
         self.checking.due = Some(Instant::now() + pause);
+        self.search_after(pause);
     }
 
     /// Goes on with looking for problems. Answers whether some were found, or are gone.

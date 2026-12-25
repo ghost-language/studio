@@ -8,6 +8,7 @@ mod outline;
 pub mod output;
 mod preview;
 mod problems;
+mod search;
 
 use editor_core::{Dock, Panel, Spot};
 use rune::{
@@ -187,7 +188,7 @@ impl Side<'_> {
         let card = card.child(self.head(seen, &key, size, inside.buttons, inside.wide, cx, layer));
         // What is about the open file is another one's with the next.
         let of = match seen.shown {
-            Panel::Files | Panel::Output | Panel::Problems | Panel::Game => "",
+            Panel::Files | Panel::Search | Panel::Output | Panel::Problems | Panel::Game => "",
             _ => app.shown_path(),
         };
         let body = col().key(format!("inside {} {of}", name(seen.shown))).w_full().h_full();
@@ -298,6 +299,8 @@ impl Side<'_> {
                 .collect(),
             size,
         };
+        // One that is seen there by itself would be where it is.
+        let alone = seen.panels.first().map(|it| it.1).filter(|_| seen.panels.len() == 1);
         card.accepts_payload(|_: &App, it| it.is::<Panel>())
             .on_payload_hover(move |app: &mut App, hover: &PayloadHover, _: &mut Tx| {
                 let at = hover.point().filter(|_| hover.phase() != PayloadHoverPhase::Leave);
@@ -305,7 +308,9 @@ impl Side<'_> {
                 let panel = hover.payload().downcast_ref::<Panel>();
                 app.moving.spot = panel
                     .zip(spot)
-                    .filter(|(panel, spot)| app.panels().moves(**panel, *spot))
+                    .filter(|(panel, spot)| {
+                        Some(**panel) != alone && app.panels().moves(**panel, *spot)
+                    })
                     .map(|it| it.1);
             })
             .on_payload_drop_as(let_go)
@@ -514,6 +519,7 @@ fn badge(app: &App, panel: Panel) -> Option<String> {
 fn inside(app: &App, panel: Panel, look: &Look, cx: &Cx<App>, layer: &mut Vec<El>) -> Inside {
     match panel {
         Panel::Files => files::files(app, look, layer),
+        Panel::Search => search::search(app, look),
         Panel::Output => output::output(app, look),
         Panel::Problems => problems::problems(app, look),
         Panel::Outline => Inside::new(sheet(panel, outline::outline(app, look))),

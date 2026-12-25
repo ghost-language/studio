@@ -55,6 +55,19 @@ name what was found: `$1` is the first part in brackets, and `${name}` one with 
 
 If several lines were selected, only those are looked through. The dotted button turns that on and off.
 
+## Finding in the whole game
+
+⇧⌘F looks through every program, page and data file of the game, and begins with what is selected. What is
+typed in an open file counts, also before it is saved. Pictures, sounds, maps and tilesets are left out.
+
+Press a line to go there, or Enter and ⇧Enter in the field for the next one and the one before. Press a
+file to fold what is in it. Esc closes the panel.
+
+The arrow before the field opens a second one, for what is written instead. Every line then says what it
+will be. The button beside the field replaces all of them, and the one that a row has under the pointer
+those in one file, or only that one. Files that aren't open are written at once. An open one is saved too,
+unless it had changes that weren't. **Undo** takes all of it back, except in a file that was changed since.
+
 ## Keys
 
 Each of these is in the palette (⌘K) too, and in the settings under *Keyboard*.

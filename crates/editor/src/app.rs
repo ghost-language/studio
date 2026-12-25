@@ -40,6 +40,7 @@ use crate::new_tab::{self, NewTab};
 use crate::pictures::Pictures;
 use crate::previewing::Previewing;
 use crate::saving::Bar;
+use crate::searching::Searching;
 use crate::song::{self, SongArt};
 use crate::song_act;
 use crate::sound::Sound;
@@ -138,6 +139,7 @@ pub struct App {
     pub song_art: SongArt,
     /// What is looked for in the text that is seen, and what is wrong in the programs.
     pub finding: Finding,
+    pub searching: Searching,
     pub checking: Checking,
     /// What is wrong in every program of the game, by their paths.
     pub problems: BTreeMap<String, Vec<Problem>>,
@@ -248,6 +250,7 @@ impl App {
             map_art: MapArt::default(),
             song_art: SongArt::default(),
             finding: Finding::default(),
+            searching: Searching::default(),
             suggesting: Suggesting::default(),
             checking: Checking::default(),
             problems: BTreeMap::new(),
@@ -321,8 +324,11 @@ impl App {
         }
         // First what the game says of itself, so that its last words aren't lost when it ends.
         let has_told = self.follow_game(tx);
-        let has_heard =
-            self.listen(tx) | has_told | self.follow_checking(tx) | self.follow_suggesting(tx);
+        let has_heard = self.listen(tx)
+            | has_told
+            | self.follow_checking(tx)
+            | self.follow_searching(tx)
+            | self.follow_suggesting(tx);
         self.follow_page(tx);
         let has_lent = self.lend_again();
         let is_moving = self.on_any(|app| {
@@ -1187,6 +1193,18 @@ impl App {
         }
     }
 
+    /// Looks for something in all files, for a picture of the window.
+    fn search_for(&mut self, words: &str, with: Option<&str>) {
+        self.show("player.gs");
+        self.searching.is_open = true;
+        self.searching.is_replacing = with.is_some();
+        self.searching.words = TextEdit::new(words);
+        self.searching.with = TextEdit::new(with.unwrap_or_default());
+        self.search_typed();
+        self.search_here();
+        self.reveal(Panel::Search);
+    }
+
     /// Has a game say what it has, for a picture of the window.
     fn sample_game(&mut self) {
         self.live = live::sample();
@@ -1608,6 +1626,13 @@ pub const SCENES: &[Scene] = &[
         let shown = new_tab::open_own(new_tab::PLACE);
         let to = To::Own { pane: app.tabs.here(), edge: Edge::Right };
         app.change_tabs(|tabs| shown.into_iter().for_each(|it| tabs.open_at(it, to)));
+    }),
+    ("search", |app| app.search_for("player", None)),
+    ("search-replace", |app| app.search_for("sheet", Some("picture"))),
+    ("search-done", |app| {
+        app.search_for("picture", Some("sheet"));
+        app.searching.done =
+            Some(crate::searching::Done { count: 12, files: crate::searching::sample() });
     }),
     ("many-tabs", |app| {
         let files = app.project.iter().flat_map(|project| &project.files);

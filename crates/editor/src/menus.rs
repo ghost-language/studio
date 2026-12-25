@@ -69,7 +69,7 @@ pub fn all(app: &App) -> Vec<(&'static str, Vec<Line>)> {
     file.extend([Gap, act(Save), act(SaveAll), Gap]);
     file.extend(acts(&[FileAct::Rename, FileAct::Duplicate, FileAct::Reveal].map(Command::File)));
     file.extend([Gap, act(CloseFile), act(OpenClosed)]);
-    let mut edit = vec![Gap, text(TextAct::Find), text(TextAct::Replace), Gap];
+    let mut edit = vec![Gap, text(TextAct::Find), text(TextAct::Replace), act(Search), Gap];
     edit.extend([LineAct::Comment, LineAct::Up, LineAct::Down, LineAct::CopyDown].map(line));
     edit.extend([line(LineAct::Delete), text(TextAct::NextSame), Gap, text(TextAct::Format)]);
     let mut view = acts(&[Left, Right, Bottom]);

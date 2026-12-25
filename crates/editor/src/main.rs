@@ -26,6 +26,7 @@ mod parts;
 mod pictures;
 mod previewing;
 mod saving;
+mod searching;
 mod sheets;
 mod song;
 mod song_act;

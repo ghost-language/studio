@@ -945,6 +945,82 @@ fn files_are_beside_each_other() {
 }
 
 #[test]
+fn every_file_is_searched_and_replaced_in() {
+    let game = Game::new("search-all");
+    fs::write(game.0.join("a.gs"), "let slime = 1;\n// A slime.\n").unwrap();
+    fs::write(game.0.join("b.gs"), "let other = 2;\r\nlet slime = 3;\r\n").unwrap();
+    fs::write(game.0.join("page.md"), "# Slime\n").unwrap();
+    let mut window = window(Some(&game));
+    let found = |window: &Runtime<App>| {
+        let all = &window.state.searching.looked.files;
+        all.iter().map(|it| format!("{} {}", it.0, it.1.len())).collect::<Vec<_>>().join(", ")
+    };
+    press_twice(&mut window, "a.gs");
+    let mods = Mods { cmd: true, shift: true, ..Mods::default() };
+    window.key(KeyEvent { key: Key::Command('f'), mods });
+    settle(&mut window);
+    type_key(&mut window, Key::Text("slime".to_owned()));
+    wait_until(&mut window, "nothing was found", |app| app.searching.looked.count() == 4);
+    assert_eq!(found(&window), "a.gs 2, b.gs 1, page.md 1");
+    // One that is pressed is opened, and what was found is selected.
+    press(&mut window, "found b.gs 0");
+    assert_eq!(opened(&window), "b.gs");
+    let chosen = |window: &Runtime<App>| {
+        let editor = window.state.text().unwrap();
+        let (from, to) = editor.edit.range();
+        (editor.known().line_of(from), editor.text()[from..to].to_owned())
+    };
+    assert_eq!(chosen(&window), (1, "slime".to_owned()));
+    // What is typed and not saved is looked through as well.
+    press(&mut window, "tab a.gs");
+    window.update(|app, _| app.text_mut().unwrap().set_text("let slime = 1;\n"));
+    window.update(|app, _| app.has_typed());
+    wait_until(&mut window, "it still finds the old text", |app| {
+        app.searching.looked.count() == 3 && !app.searching.is_busy()
+    });
+    // Only capitals that are the same, and all of them become something else.
+    window.update(|app, _| {
+        app.change_searching(|it| it.is_exact = true);
+        app.searching.is_replacing = true;
+        app.searching.with = rune::TextEdit::new("ghost");
+    });
+    wait_until(&mut window, "capitals don't matter", |app| {
+        app.searching.looked.count() == 2 && !app.searching.is_busy()
+    });
+    settle(&mut window);
+    press(&mut window, "replace-everywhere");
+    let read = |path: &str| fs::read_to_string(game.0.join(path)).unwrap();
+    // The one with changes that aren't saved still has them, and is not written.
+    assert_eq!(window.state.text().unwrap().text(), "let ghost = 1;\n");
+    assert_eq!(read("a.gs"), "let slime = 1;\n// A slime.\n");
+    assert_eq!(read("b.gs"), "let other = 2;\r\nlet ghost = 3;\r\n");
+    assert_eq!(read("page.md"), "# Slime\n");
+    wait_until(&mut window, "it is still found", |app| {
+        app.searching.looked.count() == 0 && !app.searching.is_busy()
+    });
+    settle(&mut window);
+    // All of it can be taken back.
+    press(&mut window, "take-back");
+    assert_eq!(window.state.text().unwrap().text(), "let slime = 1;\n");
+    assert_eq!(read("b.gs"), "let other = 2;\r\nlet slime = 3;\r\n");
+    assert!(window.state.problem.is_none());
+    // Only one of them, with the button in its row.
+    wait_until(&mut window, "it isn't found again", |app| {
+        app.searching.looked.count() == 2 && !app.searching.is_busy()
+    });
+    press(&mut window, "found b.gs 0/replace-these");
+    assert_eq!(read("b.gs"), "let other = 2;\r\nlet ghost = 3;\r\n");
+    assert_eq!(window.state.text().unwrap().text(), "let slime = 1;\n");
+    // The panel goes away, and is empty of nothing when it comes back.
+    press(&mut window, "close-search");
+    assert!(window.find("search").is_none());
+    window.key(KeyEvent { key: Key::Command('f'), mods });
+    settle(&mut window);
+    assert!(window.find("search").is_some());
+    assert_eq!(window.state.searching.words.text, "slime");
+}
+
+#[test]
 fn a_page_is_split_by_keys_and_kept() {
     let game = Game::new("split-keys");
     fs::write(game.0.join("a.gs"), "let x = 1;\n").unwrap();

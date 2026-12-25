@@ -772,8 +772,8 @@ fn keyboard(look: &Look) -> Vec<El> {
         (
             "Window",
             &[
-                Find, Commands, Docs, SearchDocs, Left, Right, Bottom, Larger, Smaller, UsualSize,
-                Settings,
+                Find, Commands, Search, Docs, SearchDocs, Left, Right, Bottom, Larger, Smaller,
+                UsualSize, Settings,
             ],
         ),
     ];

@@ -77,7 +77,8 @@ what it has to look like.
 - `text.rs` is a text that is open, a `TextEditor`: Rune's `TextEdit` holds the text, the carets and what
   can be undone, and `Known` what was found out about the text as it is, once for each change. What is
   done to a text without a window is in `editor_core::code`, each in a file of its own.
-  `text_act.rs` has everything that can be done to one, with its keys. `finding.rs` finds and replaces.
+  `text_act.rs` has everything that can be done to one, with its keys. `finding.rs` finds and replaces,
+  and `searching.rs` does so in every file of the game, in a thread, with `editor_core::code::look_through`.
   `view/code.rs` draws it: whatever lies over the text is placed with the layout of the same frame.
 - `checking.rs` looks for what is wrong, in a thread, with Ghost's `Checker` and
   `lumen::modules::describe`, which knows what the `lumen:` modules have. Problems move with the text

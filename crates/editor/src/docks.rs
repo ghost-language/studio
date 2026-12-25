@@ -42,6 +42,7 @@ pub struct Seen {
 pub fn name(panel: Panel) -> &'static str {
     match panel {
         Panel::Files => "Files",
+        Panel::Search => "Search",
         Panel::Outline => "Outline",
         Panel::Details => "Details",
         Panel::Colors => "Colours",
@@ -56,6 +57,7 @@ pub fn name(panel: Panel) -> &'static str {
 pub fn said(panel: Panel) -> [&'static str; 2] {
     match panel {
         Panel::Files => ["Show the files", "Hide the files"],
+        Panel::Search => ["Show the search", "Hide the search"],
         Panel::Outline => ["Show the outline", "Hide the outline"],
         Panel::Details => ["Show the details", "Hide the details"],
         Panel::Colors => ["Show the colours", "Hide the colours"],
@@ -69,6 +71,7 @@ pub fn said(panel: Panel) -> [&'static str; 2] {
 pub fn icon_of(panel: Panel) -> &'static Icon {
     match panel {
         Panel::Files => &icons::FOLDER,
+        Panel::Search => &icons::SEARCH,
         Panel::Outline => &icons::LIST_TREE,
         Panel::Details => &icons::INFO,
         Panel::Colors => &icons::COLORS,
@@ -85,6 +88,7 @@ impl App {
         let content = self.opened().map(|it| &it.content);
         match panel {
             Panel::Files => true,
+            Panel::Search => self.searching.is_open,
             Panel::Outline => {
                 let is_told = |it: &TextEditor| it.is_ghost() || it.has_page();
                 self.reading().is_some()
@@ -234,9 +238,13 @@ impl App {
 
     /// Shows a panel, or hides its side if it is seen already and alone there.
     pub fn show_or_hide(&mut self, panel: Panel) {
-        if self.is_in_sight(panel) {
+        let is_in_sight = self.is_in_sight(panel);
+        if panel == Panel::Search {
+            self.searching.is_open = !is_in_sight;
+        }
+        if is_in_sight && panel != Panel::Search {
             self.settings.panels.hide(panel);
-        } else {
+        } else if !is_in_sight {
             self.reveal(panel);
         }
         self.keep_settings();

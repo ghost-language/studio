@@ -29,6 +29,7 @@ in the settings.
 | ⌘. | Stop it |
 | ⌘K, or ⌘P | Find a file, a command or a game |
 | ⇧⌘P | Find a command |
+| ⇧⌘F | Search in all files, and replace |
 | ⌘T | A new tab, which finds or makes what is to be in it |
 | ⌘N | Make a file |
 | ⌘S | Save the file, or keep what was changed in the running game in its code |
@@ -103,7 +104,7 @@ change it. A song has up to eight tracks of patterns, written with the mouse or 
 Programs are written in the editor too. What is wrong is said at the end of its line while you write,
 in Ghost's words, and its whole report opens under it. What could be
 written is suggested with what is known of it, F12 goes to where something is made, and a minimap shows the
-whole file. There are several carets, folding, finding with patterns, and the keys that you know from VS
+whole file. There are several carets, folding, finding with patterns in one file or in all of them, and the keys that you know from VS
 Code. [docs/code.md](docs/code.md) lists them.
 
 ## Files

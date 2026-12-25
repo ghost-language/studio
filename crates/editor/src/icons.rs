@@ -59,6 +59,7 @@ icons! {
     EYE = "eye";
     EYE_OFF = "eye-off";
     FILE = "file";
+    FILE_SEARCH = "file-search";
     FIRST = "skip-back";
     FIT = "maximize";
     FLIP_ACROSS = "flip-vertical-2";

@@ -43,6 +43,8 @@ pub enum Command {
     Find,
     /// The same, with only what can be done.
     Commands,
+    /// Looks through all files of the game.
+    Search,
     CloseFile,
     OpenClosed,
     NextFile,
@@ -111,7 +113,7 @@ pub fn written(keys: &Chord) -> String {
 
 impl Command {
     /// Every one of the app itself, in the order they are listed.
-    const OWN: [Command; 44] = [
+    const OWN: [Command; 45] = [
         Play,
         Stop,
         Save,
@@ -131,6 +133,7 @@ impl Command {
         Open,
         Find,
         Commands,
+        Search,
         CloseFile,
         OpenClosed,
         NextFile,
@@ -192,7 +195,7 @@ impl Command {
             NewSound => "New sound…",
             NewSong => "New song…",
             FromTiled | MarkTiles | Docs | SearchDocs => self.title(),
-            SaveAll | NewTab | Commands | CloseFolders => self.title(),
+            SaveAll | NewTab | Commands | CloseFolders | Search => self.title(),
             SplitRight | SplitDown | NextPage | LastPage | JoinPages => self.title(),
             Larger | Smaller | UsualSize => self.title(),
             NewFile => "New file…",
@@ -257,6 +260,7 @@ impl Command {
             LastPage => "Previous split",
             JoinPages => "Put all tabs together",
             Commands => "Find a command",
+            Search => "Search in all files",
             CloseFolders => "Close all folders",
             Larger => "Larger letters",
             Smaller => "Smaller letters",
@@ -297,6 +301,7 @@ impl Command {
             LastPage => &icons::LEFT,
             JoinPages => &icons::JOIN,
             Commands => &icons::COMMAND,
+            Search => &icons::FILE_SEARCH,
             CloseFolders => &icons::FOLD_ALL,
             Larger => &icons::LARGER,
             Smaller => &icons::SMALLER,
@@ -343,6 +348,7 @@ impl Command {
             Stop => &["mod+."],
             NewFile => &["mod+n"],
             NewTab => &["mod+t"],
+            Search => &["mod+shift+f"],
             Open => &["mod+o"],
             Find => &["mod+k", "mod+p"],
             Commands => &["mod+shift+p"],
@@ -422,7 +428,7 @@ impl Command {
             Play | ReadAgain | ShowFolder | NewSprite | NewTiles | NewMap | NewSound | NewSong => {
                 app.project.is_some()
             }
-            NewFile | NewFolder | NewTab | CloseFolders => app.project.is_some(),
+            NewFile | NewFolder | NewTab | CloseFolders | Search => app.project.is_some(),
             SaveAll => app.tabs.every().any(Shown::is_changed),
             SplitRight | SplitDown => app.opened().is_some(),
             NextPage | LastPage | JoinPages => app.tabs.is_split(),
@@ -472,6 +478,7 @@ impl Command {
             LastPage => app.next_page(false),
             JoinPages => app.join_pages(),
             Commands => app.find_command(tx),
+            Search => app.begin_searching(false, tx),
             CloseFolders => app.folders.clear(),
             Larger => app.change_size(1, tx),
             Smaller => app.change_size(-1, tx),
