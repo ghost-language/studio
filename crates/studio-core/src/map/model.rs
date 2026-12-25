@@ -660,7 +660,7 @@ mod tests {
         assert_eq!(why("\"width\": 4", "\"width\": 0"), "its `width` can't be right");
         assert_eq!(
             why("\"version\": 1", "\"version\": 7"),
-            "it was made with a newer Lumen, and this one could lose something of it"
+            "it was made with a newer Lumen Studio, and this one could lose something of it"
         );
         assert!(Map::read("nothing").is_err());
     }

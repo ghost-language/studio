@@ -314,7 +314,7 @@ fn place(name: &str, path: Option<&Path>, look: &Look, buttons: Vec<El>) -> El {
 }
 
 fn general(app: &App, look: &Look) -> Vec<El> {
-    let starts = "Open the last game when Lumen starts";
+    let starts = "Open the last game when Lumen Studio starts";
     let last = switch(starts, !app.settings.is_starting_empty, look, |app| {
         app.settings.is_starting_empty = !app.settings.is_starting_empty;
     });
@@ -837,7 +837,7 @@ fn about(look: &Look) -> Vec<El> {
     };
     let words = "A 2D game engine for games written in Ghost.";
     vec![
-        look.hero(&icons::LOGO, ORANGE, "Lumen", words),
+        look.hero(&icons::LOGO, ORANGE, "Lumen Studio", words),
         look.group([
             version("Editor", env!("CARGO_PKG_VERSION")),
             version("Engine", lumen::engine::VERSION),

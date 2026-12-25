@@ -74,7 +74,7 @@ fn welcome(app: &App, look: &Look) -> El {
         .child(button(Command::New, "New game", ButtonVariant::Contrast))
         .child(button(Command::Open, "Open a game", ButtonVariant::Neutral));
     let page = page
-        .child(look.hero(&icons::LOGO, ORANGE, "Lumen", "Make a game, or go on with one."))
+        .child(look.hero(&icons::LOGO, ORANGE, "Lumen Studio", "Make a game, or go on with one."))
         .child(buttons);
     let games = &app.settings.games;
     if games.is_empty() {
@@ -135,7 +135,7 @@ fn body(app: &App, shown: &Shown, look: &Look, cx: &Cx<App>, layer: &mut Vec<El>
                     .w_full()
                     .h_full()
                     .child(sprite::offer(
-                        "This map was made with Tiled. Lumen can make one of its own of it.",
+                        "This map was made with Tiled. Lumen Studio can make one of its own of it.",
                         Command::FromTiled,
                         "Make it",
                         look,

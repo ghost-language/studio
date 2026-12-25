@@ -156,6 +156,7 @@ impl Settings {
         } else {
             var("XDG_CONFIG_HOME").or_else(|| Some(var("HOME")?.join(".config")))?
         };
+        // The name that the app had at first, so that nobody loses theirs.
         Some(folder.join("Lumen").join("settings"))
     }
 

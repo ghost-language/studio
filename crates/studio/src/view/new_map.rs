@@ -112,9 +112,11 @@ pub fn new_map(app: &App, look: &Look, layer: &mut Vec<El>) {
             .items_center()
             .child(icon(&icons::HELP, 13.0).color(look.muted))
             .child(
-                text("Lumen notes what it knows of these tiles in a file beside the picture.")
-                    .font(SMALL)
-                    .color(look.muted),
+                text(
+                    "Lumen Studio notes what it knows of these tiles in a file beside the picture.",
+                )
+                .font(SMALL)
+                .color(look.muted),
             )
     });
     let hero = look.hero(&icons::MAP, GREEN, "New map", "With layers of tiles, and objects on it.");

@@ -62,8 +62,8 @@ impl Use {
     /// What it has until another is chosen, in words.
     pub fn standard(self) -> &'static str {
         match self {
-            Use::Interface => "Inter, which comes with Lumen",
-            Use::Code => "JetBrains Mono, which comes with Lumen",
+            Use::Interface => "Inter, which comes with Lumen Studio",
+            Use::Code => "JetBrains Mono, which comes with Lumen Studio",
             Use::Output => "The same as the code",
         }
     }

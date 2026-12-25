@@ -69,7 +69,7 @@ fn main() {
         poll: Some(App::poll),
         on_key: Some(App::on_key),
         scenes: app::SCENES,
-        ..AppSpec::new("Lumen", (1200.0, 760.0), App::start, view::window)
+        ..AppSpec::new("Lumen Studio", (1200.0, 760.0), App::start, view::window)
     };
     let chrome = Chrome {
         // Only a Mac draws its buttons over the sidebar, and only there is room left for them.

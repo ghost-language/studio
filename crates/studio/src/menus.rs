@@ -191,8 +191,8 @@ fn native(line: &Line, menu: &str, at: usize) -> MenuItem<App> {
 
 /// The same as the system wants it.
 pub fn items(all: &[(&'static str, Vec<Line>)]) -> Vec<MenuItem<App>> {
-    let about = MenuItem::about("About Lumen", |app: &mut App, _: &mut Tx| {
-        let about = AboutPanel::new().name("Lumen").version(env!("CARGO_PKG_VERSION"));
+    let about = MenuItem::about("About Lumen Studio", |app: &mut App, _: &mut Tx| {
+        let about = AboutPanel::new().name("Lumen Studio").version(env!("CARGO_PKG_VERSION"));
         if let Err(why) = about.credits("Make a game, or go on with one.").show() {
             app.problem = Some(format!("can't say what this is: {why}"));
         }
