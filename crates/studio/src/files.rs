@@ -12,19 +12,16 @@ use rune_kit::syntax::{Highlighter, Paint, Syntax, lang_for_path};
 use studio_core::code::{self, Part};
 use studio_core::map::{Map, TileSet, is_tiled};
 use studio_core::sprite::{self, SpriteFile};
-use studio_core::{File, Kind, Picture, Pictured, Project, palette, pictures_in_tables};
+use studio_core::{File, Kind, Picture, Pictured, Project, palette};
 
 use crate::art::Editor;
 use crate::maps::MapEditor;
 use crate::sound::Sound;
+use crate::text::TextEditor;
 use crate::tiles::TilesEditor;
 
 /// Text longer than this isn't something that somebody wrote.
 const MOST_TEXT: u64 = 4_000_000;
-/// Text longer than this is shown without colours, which take too long to find.
-const MOST_COLORED: usize = 1_000_000;
-/// A line longer than this wasn't written by hand, and is slow to draw with colours.
-const LONGEST_COLORED: usize = 2_000;
 /// Nor is a picture's file ever this long.
 const MOST_PICTURE: u64 = 64_000_000;
 /// Nor a sound's.
@@ -36,14 +33,6 @@ pub struct Opened {
     pub content: Content,
 }
 
-/// A line of a text, without what ends it.
-#[derive(Debug, PartialEq)]
-pub struct Line {
-    pub words: String,
-    /// What its parts are, in order. The rest of it is nothing special.
-    pub parts: Vec<(Range<usize>, Syntax)>,
-}
-
 /// A text that can be shown as a page.
 pub struct Page {
     pub text: Arc<str>,
@@ -52,13 +41,8 @@ pub struct Page {
 
 /// What is shown of a file.
 pub enum Content {
-    Text {
-        lines: Rc<Vec<Line>>,
-        /// It as a page, if it is Markdown.
-        page: Option<Page>,
-        /// Whether it is a map that was made with Tiled.
-        is_tiled: bool,
-    },
+    /// Something that can be written in.
+    Text(Box<TextEditor>),
     Picture {
         pixels: Pixels,
         width: u32,
@@ -139,55 +123,31 @@ fn read(path: &Path, file: &File) -> Result<Content, String> {
                 let set = TileSet::read(&text).map_err(why)?;
                 return Ok(Content::Tiles(Box::new(TilesEditor::new(set, beside()))));
             }
-            let lines = Rc::new(lines(&text.replace('\t', "    "), &file.path));
-            let page = file.is_page().then(|| Page {
-                in_tables: Rc::new(pictures_in_tables(&text)),
-                text: text.as_str().into(),
-            });
-            let is_tiled = file.kind == Kind::Data && is_tiled(&text);
-            Ok(Content::Text { lines, page, is_tiled })
+            let mut editor = TextEditor::new(&text, &file.path);
+            editor.is_tiled = file.kind == Kind::Data && is_tiled(&text);
+            Ok(Content::Text(Box::new(editor)))
         }
     }
 }
 
-/// The lines of a text and what is in them. Its name says which language it is.
-fn lines(text: &str, path: &str) -> Vec<Line> {
-    let mut parts = if text.len() > MOST_COLORED { Vec::new() } else { parts(text, path) };
-    parts.sort_by_key(|(range, _)| range.start);
-    let (mut lines, mut next, mut start) = (Vec::new(), 0, 0);
-    for whole in text.split_inclusive('\n') {
-        let words = whole.trim_end_matches(['\n', '\r']);
-        let end = start + words.len();
-        // One that began in a line before, such as a long comment, goes on in this one.
-        let mut inside = Vec::new();
-        while let Some((range, kind)) = parts.get(next).filter(|(range, _)| range.start < end) {
-            let (from, to) = (range.start.max(start), range.end.min(end));
-            if from < to && words.len() <= LONGEST_COLORED {
-                inside.push((from - start..to - start, *kind));
-            }
-            if range.end > end {
-                break;
-            }
-            next += 1;
-        }
-        lines.push(Line { words: words.to_owned(), parts: inside });
-        start += whole.len();
-    }
-    lines
+/// The colours of a program of Ghost.
+pub fn colors(parts: &[(Range<usize>, Part)]) -> Vec<(Range<usize>, Syntax)> {
+    let kind = |part| match part {
+        Part::Word => Syntax::Keyword,
+        Part::Text => Syntax::String,
+        Part::Value => Syntax::Number,
+        Part::Called => Syntax::Function,
+        Part::Class => Syntax::Type,
+        Part::Comment => Syntax::Comment,
+        Part::Mark => Syntax::Punctuation,
+    };
+    parts.iter().map(|(range, part)| (range.clone(), kind(*part))).collect()
 }
 
+/// The colours of any text. Its name says which language it is.
 pub fn parts(text: &str, path: &str) -> Vec<(Range<usize>, Syntax)> {
     if Kind::of(path) == Kind::Code {
-        let kind = |part| match part {
-            Part::Word => Syntax::Keyword,
-            Part::Text => Syntax::String,
-            Part::Value => Syntax::Number,
-            Part::Called => Syntax::Function,
-            Part::Class => Syntax::Type,
-            Part::Comment => Syntax::Comment,
-            Part::Mark => Syntax::Punctuation,
-        };
-        return code::parts(text).into_iter().map(|(range, part)| (range, kind(part))).collect();
+        return colors(&code::parts(text));
     }
     // A map of Tiled is JSON by another name.
     let language = if path.ends_with(".tmj") { Some("json") } else { lang_for_path(path) };

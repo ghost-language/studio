@@ -249,6 +249,24 @@ pub struct Report {
     pub parts: Vec<Part>,
 }
 
+impl Report {
+    /// The report as it is under the line that it is about: without code that says no more than
+    /// the line itself. What the values were does, and so do lines from somewhere else.
+    pub fn under_its_line(&self) -> Report {
+        let says_more = |it: &CodeRow| match it {
+            CodeRow::Marks(marks) => marks.words.chars().any(char::is_alphanumeric),
+            CodeRow::Line { .. } => false,
+            CodeRow::Gap => true,
+        };
+        let is_needed = |it: &&Part| match it {
+            Part::Code { rows, .. } => rows.iter().any(says_more),
+            _ => true,
+        };
+        let parts = self.parts.iter().filter(is_needed).cloned().collect();
+        Report { parts, ..self.clone() }
+    }
+}
+
 /// A part of a report.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Part {
@@ -320,7 +338,7 @@ impl Report {
         line.first().is_some_and(|(range, paint)| paint.is_filled && range.start == 0)
     }
 
-    fn read(lines: &[Painted]) -> Report {
+    pub(crate) fn read(lines: &[Painted]) -> Report {
         let mut report = Report::default();
         // What is between two empty lines belongs together.
         for (at, lines) in lines.split(Painted::is_blank).enumerate() {

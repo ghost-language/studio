@@ -62,6 +62,7 @@ pub const ORANGE: Solid = [0xffb04a, 0xf08a1c];
 pub const GREEN: Solid = [0x5fd183, 0x2fa75a];
 pub const BLUE: Solid = [0x5aa9ff, 0x2379ea];
 pub const RED: Solid = [0xff7d73, 0xe5483d];
+pub const TEAL: Solid = [0x4fcfd6, 0x1f9aa8];
 pub const PURPLE: Solid = [0xb98bf7, 0x8a55dd];
 
 /// Every colour there is, dark or light.
@@ -139,6 +140,11 @@ impl Look {
         measure("0000000000", &[], self.output, None).0 / 10.0
     }
 
+    /// The same for code.
+    pub fn letter_of_code(&self) -> f32 {
+        measure("0000000000", &[], self.code, None).0 / 10.0
+    }
+
     fn new(is_dark: bool) -> Look {
         let rgb = Color::srgb;
         let plain = |dark, light| rgb(if is_dark { dark } else { light });
@@ -195,7 +201,7 @@ impl Look {
     }
 
     /// The same for what lies over everything, such as a menu.
-    fn float(&self) -> Vec<Shadow> {
+    pub fn float(&self) -> Vec<Shadow> {
         let shadow = Color::BLACK.alpha(if self.is_dark { 0.45 } else { 0.12 });
         let mut shadows = vec![Shadow { y: 8.0, blur: 24.0, color: shadow, ..Shadow::default() }];
         shadows.extend(self.lift());

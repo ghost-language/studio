@@ -6,8 +6,10 @@
 mod act;
 mod art;
 mod camera;
+mod checking;
 mod commands;
 mod files;
+mod finding;
 mod fonts;
 mod icons;
 mod live;
@@ -20,9 +22,12 @@ mod sheets;
 mod sound;
 mod sprites;
 mod studio;
+mod suggesting;
 mod tabs;
 #[cfg(test)]
 mod tests;
+mod text;
+mod text_act;
 mod theme;
 mod tiles;
 mod view;

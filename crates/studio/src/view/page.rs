@@ -1,19 +1,15 @@
 //! The page: the file that is open.
 
-use std::borrow::Cow;
-use std::ops::Range;
 use std::path::PathBuf;
-use std::rc::Rc;
 
-use rune::{Color, Cx, El, GrowthSpec, Span, Tx, col, el, icon, row, text};
-use rune_kit::syntax::Syntax;
+use rune::{Cx, El, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant};
 
 use super::sidebar::{icon_of, name_of};
 use super::toolbar::TALL;
-use super::{EDGE, document, map, preview, sound, sprite, tabs, tiles};
+use super::{EDGE, code, document, map, preview, sound, sprite, tabs, tiles};
 use crate::commands::Command;
-use crate::files::{Content, Line};
+use crate::files::Content;
 use crate::icons;
 use crate::parts::line;
 use crate::studio::Studio;
@@ -126,18 +122,16 @@ fn welcome(studio: &Studio, look: &Look) -> El {
 fn body(studio: &Studio, shown: &Shown, look: &Look, cx: &Cx<Studio>, layer: &mut Vec<El>) -> El {
     let opened = &shown.opened;
     let inside = match &opened.content {
-        Content::Text { page: Some(page), .. } if shown.is_page() => {
-            document::page(page, studio, look)
+        Content::Text(editor) if shown.is_page() => match &editor.known().page {
+            Some(page) => document::page(page, studio, look)
                 .key(shown.key())
                 .on_scroll_offset(shown.hears_scroll())
-                .on_mount_any(shown.goes_back())
-        }
-        Content::Text { lines, is_tiled, .. } => {
-            let code = code(lines, shown.line, look)
-                .key(shown.key())
-                .on_scroll_offset(shown.hears_scroll())
-                .on_mount_any(shown.goes_back());
-            if *is_tiled {
+                .on_mount_any(shown.goes_back()),
+            None => el(),
+        },
+        Content::Text(editor) => {
+            let code = code::page(studio, shown, editor, look, cx);
+            if editor.is_tiled {
                 col()
                     .w_full()
                     .h_full()
@@ -178,39 +172,4 @@ fn body(studio: &Studio, shown: &Shown, look: &Look, cx: &Cx<Studio>, layer: &mu
         }
     };
     row().key("body").w_full().grow(1.0).min_h(0.0).child(inside)
-}
-
-/// The lines of a text, with their numbers.
-fn code(lines: &Rc<Vec<Line>>, marked: Option<usize>, look: &Look) -> El {
-    let font = look.code;
-    let digits = lines.len().to_string().len().max(2);
-    let (rows, look) = (Rc::clone(lines), Look::of(look.is_dark));
-    let content = col().key("lines").w_full().py(8.0).growth(GrowthSpec::default()).virtual_rows(
-        lines.len(),
-        font.line_height,
-        |_: &Studio, at| Cow::Owned(at.to_string()),
-        move |_: &Studio, at| {
-            let number = format!("{:>digits$}", at + 1);
-            let Line { words, parts } = &rows[at];
-            let color = |(range, kind): &(Range<usize>, Syntax)| {
-                Span::new(range.start, range.end).color(look.syntax.color(*kind))
-            };
-            let colors: Vec<Span> = parts.iter().map(color).collect();
-            let is_marked = marked == Some(at);
-            row()
-                .w_full()
-                .h(font.line_height)
-                .px(16.0)
-                .fill(if is_marked { look.red.back } else { Color::TRANSPARENT })
-                .gap(18.0)
-                .child(
-                    text(number)
-                        .font(font)
-                        .color(if is_marked { look.red.ink } else { look.faint })
-                        .a11y_hidden(),
-                )
-                .child(text(words.clone()).font(font).color(look.ink).spans(colors))
-        },
-    );
-    col().w_full().h_full().scroll_xy().child(content)
 }

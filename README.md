@@ -84,6 +84,14 @@ A map has layers of tiles and objects. Tiles are drawn in the editor for sprites
 own says which part of each is in the way, what it is, and how it moves. `new Tilemap("town.map")` has
 all of that in a game. [docs/maps.md](docs/maps.md) has the tools, the keys and the format.
 
+## Code
+
+Programs are written in the editor too. What is wrong is said at the end of its line while you write,
+in Ghost's words, and its whole report opens under it. What could be
+written is suggested with what is known of it, F12 goes to where something is made, and a minimap shows the
+whole file. There are several carets, folding, finding with patterns, and the keys that you know from VS
+Code. [docs/code.md](docs/code.md) lists them.
+
 ## Using it
 
 Every file that is open has a tab. One that is only looked at makes way for the next: double-click

@@ -61,6 +61,15 @@ impl Shown {
         self.is_kept = old.is_kept;
         self.is_source = old.is_source;
         self.scrolled = old.scrolled;
+        // What was done to a text before can still be undone, and the carets stay.
+        if let (Content::Text(new), Content::Text(_)) =
+            (&mut self.opened.content, &old.opened.content)
+            && let Content::Text(mut it) = old.opened.content
+        {
+            it.take(&new.whole());
+            it.is_tiled = new.is_tiled;
+            **new = *it;
+        }
         if let Some(camera) = &self.camera {
             let same = old.camera.filter(|it| it.is_like(camera));
             self.camera = same.or(self.camera.take());
@@ -79,7 +88,7 @@ impl Shown {
 
     /// Whether it can be shown as a page.
     pub fn has_page(&self) -> bool {
-        matches!(self.opened.content, Content::Text { page: Some(_), .. })
+        matches!(&self.opened.content, Content::Text(editor) if editor.has_page())
     }
 
     pub fn scrolled(&self) -> [f32; 2] {

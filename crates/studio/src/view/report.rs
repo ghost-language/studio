@@ -97,8 +97,21 @@ fn whole(place: &Place) -> String {
     format!("{}:{}", place.path, place.line)
 }
 
-/// The report whose number is `at`.
+/// A report that a game has printed, whose number is `at`.
 pub fn report(at: usize, report: &Report, look: &Look) -> El {
+    let copy = move |studio: &Studio| studio.report_text(at);
+    let card = card(report, look, copy, None);
+    col().w_full().px(10.0).py(5.0).child(look.raise(card, BLOCK))
+}
+
+/// What is on the card of a report. `words` answers it as text, to be copied, and `close` is
+/// what closes it, if anything does.
+pub fn card(
+    report: &Report,
+    look: &Look,
+    words: impl Fn(&Studio) -> Option<String> + 'static,
+    close: Option<El>,
+) -> El {
     let badge = row()
         .h(20.0)
         .px(7.0)
@@ -109,7 +122,7 @@ pub fn report(at: usize, report: &Report, look: &Look) -> El {
     let title = TextStyle { size: 14.0, ..TITLE };
     let copy =
         look.icon_button("copy-report", &icons::COPY, "Copy the report", move |studio, tx| {
-            if let Some(words) = studio.report_text(at) {
+            if let Some(words) = words(studio) {
                 tx.copy(words);
             }
         });
@@ -120,17 +133,16 @@ pub fn report(at: usize, report: &Report, look: &Look) -> El {
         .items_start()
         .child(badge)
         .child(col().grow(1.0).w(0.0).child(message))
-        .child(row().h(20.0).items_center().child(copy));
+        .child(row().h(20.0).items_center().child(copy).children(close));
     let parts = report.parts.iter().enumerate().map(|(at, it)| part(it, look).key(at.to_string()));
-    let card = col()
+    col()
         .role("alert")
         .label(format!("{}: {}", report.badge, report.message.words))
         .w_full()
         .padding(14.0)
         .gap(12.0)
         .child(heading)
-        .children(parts);
-    col().w_full().px(10.0).py(5.0).child(look.raise(card, BLOCK))
+        .children(parts)
 }
 
 fn part(part: &Part, look: &Look) -> El {
