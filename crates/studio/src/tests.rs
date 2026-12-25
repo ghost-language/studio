@@ -1713,3 +1713,40 @@ fn the_first_sprite_goes_into_the_folder_for_pictures() {
     fs::create_dir(game.0.join("resources")).unwrap();
     assert_eq!(window(Some(&game)).state.sprites_folder(), "resources");
 }
+
+/// Instead of `lumen`, a program that says how it was called, or that it can't.
+#[cfg(unix)]
+#[test]
+fn a_game_is_exported_with_the_small_lumen() {
+    use std::os::unix::fs::PermissionsExt;
+
+    use crate::exporting::Exported;
+
+    let game = Game::new("export");
+    let lumen = game.0.join("lumen");
+    let program = "#!/bin/sh\n[ -e \"$2/wrong\" ] && echo 'error: `main.gs` is wrong' >&2 && exit 1\n\
+                   echo \"$1 $3\" >\"$4\"\n";
+    fs::write(&lumen, program).unwrap();
+    fs::set_permissions(&lumen, fs::Permissions::from_mode(0o755)).unwrap();
+    let settings = Settings { lumen: Some(lumen), ..Settings::default() };
+    let mut window = window_with(settings, None, Some(&game));
+    let to = game.0.join("My Game");
+    let end = |window: &mut Runtime<App>| {
+        window.state.export_to(to.clone());
+        assert!(!Command::Export.can(&window.state));
+        wait_until(window, "the export ends", |app| {
+            !matches!(app.export, Some(Exported::Running { .. }))
+        });
+    };
+    end(&mut window);
+    assert_eq!(fs::read_to_string(&to).unwrap(), "build -o\n");
+    assert!(matches!(&window.state.export, Some(Exported::Done(it)) if *it == to));
+    press(&mut window, "Done");
+    assert!(window.state.export.is_none());
+
+    fs::write(game.0.join("wrong"), "").unwrap();
+    end(&mut window);
+    let said =
+        matches!(&window.state.export, Some(Exported::Failed(why)) if why == "`main.gs` is wrong");
+    assert!(said);
+}

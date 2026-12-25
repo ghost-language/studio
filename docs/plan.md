@@ -248,7 +248,7 @@ the app               windows, panels, the Kit, input           → Rune
 - The settings can name another `lumen` to run games with, for whoever works on it.
 - **A game that is given to others is made of the small `lumen`**, which is a second program in the
   app. `lumen build` copies the program it is into the game, so with everything in one program every
-  game would carry the editor. It is also what `lumen` on a terminal is: the installer puts it there.
+  game would carry the editor. *Export the game* starts it. It is also what `lumen` on a terminal is: the installer puts it there.
 - **The engine, `studio-core` and the app are three crates of one workspace**: one version, one
   commit of Rune, one release. `package.sh` makes what is downloaded, on every change, and
   `package_test.sh` tries it. Nothing is signed by a developer whom Apple or Microsoft know yet.

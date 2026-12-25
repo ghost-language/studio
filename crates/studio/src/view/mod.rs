@@ -4,6 +4,7 @@ mod auto;
 pub mod code;
 pub mod docs;
 pub mod document;
+mod exporting;
 mod field;
 mod finding;
 mod map;
@@ -126,6 +127,7 @@ pub fn window(app: &App, cx: &mut Cx<App>) -> El {
         None => {}
     }
     new_sprite::closing(app, &look, &mut layer);
+    exporting::exporting(app, &look, &mut layer);
     rune_kit::root(body, layer)
         .font(crate::theme::BODY)
         .color(look.ink)

@@ -35,6 +35,7 @@ in the settings.
 | ⇧⌘N | Make a new sprite |
 | ⇧⌘M | Make a new map |
 | ⌘O | Open a game |
+| ⇧⌘E | Export the game |
 | ⇧⌘R | Read the game's folder again |
 | ⌘, | Settings |
 | ⌘W | Close the file |
@@ -74,6 +75,15 @@ editor.panel("Player", (panel) => {
 
 Under the output is a line to type Ghost into, which runs in the game. ↑ and ↓ have the lines
 before. A Lumen that is chosen in the settings has to know how to do all this.
+
+## Exporting
+
+*Export the game* makes one file that others play without Lumen: an app on a Mac, an `.exe` on Windows and a
+program on Linux. It runs on the system it was made on. Everything in the game's folder is in it, except
+what is hidden. Nobody has to install anything.
+
+Other systems warn of a program that they don't know the maker of. On a Mac, whoever downloads the game
+has to allow it once, in System Settings under *Privacy & Security*.
 
 ## Sprites
 

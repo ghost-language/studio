@@ -29,6 +29,7 @@ use crate::commands::Command;
 use crate::docks::Moving;
 use crate::docs;
 use crate::explorer::{self, Explorer, Naming};
+use crate::exporting::Exported;
 use crate::files::{self, Content, Opened};
 use crate::finding::Finding;
 use crate::fonts::{self, SIZES, Use};
@@ -182,6 +183,8 @@ pub struct App {
     /// Where they are kept, and what is there.
     pub settings_file: Option<PathBuf>,
     kept: Settings,
+    /// The game that is being exported, or was.
+    pub export: Option<Exported>,
     /// Whether the window has been told if it is dark.
     is_dressed: bool,
     /// Whether something changed by itself when it was looked at last.
@@ -276,6 +279,7 @@ impl App {
             sought: TextEdit::new(""),
             weights: [SelectState::new(); 2],
             settings_file,
+            export: None,
             is_dressed: false,
             was_moving: false,
             waker: None,
@@ -327,6 +331,7 @@ impl App {
         let has_heard = self.listen(tx)
             | has_told
             | self.follow_checking(tx)
+            | self.follow_export()
             | self.follow_searching(tx)
             | self.follow_suggesting(tx);
         self.follow_page(tx);
@@ -1080,7 +1085,7 @@ impl App {
     /// The keys that work everywhere.
     pub fn on_key(&mut self, key: &KeyEvent, tx: &mut Tx) -> bool {
         let command = Command::of(key, self, tx);
-        if self.closing.is_some() {
+        if self.closing.is_some() || self.export.is_some() {
             return false;
         }
         if self.over.is_some() {
@@ -1343,6 +1348,20 @@ pub const SCENES: &[Scene] = &[
         app.change_song(|it| it.choose_track(3));
     }),
     ("song-drums", |app| app.sample_song(song::demo::meadow(), 3.3)),
+    ("exporting", |app| {
+        let (tell, answer) = std::sync::mpsc::channel();
+        // As long as somebody could answer, it runs.
+        std::mem::forget(tell);
+        app.export = Some(Exported::Running { to: "Moss Garden".into(), answer });
+    }),
+    ("exported", |app| app.export = Some(Exported::Done("Moss Garden".into()))),
+    ("export-failed", |app| {
+        app.export = Some(Exported::Failed(
+            "can't find `/home/ada/lumen/target/release/lumen`, which games are exported with. \
+             It comes with the download"
+                .to_owned(),
+        ));
+    }),
     ("new-sound", |app| app.over = Some(Over::NewSound)),
     ("new-song", |app| app.over = Some(Over::NewSong)),
     ("sound-envelope", |app| {

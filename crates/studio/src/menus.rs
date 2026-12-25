@@ -85,7 +85,7 @@ pub fn all(app: &App) -> Vec<(&'static str, Vec<Line>)> {
     go.extend([Gap, text(TextAct::Back), text(TextAct::Forth), Gap]);
     go.extend([act(NextFile), act(LastFile)]);
     go.extend([act(NextPage), act(LastPage)]);
-    let game = vec![act(Play), act(Stop), Gap, act(ReadAgain), act(ShowFolder)];
+    let game = vec![act(Play), act(Stop), Gap, act(Export), Gap, act(ReadAgain), act(ShowFolder)];
     let mut all = vec![
         ("", vec![act(Settings)]),
         ("File", file),

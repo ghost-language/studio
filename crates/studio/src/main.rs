@@ -12,6 +12,7 @@ mod commands;
 mod docks;
 mod docs;
 mod explorer;
+mod exporting;
 mod files;
 mod finding;
 mod fonts;

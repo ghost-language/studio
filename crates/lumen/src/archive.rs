@@ -42,7 +42,8 @@ pub fn package(folder: &Path, target: &Path) -> Result<(), String> {
         .map_err(|why| format!("can't write `{}`: {why}", target.display()))
 }
 
-/// Writes a program that is Lumen with the game of a folder in it.
+/// Writes a program that is Lumen with the game of a folder in it. On a Mac, a name that ends with
+/// `.app` makes an app of it, which opens without a terminal beside it.
 pub fn build(folder: &Path, target: &Path) -> Result<(), String> {
     let archive = pack(folder, target)?;
     let program =
@@ -55,9 +56,84 @@ pub fn build(folder: &Path, target: &Path) -> Result<(), String> {
     let mut bytes =
         std::fs::read(program).map_err(|why| format!("can't read Lumen itself: {why}"))?;
     fuse(&mut bytes, &archive)?;
-    write_program(target, &bytes)
-        .map_err(|why| format!("can't write `{}`: {why}", target.display()))?;
+    no_terminal(&mut bytes);
+    let is_app = target.extension().is_some_and(|it| it.eq_ignore_ascii_case("app"));
+    let written = if is_app && cfg!(target_os = "macos") {
+        write_app(target, &bytes)
+    } else {
+        write_program(target, &bytes)
+    };
+    written.map_err(|why| format!("can't write `{}`: {why}", target.display()))?;
     sign(target)
+}
+
+/// Has Windows open no terminal beside the game. A program says that it wants one where it says
+/// what it needs to run.
+fn no_terminal(program: &mut [u8]) {
+    const WITH_WINDOWS: u16 = 2;
+    const WITH_TERMINAL: u16 = 3;
+    if !program.starts_with(b"MZ") {
+        return;
+    }
+    let Some(start) = program.get(60..64) else { return };
+    let start = u32::from_le_bytes(start.try_into().expect("it is four bytes")) as usize;
+    let place = start + 24 + 68;
+    if program.get(start..start + 4) == Some(b"PE\0\0")
+        && program.get(place..place + 2) == Some(&WITH_TERMINAL.to_le_bytes())
+    {
+        program[place..place + 2].copy_from_slice(&WITH_WINDOWS.to_le_bytes());
+    }
+}
+
+/// Writes what a Mac takes for an app: a folder with the program and a page about it.
+fn write_app(target: &Path, program: &[u8]) -> io::Result<()> {
+    let inside = target.join("Contents");
+    if target.exists() {
+        // Only what is an app already is replaced by one.
+        if !inside.join("Info.plist").is_file() {
+            return Err(io::Error::other("there is something else with that name"));
+        }
+        std::fs::remove_dir_all(target)?;
+    }
+    let name = target.file_stem().unwrap_or_default().to_string_lossy();
+    std::fs::create_dir_all(inside.join("MacOS"))?;
+    std::fs::write(inside.join("Info.plist"), about_app(&name))?;
+    write_program(&inside.join("MacOS").join(&*name), program)
+}
+
+/// What a Mac wants to know of an app.
+fn about_app(name: &str) -> String {
+    let written = name.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
+    // Only these may be in the name that the system keeps it under.
+    let plain: String =
+        name.chars().map(|it| if it.is_ascii_alphanumeric() { it } else { '-' }).collect();
+    format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key>
+  <string>{written}</string>
+  <key>CFBundleExecutable</key>
+  <string>{written}</string>
+  <key>CFBundleIdentifier</key>
+  <string>game.lumen.{plain}</string>
+  <key>CFBundleInfoDictionaryVersion</key>
+  <string>6.0</string>
+  <key>CFBundlePackageType</key>
+  <string>APPL</string>
+  <key>CFBundleShortVersionString</key>
+  <string>1.0</string>
+  <key>CFBundleVersion</key>
+  <string>1</string>
+  <key>LSApplicationCategoryType</key>
+  <string>public.app-category.games</string>
+  <key>NSHighResolutionCapable</key>
+  <true/>
+</dict>
+</plist>
+"#
+    )
 }
 
 /// Puts a game into a program, in place of the one that it may have already.
@@ -207,7 +283,8 @@ fn write_all(archive: &[u8], folder: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Every file in a folder and the ones inside it, except the one that is being made.
+/// Every file in a folder and the ones inside it, except the one that is being made and what is
+/// hidden: a game that is given to others shouldn't have the whole history in `.git` in it.
 fn files(folder: &Path, target: &Path) -> Result<Vec<PathBuf>, String> {
     let mut files = Vec::new();
     let mut folders = vec![folder.to_owned()];
@@ -217,9 +294,13 @@ fn files(folder: &Path, target: &Path) -> Result<Vec<PathBuf>, String> {
         for entry in std::fs::read_dir(&folder).map_err(failed)? {
             let entry = entry.map_err(failed)?;
             let path = entry.path();
+            let is_hidden = entry.file_name().as_encoded_bytes().starts_with(b".");
+            if is_hidden || std::path::absolute(&path).ok() == std::path::absolute(target).ok() {
+                continue;
+            }
             if entry.file_type().map_err(failed)?.is_dir() {
                 folders.push(path);
-            } else if std::path::absolute(&path).ok() != std::path::absolute(target).ok() {
+            } else {
                 files.push(path);
             }
         }
@@ -436,6 +517,55 @@ mod tests {
         }
         assert_eq!(std::fs::read_dir(&games).unwrap().count(), 1);
         std::fs::remove_dir_all(games).unwrap();
+    }
+
+    #[test]
+    fn what_is_hidden_and_what_is_made_stay_out_of_a_game() {
+        let folder = std::env::temp_dir().join(format!("lumen-files-{}", std::process::id()));
+        for name in ["main.gs", "images/.DS_Store", "images/a.png", ".git/config", "My.app/a"] {
+            let path = folder.join(name);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, "").unwrap();
+        }
+        let found = files(&folder, &folder.join("My.app")).unwrap();
+        assert_eq!(found, [folder.join("images/a.png"), folder.join("main.gs")]);
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn windows_opens_no_terminal_beside_a_game() {
+        let mut program = vec![0; 400];
+        program[..2].copy_from_slice(b"MZ");
+        program[60] = 128;
+        program[128..132].copy_from_slice(b"PE\0\0");
+        program[220] = 3;
+        let mut done = program.clone();
+        no_terminal(&mut done);
+        program[220] = 2;
+        assert_eq!(done, program);
+        // Something else, and one that is cut off, stay as they are.
+        for mut other in [b"MZ".to_vec(), vec![255; 300], program[..200].to_vec()] {
+            let before = other.clone();
+            no_terminal(&mut other);
+            assert_eq!(other, before);
+        }
+    }
+
+    #[test]
+    fn an_app_replaces_only_an_app() {
+        let folder = std::env::temp_dir().join(format!("lumen-app-{}", std::process::id()));
+        let app = folder.join("Ben & Co.app");
+        write_app(&app, b"one").unwrap();
+        write_app(&app, b"two").unwrap();
+        assert_eq!(std::fs::read(app.join("Contents/MacOS/Ben & Co")).unwrap(), b"two");
+        let about = std::fs::read_to_string(app.join("Contents/Info.plist")).unwrap();
+        assert!(about.contains("<string>Ben &amp; Co</string>"), "{about}");
+        assert!(about.contains("<string>game.lumen.Ben---Co</string>"), "{about}");
+        let other = folder.join("other.app");
+        std::fs::create_dir_all(other.join("kept")).unwrap();
+        assert!(write_app(&other, b"one").is_err());
+        assert!(other.join("kept").is_dir());
+        std::fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]

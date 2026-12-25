@@ -118,8 +118,8 @@ impl Look {
             .w_full()
             .items_center()
             .child(self.solid(image, colors, 52.0))
-            .child(text(name).font(HERO).color(self.ink).mt(12.0))
-            .child(text(about).font(BODY).color(self.muted).mt(3.0))
+            .child(text(name).font(HERO).color(self.ink).wrap().align(Align::Center).mt(12.0))
+            .child(text(about).font(BODY).color(self.muted).wrap().align(Align::Center).mt(3.0))
     }
 
     /// One of a few things to choose from that are easier shown than said.

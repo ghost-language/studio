@@ -119,6 +119,9 @@ lumen build mygame -o mygame            # a standalone executable; players just 
 lumen package mygame -o mygame.lumen    # one file; players run `lumen mygame.lumen`
 ```
 
+On a Mac, `-o "My Game.app"` makes an app. On Windows, end the name with `.exe`. Files and folders
+whose names start with a dot, such as `.git`, are left out. In Lumen Studio it is *Export the game*.
+
 A `.lumen` file is a zip of the game's sources and assets with `main.gs` at
 the root. `build` appends that archive to a copy of the Lumen binary, so the
 result is one file with both the engine and the game in it. `lumen fuse` is an

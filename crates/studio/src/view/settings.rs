@@ -763,7 +763,7 @@ fn playing(app: &App, look: &Look) -> Vec<El> {
 fn keyboard(look: &Look) -> Vec<El> {
     use Command::*;
     let groups: [(&str, &[Command]); 4] = [
-        ("Game", &[Play, Stop, New, Open, ReadAgain]),
+        ("Game", &[Play, Stop, New, Open, Export, ReadAgain]),
         (
             "Files",
             &[NewFile, NewTab, Save, SaveAll, CloseFile, OpenClosed, NextFile, LastFile, Source],

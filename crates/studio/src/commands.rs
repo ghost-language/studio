@@ -9,6 +9,7 @@ use crate::act::{self, Act};
 use crate::app::{App, Over};
 use crate::docks;
 use crate::explorer::FileAct;
+use crate::exporting::Exported;
 use crate::icons;
 use crate::live::Live;
 use crate::map_act::{self, MapAct};
@@ -65,6 +66,8 @@ pub enum Command {
     /// Puts every panel where it was at first.
     ResetPanels,
     ReadAgain,
+    /// Makes a file of the game that others can play.
+    Export,
     /// Closes every folder in the list of files.
     CloseFolders,
     /// How large the letters of code are.
@@ -113,7 +116,7 @@ pub fn written(keys: &Chord) -> String {
 
 impl Command {
     /// Every one of the app itself, in the order they are listed.
-    const OWN: [Command; 45] = [
+    const OWN: [Command; 46] = [
         Play,
         Stop,
         Save,
@@ -149,6 +152,7 @@ impl Command {
         Bottom,
         ResetPanels,
         ReadAgain,
+        Export,
         CloseFolders,
         Larger,
         Smaller,
@@ -218,6 +222,7 @@ impl Command {
             }
             ResetPanels => self.title(),
             ReadAgain => "Read the folder again",
+            Export => "Export the game",
             ShowFolder => "Show the folder",
             OpenOutside => "Open the file in its own app",
             Theme => either(app.was_dark.get(), "Use the light theme", "Use the dark theme"),
@@ -279,6 +284,7 @@ impl Command {
             Song(act) => act.title(),
             Find => "Find a file or a command",
             ReadAgain => "Read the folder again",
+            Export => "Export the game",
             ShowFolder => "Show the folder",
             OpenOutside => "Open the file in its own app",
             Docs => "Documentation",
@@ -327,6 +333,7 @@ impl Command {
             Command::Panel(panel) => docks::icon_of(panel),
             ResetPanels => &icons::COME_BACK,
             ReadAgain => &icons::AGAIN,
+            Export => &icons::PACKAGE,
             ShowFolder => &icons::FOLDER,
             OpenOutside => &icons::OPEN_OUTSIDE,
             Theme => &icons::CONTRAST,
@@ -357,6 +364,7 @@ impl Command {
             Right => &["mod+i"],
             Bottom => &["mod+j"],
             ReadAgain => &["mod+shift+r"],
+            Export => &["mod+shift+e"],
             Settings => &["mod+,"],
             Docs => &["f1"],
             SearchDocs => &["shift+f1"],
@@ -425,6 +433,9 @@ impl Command {
     /// Whether it does anything now.
     pub fn can(self, app: &App) -> bool {
         match self {
+            Export => {
+                app.project.is_some() && !matches!(app.export, Some(Exported::Running { .. }))
+            }
             Play | ReadAgain | ShowFolder | NewSprite | NewTiles | NewMap | NewSound | NewSong => {
                 app.project.is_some()
             }
@@ -513,6 +524,7 @@ impl Command {
             Command::Panel(panel) => app.show_or_hide(panel),
             ResetPanels => app.reset_panels(),
             ReadAgain => app.read_again(),
+            Export => app.ask_for_export(tx),
             ShowFolder => {
                 if let Some(folder) = app.project.as_ref().map(|it| it.folder.clone()) {
                     app.open_outside(&folder, tx);

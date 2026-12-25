@@ -47,6 +47,14 @@ printf 'import "ghost:console";\nimport "lumen:lumen";\nfunction load() { consol
 LUMEN_HEADLESS=1 "$folder/made.exe" | grep "it plays"
 [ "$(wc -c <"$folder/made.exe")" -lt "$(($(wc -c <"$studio") / 2))" ]
 
+# On a Mac it can be an app as well, which has to be signed to start at all.
+if [ "$(uname)" = Darwin ]; then
+	"$app/lumen" build "$folder/game" -o "$folder/My Game.app"
+	codesign --verify --deep --strict "$folder/My Game.app"
+	plutil -lint "$folder/My Game.app/Contents/Info.plist"
+	LUMEN_HEADLESS=1 "$folder/My Game.app/Contents/MacOS/My Game" | grep "it plays"
+fi
+
 # The window of the app, drawn into a picture instead of on a screen. The container that a release
 # for Linux is built in has nothing to draw with.
 if [ "$(uname)" = Linux ] && [[ "$(ldconfig -p)" != *libvulkan.so* ]]; then
