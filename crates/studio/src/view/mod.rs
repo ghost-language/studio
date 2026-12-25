@@ -2,24 +2,22 @@
 
 mod auto;
 pub mod code;
-mod document;
+pub mod docs;
+pub mod document;
 mod field;
 mod finding;
-mod game;
 mod map;
 mod marks;
 mod minimap;
 mod new_game;
 mod new_map;
 mod new_sprite;
-pub mod output;
 mod page;
 pub mod palette;
-mod panel;
+pub mod panels;
 pub mod preview;
 mod report;
 pub mod settings;
-mod sidebar;
 mod sound;
 mod sprite;
 mod suggesting;
@@ -30,6 +28,8 @@ mod toolbar;
 use rune::{Color, Cx, El, Key, KeyEvent, col, el};
 use rune_kit::shell::{PaneMotion, SplitView};
 use rune_kit::{Kit, Palette};
+
+use studio_core::Dock;
 
 use crate::fonts::Use;
 use crate::studio::{Over, Studio};
@@ -63,31 +63,39 @@ pub fn window(studio: &Studio, cx: &mut Cx<Studio>) -> El {
             .flat_main(true)
             .pane_motion(PaneMotion::new())
             .reduced_motion(is_still)
-            .region_labels("Files", "About the file")
+            .region_labels("The left side", "The right side")
     };
+    // What is under the page is only under that, so the right side stays as tall as it is.
+    let is_under = studio.is_open(Dock::Bottom);
+    let under = is_under.then(|| panels::bottom(studio, &look, cx, &mut layer));
+    let page = col()
+        .w_full()
+        .h_full()
+        .child(el().w_full().grow(1.0).min_h(0.0).child(page::page(studio, &look, cx, &mut layer)))
+        .children(under)
+        .children(panels::edges(studio, &look, true));
     // The toolbar goes over the panel too, so what is in it stays where it is when that opens.
-    let desk = SplitView::new(page::page(studio, &look, cx, &mut layer))
+    let desk = SplitView::new(page)
         .key("desk")
         .pane_keys("no-files", "page-pane", "panel-pane")
         .grip_keys("no-grip", "panel-grip")
         .inspector(
-            &studio.shown_panel(),
+            &studio.right(),
             |studio: &mut Studio| &mut studio.panel,
-            panel::panel(studio, &look, &mut layer),
+            panels::right(studio, &look, cx, &mut layer),
         );
-    let main = col()
-        .key("main")
-        .w_full()
-        .h_full()
-        .child(toolbar::toolbar(studio, &look))
-        .child(
-            el().key("over-output").w_full().grow(1.0).min_h(0.0).child(motion(desk).build(&split)),
-        )
-        .children(studio.is_output_open.then(|| output::output(studio, &look)));
+    let main = col().key("main").w_full().h_full().child(toolbar::toolbar(studio, &look)).child(
+        el().key("desk-room")
+            .w_full()
+            .grow(1.0)
+            .min_h(0.0)
+            .child(motion(desk).build(&split))
+            .children(panels::edges(studio, &look, false)),
+    );
     let whole = SplitView::new(main).sidebar(
-        &studio.sidebar,
+        &studio.left(),
         |studio: &mut Studio| &mut studio.sidebar,
-        sidebar::sidebar(studio, &look, cx, &mut layer),
+        panels::left(studio, &look, cx, &mut layer),
     );
     let body = el()
         .w_full()

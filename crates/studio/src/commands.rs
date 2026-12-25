@@ -3,14 +3,21 @@
 
 use rune::{Icon, Key, KeyEvent, Tx};
 use rune_kit::MenuItem;
+use studio_core::{Dock, Panel};
 
 use crate::act::{self, Act};
+use crate::docks;
+use crate::docs;
 use crate::icons;
 use crate::live::Live;
 use crate::map_act::{self, MapAct};
 use crate::studio::{Over, Studio};
 use crate::tabs::Shown;
+use crate::text::TextEditor;
 use crate::text_act::{self, TextAct};
+
+/// The key for help, F1, as a letter among the others.
+const HELP: char = '\u{f704}';
 
 /// Something that can be done.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -32,20 +39,29 @@ pub enum Command {
     NextFile,
     LastFile,
     Source,
-    Files,
-    Details,
-    Output,
+    /// The sides of the window.
+    Left,
+    Right,
+    Bottom,
+    /// Puts every panel where it was at first.
+    ResetPanels,
     ReadAgain,
     ShowFolder,
     OpenOutside,
     Theme,
     Settings,
+    /// Shows the documentation.
+    Docs,
+    /// Finds something in it.
+    SearchDocs,
     /// Makes a map.
     NewMap,
     /// Makes one of ours of the map of Tiled that is seen.
     FromTiled,
     /// Says of the tiles in the picture that is seen which are in the way, and more.
     MarkTiles,
+    /// Shows a panel, or hides it.
+    Panel(Panel),
     /// Something that is done to the sprite that is seen.
     Sprite(Act),
     /// Something that is done to the map that is seen, or to the tiles of a sheet.
@@ -58,7 +74,7 @@ use Command::*;
 
 impl Command {
     /// Every one of the app itself, in the order they are listed.
-    const OWN: [Command; 25] = [
+    const OWN: [Command; 28] = [
         Play,
         Stop,
         Save,
@@ -76,14 +92,17 @@ impl Command {
         NextFile,
         LastFile,
         Source,
-        Files,
-        Details,
-        Output,
+        Left,
+        Right,
+        Bottom,
+        ResetPanels,
         ReadAgain,
         ShowFolder,
         OpenOutside,
         Theme,
         Settings,
+        Docs,
+        SearchDocs,
     ];
 
     /// Every one, in the order they are listed.
@@ -91,7 +110,8 @@ impl Command {
         let of_maps = map_act::ALL.iter().map(|it| Map(it.0));
         let of_texts = text_act::ALL.iter().map(|it| Text(it.0));
         let of_sprites = act::ALL.iter().map(|it| Sprite(it.0));
-        Command::OWN.into_iter().chain(of_sprites).chain(of_maps).chain(of_texts)
+        let panels = Panel::ALL.into_iter().map(Command::Panel);
+        Command::OWN.into_iter().chain(panels).chain(of_sprites).chain(of_maps).chain(of_texts)
     }
 
     /// What it is called. Some do the opposite when they are used again.
@@ -105,7 +125,7 @@ impl Command {
             NewSprite => "New sprite…",
             NewTiles => "New tileset…",
             NewMap => "New map…",
-            FromTiled | MarkTiles => self.title(),
+            FromTiled | MarkTiles | Docs | SearchDocs => self.title(),
             Sprite(act) => act.title(),
             Map(act) => act.title(),
             Text(act) => act.title(),
@@ -113,11 +133,16 @@ impl Command {
             Open => "Open a game…",
             Find => "Find a file or a command",
             Source => either(studio.is_source(), "Show the page", "Show the source"),
-            Files => either(studio.sidebar.is_open(), "Hide the files", "Show the files"),
-            Details => {
-                either(studio.shown_panel().is_open(), "Hide the details", "Show the details")
+            Left => either(studio.is_open(Dock::Left), "Hide the left side", "Show the left side"),
+            Right => {
+                either(studio.is_open(Dock::Right), "Hide the right side", "Show the right side")
             }
-            Output => either(studio.is_output_open, "Hide the output", "Show the output"),
+            Bottom => either(studio.is_open(Dock::Bottom), "Hide the bottom", "Show the bottom"),
+            Command::Panel(panel) => {
+                let [show, hide] = docks::said(panel);
+                either(studio.is_in_sight(panel), hide, show)
+            }
+            ResetPanels => self.title(),
             ReadAgain => "Read the folder again",
             ShowFolder => "Show the folder",
             OpenOutside => "Open the file in its own app",
@@ -137,9 +162,11 @@ impl Command {
             New => "New game",
             Open => "Open a game",
             Source => "Show a page or its source",
-            Files => "Show or hide the files",
-            Details => "Show or hide the details",
-            Output => "Show or hide the output",
+            Left => "Show or hide the left side",
+            Right => "Show or hide the right side",
+            Bottom => "Show or hide the bottom",
+            Command::Panel(panel) => docks::said(panel)[0],
+            ResetPanels => "Put the panels back",
             Theme => "Use the other theme",
             Settings => "Settings",
             CloseFile => "Close the file",
@@ -161,6 +188,8 @@ impl Command {
             ReadAgain => "Read the folder again",
             ShowFolder => "Show the folder",
             OpenOutside => "Open the file in its own app",
+            Docs => "Documentation",
+            SearchDocs => "Search the documentation",
         }
     }
 
@@ -180,14 +209,18 @@ impl Command {
             Open => &icons::FOLDER_OPEN,
             Find => &icons::SEARCH,
             Source => &icons::SOURCE,
-            Files => &icons::SIDE_LEFT,
-            Details => &icons::SIDE_RIGHT,
-            Output => &icons::SIDE_BOTTOM,
+            Left => &icons::SIDE_LEFT,
+            Right => &icons::SIDE_RIGHT,
+            Bottom => &icons::SIDE_BOTTOM,
+            Command::Panel(panel) => docks::icon_of(panel),
+            ResetPanels => &icons::COME_BACK,
             ReadAgain => &icons::AGAIN,
             ShowFolder => &icons::FOLDER,
             OpenOutside => &icons::OPEN_OUTSIDE,
             Theme => &icons::CONTRAST,
             Settings => &icons::SETTINGS,
+            Docs => &icons::PAGE,
+            SearchDocs => &icons::TEXT_SEARCH,
             CloseFile => &icons::CLOSE,
             OpenClosed => &icons::BACK,
             NextFile => &icons::RIGHT,
@@ -205,11 +238,13 @@ impl Command {
             Open => 'o',
             Find => 'k',
             Source => 'e',
-            Files => 'b',
-            Details => 'i',
-            Output => 'j',
+            Left => 'b',
+            Right => 'i',
+            Bottom => 'j',
             ReadAgain => return Some(('r', true)),
             Settings => ',',
+            Docs => HELP,
+            SearchDocs => return Some((HELP, true)),
             CloseFile => 'w',
             OpenClosed => return Some(('t', true)),
             NextFile => '\t',
@@ -220,7 +255,7 @@ impl Command {
             NewMap => return Some(('m', true)),
             // Its keys are in the list of what can be done to one.
             Sprite(_) | Map(_) | Text(_) | ShowFolder | OpenOutside | Theme => return None,
-            FromTiled | MarkTiles | NewTiles => return None,
+            FromTiled | MarkTiles | NewTiles | ResetPanels | Command::Panel(_) => return None,
         };
         Some((key, false))
     }
@@ -242,6 +277,10 @@ impl Command {
                 if cfg!(target_os = "macos") { ("⌃", "⇧") } else { ("Ctrl ", "Shift ") };
             return Some(format!("{control}{}Tab", if is_shifted { shift } else { "" }));
         }
+        if key == HELP {
+            let shift = if cfg!(target_os = "macos") { "⇧" } else { "Shift " };
+            return Some(format!("{}F1", if is_shifted { shift } else { "" }));
+        }
         let key = key.to_ascii_uppercase();
         Some(match (cfg!(target_os = "macos"), is_shifted) {
             (true, false) => format!("⌘{key}"),
@@ -257,6 +296,7 @@ impl Command {
             command.key().is_some_and(|(key, is_shifted)| {
                 let is_it = match key {
                     '\t' => event.key == Key::Tab && event.mods.ctrl,
+                    HELP => event.key == Key::Function(1),
                     key => event.key == Key::Command(key),
                 };
                 is_it && event.mods.shift == is_shifted
@@ -264,6 +304,10 @@ impl Command {
         };
         let mut those = Command::OWN.into_iter().filter(is_it);
         let first = those.next()?;
+        // In a program that key asks about what the caret is at.
+        if first == Docs && studio.text().is_some_and(TextEditor::is_ghost) {
+            return None;
+        }
         Some(if first.can(studio) {
             first
         } else {
@@ -288,10 +332,13 @@ impl Command {
             CloseFile => studio.opened().is_some(),
             OpenClosed => studio.tabs.has_closed(),
             NextFile | LastFile => studio.tabs.all().len() > 1,
-            OpenOutside => studio.opened().is_some(),
-            Details => studio.has_details(),
+            OpenOutside => studio.opened().is_some_and(|it| !docs::is_doc(&it.file.path)),
+            Left => studio.can_open(Dock::Left),
+            Right => studio.can_open(Dock::Right),
+            Bottom => studio.can_open(Dock::Bottom),
+            Command::Panel(panel) => studio.has(panel),
             Source => studio.tabs.shown().is_some_and(Shown::has_page),
-            New | Open | Find | Files | Output | Theme | Settings => true,
+            New | Open | Find | Theme | Settings | Docs | SearchDocs | ResetPanels => true,
         }
     }
 
@@ -321,9 +368,11 @@ impl Command {
             OpenClosed => studio.open_closed(),
             NextFile => studio.step(true),
             LastFile => studio.step(false),
-            Files => studio.sidebar.toggle(),
-            Details => studio.toggle_panel(),
-            Output => studio.toggle_output(),
+            Left => studio.toggle(Dock::Left),
+            Right => studio.toggle(Dock::Right),
+            Bottom => studio.toggle(Dock::Bottom),
+            Command::Panel(panel) => studio.show_or_hide(panel),
+            ResetPanels => studio.reset_panels(),
             ReadAgain => studio.read_again(),
             ShowFolder => {
                 if let Some(folder) = studio.project.as_ref().map(|it| it.folder.clone()) {
@@ -337,6 +386,8 @@ impl Command {
             }
             Theme => studio.change_theme(Some(!studio.was_dark.get()), tx),
             Settings => studio.show_over(Some(Over::Settings), tx),
+            Docs => studio.show_docs(tx),
+            SearchDocs => studio.search_docs("", tx),
         }
     }
 

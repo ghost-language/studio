@@ -1,0 +1,266 @@
+//! The sides of the window, and which panels are seen there. Where each one is belongs to the
+//! settings, and is the same for every game.
+
+use rune::{Icon, PointerPress};
+use rune_kit::shell::PaneState;
+use studio_core::{Dock, Panel, Panels, Spot};
+
+use crate::files::Content;
+use crate::icons;
+use crate::studio::Studio;
+use crate::text::TextEditor;
+use crate::view::EDGE;
+
+/// The least room a page needs. The right side makes way for it when a window is narrow.
+const LEAST_PAGE: f32 = 320.0;
+
+/// Somebody who is moving a panel, or has its menu open.
+#[derive(Default)]
+pub struct Moving {
+    /// The panel that is held.
+    pub held: Option<Panel>,
+    /// Where it would go now.
+    pub spot: Option<Spot>,
+    /// The panel whose menu is open, and where that is.
+    pub menu: Option<(Panel, PointerPress)>,
+}
+
+/// A group as it is seen now: without the panels that have nothing to show.
+pub struct Seen {
+    /// Its place among those of the side, and how much of that it has.
+    pub at: usize,
+    pub share: f32,
+    /// The panels, with their places in the group.
+    pub panels: Vec<(usize, Panel)>,
+    pub shown: Panel,
+}
+
+/// What a panel is called.
+pub fn name(panel: Panel) -> &'static str {
+    match panel {
+        Panel::Files => "Files",
+        Panel::Outline => "Outline",
+        Panel::Details => "Details",
+        Panel::Colors => "Colours",
+        Panel::Game => "Game",
+        Panel::Preview => "Preview",
+        Panel::Output => "Output",
+        Panel::Problems => "Problems",
+    }
+}
+
+/// How it is said that a panel is shown, or hidden.
+pub fn said(panel: Panel) -> [&'static str; 2] {
+    match panel {
+        Panel::Files => ["Show the files", "Hide the files"],
+        Panel::Outline => ["Show the outline", "Hide the outline"],
+        Panel::Details => ["Show the details", "Hide the details"],
+        Panel::Colors => ["Show the colours", "Hide the colours"],
+        Panel::Game => ["Show the game's values", "Hide the game's values"],
+        Panel::Preview => ["Show the preview", "Hide the preview"],
+        Panel::Output => ["Show the output", "Hide the output"],
+        Panel::Problems => ["Show the problems", "Hide the problems"],
+    }
+}
+
+pub fn icon_of(panel: Panel) -> &'static Icon {
+    match panel {
+        Panel::Files => &icons::FOLDER,
+        Panel::Outline => &icons::LIST_TREE,
+        Panel::Details => &icons::INFO,
+        Panel::Colors => &icons::COLORS,
+        Panel::Game => &icons::GAME,
+        Panel::Preview => &icons::EYE,
+        Panel::Output => &icons::OUTPUT,
+        Panel::Problems => &icons::PROBLEM,
+    }
+}
+
+impl Studio {
+    /// Whether a panel has something to show. One that hasn't makes way for the others.
+    pub fn has(&self, panel: Panel) -> bool {
+        let content = self.opened().map(|it| &it.content);
+        match panel {
+            Panel::Files => true,
+            Panel::Outline => {
+                let is_told = |it: &TextEditor| it.is_ghost() || it.has_page();
+                self.reading().is_some()
+                    || matches!(content, Some(Content::Text(editor)) if is_told(editor))
+            }
+            Panel::Details => content.is_some_and(|it| !matches!(it, Content::Doc(_))),
+            Panel::Colors => matches!(content, Some(Content::Picture { .. })),
+            Panel::Game => self.live.is_some(),
+            Panel::Preview => match content {
+                Some(Content::Sprite(_) | Content::Map(_) | Content::Tiles(_)) => true,
+                Some(Content::Text(editor)) if editor.has_page() => {
+                    self.tabs.shown().is_some_and(|it| !it.is_page())
+                }
+                Some(Content::Text(_)) => !self.named().is_empty(),
+                _ => false,
+            },
+            Panel::Output | Panel::Problems => self.project.is_some(),
+        }
+    }
+
+    pub fn panels(&self) -> &Panels {
+        &self.settings.panels
+    }
+
+    /// The groups of a side that have something to show.
+    pub fn side(&self, dock: Dock) -> Vec<Seen> {
+        let groups = self.panels().groups(dock).iter().enumerate();
+        let seen = groups.filter_map(|(at, group)| {
+            let panels = group.panels.iter().copied().enumerate();
+            let panels: Vec<_> = panels.filter(|it| self.has(it.1)).collect();
+            let shown = panels.iter().map(|it| it.1).find(|it| *it == group.shown);
+            let shown = shown.or(panels.first().map(|it| it.1))?;
+            Some(Seen { at, share: group.share, panels, shown })
+        });
+        seen.collect()
+    }
+
+    fn is_empty(&self, dock: Dock) -> bool {
+        let mut panels = self.panels().groups(dock).iter().flat_map(|it| &it.panels);
+        !panels.any(|it| self.has(*it))
+    }
+
+    /// The left side as it is seen, which is closed if it has nothing.
+    pub fn left(&self) -> PaneState {
+        let mut left = self.sidebar;
+        left.set_open(left.is_open() && !self.is_empty(Dock::Left));
+        left
+    }
+
+    /// The right side as it is seen: closed as well if there is no room for it.
+    pub fn right(&self) -> PaneState {
+        let mut right = self.panel;
+        let left = self.left();
+        let beside = if left.is_open() { left.width() } else { 0.0 };
+        let has_room = self.width.get() - beside - right.width() >= LEAST_PAGE;
+        right.set_open(right.is_open() && has_room && !self.is_empty(Dock::Right));
+        right
+    }
+
+    pub fn is_open(&self, dock: Dock) -> bool {
+        match dock {
+            Dock::Left => self.left().is_open(),
+            Dock::Right => self.right().is_open(),
+            Dock::Bottom => self.is_output_open && !self.is_empty(dock),
+        }
+    }
+
+    /// Whether a side has something to show once it is open.
+    pub fn can_open(&self, dock: Dock) -> bool {
+        !self.is_empty(dock)
+    }
+
+    /// Opens a side or closes it. The left one makes way if there isn't room for both.
+    pub fn set_open(&mut self, dock: Dock, is_open: bool) {
+        match dock {
+            Dock::Left => self.sidebar.set_open(is_open),
+            Dock::Right => {
+                self.panel.set_open(is_open);
+                if is_open && self.can_open(dock) && !self.is_open(dock) {
+                    self.sidebar.set_open(false);
+                }
+            }
+            Dock::Bottom => self.is_output_open = is_open,
+        }
+    }
+
+    pub fn toggle(&mut self, dock: Dock) {
+        self.set_open(dock, !self.is_open(dock));
+        // Whoever closes the output doesn't want it to open by itself.
+        if dock == Dock::Bottom && self.panels().find(Panel::Output).is_some_and(|it| it.0 == dock)
+        {
+            self.wants_output = self.is_output_open;
+        }
+    }
+
+    /// How wide the page is.
+    pub fn page_width(&self) -> f32 {
+        let side = |pane: PaneState| if pane.is_open() { pane.width() } else { EDGE };
+        self.width.get() - side(self.left()) - side(self.right())
+    }
+
+    /// How wide a panel is.
+    pub fn panel_width(&self, panel: Panel) -> f32 {
+        match self.panels().find(panel) {
+            Some((Dock::Left, ..)) => self.sidebar.width(),
+            Some((Dock::Bottom, at, _)) => {
+                let side = self.side(Dock::Bottom);
+                let all: f32 = side.iter().map(|it| it.share).sum();
+                let own = side.iter().find(|it| it.at == at).map_or(all, |it| it.share);
+                self.page_width() * own / all.max(0.1)
+            }
+            _ => self.panel.width(),
+        }
+    }
+
+    /// Whether somebody sees a panel now.
+    pub fn is_in_sight(&self, panel: Panel) -> bool {
+        self.panels().find(panel).is_some_and(|(dock, at, _)| {
+            self.is_open(dock) && self.side(dock).iter().any(|it| it.at == at && it.shown == panel)
+        })
+    }
+
+    /// Has a panel be the one that is seen in its group, if its side is open.
+    pub fn turn_panel_to(&mut self, panel: Panel) {
+        self.settings.panels.turn_to(panel);
+    }
+
+    /// Shows a panel, wherever it is.
+    pub fn reveal(&mut self, panel: Panel) {
+        self.turn_panel_to(panel);
+        if let Some((dock, ..)) = self.panels().find(panel) {
+            self.set_open(dock, true);
+        }
+    }
+
+    /// Shows a panel, or hides its side if it is seen already and alone there.
+    pub fn show_or_hide(&mut self, panel: Panel) {
+        if self.is_in_sight(panel) {
+            self.settings.panels.hide(panel);
+        } else {
+            self.reveal(panel);
+        }
+        self.keep_settings();
+    }
+
+    /// Puts a panel somewhere else, and shows it there.
+    pub fn move_panel(&mut self, panel: Panel, spot: Spot) {
+        self.settings.panels.put(panel, spot);
+        self.reveal(panel);
+        self.keep_settings();
+    }
+
+    /// Puts every panel where it was at first.
+    pub fn reset_panels(&mut self) {
+        self.settings.panels = Panels::default();
+        self.sidebar.set_open(true);
+        self.set_open(Dock::Right, true);
+        self.keep_settings();
+    }
+
+    /// Turns to the game that has begun, and remembers what was seen there before.
+    pub fn turn_to_game(&mut self) {
+        let Some((dock, group, _)) = self.panels().find(Panel::Game) else { return };
+        let was = self.panels().groups(dock)[group].shown;
+        if was != Panel::Game {
+            self.before_game = Some(was);
+        }
+        self.turn_panel_to(Panel::Game);
+    }
+
+    /// Goes back to what was seen before the game began, unless somebody has moved on.
+    pub fn turn_from_game(&mut self) {
+        let Some(was) = self.before_game.take() else { return };
+        let place = |it| self.panels().find(it).map(|(dock, group, _)| (dock, group));
+        if place(was) == place(Panel::Game)
+            && let Some((dock, group)) = place(was)
+            && self.panels().groups(dock)[group].shown == Panel::Game
+        {
+            self.turn_panel_to(was);
+        }
+    }
+}

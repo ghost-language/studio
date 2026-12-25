@@ -11,12 +11,14 @@ use rune::{
 use rune_kit::{Markdown, MarkdownStyle, ScrollBar};
 use studio_core::code::{self, Meaning, Sort};
 
+use crate::docs::docs;
 use crate::files;
 use crate::icons;
 use crate::parts::line;
 use crate::studio::Studio;
 use crate::suggesting::Names;
 use crate::text::{Known, TextEditor};
+use crate::text_act::TextAct;
 use crate::theme::*;
 use crate::view::code::{Layout, PAD};
 
@@ -207,6 +209,7 @@ pub fn all(
             .children(wrong)
             .children(is_both.then(|| look.rule()))
             .children(it.meaning.as_ref().map(|it| said(it, look)))
+            .children(it.meaning.as_ref().and_then(|it| reads_more(it, look)))
             .on_hover_change(|studio: &mut Studio, is_on, tx| studio.point_at_card(is_on, tx));
         found.push(spot.hold("card-spot", wide, floats(card, look)));
     }
@@ -214,7 +217,7 @@ pub fn all(
 }
 
 /// Some code in its colours.
-fn coded(words: &str, style: TextStyle, look: &Look) -> El {
+pub fn coded(words: &str, style: TextStyle, look: &Look) -> El {
     let colors = files::parts(words, ".gs");
     let theme = look.syntax;
     let span = |(range, kind): &(Range<usize>, rune_kit::syntax::Syntax)| {
@@ -287,6 +290,23 @@ pub fn said(meaning: &Meaning, look: &Look) -> El {
         .children(guess)
         .children(import)
         .children(place)
+}
+
+/// What leads from a card to the page about the same.
+fn reads_more(meaning: &Meaning, look: &Look) -> Option<El> {
+    let spot = docs().about(meaning)?;
+    let it = row()
+        .key("read-more")
+        .role("link")
+        .label("Read more")
+        .gap(6.0)
+        .items_center()
+        .cursor(Cursor::Pointer)
+        .child(icon(&icons::PAGE, 13.0).color(look.blue.ink))
+        .child(line("Read more", SMALL, look.blue.ink))
+        .children(TextAct::Read.keys().map(|it| look.keycap(&it)))
+        .on_press(move |studio: &mut Studio, tx: &mut Tx| studio.read_about(spot, tx));
+    Some(it)
 }
 
 fn style(look: &Look) -> MarkdownStyle {

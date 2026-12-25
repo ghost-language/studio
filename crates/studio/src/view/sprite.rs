@@ -237,7 +237,7 @@ pub fn toggle(
 }
 
 /// A button for something that can be done to the sprite.
-fn act_button(studio: &Studio, look: &Look, key: &'static str, act: Act, is_on: bool) -> El {
+pub fn act_button(studio: &Studio, look: &Look, key: &'static str, act: Act, is_on: bool) -> El {
     toggle(look, key, act.icon(), act.title(), is_on, move |studio, tx| act.run(studio, tx))
         .help_keys(act.keys())
         .disabled(!act.can(studio))

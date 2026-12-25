@@ -201,13 +201,13 @@ fn shapes(editor: &TilesEditor, at: usize, terrain: &Terrain, look: &Look) -> El
 /// How wide what is in the column is.
 pub const INNER: f32 = 216.0;
 
-/// Where the terrain is drawn to see how it looks.
-fn trial(editor: &TilesEditor, look: &Look) -> El {
+/// Where the terrain is drawn to see how it looks, as wide as there is room.
+pub fn tried(editor: &TilesEditor, wide: f32, look: &Look) -> El {
     let [columns, rows] = TRIAL;
-    let one = INNER / columns as f32;
+    let one = (wide / columns as f32).floor();
     let tile = editor.document.set().tile;
     let tall = one * tile[1] as f32 / tile[0] as f32;
-    let size = [INNER, tall * rows as f32];
+    let size = [one * columns as f32, tall * rows as f32];
     let seen = editor.trial.seen.as_ref().map(|it| {
         el().absolute(0.0, 0.0).size(size[0], size[1]).pixels(it).image_filter(ImageFilter::Nearest)
     });
@@ -231,7 +231,10 @@ fn trial(editor: &TilesEditor, look: &Look) -> El {
             });
         })
         .children(seen);
-    part(look, "Try it")
+    col()
+        .w_full()
+        .gap(8.0)
+        .items_center()
         .child(stage)
         .child(words(look, "Press or drag to draw, and again to erase."))
 }
@@ -406,7 +409,9 @@ pub fn terrains(studio: &Studio, editor: &TilesEditor, look: &Look) -> El {
                 format!("{} tiles have this shape. It is {part_of:.0} % of them.", like.len()),
             ))
     });
-    let drawn = (!terrain.tiles.is_empty()).then(|| trial(editor, look));
+    // It is larger in the preview, if that is seen.
+    let is_here = !terrain.tiles.is_empty() && !studio.art.is_previewed;
+    let drawn = is_here.then(|| part(look, "Try it").child(tried(editor, INNER, look)));
     all.children(drawn)
         .child(part(look, "Shapes").child(shapes(editor, editor.terrain, terrain, look)))
         .child(face(editor, terrain, look))

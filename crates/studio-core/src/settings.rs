@@ -5,8 +5,14 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use crate::panels::{Dock, Panels};
+
 /// How many games are remembered.
 const MOST_GAMES: usize = 12;
+
+/// What is written for each side.
+const DOCKS: [(Dock, &str); 3] =
+    [(Dock::Left, "left-panels"), (Dock::Right, "right-panels"), (Dock::Bottom, "bottom-panels")];
 
 /// A side of the window.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -116,12 +122,14 @@ pub struct Settings {
     pub code: Coding,
     /// Whether it starts without the last game.
     pub is_starting_empty: bool,
-    /// The files.
+    /// The left side of the window.
     pub sidebar: Option<Side>,
-    /// What is known of the open file.
+    /// The right side.
     pub panel: Option<Side>,
-    /// What a game prints.
+    /// What is under the page. It is open if it opens by itself when a game prints something.
     pub output: Option<Side>,
+    /// Which panels are where.
+    pub panels: Panels,
     /// Another Lumen than the one that is a part of the editor, for whoever works on it.
     pub lumen: Option<PathBuf>,
     /// The folder that new games are made in.
@@ -170,6 +178,8 @@ impl Settings {
 
     fn parse(text: &str) -> Settings {
         let mut settings = Settings::default();
+        // Where the panels are is only known once every side has been read.
+        let (mut docks, mut hidden, mut has_docks) = ([""; 3], "", false);
         for line in text.lines() {
             // A name that isn't known was written by a newer version.
             let Some((name, value)) = line.split_once(' ') else { continue };
@@ -187,6 +197,10 @@ impl Settings {
                     let is_shown = name == "shown-tab";
                     settings.tabs.push(OpenTab { path: value.to_owned(), is_shown });
                 }
+                "hidden-panels" => (hidden, has_docks) = (value, true),
+                _ if let Some(at) = DOCKS.iter().position(|it| it.1 == name) => {
+                    (docks[at], has_docks) = (value, true);
+                }
                 _ => {
                     settings.read_letters(name, value);
                     for (_, is_on) in settings.code.all().into_iter().filter(|it| it.0 == name) {
@@ -194,6 +208,9 @@ impl Settings {
                     }
                 }
             }
+        }
+        if has_docks {
+            settings.panels = Panels::parse(docks, hidden);
         }
         settings
     }
@@ -262,6 +279,12 @@ impl Settings {
                 add(name, &format!("{} {size}", if is_open { "open" } else { "closed" }));
             }
         }
+        if self.panels != Panels::default() {
+            for (dock, name) in DOCKS {
+                add(name, &self.panels.text(dock));
+            }
+            add("hidden-panels", &self.panels.hidden());
+        }
         let paths = [("lumen", &self.lumen), ("games-folder", &self.games_folder)];
         let paths = paths.into_iter().filter_map(|(name, path)| Some((name, path.as_ref()?)));
         for (name, path) in paths.chain(self.games.iter().map(|game| ("game", game))) {
@@ -285,10 +308,15 @@ fn side(value: &str) -> Option<Side> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::panels::{Panel, Spot};
 
     #[test]
     fn are_read_as_they_were_written() {
+        let mut panels = Panels::default();
+        panels.put(Panel::Files, Spot::Own { dock: Dock::Right, at: 1 });
+        panels.hide(Panel::Problems);
         let mut settings = Settings {
+            panels,
             is_dark: Some(false),
             is_by_type: true,
             code_letters: Letters {

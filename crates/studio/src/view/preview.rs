@@ -43,7 +43,13 @@ pub fn picture(pixels: &Pixels, camera: &Camera, look: &Look) -> El {
 }
 
 fn drag(studio: &mut Studio, drag: &mut Drag, _: &mut Tx) {
-    let Some(camera) = studio.camera_mut() else { return };
+    if let Some(camera) = studio.camera_mut() {
+        pull(camera, drag);
+    }
+}
+
+/// Moves what is seen with the pointer.
+pub fn pull(camera: &mut Camera, drag: &Drag) {
     match drag.phase {
         Phase::Down => camera.hold(),
         Phase::Up => {
@@ -54,10 +60,13 @@ fn drag(studio: &mut Studio, drag: &mut Drag, _: &mut Tx) {
     }
 }
 
+pub fn wheel(studio: &mut Studio, wheel: WheelEvent, _: &mut Tx) -> bool {
+    studio.camera_mut().map(|camera| turn(camera, wheel)).is_some()
+}
+
 /// A wheel draws it larger or smaller, as in other editors, and so do two fingers that go up or
 /// down on a trackpad. With Shift both move it.
-pub fn wheel(studio: &mut Studio, wheel: WheelEvent, _: &mut Tx) -> bool {
-    let Some(camera) = studio.camera_mut() else { return false };
+pub fn turn(camera: &mut Camera, wheel: WheelEvent) {
     let at = [wheel.x, wheel.y];
     if wheel.mods.shift {
         camera.move_by([wheel.dx, wheel.dy]);
@@ -67,17 +76,18 @@ pub fn wheel(studio: &mut Studio, wheel: WheelEvent, _: &mut Tx) -> bool {
         // What a Mac sends after the fingers are lifted would go on for too long.
         camera.zoom_to(camera.zoom() * (wheel.dy * PER_POINT).exp(), Some(at));
     }
-    true
 }
 
 pub fn magnify(studio: &mut Studio, pinch: MagnifyEvent, _: &mut Tx) -> bool {
-    let Some(camera) = studio.camera_mut() else { return false };
+    studio.camera_mut().map(|camera| self::pinch(camera, pinch)).is_some()
+}
+
+pub fn pinch(camera: &mut Camera, pinch: MagnifyEvent) {
     let at = [pinch.x, pinch.y];
     match pinch.ticks {
         Some(notches) => camera.turn(notches, at),
         None => camera.zoom_to(camera.zoom() * (1.0 + pinch.delta), Some(at)),
     }
-    true
 }
 
 /// The keys of a preview, which work with the command key and without it.

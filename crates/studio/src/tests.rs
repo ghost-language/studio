@@ -14,7 +14,7 @@ use lumen::panel::{Control, ControlKind};
 #[cfg(unix)]
 use studio_core::print::{Item, Note, NoteKind, Report};
 use studio_core::sprite::{Begin, SpriteFile, Tool, from_png, gif};
-use studio_core::{End, Settings, Side};
+use studio_core::{Dock, End, Panel, Settings, Side};
 
 use crate::act::Act;
 use crate::camera::Camera;
@@ -24,15 +24,17 @@ use crate::fonts::{self, Use};
 use crate::live;
 #[cfg(unix)]
 use crate::live::Live;
-use crate::studio::{Over, Studio, Tab};
+use crate::studio::{Over, Studio};
 use crate::tabs::Shown;
 use crate::theme::{FONTS, Look};
 use crate::view;
 #[cfg(unix)]
-use crate::view::output;
+use crate::view::panels::output;
 use crate::view::settings::Page;
 
+mod docs;
 mod maps;
+mod panels;
 mod texts;
 
 /// A small game, which is there for one test.
@@ -151,13 +153,13 @@ fn starts_with_main_and_opens_what_is_pressed() {
     assert!(window.find("picture").is_some());
 
     press(&mut window, "Colours");
-    assert!(window.state.tab == Tab::Colors);
+    assert!(window.state.is_in_sight(Panel::Colors));
     press(&mut window, "#0000ff");
     assert_eq!(window.state.copied, Some([0, 0, 255, 255]));
 
     // A sound has no colours, so the panel goes back to what every file has.
     press(&mut window, "resources/hit.wav");
-    assert!(window.state.tab == Tab::Details);
+    assert!(window.state.is_in_sight(Panel::Details));
     assert!(window.state.sound().is_some());
 }
 
@@ -186,7 +188,7 @@ fn finds_files_and_commands_by_what_is_typed() {
     type_key(&mut window, Key::Down);
     type_key(&mut window, Key::Text("hide the files".to_owned()));
     type_key(&mut window, Key::Enter);
-    assert!(!window.state.sidebar.is_open());
+    assert!(!window.state.is_open(Dock::Left));
 
     type_key(&mut window, Key::Command('k'));
     type_key(&mut window, Key::Escape);
@@ -220,7 +222,8 @@ fn every_command_has_a_key_of_its_own() {
         let others = |it: &Command| (of_maps(it) || of_sprites(it) || of_texts(it)) && !those(it);
         let mut keys: Vec<String> = Command::all()
             // The key that saves keeps what was changed in a game when there is nothing to save.
-            .filter(|it| *it != Command::Keep && !others(it))
+            // F1 reads about what is at the caret, and opens the list of pages elsewhere.
+            .filter(|it| *it != Command::Keep && *it != Command::Docs && !others(it))
             .filter_map(Command::keys)
             .collect();
         keys.sort();
@@ -403,7 +406,7 @@ fn plays_a_game_and_leads_to_what_went_wrong() {
     assert_eq!(report.badge, "TYPE ERROR");
     // It is seen from its start, though it is taller than the output.
     let top = window.find("message").unwrap().1;
-    let head = window.find("output-head").unwrap();
+    let head = window.find("copy-output").unwrap();
     assert!(
         top >= head.1 && top < head.1 + 70.0,
         "{top} under {head:?}, {at} of {}",
@@ -504,7 +507,7 @@ fn a_game_is_changed_while_it_runs_and_the_changes_are_kept() {
     press(&mut window, "play");
     let live = |studio: &Studio| studio.live.as_ref().map_or(0, |live| live.panels().len());
     wait_until(&mut window, "the game shows its panel", |studio| live(studio) == 1);
-    assert!(window.state.tab == Tab::Game);
+    assert!(window.state.is_in_sight(Panel::Game));
     assert!(!Command::Keep.can(&window.state));
 
     // What a slider is dragged to can be written where the program has the value.
@@ -574,7 +577,7 @@ fn a_game_is_changed_while_it_runs_and_the_changes_are_kept() {
     press(&mut window, "play");
     wait_until(&mut window, "the game stops", |studio| !studio.is_running());
     assert!(window.state.live.is_none());
-    assert!(window.state.tab == Tab::Details);
+    assert!(window.state.is_in_sight(Panel::Outline));
 }
 
 #[test]
@@ -585,7 +588,7 @@ fn what_was_changed_can_be_kept_after_the_game_has_ended() {
     let mut window = window(Some(&game));
     window.update(|studio, _| {
         studio.live = live::sample();
-        studio.tab = Tab::Game;
+        studio.reveal(Panel::Game);
         studio.live.as_mut().unwrap().end();
     });
     settle(&mut window);
@@ -597,7 +600,7 @@ fn what_was_changed_can_be_kept_after_the_game_has_ended() {
     assert_eq!(fs::read_to_string(&file).unwrap(), "100;");
     press(&mut window, "put-back");
     assert!(window.state.live.is_none());
-    assert!(window.state.tab == Tab::Details);
+    assert!(window.state.is_in_sight(Panel::Outline));
 }
 
 #[test]
@@ -606,7 +609,7 @@ fn values_are_changed_with_what_fits_them() {
     let mut window = window(Some(&game));
     window.update(|studio, _| {
         studio.live = live::sample();
-        studio.tab = Tab::Game;
+        studio.reveal(Panel::Game);
     });
     settle(&mut window);
     let has = |window: &Runtime<Studio>, at: usize| {
@@ -819,7 +822,7 @@ fn files_have_tabs() {
     window.update(|studio, _| studio.close_all());
     settle(&mut window);
     assert!(window.find("empty").is_some());
-    assert!(!window.state.shown_panel().is_open());
+    assert!(!window.state.right().is_open());
 }
 
 #[test]
@@ -905,9 +908,8 @@ fn the_toolbar_stays_where_it_is_when_a_side_closes_or_opens() {
         ["toggle-sidebar", "window-name", "play", "open-outside", "toggle-output", "toggle-panel"];
     let places = |window: &Runtime<Studio>| keys.map(|key| window.find(key).unwrap());
     let before = places(&window);
-    let sides = |window: &Runtime<Studio>| {
-        (window.state.sidebar.is_open(), window.state.shown_panel().is_open())
-    };
+    let sides =
+        |window: &Runtime<Studio>| (window.state.sidebar.is_open(), window.state.right().is_open());
     for (key, after) in [
         ("toggle-panel", (true, false)),
         ("toggle-sidebar", (false, false)),
@@ -995,9 +997,8 @@ fn a_narrow_window_shows_one_side_at_a_time() {
     let mut window = Runtime::new(studio, view::window, (660.0, 500.0), Env::new(true, 1.0));
     settle(&mut window);
     // A side that is closed stays in the tree, so this asks the state.
-    let sides = |window: &Runtime<Studio>| {
-        (window.state.sidebar.is_open(), window.state.shown_panel().is_open())
-    };
+    let sides =
+        |window: &Runtime<Studio>| (window.state.sidebar.is_open(), window.state.right().is_open());
     assert_eq!(sides(&window), (true, false));
     press(&mut window, "toggle-panel");
     assert_eq!(sides(&window), (false, true));

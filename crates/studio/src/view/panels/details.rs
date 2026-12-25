@@ -1,60 +1,21 @@
-//! The panel: what is known about the file that is open.
+//! What is known about the file that is open, and the colours of a picture.
 
-use rune::{Color, El, Icon, ScrollSpec, Tx, col, el, row, text};
-use studio_core::wave;
+use rune::{Color, El, Tx, col, el, icon, row, text};
+use studio_core::print::Place;
+use studio_core::{File, Kind, wave};
 
-use super::{EDGE, game};
+use super::ROW;
+use super::files::icon_of;
 use crate::files::{Content, Opened};
-use crate::icons;
-use crate::studio::{Studio, Tab};
+use crate::parts::line;
+use crate::studio::Studio;
 use crate::theme::*;
 
 /// A picture with more colours than this was not drawn with a palette.
 const MOST_COLORS: usize = 256;
 
-pub fn panel(studio: &Studio, look: &Look, layer: &mut Vec<El>) -> El {
-    if !studio.has_details() {
-        return el();
-    }
-    let opened = studio.opened();
-    let mut tabs = look.head().key("panel-tabs").role("tablist");
-    tabs = tabs.child(tab(studio, look, Tab::Details, &icons::CODE, "Details"));
-    if opened.is_some_and(|it| matches!(it.content, Content::Picture { .. })) {
-        tabs = tabs.child(tab(studio, look, Tab::Colors, &icons::COLORS, "Colours"));
-    }
-    if studio.live.is_some() {
-        tabs = tabs.child(tab(studio, look, Tab::Game, &icons::GAME, "Game"));
-    }
-    let (mut inside, mut foot) = (el(), None);
-    match (studio.tab, opened) {
-        (Tab::Game, _) => (inside, foot) = game::game(studio, look, layer),
-        (Tab::Details, Some(opened)) => inside = details(opened, look),
-        (Tab::Colors, Some(opened)) => inside = colors(studio, opened, look),
-        (_, None) => {}
-    }
-    let sheet = col()
-        .key("sheet")
-        .w_full()
-        .grow(1.0)
-        .min_h(0.0)
-        .scroll(ScrollSpec::default())
-        .child(inside.w_full().px(14.0).py(8.0));
-    let card =
-        look.card(col().key("panel").w_full().h_full()).padding(1.0).child(tabs).child(sheet);
-    let card = card.children(foot);
-    row().w_full().h_full().px(EDGE).pb(EDGE).child(card)
-}
-
-fn tab(studio: &Studio, look: &Look, tab: Tab, image: &'static Icon, label: &'static str) -> El {
-    let is_seen = studio.tab == tab;
-    let color = if is_seen { look.ink } else { look.muted };
-    look.tab(image, text(label).font(BODY).color(color), color, is_seen, tab == Tab::Details)
-        .key(label)
-        .label(label)
-        .on_press(move |studio: &mut Studio| studio.tab = tab)
-}
-
-fn details(Opened { file, content }: &Opened, look: &Look) -> El {
+pub fn details(studio: &Studio, look: &Look) -> El {
+    let Some(Opened { file, content }) = studio.opened() else { return el() };
     let mut facts = vec![("Kind", file.what().to_owned()), ("Size", file.size())];
     match content {
         Content::Text(editor) => {
@@ -92,13 +53,31 @@ fn details(Opened { file, content }: &Opened, look: &Look) -> El {
                 facts.push(("Animations", sprite.animations.len().to_string()));
             }
         }
-        Content::Nothing(_) => {}
+        Content::Doc(_) | Content::Nothing(_) => {}
     }
     let sprite = match content {
         Content::Sprite(editor) if !editor.is_picture => Some(editor),
         _ => None,
     };
-    let mut table = col().key("details").w_full();
+    let head = row()
+        .w_full()
+        .gap(11.0)
+        .pb(10.0)
+        .items_center()
+        .child(
+            row()
+                .size(34.0, 34.0)
+                .center()
+                .radius(9.0)
+                .fill(look.block)
+                .child(icon(icon_of(file), 18.0).color(look.soft).a11y_hidden()),
+        )
+        .child(col().grow(1.0).w(0.0).child(line(file.name(), TITLE, look.ink)).child(line(
+            if file.folder().is_empty() { "In the game's folder" } else { file.folder() },
+            SMALL,
+            look.muted,
+        )));
+    let mut table = col().key("details").w_full().px(ROW).child(head).child(look.rule());
     for (at, (name, value)) in facts.into_iter().enumerate() {
         if at > 0 {
             table = table.child(look.rule());
@@ -126,7 +105,43 @@ fn details(Opened { file, content }: &Opened, look: &Look) -> El {
             )
             .child(text(about).font(SMALL).color(look.faint).wrap());
     }
-    table
+    let used = studio.used.iter().filter(|it| it.0 == file.path).flat_map(|it| &it.1);
+    let used: Vec<El> = used.map(|(by, at)| use_of(by, *at, look)).collect();
+    if used.is_empty() {
+        return table;
+    }
+    let title = text("Used in").font(HEADING).color(look.muted).px(ROW).pt(16.0).pb(4.0);
+    let used = col().key("used").w_full().children(used);
+    col().w_full().child(table).child(title).child(used)
+}
+
+/// A file that names the one that is seen. Pressing it goes to the line that does.
+fn use_of(by: &File, at: usize, look: &Look) -> El {
+    let place = Place { words: 0..0, path: by.path.clone(), line: at };
+    let is_text = by.kind == Kind::Code;
+    let number = is_text.then(|| text(at.to_string()).font(CODE).color(look.faint));
+    let by = by.clone();
+    row()
+        .key(format!("used {}", by.path))
+        .role("button")
+        .label(format!("Used in {}", by.path))
+        .w_full()
+        .h(26.0)
+        .px(8.0)
+        .gap(8.0)
+        .radius(CONTROL)
+        .items_center()
+        .focusable(true)
+        .hover(look.hover)
+        .child(icon(icon_of(&by), 14.0).color(look.soft).a11y_hidden())
+        .child(line(&by.path, BODY, look.ink))
+        .child(el().grow(1.0))
+        .children(number)
+        .on_press(
+            move |studio: &mut Studio, tx: &mut Tx| {
+                if is_text { studio.go_to(&place, tx) } else { studio.open_file(&by) }
+            },
+        )
 }
 
 fn channels(count: u16) -> String {
@@ -138,8 +153,10 @@ fn channels(count: u16) -> String {
 }
 
 /// The colours of a picture. Pressing one copies it.
-fn colors(studio: &Studio, opened: &Opened, look: &Look) -> El {
-    let Content::Picture { colors, .. } = &opened.content else { return el() };
+pub fn colors(studio: &Studio, look: &Look) -> El {
+    let Some(Content::Picture { colors, .. }) = studio.opened().map(|it| &it.content) else {
+        return el();
+    };
     let title = match studio.copied {
         Some(color) => format!("Copied {}", hex(color)),
         None if colors.len() > MOST_COLORS => {

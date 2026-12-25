@@ -4,10 +4,11 @@ use std::path::PathBuf;
 
 use rune::{Cx, El, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant};
+use studio_core::Dock;
 
-use super::sidebar::{icon_of, name_of};
+use super::panels::files::{icon_of, name_of};
 use super::toolbar::TALL;
-use super::{EDGE, code, document, map, preview, sound, sprite, tabs, tiles};
+use super::{EDGE, code, docs, document, map, preview, sound, sprite, tabs, tiles};
 use crate::commands::Command;
 use crate::files::Content;
 use crate::icons;
@@ -34,8 +35,8 @@ pub fn page(studio: &Studio, look: &Look, cx: &mut Cx<Studio>, layer: &mut Vec<E
         Some(shown) => body(studio, shown, look, cx, layer),
         None => welcome(studio, look),
     });
-    let left = if studio.sidebar.is_open() { 0.0 } else { EDGE };
-    let right = if studio.shown_panel().is_open() { 0.0 } else { EDGE };
+    let left = if studio.is_open(Dock::Left) { 0.0 } else { EDGE };
+    let right = if studio.is_open(Dock::Right) { 0.0 } else { EDGE };
     row().w_full().h_full().pb(EDGE).pl(left).pr(right).child(look.card(card).h_full())
 }
 
@@ -166,6 +167,11 @@ fn body(studio: &Studio, shown: &Shown, look: &Look, cx: &Cx<Studio>, layer: &mu
             None => el(),
         },
         Content::Sound(sound) => sound::page(sound, look, cx).key(opened.file.path.clone()),
+        Content::Doc(reading) => docs::page(*reading, studio, look)
+            .key(shown.key())
+            .on_scroll_offset(shown.hears_scroll())
+            .on_mount_any(shown.goes_back())
+            .on_mount_any(docs::goes_to(*reading)),
         Content::Nothing(why) => {
             let empty = look.empty(icon_of(&opened.file), "Nothing to show", why);
             col().key("nothing").w_full().h_full().center().pb(TALL).child(empty)

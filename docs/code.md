@@ -34,6 +34,14 @@ rests on a name, a card says what that is.
 **F12 goes to where something is made**, and so does a press with ⌘ held. ⌃- goes back. ⇧⌘O lists
 everything that the file declares, as does an `@` in the palette.
 
+## Reading about something
+
+F1 opens the page about whatever the caret is on: a module, a function, a class or a kind of value. So
+does *Read more* on the card, and F12 on what is not made in your game. ⌃- goes back to where you wrote.
+
+⇧F1 searches all the pages, as does a `?` in the palette. On a page, ⌘F searches too, ⌘[ and ⌘] go back
+and forth, and an example has a button that copies it.
+
 ## Finding
 
 ⌘F finds in the file, and replaces with the arrow before the field or with ⌥⌘F (Ctrl H elsewhere).
@@ -67,6 +75,7 @@ Each of these is in the palette (⌘K) too, and in the settings under *Keyboard*
 | Show what a call takes | ⇧⌘Space | the same |
 | Explain what is at the caret | ⇧⌘I | the same |
 | Go to where it is made | F12, or ⌘ and press | the same |
+| Read about what is at the caret | F1 | the same |
 | Go to something in the file | ⇧⌘O | the same |
 | Go back, and forth again | ⌃- ⌃⇧- | Alt ← → |
 | Format | ⇧⌥F | the same |

@@ -108,7 +108,7 @@ impl Studio {
         let code = project.files.iter().filter(|it| it.kind == Kind::Code);
         let files: Vec<String> = code.map(|it| it.path.clone()).collect();
         let texts = self.programs();
-        if texts.is_empty() {
+        if files.is_empty() {
             return;
         }
         let (folder, waker) = (project.folder.clone(), self.waker());
@@ -129,7 +129,8 @@ impl Studio {
         texts: &BTreeMap<String, String>,
         mut found: BTreeMap<String, Vec<Problem>>,
     ) -> bool {
-        let mut is_new = false;
+        let mut is_new = self.problems != found;
+        self.problems.clone_from(&found);
         for (path, text) in texts {
             let Some(shown) = self.tabs.find_mut(path) else { continue };
             if let Content::Text(editor) = &mut shown.opened.content {

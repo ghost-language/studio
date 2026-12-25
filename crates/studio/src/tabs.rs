@@ -100,6 +100,17 @@ impl Shown {
         self.scrolled.iter().for_each(|it| it.set([0.0; 2]));
     }
 
+    /// Has it begin so far down.
+    pub fn scroll_to(&self, down: f32) {
+        self.scrolled.iter().for_each(|it| it.set([0.0, down]));
+    }
+
+    /// Whether it is a page of the documentation. One that is only looked at makes way for the
+    /// next page, and never for a file, as somebody reads it beside what they write.
+    pub fn is_doc(&self) -> bool {
+        matches!(self.opened.content, Content::Doc(_))
+    }
+
     /// Goes where it was left, once it is there.
     pub fn goes_back(&self) -> impl Fn(&mut Tx) + 'static {
         let (key, [x, y]) = (self.key(), self.scrolled());
@@ -178,7 +189,9 @@ impl Tabs {
 
     /// Opens a file in place of the one that is only looked at, or after the one that is seen.
     pub fn open(&mut self, shown: Shown) {
-        if let Some(at) = self.all.iter().position(|it| !it.is_kept) {
+        if let Some(at) =
+            self.all.iter().position(|it| !it.is_kept && it.is_doc() == shown.is_doc())
+        {
             self.all[at] = shown;
             self.at = at;
         } else {

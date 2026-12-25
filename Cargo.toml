@@ -13,9 +13,9 @@ repository = "https://github.com/ghost-language/studio"
 # once Lumen is in here too.
 [workspace.dependencies]
 # For the colours of code: only what reads a program, without its server and its time zones.
-ghost-lang = { git = "https://github.com/ghost-language/ghost", rev = "d95cb0b1fef400e9655f5630fbcb40e4db8e4bef", default-features = false }
+ghost-lang = { git = "https://github.com/ghost-language/ghost", rev = "2c862cfe5fb20b1bdba221e2a35322bea83d3052", default-features = false }
 # What runs a game. It is a part of this program, which starts itself again for it.
-lumen = { git = "https://github.com/ghost-language/lumen", rev = "dfdc261fe203ae364c7370c94c98f7d9bf9d478d" }
+lumen = { git = "https://github.com/ghost-language/lumen", rev = "ae978b210ad92efd66957c2c298d38e63401f2ce" }
 # To find things in a text. Ghost has it already, for its own patterns.
 regex = "1.12"
 rune = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75", features = ["native-file-dialog"] }
@@ -30,7 +30,7 @@ rune-kit = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d6
 
 # Lumen looks for Ghost in a folder beside its own, which a commit of it doesn't have.
 [patch."https://github.com/ghost-language/lumen"]
-ghost-lang = { git = "https://github.com/ghost-language/ghost", rev = "d95cb0b1fef400e9655f5630fbcb40e4db8e4bef" }
+ghost-lang = { git = "https://github.com/ghost-language/ghost", rev = "2c862cfe5fb20b1bdba221e2a35322bea83d3052" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

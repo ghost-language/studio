@@ -27,9 +27,54 @@ pub fn pictures_in_tables(page: &str) -> Vec<Pictured> {
     .collect()
 }
 
+/// A heading of a page.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Heading {
+    /// Where its line begins, in bytes.
+    pub at: usize,
+    /// How many others it can be in: 0 for the title of the page.
+    pub depth: usize,
+    /// What it says, without the marks around it.
+    pub words: String,
+}
+
+/// The headings of a page, in order. A line in some code that looks like one isn't.
+pub fn headings(page: &str) -> Vec<Heading> {
+    let (mut found, mut at, mut fence) = (Vec::new(), 0, None);
+    for line in page.split_inclusive('\n') {
+        let (from, words) = (at, line.trim());
+        at += line.len();
+        let mark = ["```", "~~~"].into_iter().find(|it| words.starts_with(it));
+        match (fence, mark) {
+            (None, Some(mark)) => fence = Some(mark),
+            (Some(open), Some(mark)) if open == mark => fence = None,
+            _ => {}
+        }
+        if fence.is_some() || line.starts_with("    ") {
+            continue;
+        }
+        let rest = words.trim_start_matches('#');
+        let depth = words.len() - rest.len();
+        if (1..=6).contains(&depth) && rest.starts_with(' ') {
+            let words = rest.trim().trim_end_matches('#').trim().replace(['`', '*'], "");
+            found.push(Heading { at: from, depth: depth - 1, words });
+        }
+    }
+    found
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finds_headings_and_not_what_only_looks_like_one() {
+        let page = "# The `game`\n\nIt.\n```sh\n# no\n```\n## How *it* goes ##\n#no\n    # no\n";
+        let found = headings(page);
+        let found: Vec<_> = found.iter().map(|it| (it.at, it.depth, &*it.words)).collect();
+        assert_eq!(found, [(0, 0, "The game"), (33, 1, "How it goes")]);
+        assert!(page[33..].starts_with("## How"));
+    }
 
     #[test]
     fn finds_pictures_that_have_a_cell_of_a_table_to_themselves() {

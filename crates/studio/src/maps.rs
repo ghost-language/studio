@@ -121,6 +121,8 @@ struct Small {
     pixels: Pixels,
 }
 
+/// About how many pixels the longer side has of a map that is seen whole.
+const OVERVIEW: i32 = 640;
 /// How many of them are kept.
 const MOST_SMALL: usize = 24;
 
@@ -149,6 +151,8 @@ pub struct MapEditor {
     /// When it was opened, from which its tiles move.
     since: Instant,
     drawn: RefCell<Option<Drawn>>,
+    /// All of it, small, and which revisions that is of.
+    whole: RefCell<Option<((u64, u64), Pixels)>>,
     /// Small pieces that were drawn: what the brush would put down, and what is on buttons.
     small: RefCell<Vec<Small>>,
     upkeep: Upkeep,
@@ -198,6 +202,7 @@ impl MapEditor {
             hover: None,
             since: Instant::now(),
             drawn: RefCell::default(),
+            whole: RefCell::default(),
             small: RefCell::default(),
             upkeep: Upkeep::default(),
         };
@@ -311,6 +316,22 @@ impl MapEditor {
         let pixels = Pixels::from_rgba(wide as u32, tall as u32, bytes);
         *drawn = Some(Drawn { of, pixels: pixels.clone() });
         Part { pixels, area }
+    }
+
+    /// All of it as it stands still, no larger than what is needed to see it whole.
+    pub fn overview(&self) -> Pixels {
+        let of = (self.document.revision(), self.read);
+        let mut whole = self.whole.borrow_mut();
+        if let Some((_, pixels)) = whole.as_ref().filter(|it| it.0 == of) {
+            return pixels.clone();
+        }
+        let map = self.map();
+        let [wide, tall] = map.pixels();
+        let step = (wide.max(tall) / OVERVIEW).max(1);
+        let ([wide, tall], bytes) = draw(map, &self.sheets, map.area(), step, 0);
+        let pixels = Pixels::from_rgba(wide as u32, tall as u32, bytes);
+        *whole = Some((of, pixels.clone()));
+        pixels
     }
 
     /// Draws a few tiles of a sheet, in the area that they cover.

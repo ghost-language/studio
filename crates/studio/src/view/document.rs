@@ -4,9 +4,14 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use rune::{El, InlineBox, ScrollSpec, TextStyle, col, el, row};
+use rune_kit::markdown::CodeFrame;
+use rune_kit::syntax::{Highlight, Highlighter, Paint};
 use rune_kit::{InlineBoxItem, InlineDecorations, Markdown, MarkdownStyle, MissingImage};
 
-use crate::files::Page;
+use studio_core::headings;
+
+use crate::files::{self, Page};
+use crate::icons;
 use crate::studio::Studio;
 use crate::theme::*;
 
@@ -21,13 +26,53 @@ const CELL: f32 = 12.0;
 const TEXT: TextStyle = TextStyle::new(15.0, 400.0).lh(26.0);
 const SOURCE: TextStyle = TextStyle::new(13.0, 400.0).mono().lh(22.0);
 
+/// The key of the heading that begins there in the source.
+pub fn heading_key(at: usize) -> String {
+    format!("heading {at}")
+}
+
 pub fn page(page: &Page, studio: &Studio, look: &Look) -> El {
+    let wide = (studio.page_width() - 2.0 * SIDE).min(MEASURE);
+    let sheet = col().w_full().max_w(MEASURE).child(words(page, wide, &style(look), studio, look));
+    col()
+        .w_full()
+        .h_full()
+        .scroll(ScrollSpec::default())
+        .child(row().w_full().justify_center().px(SIDE).pt(44.0).pb(96.0).child(sheet))
+}
+
+/// The page beside its source, where there is less room.
+pub fn beside(page: &Page, wide: f32, studio: &Studio, look: &Look) -> El {
+    const SIDE: f32 = 18.0;
+    let room = (wide - 2.0 * SIDE).min(MEASURE);
+    let is_small = room < 420.0;
+    let style = if is_small { small(style(look)) } else { style(look) };
+    let sheet = col().w_full().max_w(MEASURE).child(words(page, room, &style, studio, look));
+    col()
+        .key("page-beside")
+        .w_full()
+        .h_full()
+        .scroll(ScrollSpec::default())
+        .child(row().w_full().justify_center().px(SIDE).pt(16.0).pb(48.0).child(sheet))
+}
+
+/// The same page in smaller letters.
+fn small(style: MarkdownStyle) -> MarkdownStyle {
+    let heading = |size: f32, tall| TextStyle::new(size, 650.0).lh(tall);
+    style
+        .body_font(TextStyle::new(13.0, 400.0).lh(21.0))
+        .heading_font(1, heading(21.0, 27.0))
+        .heading_font(2, heading(17.0, 23.0))
+        .heading_font(3, heading(14.5, 21.0))
+}
+
+fn words(page: &Page, wide: f32, style: &MarkdownStyle, studio: &Studio, look: &Look) -> El {
     let (pictures, others) = (studio.pictures.clone(), studio.pictures.clone());
     let in_tables = Rc::clone(&page.in_tables);
-    let wide = (studio.page_width() - 2.0 * SIDE).min(MEASURE);
-    let words = Markdown::from_shared(Arc::clone(&page.text))
+    example(Markdown::from_shared(Arc::clone(&page.text)), studio, look)
         .key("words")
         .selectable(true)
+        .block_keys(headings(&page.text).iter().map(|it| (it.at, heading_key(it.at))))
         .html_as_text(false)
         .images(move |link| pictures.get(link).map(|shown| shown.image))
         // Rune draws pictures only outside of tables, and in one just writes what they are.
@@ -54,17 +99,43 @@ pub fn page(page: &Page, studio: &Studio, look: &Look) -> El {
         // One that leads to a place in the same page would do nothing.
         .link_targets(|link| !link.starts_with('#'))
         .on_link_tx(|studio: &mut Studio, link, tx| studio.follow(link, tx))
-        .render(&style(look));
-    let sheet = col().w_full().max_w(MEASURE).child(words);
-    col()
-        .w_full()
-        .h_full()
-        .scroll(ScrollSpec::default())
-        .child(row().w_full().justify_center().px(SIDE).pt(44.0).pb(96.0).child(sheet))
+        .render(style)
+}
+
+/// Some code on a page, with a button that copies it while the pointer is over it.
+pub fn example(it: Markdown, studio: &Studio, look: &Look) -> Markdown {
+    let copied = studio.example.1.is_copied().then(|| studio.example.0.clone());
+    let look = Look::of(look.is_dark);
+    let key = (copied.clone(), look.is_dark);
+    let frame = move |card: El, code: &CodeFrame<'_>| {
+        let (source, is_copied) = (code.source.to_owned(), copied.as_deref() == Some(code.source));
+        let (image, name) =
+            if is_copied { (&icons::CHECK, "Copied") } else { (&icons::COPY, "Copy") };
+        let copy = look.icon_button("copy-example", image, name, move |studio, tx| {
+            studio.copy_example(&source, tx);
+        });
+        let copy = look.raise(row().child(copy), CONTROL).pin(None, Some(8.0), Some(8.0), None);
+        // It stays for as long as it says that it is done.
+        let copy = if is_copied { copy } else { copy.group_opacity(0.0, 1.0) };
+        el().key(format!("example {}", code.index))
+            .w_full()
+            .hover_group_pointer()
+            .child(card)
+            .child(copy)
+    };
+    it.code_frame(frame).code_frame_key(key).highlight(colors)
+}
+
+/// The colours of code on a page. Rune knows many languages, and Ghost isn't one of them.
+fn colors(language: Option<&str>, code: &str) -> Vec<Highlight> {
+    if language != Some("ghost") {
+        return Highlighter::builtin().highlight(language, code).to_vec();
+    }
+    files::parts(code, ".gs").into_iter().map(|(range, kind)| (range, Paint::Kind(kind))).collect()
 }
 
 /// The sizes and the space of Tailwind's typography, a little smaller, in the app's colours.
-fn style(look: &Look) -> MarkdownStyle {
+pub fn style(look: &Look) -> MarkdownStyle {
     let heading = |size, weight, tall, close: f32| TextStyle {
         tracking: close * size,
         ..TextStyle::new(size, weight).lh(tall)

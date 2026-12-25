@@ -204,7 +204,7 @@ fn buttons(studio: &Studio, editor: &Editor, look: &Look, layer: &mut Vec<El>) -
         }))
         .child(divider(look))
         .child(act_button(studio, look, "onion", Act::Onion, art.onion.is_some()))
-        .child(act_button(studio, look, "small-button", Act::Preview, editor.has_small(art)))
+        .child(act_button(studio, look, "small-button", Act::Preview, art.is_previewed))
         .child(look.icon_button(
             "close-timeline",
             &icons::CLOSE,

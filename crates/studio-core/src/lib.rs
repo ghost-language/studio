@@ -2,11 +2,13 @@
 //! be tested without one.
 
 pub mod code;
+pub mod docs;
 mod edit;
 mod find;
 pub mod map;
 mod new_game;
 mod page;
+mod panels;
 mod picture;
 pub mod print;
 mod project;
@@ -20,7 +22,8 @@ pub mod zip;
 pub use edit::{Edit, write_edits, write_file};
 pub use find::rank;
 pub use new_game::{Start, new_game, why_not};
-pub use page::{Pictured, pictures_in_tables};
+pub use page::{Heading, Pictured, headings, pictures_in_tables};
+pub use panels::{Dock, Group, Panel, Panels, Spot};
 pub use picture::{Picture, palette};
 pub use project::{File, Kind, Project};
 pub use run::{End, Player, Run, home, shown};

@@ -12,6 +12,7 @@ use rune::{Key, KeyEvent, Tx, Waker};
 use studio_core::Kind;
 use studio_core::code::{self, Answer, Ask, Meaning, Question, Sort, accept, fit};
 
+use crate::docs::{self, docs};
 use crate::files::Content;
 use crate::studio::Studio;
 use crate::text::TextEditor;
@@ -35,6 +36,8 @@ enum Why {
     Say,
     /// To go to where it is made.
     Go,
+    /// To read what the documentation says of it.
+    Read,
 }
 
 /// What was asked, and about which text.
@@ -52,6 +55,8 @@ enum Took {
     Seen,
     /// It says where to go.
     Go(String, Range<usize>),
+    /// It says what to read about.
+    Read(Option<Box<Meaning>>),
 }
 
 /// The list of what could be written.
@@ -249,6 +254,10 @@ impl Studio {
                         is_new = true;
                         self.go_and_remember(&path, range, tx);
                     }
+                    Took::Read(meaning) => {
+                        is_new = true;
+                        self.read_meaning(meaning.as_deref(), tx);
+                    }
                 },
                 Err(TryRecvError::Empty) => break,
                 Err(TryRecvError::Disconnected) => self.suggesting.thread = None,
@@ -303,6 +312,11 @@ impl Studio {
                 names.fit(&typed);
                 self.suggesting.names = Some(names);
                 self.suggesting.card = None;
+            }
+            Answer::Name(meaning) if asked.why == Why::Read => return Took::Read(meaning),
+            // What comes with Lumen is made nowhere, but there is a page about it.
+            Answer::Name(Some(it)) if asked.why == Why::Go && docs().about(&it).is_some() => {
+                return Took::Read(Some(it));
             }
             Answer::Name(meaning) if asked.why == Why::Go => {
                 let place = meaning.and_then(|it| it.at);
@@ -506,6 +520,17 @@ impl Studio {
         self.ask(Ask::Name, Why::Go, at);
     }
 
+    /// Shows what the documentation says of what is at the caret, or of the name that is chosen in
+    /// the list.
+    pub fn read_about_caret(&mut self, tx: &mut Tx) {
+        let chosen = self.names().and_then(|it| it.meaning(it.at)).cloned();
+        if chosen.is_some() {
+            return self.read_meaning(chosen.as_ref(), tx);
+        }
+        let Some(at) = self.text().map(|it| it.caret()[1]) else { return };
+        self.ask(Ask::Name, Why::Read, at);
+    }
+
     /// Goes to a place, and remembers this one to come back to.
     pub fn go_and_remember(&mut self, path: &str, range: Range<usize>, tx: &mut Tx) {
         let here = self.place_now();
@@ -519,6 +544,9 @@ impl Studio {
     }
 
     fn place_now(&self) -> Option<(String, usize)> {
+        if let Some(shown) = self.tabs.shown().filter(|it| it.is_doc()) {
+            return Some((shown.path().to_owned(), shown.scrolled()[1] as usize));
+        }
         self.text().map(|it| (it.path.clone(), it.caret()[1]))
     }
 
@@ -542,6 +570,9 @@ impl Studio {
         self.suggesting.names = None;
         self.suggesting.call = None;
         self.suggesting.card = None;
+        if docs::is_doc(path) {
+            return self.go_to_doc(path, range, tx);
+        }
         if self.text().is_none_or(|it| it.path != path) {
             let files = self.project.iter().flat_map(|project| &project.files);
             let Some(file) = files.into_iter().find(|it| it.path == path).cloned() else {

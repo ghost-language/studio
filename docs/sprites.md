@@ -59,7 +59,7 @@ a blend mode and an opacity, and can be hidden, locked or in a group.
 | Enter | Play, or stop |
 | F2 | Make an animation of the frames that are picked, with a name for the game |
 | F3 | See through to the frames before, in red, and after, in blue |
-| F7 | A small window that always plays |
+| F7 | Show or hide the preview, which always plays |
 | Tab | Hide the timeline |
 
 ⇧M mirrors whatever is drawn, ⇧T repeats the sprite as a tile while you draw, ⇧G hides the lines between
@@ -74,7 +74,7 @@ A picture with a `.tiles` beside it is a sheet of tiles, and what is drawn keeps
 
 ⌘S. A PNG stays a PNG for as long as it is one picture. Once it has layers or frames, it is kept as a
 `.sprite` beside the PNG, and goes on to write the PNG for the game. A new sprite writes one from the
-start, and the panel on the right turns that off.
+start, and the details on the right turn that off.
 
 With several frames, the PNG has all of them in equal cells, as a game reads them. A sheet that was taken apart keeps its rows:
 

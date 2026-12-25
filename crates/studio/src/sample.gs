@@ -7,7 +7,7 @@ class Player {
   x = 120;
   y = 80;
   speed = 90;
-  sprite = new Sprite("resources/hero.sprite");
+  sprite = new Sprite("resources/characters.png");
 
   update(village, delta) {
     let step = this.sped * delta;

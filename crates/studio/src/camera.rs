@@ -101,6 +101,13 @@ impl Camera {
         })
     }
 
+    /// The part of it that is seen through the opening: left, top, width and height, in its own
+    /// measure. It can be more than there is.
+    pub fn sight(&self) -> [f32; 4] {
+        let ([left, top, ..], zoom, room) = (self.place(), self.zoom(), self.room.get());
+        [-left / zoom, -top / zoom, room[0] / zoom, room[1] / zoom]
+    }
+
     /// Draws it in the middle again, as large as it fits.
     pub fn fit(&mut self) {
         (self.zoom, self.away, self.held) = (None, [0.0; 2], None);

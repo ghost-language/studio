@@ -100,9 +100,10 @@ pub struct Art {
     pub has_grid: bool,
     /// How many frames are seen through, before and after.
     pub onion: Option<[usize; 2]>,
-    pub is_preview_open: bool,
-    /// The same for the tile that is drawn in.
-    pub is_tile_open: bool,
+    /// Whether the panel with the preview is seen, which is asked before each frame.
+    pub is_previewed: bool,
+    /// Whether what it shows stands still, at the frame that is drawn on.
+    pub is_still: bool,
     pub is_timeline_open: bool,
     /// How tall it is.
     pub timeline: f32,
@@ -139,8 +140,8 @@ impl Default for Art {
             marked: Vec::new(),
             has_grid: true,
             onion: None,
-            is_preview_open: false,
-            is_tile_open: true,
+            is_previewed: false,
+            is_still: false,
             is_timeline_open: true,
             timeline: 168.0,
             sight: [[0, 64], [0, 32]],
@@ -350,11 +351,6 @@ impl Editor {
         self.sprite().area().has(at).then_some(at)
     }
 
-    /// Whether the small window in the corner is open: with what plays, or with a tile.
-    pub fn has_small(&self, art: &Art) -> bool {
-        if self.sheet.is_some() { art.is_tile_open } else { art.is_preview_open }
-    }
-
     /// The colours that are in the picture, or in the palette.
     pub fn colors(&self) -> &[Rgba] {
         &self.sprite().palette
@@ -432,7 +428,7 @@ impl Editor {
 
     fn show_preview(&mut self, art: &Art) {
         // The tiles of a sheet are seen there without a picture of their own.
-        if !art.is_preview_open || self.sheet.is_some() {
+        if !art.is_previewed || self.sheet.is_some() {
             self.preview = None;
             return;
         }
@@ -443,7 +439,8 @@ impl Editor {
         };
         // It stays with the animation that is worked on.
         let frame = self.document.frame();
-        let is_elsewhere = sprite.animation_at(play.frame) != sprite.animation_at(frame);
+        let is_elsewhere =
+            art.is_still || sprite.animation_at(play.frame) != sprite.animation_at(frame);
         let mut play = if is_elsewhere { Play::new(sprite, frame) } else { play };
         play.frame = play.frame.min(sprite.frames.len() - 1);
         let now = (self.document.revision(), play.frame);
@@ -480,11 +477,12 @@ impl Editor {
         }
         if let Some((play, _)) = &mut self.preview
             && self.document.sprite().frames.len() > 1
+            && !art.is_still
         {
             wait(play.go_on(self.document.sprite()));
         }
         let wide = self.document.sprite().area().w;
-        if let Some(sheet) = self.sheet.as_mut().filter(|_| art.is_tile_open) {
+        if let Some(sheet) = self.sheet.as_mut().filter(|_| art.is_previewed) {
             let (is_new, next) = sheet.go_on(wide);
             self.has_moved |= is_new;
             next.into_iter().for_each(&mut wait);
@@ -492,7 +490,8 @@ impl Editor {
         if self.document.tick(&art.tools) {
             wait(Duration::from_millis(33));
         }
-        if soon.is_some() {
+        let is_missing = art.is_previewed && self.preview.is_none() && self.sheet.is_none();
+        if soon.is_some() || is_missing {
             self.refresh(art);
         }
         soon
