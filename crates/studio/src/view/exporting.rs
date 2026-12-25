@@ -9,14 +9,8 @@ use crate::app::App;
 use crate::explorer::FileAct;
 use crate::exporting::Exported;
 use crate::icons;
+use crate::parts::sentence;
 use crate::theme::*;
-
-/// What went wrong, written as a sentence.
-fn sentence(why: &str) -> String {
-    let mut letters = why.chars();
-    let first: String = letters.next().map(|it| it.to_uppercase().collect()).unwrap_or_default();
-    format!("{first}{}.", letters.as_str())
-}
 
 pub fn exporting(app: &App, look: &Look, layer: &mut Vec<El>) {
     let Some(export) = &app.export else { return };
@@ -31,9 +25,12 @@ pub fn exporting(app: &App, look: &Look, layer: &mut Vec<El>) {
             format!("Exported {}", name(to)),
             "It runs on its own, without Lumen.".to_owned(),
         ),
-        Exported::Failed(why) => {
-            (&icons::PROBLEM, RED, "The game wasn't exported".to_owned(), sentence(why))
-        }
+        Exported::Failed(why) => (
+            &icons::PROBLEM,
+            RED,
+            "The game wasn't exported".to_owned(),
+            format!("{}.", sentence(why)),
+        ),
     };
     let button = |name: &'static str, variant, act: fn(&mut App, &mut Tx)| {
         Button::new(name).variant(variant).on_press(act).build(&look.kit).key(name)

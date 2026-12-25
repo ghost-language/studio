@@ -56,13 +56,10 @@ pub fn answer(checker: &mut Checker, question: &Question) -> Answer {
     let Question { folder, files, texts, path, at, ask } = question;
     checker.set_directory(folder);
     let add = |checker: &mut Checker| {
+        texts.iter().for_each(|(file, text)| checker.lend_text(file, text));
         for file in files.iter().filter(|it| *it != path) {
-            if let Some(text) = texts.get(file) {
-                checker.add_text(file, text);
-            } else {
-                // One that is gone since has nothing to say.
-                _ = checker.add_file(file);
-            }
+            // One that is gone since has nothing to say.
+            _ = checker.add_file(file);
         }
     };
     add(checker);

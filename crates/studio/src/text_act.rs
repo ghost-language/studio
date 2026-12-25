@@ -38,6 +38,8 @@ pub enum TextAct {
     Explain,
     ToMade,
     ToName,
+    Rename,
+    Uses,
     Read,
     Back,
     Forth,
@@ -86,6 +88,8 @@ pub const ALL: &[Row] = &[
     (Explain, "Explain what is at the caret", &icons::HELP, "mod+shift+i", ""),
     (ToMade, "Go to where it is made", &icons::TEXT_SEARCH, "f12", ""),
     (ToName, "Go to something in the file…", &icons::LIST_TREE, "mod+shift+o", ""),
+    (Rename, "Rename Symbol", &icons::PENCIL, "f2", ""),
+    (Uses, "Find All References", &icons::LIST_TREE, "shift+f12", ""),
     (Read, "Read about this in the documentation", &icons::PAGE, "f1", ""),
     (Back, "Go back", &icons::COME_BACK, "ctrl+-", "alt+left"),
     (Forth, "Go forth again", &icons::GO_ON, "ctrl+shift+-", "alt+right"),
@@ -135,7 +139,9 @@ impl TextAct {
             Line(LineAct::Comment) => editor.can_comment(),
             Fold | FoldAll => !editor.known().folds.is_empty(),
             Unfold | UnfoldAll => editor.has_folded(),
-            Format | Suggest | ShowCall | Explain | ToMade | ToName | Read => editor.is_ghost(),
+            Format | Suggest | ShowCall | Explain | ToMade | ToName | Rename | Uses | Read => {
+                editor.is_ghost()
+            }
             Back | Forth => app.can_go(self == Back),
             NextProblem | LastProblem => !editor.known().problems.is_empty(),
             _ => true,
@@ -163,6 +169,8 @@ impl TextAct {
                 app.typed = TextEdit::new("@");
                 return;
             }
+            Rename => return app.begin_renaming(tx),
+            Uses => return app.find_uses(),
             Read => return app.read_about_caret(tx),
             Back | Forth => return app.go_back(self == Back, tx),
             Wrap => {
@@ -171,6 +179,9 @@ impl TextAct {
                 return;
             }
             _ => {}
+        }
+        if matches!(self, Undo | Redo) && app.step_renamed(self == Undo) {
+            return;
         }
         let Some(before) = app.text().map(|it| it.edit.content_revision()) else { return };
         if self == Format {

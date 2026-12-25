@@ -30,6 +30,8 @@ pub struct Searching {
     pub with: TextEdit,
     pub search: Search,
     pub looked: Looked,
+    /// The name whose uses are listed, instead of what was typed.
+    pub uses: Option<String>,
     /// Why nothing can be found with a pattern.
     pub why: Option<String>,
     /// The files whose finds aren't listed.
@@ -50,9 +52,9 @@ pub struct Done {
 
 /// A file with what it said before, and what it says since.
 pub struct Written {
-    path: String,
-    before: String,
-    after: String,
+    pub path: String,
+    pub before: String,
+    pub after: String,
 }
 
 /// Some that were written, for a picture of the window.
@@ -94,6 +96,7 @@ impl App {
             let (from, to) = it.edit.range();
             it.text()[from..to].to_owned()
         });
+        self.end_uses();
         let it = &mut self.searching;
         it.is_open = true;
         it.is_replacing |= is_replacing;
@@ -110,8 +113,28 @@ impl App {
 
     /// Closes the panel. What was typed is there again the next time.
     pub fn end_searching(&mut self, tx: &mut Tx) {
+        self.end_uses();
         self.searching.is_open = false;
         self.write_here(tx);
+    }
+
+    /// Lists every use of a name instead of what was typed.
+    pub fn show_uses(&mut self, name: &str, looked: Looked) {
+        let it = &mut self.searching;
+        (it.is_open, it.uses, it.looked) = (true, Some(name.to_owned()), looked);
+        (it.at, it.done, it.running, it.due) = (None, None, None, None);
+        it.closed.clear();
+        self.reveal(Panel::Search);
+        self.keep_settings();
+    }
+
+    /// Goes back from the uses of a name to what was typed.
+    pub fn end_uses(&mut self) {
+        if self.searching.uses.take().is_some() {
+            self.searching.looked = Looked::default();
+            self.searching.at = None;
+            self.search_after(Duration::ZERO);
+        }
     }
 
     /// Takes what was typed.
@@ -171,6 +194,9 @@ impl App {
     }
 
     fn search_now(&mut self) {
+        if self.searching.uses.is_some() {
+            return;
+        }
         let Some(project) = &self.project else { return };
         let it = &mut self.searching;
         let finder = it.search.finder();
@@ -221,6 +247,9 @@ impl App {
         let path = path.clone();
         self.searching.at = Some((file, number));
         self.go_and_remember(&path, range, tx);
+        if self.searching.uses.is_some() {
+            return;
+        }
         // Lines can end in another way on the disk than in the editor, and somebody may have
         // typed since. The number stays right for longer than the place.
         let Ok(Some(finder)) = self.searching.search.finder() else { return };
@@ -251,7 +280,9 @@ impl App {
 
     /// Whether something can be written in the place of what was found.
     pub fn can_replace_matches(&self) -> bool {
-        !self.searching.is_busy() && !self.searching.looked.files.is_empty()
+        self.searching.uses.is_none()
+            && !self.searching.is_busy()
+            && !self.searching.looked.files.is_empty()
     }
 
     /// Writes what is typed in the place of all that was found, of what is in one file, or of a
@@ -307,7 +338,7 @@ impl App {
         self.after_writing(why);
     }
 
-    fn after_writing(&mut self, why: Option<String>) {
+    pub fn after_writing(&mut self, why: Option<String>) {
         self.catch_up();
         self.check_soon();
         if why.is_some() {
@@ -316,7 +347,7 @@ impl App {
     }
 
     /// What a file says: in the editor, if it is open there.
-    fn text_of(&mut self, path: &str) -> Option<String> {
+    pub fn text_of(&mut self, path: &str) -> Option<String> {
         if let Some(shown) = self.tabs.find_mut(path) {
             return match &shown.opened.content {
                 Content::Text(editor) => Some(editor.text().to_owned()),
@@ -328,7 +359,7 @@ impl App {
 
     /// Has a file say something else. One that is open and has changes keeps them unsaved, and
     /// every other one is written.
-    fn write_text(&mut self, path: &str, text: &str) -> Result<(), String> {
+    pub fn write_text(&mut self, path: &str, text: &str) -> Result<(), String> {
         let Some(place) = self.project.as_ref().map(|it| it.folder.join(path)) else {
             return Ok(());
         };

@@ -74,7 +74,7 @@ dependencies = [
 [[package]]
 name = "ghost-lang"
 version = "1.0.0-beta.4"
-source = "git+https://github.com/ghost-language/ghost?rev=2c862cfe5fb20b1bdba221e2a35322bea83d3052#2c862cfe5fb20b1bdba221e2a35322bea83d3052"
+source = "git+https://github.com/ghost-language/ghost?rev=411790edc4b7d7b1ec36809fc841df75d04ae961#411790edc4b7d7b1ec36809fc841df75d04ae961"
 dependencies = [
  "jiff",
  "regex",

@@ -26,6 +26,7 @@ mod pages;
 mod parts;
 mod pictures;
 mod previewing;
+mod renaming;
 mod saving;
 mod searching;
 mod sheets;

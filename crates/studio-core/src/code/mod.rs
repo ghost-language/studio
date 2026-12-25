@@ -10,6 +10,7 @@ mod looking;
 mod problems;
 mod search;
 mod style;
+mod uses;
 
 pub use around::{Pair, larger, pairs, smaller, words_like};
 pub use asking::{
@@ -22,6 +23,7 @@ pub use looking::{Looked, Match, is_written, look_through, replaced, text_in};
 pub use problems::{Problem, check};
 pub use search::{Finder, Search};
 pub use style::{after_format, formatted};
+pub use uses::{Programs, Use, Uses, renamed, uses, why_no_name};
 
 use std::ops::Range;
 

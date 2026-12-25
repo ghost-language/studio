@@ -20,6 +20,7 @@ mod pages;
 pub mod palette;
 pub mod panels;
 pub mod preview;
+mod renaming;
 mod report;
 pub mod settings;
 pub mod song;

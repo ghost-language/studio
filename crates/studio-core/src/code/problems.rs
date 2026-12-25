@@ -38,9 +38,9 @@ pub fn check(
     checker.set_directory(folder);
     prepare(&mut checker);
     for (path, text) in texts {
-        checker.add_text(path, text);
+        checker.lend_text(path, text);
     }
-    for path in files.iter().filter(|it| !texts.contains_key(*it)) {
+    for path in files.iter().chain(texts.keys()) {
         // One that is gone since is no problem of the others.
         _ = checker.add_file(path);
     }

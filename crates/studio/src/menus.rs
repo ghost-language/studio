@@ -71,7 +71,13 @@ pub fn all(app: &App) -> Vec<(&'static str, Vec<Line>)> {
     file.extend([Gap, act(CloseFile), act(OpenClosed)]);
     let mut edit = vec![Gap, text(TextAct::Find), text(TextAct::Replace), act(Search), Gap];
     edit.extend([LineAct::Comment, LineAct::Up, LineAct::Down, LineAct::CopyDown].map(line));
-    edit.extend([line(LineAct::Delete), text(TextAct::NextSame), Gap, text(TextAct::Format)]);
+    edit.extend([
+        line(LineAct::Delete),
+        text(TextAct::NextSame),
+        text(TextAct::Rename),
+        Gap,
+        text(TextAct::Format),
+    ]);
     let mut view = acts(&[Left, Right, Bottom]);
     view.push(More("Panels", Panel::ALL.map(panel).to_vec()));
     view.extend([Gap, act(SplitRight), act(SplitDown), act(JoinPages), Gap]);
@@ -80,7 +86,8 @@ pub fn all(app: &App) -> Vec<(&'static str, Vec<Line>)> {
     let mut go = acts(&[Find, Commands]);
     go.push(Gap);
     go.extend(
-        [TextAct::ToName, TextAct::ToMade, TextAct::GoToLine, TextAct::NextProblem].map(text),
+        [TextAct::ToName, TextAct::ToMade, TextAct::Uses, TextAct::GoToLine, TextAct::NextProblem]
+            .map(text),
     );
     go.extend([Gap, text(TextAct::Back), text(TextAct::Forth), Gap]);
     go.extend([act(NextFile), act(LastFile)]);
@@ -208,7 +215,7 @@ pub fn items(all: &[(&'static str, Vec<Line>)]) -> Vec<MenuItem<App>> {
 }
 
 /// What can be done from the menu of a program, before and after what every field has.
-const BEFORE: [TextAct; 2] = [TextAct::ToMade, TextAct::Read];
+const BEFORE: [TextAct; 4] = [TextAct::ToMade, TextAct::Uses, TextAct::Rename, TextAct::Read];
 const AFTER: [TextAct; 4] =
     [TextAct::Find, TextAct::Line(LineAct::Comment), TextAct::Format, TextAct::Suggest];
 

@@ -40,6 +40,7 @@ use crate::menus;
 use crate::new_tab::{self, NewTab};
 use crate::pictures::Pictures;
 use crate::previewing::Previewing;
+use crate::renaming::Renaming;
 use crate::saving::Bar;
 use crate::searching::Searching;
 use crate::song::{self, SongArt};
@@ -141,6 +142,8 @@ pub struct App {
     /// What is looked for in the text that is seen, and what is wrong in the programs.
     pub finding: Finding,
     pub searching: Searching,
+    /// Giving a name in the code another, and finding its uses.
+    pub renaming: Renaming,
     pub checking: Checking,
     /// What is wrong in every program of the game, by their paths.
     pub problems: BTreeMap<String, Vec<Problem>>,
@@ -254,6 +257,7 @@ impl App {
             song_art: SongArt::default(),
             finding: Finding::default(),
             searching: Searching::default(),
+            renaming: Renaming::default(),
             suggesting: Suggesting::default(),
             checking: Checking::default(),
             problems: BTreeMap::new(),
@@ -333,6 +337,7 @@ impl App {
             | self.follow_checking(tx)
             | self.follow_export()
             | self.follow_searching(tx)
+            | self.follow_renaming(tx)
             | self.follow_suggesting(tx);
         self.follow_page(tx);
         let has_lent = self.lend_again();
@@ -1285,6 +1290,25 @@ impl App {
     }
 
     /// Shows the menu of a text, for a picture of the window.
+    /// Puts the caret into the last word of some that are in the program.
+    fn sample_caret(&mut self, words: &str) {
+        if let Some(editor) = self.text_mut() {
+            let at = editor.text().find(words).map_or(0, |at| at + words.len());
+            editor.set_carets(&[[at, at]]);
+        }
+    }
+
+    fn sample_renaming(&mut self, is_wrong: bool) {
+        self.sample_text(|_| {});
+        self.sample_caret("let step");
+        self.begin_renaming_here();
+        self.rename_here();
+        if let Some(card) = self.renaming.card.as_mut().filter(|_| is_wrong) {
+            self.renaming.typed = TextEdit::new("dt");
+            card.why = Some("`dt` already exists at line 24 of `player.gs`".to_owned());
+        }
+    }
+
     fn sample_text_menu(&mut self) {
         let point = PointerPress { x: 470.0, y: 330.0 };
         let item = |id: &str, name: &str, keys: &str| {
@@ -1419,6 +1443,19 @@ pub const SCENES: &[Scene] = &[
     ("text-menu", |app| {
         app.sample_text(|_| {});
         app.sample_text_menu();
+    }),
+    ("rename", |app| app.sample_renaming(false)),
+    ("rename-maybe", |app| {
+        app.sample_renaming(true);
+        if let Some(Ok(uses)) = app.renaming.card.as_mut().and_then(|it| it.found.as_mut()) {
+            uses.maybe = uses.sure.split_off(2);
+        }
+    }),
+    ("uses", |app| {
+        app.sample_text(|_| {});
+        app.sample_caret("let step");
+        app.find_uses();
+        app.rename_here();
     }),
     ("panels", |app| {
         app.sample_text(|_| {});

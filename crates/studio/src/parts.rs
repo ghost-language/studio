@@ -256,3 +256,10 @@ pub fn line(words: &str, style: TextStyle, color: Color) -> El {
 pub fn command(key: &str) -> String {
     if cfg!(target_os = "macos") { format!("⌘{key}") } else { format!("Ctrl {key}") }
 }
+
+/// Words that begin in lower case, as a sentence.
+pub fn sentence(words: &str) -> String {
+    let mut letters = words.chars();
+    let first: String = letters.next().map(|it| it.to_uppercase().collect()).unwrap_or_default();
+    format!("{first}{}", letters.as_str())
+}

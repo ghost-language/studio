@@ -21,6 +21,7 @@ use crate::text::{Known, TextEditor};
 use crate::text_act::TextAct;
 use crate::theme::*;
 use crate::view::code::{Layout, PAD};
+use crate::view::renaming;
 
 const ROW: f32 = 26.0;
 /// How many rows are seen at once.
@@ -160,6 +161,12 @@ pub fn all(
     look: &Look,
 ) -> Vec<El> {
     let mut found = Vec::new();
+    if let Some(it) = app.renaming_card() {
+        let wide = renaming::WIDE.min(room.wide);
+        let spot = spot(editor, layout, it.from, room, [wide, renaming::TALL], false, look);
+        found.push(spot.hold("rename-spot", wide, floats(renaming::card(app, it, look), look)));
+        return found;
+    }
     let names = app.names();
     if let Some(it) = names {
         found.push(list(editor, it, layout, room, look));

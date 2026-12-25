@@ -38,6 +38,19 @@ nothing, unless something is wrong there. *Explain names without a key* in the s
 **F12 goes to where something is made**, and so does a press with ⌘ held. ⌃- goes back. ⇧⌘O lists
 everything that the file declares, as does an `@` in the palette.
 
+## Renaming a symbol
+
+**F2 renames what the caret is on everywhere it is used**, in every file of the game. Only references
+to that symbol change: a `speed` of another class keeps its name, and so do words in strings and
+comments. Undo takes all of it back in one step.
+
+Ghost checks types only where you write them, so it can't always tell what a value is. The card counts
+the places it isn't certain of, and a switch renames those as well. A name that already exists there is
+refused, and so is renaming something that comes with Lumen or Ghost.
+
+**⇧F12 finds all references** to a symbol and lists them in the Search panel. Possible matches are
+marked in gray.
+
 ## Reading about something
 
 F1 opens the page about whatever the caret is on: a module, a function, a class or a kind of value. So
@@ -92,6 +105,8 @@ Each of these is in the palette (⌘K) too, and in the settings under *Keyboard*
 | Show what a call takes | ⇧⌘Space | the same |
 | Explain what is at the caret | ⇧⌘I | the same |
 | Go to where it is made | F12, or ⌘ and press | the same |
+| Find All References | ⇧F12 | the same |
+| Rename Symbol | F2 | the same |
 | Read about what is at the caret | F1 | the same |
 | Go to something in the file | ⇧⌘O | the same |
 | Go back, and forth again | ⌃- ⌃⇧- | Alt ← → |

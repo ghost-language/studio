@@ -599,6 +599,11 @@ impl App {
         problem.is_some()
     }
 
+    /// Closes what is suggested or explained.
+    pub fn end_suggesting(&mut self) {
+        (self.suggesting.names, self.suggesting.card) = (None, None);
+    }
+
     /// The pointer comes onto the card, or leaves it.
     pub fn point_at_card(&mut self, is_on: bool, tx: &mut Tx) {
         self.suggesting.is_on_card = is_on;
