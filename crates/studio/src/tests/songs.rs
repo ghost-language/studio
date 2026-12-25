@@ -10,10 +10,12 @@ fn editor(window: &Runtime<Studio>) -> &SongEditor {
     window.state.song().expect("a song is seen")
 }
 
-/// Whether the sound was played since the last time this was asked.
+/// Whether the sound was played since the last time this was asked. It may still play: how long
+/// it takes is up to the clock, and not to how many frames went by.
 fn was_heard(window: &Runtime<Studio>) -> bool {
     let mut player = editor(window).desk.player();
-    let was_heard = player.tick() > 0.0;
+    let was_heard = player.is_playing() || player.tick() > 0.0;
+    player.stop();
     player.go_to(0.0);
     was_heard
 }
@@ -95,7 +97,17 @@ fn a_sound_is_made_changed_and_saved() {
     assert!(*editor(&window).song() == first);
 
     assert!(was_heard(&window), "what a step back brings is heard");
-    assert!(!editor(&window).desk.player().is_playing(), "it ends when it is over");
+
+    // It ends when it is over.
+    window.update(|studio, _| {
+        studio.change_song(|editor| {
+            editor.play_anew();
+            assert!(editor.desk.player().is_playing());
+            editor.desk.player().go_to(100_000.0);
+            editor.look();
+            assert!(!editor.desk.player().is_playing());
+        });
+    });
 
     // Notes are painted: a pull over some steps writes each of them.
     let (from, to) = (within(&window, "steps", [0.6, 0.3]), within(&window, "steps", [0.8, 0.5]));
