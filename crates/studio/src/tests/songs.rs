@@ -10,6 +10,14 @@ fn editor(window: &Runtime<Studio>) -> &SongEditor {
     window.state.song().expect("a song is seen")
 }
 
+/// Whether the sound was played since the last time this was asked.
+fn was_heard(window: &Runtime<Studio>) -> bool {
+    let mut player = editor(window).desk.player();
+    let was_heard = player.tick() > 0.0;
+    player.go_to(0.0);
+    was_heard
+}
+
 fn act(window: &mut Runtime<Studio>, act: SongAct) {
     window.update(|studio, tx| act.run(studio, tx));
     settle(window);
@@ -81,16 +89,20 @@ fn a_sound_is_made_changed_and_saved() {
 
     // Another one of a kind takes its place, and is heard.
     press(&mut window, "Laser");
-    assert!(editor(&window).desk.player().is_playing());
+    assert!(was_heard(&window));
     assert!(*editor(&window).song() != first);
     command(&mut window, 'z', false);
     assert!(*editor(&window).song() == first);
+
+    assert!(was_heard(&window), "what a step back brings is heard");
+    assert!(!editor(&window).desk.player().is_playing(), "it ends when it is over");
 
     // Notes are painted: a pull over some steps writes each of them.
     let (from, to) = (within(&window, "steps", [0.6, 0.3]), within(&window, "steps", [0.8, 0.5]));
     let before = notes(&window).len();
     pull(&mut window, from, to);
     assert!(notes(&window).len() >= before + 4);
+    assert!(was_heard(&window), "what was painted is heard");
     command(&mut window, 'z', false);
     assert_eq!(notes(&window).len(), before, "a pull is one step");
 
@@ -146,6 +158,19 @@ fn a_knob_turns_on_what_it_belongs_to() {
 fn a_song_is_written() {
     let game = Game::new("song-made");
     let mut window = made(&game, Command::NewSong, "tune");
+
+    // Its tempo is typed, and then the keys are the song's again.
+    window.update(|_, tx| tx.focus("song-tempo", false));
+    settle(&mut window);
+    command(&mut window, 'a', false);
+    letters(&mut window, "96");
+    type_key(&mut window, Key::Enter);
+    assert_eq!(editor(&window).song().tempo, 96.0);
+    letters(&mut window, " ");
+    assert!(editor(&window).desk.player().is_playing());
+    letters(&mut window, " ");
+    editor(&window).desk.player().go_to(0.0);
+
     assert_eq!(opened(&window), "resources/tune.song");
     assert_eq!(editor(&window).song().tracks.len(), 4);
     press(&mut window, "track-3");
@@ -173,6 +198,20 @@ fn a_song_is_written() {
     type_key(&mut window, Key::Backspace);
     assert_eq!(notes(&window), []);
 
+    // The wheel goes to the lower keys, and back.
+    window.pointer_move(at.0, at.1);
+    let was = editor(&window).roll.at;
+    let turn = |window: &mut Runtime<Studio>, dy: f32| {
+        let mut wheel = rune::WheelEvent::default();
+        (wheel.x, wheel.y, wheel.dy) = (at.0, at.1, dy);
+        window.wheel_event(wheel);
+        settle(window);
+    };
+    turn(&mut window, -28.0);
+    assert!(editor(&window).roll.at[1] > was[1]);
+    turn(&mut window, 28.0);
+    assert_eq!(editor(&window).roll.at, was);
+
     // The tracks: one more, up to eight, and one less.
     for _ in 0..6 {
         window.update(|studio, _| {
@@ -182,6 +221,16 @@ fn a_song_is_written() {
     assert_eq!(editor(&window).song().tracks.len(), 8);
     act(&mut window, SongAct::DeleteTrack);
     assert_eq!(editor(&window).song().tracks.len(), 7);
+
+    // A pattern that is heard once is still heard once when it is longer.
+    window.update(|studio, _| {
+        studio.change_song(|it| {
+            it.add_clip(BAR * 4);
+            it.set_length(BAR * 2);
+        });
+    });
+    let clips = &editor(&window).track().unwrap().clips;
+    assert_eq!(clips.last().map(|it| (it.at, it.length)), Some((BAR * 4, BAR * 2)));
 
     command(&mut window, 's', false);
     assert!(is_saved(&window, &game, "resources/tune.song"));

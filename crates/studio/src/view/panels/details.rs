@@ -63,7 +63,7 @@ pub fn details(studio: &Studio, look: &Look) -> El {
                 let seconds = f64::from(song.length()) / song.speed().max(1.0);
                 facts.push(("Length", wave::time(seconds)));
             }
-            facts.push(("Format", "Text, played by the game".to_owned()));
+            facts.push(("Format", "Notes, not samples".to_owned()));
         }
         Content::Doc(_) | Content::Nothing(_) => {}
     }

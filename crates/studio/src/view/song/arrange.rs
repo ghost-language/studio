@@ -454,7 +454,7 @@ fn wheel(studio: &mut Studio, wheel: WheelEvent, _: &mut Tx) -> bool {
     let lanes = &mut editor.lanes;
     if wheel.mods.cmd || wheel.mods.ctrl {
         let under = lanes.at[0] + wheel.x / lanes.size[0];
-        lanes.size[0] = (lanes.size[0] * (-wheel.dy * 0.004).exp()).clamp(0.008, 1.5);
+        lanes.size[0] = (lanes.size[0] * (wheel.dy * 0.004).exp()).clamp(0.008, 1.5);
         lanes.at[0] = (under - wheel.x / lanes.size[0]).max(0.0);
         return true;
     }
@@ -462,7 +462,7 @@ fn wheel(studio: &mut Studio, wheel: WheelEvent, _: &mut Tx) -> bool {
     if by.abs() < 0.01 {
         return false;
     }
-    lanes.at[0] = (lanes.at[0] + by / lanes.size[0]).clamp(0.0, long);
+    lanes.at[0] = (lanes.at[0] - by / lanes.size[0]).clamp(0.0, long);
     wheel.mods.shift || wheel.dx.abs() > wheel.dy.abs()
 }
 

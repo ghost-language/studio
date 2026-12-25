@@ -285,13 +285,21 @@ impl SongEditor {
     pub fn settle(&mut self) {
         self.held_from = None;
         self.document.settle();
-        self.draw_shape();
+        self.hear_change();
     }
 
     pub fn undo(&mut self, is_back: bool) {
         self.document.go(is_back);
         self.follow();
+    }
+
+    /// A sound that was changed is heard at once, unless it is going round already.
+    fn hear_change(&mut self) {
+        let is_new = self.is_sound && self.shape.0 != self.document.revision();
         self.draw_shape();
+        if is_new && !(self.desk.player().is_playing() && self.is_repeating()) {
+            self.play_anew();
+        }
     }
 
     /// Has the player play what is there now, and lets go of what isn't there any more.
@@ -309,7 +317,7 @@ impl SongEditor {
             self.pattern().iter().flat_map(|it| &it.notes).map(|it| (it.at, it.key)).collect();
         self.notes.retain(|note| there.contains(note));
         if !self.document.is_busy() {
-            self.draw_shape();
+            self.hear_change();
         }
     }
 
@@ -322,6 +330,7 @@ impl SongEditor {
     /// Goes on with what was put aside.
     pub fn go_on_with(&mut self, song: Song) {
         self.document.take(song);
+        self.draw_shape();
         self.follow();
     }
 
@@ -432,9 +441,7 @@ impl SongEditor {
     pub fn show_notes(&mut self) {
         let keys = self.pattern().map(|it| it.notes.iter().map(|it| it.key));
         let top = keys.and_then(Iterator::max).unwrap_or(72);
-        // A short one is as wide as there is room for in most windows.
-        let long = self.pattern().map_or(BAR, |it| it.length).max(1);
-        self.roll.size[0] = (540.0 / long as f32).clamp(0.5, 1.4);
+        self.fit_notes();
         self.roll.at = [0.0, f32::from(KEYS[1].saturating_sub(top.saturating_add(4)))];
         if self.pads().is_some() {
             self.roll.at[1] = 0.0;
@@ -494,6 +501,25 @@ impl SongEditor {
         }
         self.time += gone;
         self.desk.look(gone);
+        if self.is_over() {
+            self.desk.stop();
+            self.desk.look(0.0);
+        }
+    }
+
+    /// Whether it plays on although all of it was heard.
+    fn is_over(&self) -> bool {
+        let player = self.desk.player();
+        if !player.is_playing() || player.is_repeating {
+            return false;
+        }
+        let song = self.song();
+        let ticks = if self.is_sound {
+            f64::from(self.shape.2 * song.tempo / 60.0) * f64::from(BEAT)
+        } else {
+            f64::from(song.length())
+        };
+        player.tick() >= ticks
     }
 
     /// Has it stand where it is after some seconds, for a picture.
@@ -831,15 +857,31 @@ impl SongEditor {
     /// Makes the pattern that is seen longer or shorter.
     pub fn set_length(&mut self, length: u32) {
         let length = length.clamp(BEAT, MOST);
-        let is_sound = self.is_sound;
-        self.change_notes("Length", false, |it| it.length = length);
-        if is_sound {
-            self.edit("Length", |song| {
-                for clip in song.tracks.iter_mut().flat_map(|it| &mut it.clips) {
-                    clip.length = length;
+        let (is_sound, track, number) = (self.is_sound, self.track, self.pattern);
+        let Some(before) = self.pattern().map(|it| it.length) else { return };
+        self.edit("Length", |song| {
+            let Some(track) = song.tracks.get_mut(track) else { return };
+            if let Some(pattern) = track.patterns.get_mut(number) {
+                pattern.length = length;
+            }
+            // Where it was heard once, it is still heard once, as far as there is room.
+            let starts: Vec<u32> = track.clips.iter().map(|it| it.at).collect();
+            for clip in &mut track.clips {
+                if is_sound || (clip.pattern == number && clip.length == before) {
+                    let next = starts.iter().filter(|it| **it > clip.at).min();
+                    let room = next.map_or(length, |it| it - clip.at);
+                    clip.length = if is_sound { length } else { length.min(room) };
                 }
-            });
-        }
+            }
+        });
+        self.fit_notes();
+    }
+
+    /// Makes the pattern as wide as there is room for in most windows.
+    fn fit_notes(&mut self) {
+        let long = self.pattern().map_or(BAR, |it| it.length).max(1);
+        self.roll.size[0] = (540.0 / long as f32).clamp(0.5, 1.4);
+        self.roll.at[0] = 0.0;
     }
 }
 
@@ -916,7 +958,6 @@ impl Studio {
         self.change_song(|editor| {
             let song = make(editor.song(), seed);
             editor.take(name, song);
-            editor.play_anew();
         });
     }
 

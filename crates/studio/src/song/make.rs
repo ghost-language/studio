@@ -93,7 +93,9 @@ pub fn band() -> Song {
         track.clips.push(Clip { pattern: 0, at: 0, length: BAR * 4 });
         track
     };
-    Song { tracks: tracks.into_iter().enumerate().map(track).collect(), ..Song::default() }
+    let tracks = tracks.into_iter().enumerate().map(track).collect();
+    // In C major, so that the keys that don't belong are seen to be others.
+    Song { tracks, scale: 1, ..Song::default() }
 }
 
 fn sound_of(wave: f32, shape_of: f32, loudness: [f32; 4]) -> Patch {

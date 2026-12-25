@@ -402,15 +402,15 @@ fn wheel(studio: &mut Studio, wheel: WheelEvent, _: &mut Tx) -> bool {
     let roll = &mut editor.roll;
     if wheel.mods.cmd || wheel.mods.ctrl {
         let under = roll.at[0] + (wheel.x - side).max(0.0) / roll.size[0];
-        let size = (roll.size[0] * (-wheel.dy * 0.004).exp()).clamp(0.05, 4.0);
+        let size = (roll.size[0] * (wheel.dy * 0.004).exp()).clamp(0.05, 4.0);
         roll.size[0] = size;
         roll.at[0] = (under - (wheel.x - side).max(0.0) / size).max(0.0);
         return true;
     }
     let (dx, dy) =
         if wheel.mods.shift && wheel.dx == 0.0 { (wheel.dy, 0.0) } else { (wheel.dx, wheel.dy) };
-    roll.at[0] = (roll.at[0] + dx / roll.size[0]).clamp(0.0, long);
-    roll.at[1] = (roll.at[1] + dy / tall).clamp(0.0, (rows - 4.0).max(0.0));
+    roll.at[0] = (roll.at[0] - dx / roll.size[0]).clamp(0.0, long);
+    roll.at[1] = (roll.at[1] - dy / tall).clamp(0.0, (rows - 4.0).max(0.0));
     true
 }
 
@@ -527,12 +527,15 @@ fn drag(studio: &mut Studio, drag: &mut Drag, tx: &mut Tx) {
         Held::Place => editor.go_to_in_pattern(tick),
         Held::Touch => {
             let touch = ((drag.h - 3.0 - drag.y) / (TOUCH - 10.0)).clamp(0.02, 1.0);
-            let near = 5.0 / size;
+            // A little before where it begins, and the first part of it.
+            let near = |note: &Note| {
+                let gone = (tick - note.at as f32) * size;
+                gone > -5.0 && gone < (note.length as f32 * size).clamp(5.0, 20.0)
+            };
             let chosen = editor.notes.clone();
             editor.change_notes("How hard", true, |pattern| {
                 for note in &mut pattern.notes {
-                    let is_near = (note.at as f32 - tick).abs() < near;
-                    if is_near && (chosen.is_empty() || chosen.contains(&(note.at, note.key))) {
+                    if near(note) && (chosen.is_empty() || chosen.contains(&(note.at, note.key))) {
                         note.touch = touch;
                     }
                 }

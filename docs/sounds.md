@@ -14,6 +14,8 @@ the same.
 Under the buttons are its steps. Pull over them to paint how high each one is, and over the band
 at the bottom for how loud. ⌥ takes steps out.
 
+Whatever you change is heard as soon as you let go of it. Space plays it again.
+
 Then come the parts of what plays it. Choose one, and there is one picture of it and four knobs. The light
 under a name says whether it is on; press the light to turn it on or off. Turning a knob turns its part on.
 
