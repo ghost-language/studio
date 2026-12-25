@@ -340,10 +340,6 @@ still missing, roughly in the order it will bite.
 running, so it builds for the machine it runs on. There is no way yet to build a
 Windows executable from a Mac.
 
-**Reloading fonts and shaders.** `lumen --watch` changes code, pictures, sprites, maps and
-sounds in a game that runs. A font or a shader is read once: a game can make a new one in
-`reloaded(files)`.
-
 **Text input polish.** The pieces are there — `keyboard.startTextInput()` and the
 `textinput` callback — but every game that wants a name entry field has to build
 caret movement, selection, and clipboard handling itself.
