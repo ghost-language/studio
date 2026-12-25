@@ -233,6 +233,16 @@ fn a_new_tab_finds_what_is_to_be_opened_in_it() {
 }
 
 /// The menu bar of a Mac isn't there to try, but what it is made of is.
+/// `build.rs` puts it there, and these tests are linked as the program is.
+#[test]
+#[cfg(target_os = "macos")]
+fn a_mac_finds_the_name_of_the_app_in_the_program() {
+    let place = concat!(env!("CARGO_MANIFEST_DIR"), "/../../resources/app/Info.plist");
+    let names = fs::read(place).unwrap();
+    let program = fs::read(std::env::current_exe().unwrap()).unwrap();
+    assert!(program.windows(names.len()).any(|it| it == names));
+}
+
 #[test]
 fn the_menu_bar_has_every_command_that_can_be_done() {
     let game = Game::new("menus");

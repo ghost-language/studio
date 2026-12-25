@@ -4,6 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 This is Lumen: an engine that runs games written in Ghost, and Lumen Studio, an app for making them. *Lumen*
 alone is the engine, also in what somebody reads: a game runs with Lumen, and a file is opened in Lumen Studio.
+Only beside the logo and in the menu bar of a Mac the app is *Lumen* for short.
 
 - `crates/lumen` is the engine and the `lumen` command. **Its own `CLAUDE.md` is about it**; what follows here is
   about all of it, and about the app.

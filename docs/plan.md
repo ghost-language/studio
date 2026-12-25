@@ -26,8 +26,9 @@ In December 2026:
 4. **Lumen's logo**, shared.
 5. **Godot and Picotron are the inspiration for the tools**, Picotron most of all for
    sprites, sounds and maps. **Affect UI is the one for the shell and the look.**
-6. **The app is Lumen Studio, and the engine is Lumen.** At first the app was to be only Lumen
-   too. One app and one install: it is the editor, and it is the `lumen` command. How is in §5.
+6. **The app is Lumen Studio, and the engine is Lumen.** Beside the logo and in a Mac's menu bar it
+   is Lumen for short, as Visual Studio Code is Code. One app and one install: it is the editor, and
+   it is the `lumen` command. How is in §5.
 7. **Errors look as Ghost's own do** on a terminal, and **the settings are laid out as Apple's
    are**: the pages on the left with a coloured tile each, and rows in groups.
 
@@ -212,8 +213,8 @@ It is built in three steps. The first two are there: writing, finding, folding, 
 formatting and what is wrong while somebody writes; and then what could be written, what something is
 when it is pointed at, what a call takes, going to where it is made, and what a file declares. Ghost
 answers those (`Checker::for_editing`), so the editor has no idea of its own of what a program means.
-Renaming is left of that. The third is finding in every file with results that can be edited where they
-are found, and colours shown where a program names them. The problems
+Renaming is left of that. Of the third, finding and replacing in every file is there. Editing a result
+where it is found is left, and colours shown where a program names them. The problems
 of every file have a panel, and so has the outline, and the preview shows the pictures that a program names.
 
 From VS Code are its keys, folding and the headings at the top. From Zed are the calm page, and problems
@@ -289,13 +290,13 @@ didn't, from its manual as it was in December 2026. All of it was agreed to.
 | Tabs, and little room between things | Tabs over the page, which look and work as in VS Code, and a tighter shell | **Built** |
 | [Hot reload](https://defold.com/manuals/hot-reload/): a changed file is run again in the game that runs, which keeps what it has, and `on_reload` is called | Saving a file changes the running game, see §8 | **Built** |
 | A field to type into under the console, which works in the call that is stopped | A line under the output that runs Ghost in the running game: `player.health = 100;` | **Built** |
-| [Search in all files](https://defold.com/manuals/editor/), with the results beside the console | The same, as a panel beside the output | 4 |
-| Two pages beside each other | For a map and its code | 4 |
-| Changed Files: what is new, changed or gone since the last commit, with its difference | A mark on a file in the tree that was changed, and no more than that | 4 |
-| [The tile map](https://defold.com/manuals/tilemap/): Space shows the tiles over the map, Shift picks a tile or a block of them from it, X and Y flip the brush, and Z turns it | The same keys. They are quick, and the map stays large. | 3 |
-| Outline: what is in the open file, with an eye to hide a part | The layers of a sprite are in its timeline. **Built.** The functions of a file have a panel. **Built.** The objects of a map, there too | 4 |
-| New files from templates in the project | *New sprite* is a command. Code and maps from a menu on the tree | 3 |
-| Breakpoints, stepping, and what each name holds | Later. Ghost's machine has nothing to stop at yet. | after 5 |
+| [Search in all files](https://defold.com/manuals/editor/), with the results beside the console | The same, as a panel beside the output, which also replaces | **Built** |
+| Two pages beside each other | For a map and its code, or any two files, beside or under each other | **Built** |
+| Changed Files: what is new, changed or gone since the last commit, with its difference | A mark on a file in the tree that was changed, and no more than that | Left |
+| [The tile map](https://defold.com/manuals/tilemap/): Space shows the tiles over the map, Shift picks a tile or a block of them from it, X and Y flip the brush, and Z turns it | X, Y and Z are the same. Space moves what is open, as everywhere here, and the tiles are under the map. | **Built** |
+| Outline: what is in the open file, with an eye to hide a part | The layers of a sprite are in its timeline. **Built.** The functions of a file have a panel. **Built.** The objects of a map, there too | Left |
+| New files from templates in the project | Files of every kind from the menu of the tree, a new tab or the palette, without templates of a project | **Built** |
+| Breakpoints, stepping, and what each name holds | Later. Ghost's machine has nothing to stop at yet. | After 5 |
 
 ## 8. A game that is changed while it runs
 
