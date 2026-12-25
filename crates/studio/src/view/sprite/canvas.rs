@@ -48,7 +48,7 @@ pub fn canvas(app: &App, editor: &Editor, camera: &Camera, look: &Look, cx: &Cx<
     let mut stage = el()
         .key("stage")
         .role("image")
-        .label("The sprite")
+        .label("Canvas")
         .w_full()
         .h_full()
         .fill(look.block)
@@ -421,8 +421,8 @@ fn axis(app: &App, seen: Seen, whole: Area, is_across: bool, look: &Look) -> Opt
         grip.absolute(4.0, at - 8.0).key("mirror-down").cursor(Cursor::ResizeNs)
     };
     let zoom = seen.zoom[0];
-    let grip = grip.label("Where it is mirrored").on_drag(
-        move |app: &mut App, drag: &mut Drag, _: &mut Tx| {
+    let grip =
+        grip.label("Symmetry axis").on_drag(move |app: &mut App, drag: &mut Drag, _: &mut Tx| {
             let again = &mut app.art.tools.again;
             let sum = if is_across { &mut again.across } else { &mut again.down };
             if matches!(drag.phase, Phase::Down) {
@@ -431,8 +431,7 @@ fn axis(app: &App, seen: Seen, whole: Area, is_across: bool, look: &Look) -> Opt
             let by = if is_across { drag.dx } else { drag.dy };
             // It goes from pixel to pixel and stands between two of them, or in one.
             *sum = Some(((drag.data + 2.0 * by / zoom).round() as i32).clamp(0, most));
-        },
-    );
+        });
     Some(
         el().key(if is_across { "axis-across" } else { "axis-down" })
             .absolute(0.0, 0.0)

@@ -105,9 +105,9 @@ pub fn controls(app: &App, look: &Look) -> El {
     };
     row()
         .items_center()
-        .child(turn("docs-back", &icons::LEFT, "Go back", true))
-        .child(turn("docs-forth", &icons::RIGHT, "Go forth again", false))
-        .child(look.icon_button("docs-home", &icons::HOME, "Every page", App::show_docs))
+        .child(turn("docs-back", &icons::LEFT, "Go Back", true))
+        .child(turn("docs-forth", &icons::RIGHT, "Go Forward", false))
+        .child(look.icon_button("docs-home", &icons::HOME, "All Pages", App::show_docs))
         .child(look.command_button("docs-find", Command::SearchDocs, app))
 }
 
@@ -150,7 +150,7 @@ fn all(app: &App, look: &Look) -> El {
         .items_center()
         .focusable(true)
         .child(icon(&icons::SEARCH, 16.0).color(look.muted))
-        .child(line("Search for a name, or what it does", BODY, look.muted))
+        .child(line("Search documentation", BODY, look.muted))
         .child(el().grow(1.0));
     if let Some(keys) = find.keys() {
         field = field.child(look.keycap(&keys));
@@ -164,7 +164,7 @@ fn all(app: &App, look: &Look) -> El {
         .child(look.solid(&icons::PAGE, ORANGE, 52.0))
         .child(text("Documentation").font(HUGE).color(look.ink).mt(14.0))
         .child(
-            text("Everything there is in Lumen, in Ghost and in this editor.")
+            text("Guides and reference for Lumen, Ghost and the editor.")
                 .font(WORDS)
                 .color(look.muted)
                 .align(Align::Center)

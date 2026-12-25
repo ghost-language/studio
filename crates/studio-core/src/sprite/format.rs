@@ -242,11 +242,9 @@ impl SpriteFile {
         match version {
             Some(1..=VERSION) => {}
             Some(_) => {
-                return Err("it was made with a newer Lumen Studio, and this one could lose \
-                 something of it"
-                    .to_owned());
+                return Err("it was made with a newer version of Lumen Studio".to_owned());
             }
-            None => return Err(format!("`{ABOUT}` in it doesn't say its version")),
+            None => return Err(format!("`{ABOUT}` in it has no version")),
         }
         let side = |name: &str| {
             let side = about.get(name).and_then(Value::as_i64);
@@ -519,7 +517,7 @@ mod tests {
         let why = |from, to| changed(from, to).err().unwrap_or_default();
         assert_eq!(
             why("\"version\": 1", "\"version\": 2"),
-            "it was made with a newer Lumen Studio, and this one could lose something of it"
+            "it was made with a newer version of Lumen Studio"
         );
         assert_eq!(why("\"width\": 4", "\"width\": 0"), "`width` in it can't be right");
         assert_eq!(why("cels/2.png", "cels/9.png"), "the picture `cels/9.png` isn't in it");

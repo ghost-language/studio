@@ -114,11 +114,8 @@ pub fn read(text: &str, newest: i64) -> Result<Value, String> {
     let value = rune_json::parse_owned(text).map_err(|why| why.to_string())?;
     match value.get("version").and_then(Value::as_i64) {
         Some(version) if (1..=newest).contains(&version) => Ok(value),
-        Some(_) => {
-            Err("it was made with a newer Lumen Studio, and this one could lose something of it"
-                .to_owned())
-        }
-        None => Err("it doesn't say its version".to_owned()),
+        Some(_) => Err("it was made with a newer version of Lumen Studio".to_owned()),
+        None => Err("it has no version".to_owned()),
     }
 }
 

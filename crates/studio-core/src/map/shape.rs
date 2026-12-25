@@ -71,20 +71,20 @@ impl Ready {
     /// What it is called, for somebody to read.
     pub fn title(self) -> &'static str {
         match self {
-            Ready::Whole => "The whole tile",
-            Ready::Top => "The upper half",
-            Ready::Bottom => "The lower half",
-            Ready::Left => "The left half",
-            Ready::Right => "The right half",
-            Ready::Middle => "The middle",
-            Ready::Up => "A slope up",
-            Ready::Down => "A slope down",
-            Ready::UpAbove => "A ceiling that goes down",
-            Ready::DownAbove => "A ceiling that goes up",
-            Ready::UpLow => "A long slope up, its first half",
-            Ready::UpHigh => "A long slope up, its second half",
-            Ready::DownHigh => "A long slope down, its first half",
-            Ready::DownLow => "A long slope down, its second half",
+            Ready::Whole => "Full",
+            Ready::Top => "Top Half",
+            Ready::Bottom => "Bottom Half",
+            Ready::Left => "Left Half",
+            Ready::Right => "Right Half",
+            Ready::Middle => "Center",
+            Ready::Up => "Slope Up",
+            Ready::Down => "Slope Down",
+            Ready::UpAbove => "Ceiling Slope Down",
+            Ready::DownAbove => "Ceiling Slope Up",
+            Ready::UpLow => "Gentle Slope Up, First Half",
+            Ready::UpHigh => "Gentle Slope Up, Second Half",
+            Ready::DownHigh => "Gentle Slope Down, First Half",
+            Ready::DownLow => "Gentle Slope Down, Second Half",
         }
     }
 

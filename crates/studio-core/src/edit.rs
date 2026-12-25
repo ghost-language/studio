@@ -45,7 +45,7 @@ pub fn write_edits(folder: &Path, edits: &[Edit]) -> Result<(), String> {
         edits.sort_by_key(|edit| std::cmp::Reverse(edit.range.start));
         for edit in edits {
             if text.get(edit.range.clone()) != Some(&*edit.old) {
-                return Err(format!("`{file}` has changed since, so nothing was written into it"));
+                return Err(format!("`{file}` has changed on disk, so nothing was written"));
             }
             text.replace_range(edit.range.clone(), &edit.new);
         }
@@ -104,7 +104,7 @@ mod tests {
 
         let edits = [edit("b.gs", 8..9, "2", "3"), edit("a.gs", 8..9, "7", "8")];
         let why = write_edits(&folder, &edits).unwrap_err();
-        assert_eq!(why, "`a.gs` has changed since, so nothing was written into it");
+        assert_eq!(why, "`a.gs` has changed on disk, so nothing was written");
         assert_eq!(read("b.gs"), "let z = 2;");
         assert!(write_edits(&folder, &[edit("c.gs", 0..1, "", "")]).is_err());
         assert_eq!(fs::read_dir(&folder).unwrap().count(), 2, "nothing is left beside them");

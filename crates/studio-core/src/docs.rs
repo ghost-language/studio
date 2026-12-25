@@ -49,14 +49,14 @@ impl Shelf {
     /// What it is called.
     pub fn title(self) -> &'static str {
         match self {
-            Shelf::Start => "Begin here",
-            Shelf::Game => "This game",
-            Shelf::LumenModules => "Lumen",
-            Shelf::LumenClasses => "Lumen's classes",
-            Shelf::Ghost => "The language",
-            Shelf::GhostModules => "Ghost's modules",
-            Shelf::GhostValues => "Values",
-            Shelf::Editor => "This editor",
+            Shelf::Start => "Getting Started",
+            Shelf::Game => "This Game",
+            Shelf::LumenModules => "Lumen Modules",
+            Shelf::LumenClasses => "Lumen Classes",
+            Shelf::Ghost => "Ghost Language",
+            Shelf::GhostModules => "Ghost Modules",
+            Shelf::GhostValues => "Ghost Values",
+            Shelf::Editor => "Editor",
         }
     }
 
@@ -64,13 +64,13 @@ impl Shelf {
     pub fn one(self) -> &'static str {
         match self {
             Shelf::Start => "Guide",
-            Shelf::Game => "This game",
-            Shelf::LumenModules => "Module of Lumen",
-            Shelf::LumenClasses => "Class of Lumen",
-            Shelf::Ghost => "The language",
-            Shelf::GhostModules => "Module of Ghost",
-            Shelf::GhostValues => "Value",
-            Shelf::Editor => "This editor",
+            Shelf::Game => "This Game",
+            Shelf::LumenModules => "Lumen module",
+            Shelf::LumenClasses => "Lumen class",
+            Shelf::Ghost => "Ghost Language",
+            Shelf::GhostModules => "Ghost module",
+            Shelf::GhostValues => "Ghost value",
+            Shelf::Editor => "Editor",
         }
     }
 
@@ -161,7 +161,7 @@ impl Doc {
 }
 
 /// The page about what needs no import.
-const ALWAYS: &str = "Always there";
+const ALWAYS: &str = "Global";
 
 /// Something that was found: a page, or one of its parts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

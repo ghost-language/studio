@@ -1,6 +1,6 @@
 # lumen:keyboard
 
-Which keys are down.
+Reads the keyboard.
 
 ```ghost
 import "lumen:keyboard";
@@ -13,40 +13,39 @@ function update(dt) {
 }
 ```
 
-A key is named for what is printed on it: `"A"`, `"Space"`, `"Left"`, `"Return"`, `"Escape"`, `"F1"`. Capitals don't
-matter. Each function takes as many keys as you like and is true for any of them, so arrows and letters can do the
-same. A name that no key has is an error, with the one that was probably meant.
+Key names are `"A"`, `"Space"`, `"Left"`, `"Return"`, `"Escape"`, `"F1"` and so on. They aren't case-sensitive. Each
+function accepts several keys and returns `true` if any of them matches. An unknown name is an error.
 
-For menus and for typing, the callbacks `keypressed()` and `textinput()` are better: they are called once for each press.
+For menus and text fields, use the callbacks `keypressed()` and `textinput()` instead.
 
-## Asking
+## Keys
 
 ### `isDown(...keys: string): boolean`
 
-Whether a key is held down.
+Returns whether a key is held down.
 
 ### `isUp(...keys: string): boolean`
 
-Whether a key is not held down.
+Returns whether a key is not held down.
 
 ### `wasPressed(...keys: string): boolean`
 
-Whether a key went down since the last frame: once for each press, for jumping and shooting.
+Returns whether a key was pressed since the last frame. This is true once for each press, which suits jumping and shooting.
 
 ### `wasReleased(...keys: string): boolean`
 
-Whether a key came up since the last frame.
+Returns whether a key was released since the last frame.
 
-## Typing
+## Text input
 
 ### `startTextInput()`
 
-From now on `textinput()` is called with what is typed, which is right in any language. On a tablet the keyboard appears.
+Starts text input. `textinput()` is called with the text that is typed, including accents and input methods. On touch devices, the on-screen keyboard appears.
 
 ### `stopTextInput()`
 
-Ends typing.
+Stops text input.
 
 ### `isTextInputActive(): boolean`
 
-Whether somebody can type now.
+Returns whether text input is active.

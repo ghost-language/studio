@@ -91,7 +91,7 @@ fn head(app: &App, editor: &SongEditor, at: usize, look: &Look) -> El {
     let edge = look.line;
     let name = if is_it && app.art.typing.as_deref() == Some(NAME) {
         let set = move |app: &mut App, name: &str| {
-            app.change_song(|it| it.edit("Name of a track", |it| it.tracks[at].name = name.into()));
+            app.change_song(|it| it.edit("Track name", |it| it.tracks[at].name = name.into()));
         };
         el().grow(1.0).w(0.0).child(field(app, look, NAME, "Name", &track.name, set))
     } else {
@@ -161,7 +161,7 @@ fn menu(app: &App, look: &Look, heads: El, layer: &mut Vec<El>) -> El {
 /// A small button that leaves a track out.
 fn mute(is_muted: bool, at: usize, look: &Look) -> El {
     let (image, label) =
-        if is_muted { (&icons::SILENT, "Hear it again") } else { (&icons::HEARD, "Leave it out") };
+        if is_muted { (&icons::SILENT, "Unmute") } else { (&icons::HEARD, "Mute") };
     let ink = if is_muted { look.red.ink } else { look.muted };
     row()
         .key(format!("mute-{at}"))
@@ -176,7 +176,7 @@ fn mute(is_muted: bool, at: usize, look: &Look) -> El {
         .child(icon(image, 13.0).color(ink))
         .on_press(move |app: &mut App| {
             app.change_song(|it| {
-                it.edit("Leave a track out", |song| {
+                it.edit("Mute Track", |song| {
                     song.tracks[at].is_muted = !song.tracks[at].is_muted;
                 });
             });
@@ -186,7 +186,7 @@ fn mute(is_muted: bool, at: usize, look: &Look) -> El {
 fn adds(app: &App, look: &Look, layer: &mut Vec<El>) -> El {
     let trigger = row()
         .role("button")
-        .label("Add a track")
+        .label("Add Track")
         .w_full()
         .h(30.0)
         .pl(12.0)
@@ -194,7 +194,7 @@ fn adds(app: &App, look: &Look, layer: &mut Vec<El>) -> El {
         .items_center()
         .hover(look.hover)
         .child(icon(&icons::PLUS, 13.0).color(look.muted))
-        .child(text("Add a track").font(SMALL).color(look.muted));
+        .child(text("Add Track").font(SMALL).color(look.muted));
     let mut menu = popup(app, "add-track".to_owned(), trigger);
     for (name, _) in presets::KITS {
         menu = menu.item(MenuItem::new(*name).icon(&icons::DRUM).on_select(|app: &mut App| {
@@ -238,7 +238,7 @@ fn ruler(app: &App, editor: &SongEditor, look: &Look) -> El {
     let (edge, ink, amber) = (look.edge, look.ink, look.amber.ink);
     el().key("song-ruler")
         .role("slider")
-        .label("Where it plays. With Shift, what is played again and again")
+        .label("Click to move the playhead. Shift-drag to set the loop")
         .grow(1.0)
         .w(0.0)
         .h_full()
@@ -270,7 +270,7 @@ fn ruler(app: &App, editor: &SongEditor, look: &Look) -> El {
                     let to_bar = (from.max(to) / bar).ceil() * bar;
                     let part = [from_bar as u32, to_bar as u32];
                     let part = (drag.x - drag.start_x).abs().gt(&3.0).then_some(part);
-                    editor.pull("What is repeated", |song| song.repeats = part);
+                    editor.pull("Loop region", |song| song.repeats = part);
                     if drag.phase == Phase::Up {
                         editor.settle();
                     }
@@ -415,7 +415,7 @@ fn lanes(app: &App, editor: &SongEditor, look: &Look) -> El {
     let picture = picture(editor, look);
     el().key("lanes")
         .role("grid")
-        .label("What each track plays when")
+        .label("Arrangement")
         .focusable(true)
         .w_full()
         .clip_rounded(0.0)

@@ -44,42 +44,33 @@ pub fn options(app: &App, editor: &Editor, look: &Look, layer: &mut Vec<El>) -> 
     let more = match tool {
         Tool::Pencil => vec![
             divider(look),
-            toggle(
-                look,
-                "perfect",
-                &icons::CURVE,
-                "Pixel-perfect: a thin line has no corners",
-                tools.is_perfect,
-                |app, _| app.art.tools.is_perfect = !app.art.tools.is_perfect,
-            ),
+            toggle(look, "perfect", &icons::CURVE, "Pixel-Perfect", tools.is_perfect, |app, _| {
+                app.art.tools.is_perfect = !app.art.tools.is_perfect
+            }),
             calm(app, look),
         ],
         Tool::Eraser => vec![calm(app, look)],
         Tool::Spray => vec![
             divider(look),
-            named(look, "Reach", spray(app, look, 0)),
+            named(look, "Radius", spray(app, look, 0)),
             named(look, "Flow", spray(app, look, 1)),
         ],
         Tool::Contour | Tool::Polygon => vec![
             divider(look),
-            toggle(look, "solid", &icons::BUCKET, "Fill the shape", tools.is_solid, |app, _| {
+            toggle(look, "solid", &icons::BUCKET, "Fill Shape", tools.is_solid, |app, _| {
                 app.art.tools.is_solid = !app.art.tools.is_solid;
             }),
         ],
         Tool::Rectangle | Tool::Ellipse => {
-            let filled = toggle(
-                look,
-                "filled",
-                &icons::BUCKET,
-                "Fill the shape",
-                tools.is_filled,
-                |app, _| app.art.tools.is_filled = !app.art.tools.is_filled,
-            );
+            let filled =
+                toggle(look, "filled", &icons::BUCKET, "Fill Shape", tools.is_filled, |app, _| {
+                    app.art.tools.is_filled = !app.art.tools.is_filled
+                });
             let mut all = vec![divider(look), filled];
             if tool == Tool::Rectangle {
                 let it = Number {
                     key: "round",
-                    name: "How round the corners are",
+                    name: "Corner radius",
                     value: tools.round,
                     range: [0, 64],
                     wide: 50.0,
@@ -96,7 +87,7 @@ pub fn options(app: &App, editor: &Editor, look: &Look, layer: &mut Vec<El>) -> 
         Tool::Select if editor.sheet.is_some() => vec![by_tile(app, look), joins(app, look)],
         _ if tool.selects() => vec![joins(app, look)],
         Tool::Move if editor.sheet.is_some() && tools.is_in_tile => {
-            let words = "Drag to move what is in the tile.";
+            let words = "Drag to move the contents of the tile.";
             vec![text(words).font(SMALL).color(look.muted).pl(4.0)]
         }
         Tool::Move => vec![
@@ -104,7 +95,7 @@ pub fn options(app: &App, editor: &Editor, look: &Look, layer: &mut Vec<El>) -> 
                 look,
                 "auto",
                 &icons::SELECT_ONE,
-                "Move the layer that is clicked on",
+                "Auto-Select Layer",
                 tools.is_auto,
                 |app, _| app.art.tools.is_auto = !app.art.tools.is_auto,
             ),
@@ -121,9 +112,9 @@ pub fn options(app: &App, editor: &Editor, look: &Look, layer: &mut Vec<El>) -> 
     };
     left = left.children(more);
     let words = match tool {
-        Tool::Hand => "Drag to move the canvas. Hold Space to do it with any tool.",
+        Tool::Hand => "Drag to pan. Hold Space to pan with any tool.",
         Tool::Zoom => "Click to zoom in, right-click to zoom out.",
-        Tool::Text => "Click where the text begins.",
+        Tool::Text => "Click to place text.",
         Tool::Slice if editor.document.slice().is_none() => "Drag to create a slice.",
         _ => "",
     };
@@ -218,7 +209,7 @@ fn slice(app: &App, editor: &Editor, look: &Look) -> Vec<El> {
 /// Whether whole tiles are chosen.
 fn by_tile(app: &App, look: &Look) -> El {
     let is_on = app.art.tools.is_by_tile;
-    toggle(look, "by-tile", &icons::GRID, "Select and move whole tiles", is_on, |app, _| {
+    toggle(look, "by-tile", &icons::GRID, "Snap to Tiles", is_on, |app, _| {
         app.art.tools.is_by_tile = !app.art.tools.is_by_tile;
     })
 }
@@ -276,7 +267,7 @@ fn brush(app: &App, look: &Look, layer: &mut Vec<El>) -> El {
     let is_picture = matches!(brush.tip, Tip::Picture(_));
     let size = Number {
         key: "size",
-        name: "Size of the brush",
+        name: "Brush size",
         value: brush.size,
         range: [1, MOST_SIZE],
         wide: 58.0,
@@ -354,7 +345,7 @@ fn brush_page(app: &App, brush: &Brush, look: &Look) -> El {
         page = page.child(slide("brush-angle", "Angle", brush.angle as f32, [0.0, 180.0], "°"));
     }
     let is_pressed = app.art.tools.is_pressed;
-    let pen = look.switch(is_pressed, "A pen makes it larger", |app: &mut App| {
+    let pen = look.switch(is_pressed, "Pen pressure changes size", |app: &mut App| {
         app.art.tools.is_pressed = !app.art.tools.is_pressed;
     });
     page.child(look.rule())
@@ -362,12 +353,12 @@ fn brush_page(app: &App, brush: &Brush, look: &Look) -> El {
             row()
                 .w_full()
                 .items_center()
-                .child(text("A pen makes it larger").font(SMALL).color(look.soft))
+                .child(text("Pen pressure changes size").font(SMALL).color(look.soft))
                 .child(el().grow(1.0))
                 .child(pen.key("pen")),
         )
         .child(
-            text("Select something and press Shift B to draw with it.")
+            text("Select an area and press Shift+B to use it as a brush.")
                 .font(SMALL)
                 .color(look.faint)
                 .wrap(),
@@ -376,15 +367,15 @@ fn brush_page(app: &App, brush: &Brush, look: &Look) -> El {
 
 fn ink(app: &App, look: &Look, layer: &mut Vec<El>) -> El {
     let now = app.art.tools.ink;
-    let trigger = drop_down(look, now.title(), "What is done with the colour").key("ink");
+    let trigger = drop_down(look, now.title(), "Ink").key("ink");
     let mut menu = popup_menu(app, "ink-menu", Popup::Ink, trigger).min_width(220.0);
     for ink in Ink::ALL {
         let about = match ink {
-            Ink::Paint => "Lays the colour over what is there",
-            Ink::Replace => "Puts the colour in its place, also a clear one",
-            Ink::Keep => "Only colours what is drawn already",
-            Ink::Behind => "Goes behind what is drawn",
-            Ink::Shade => "Goes through the colours that are marked",
+            Ink::Paint => "Paints over existing pixels",
+            Ink::Replace => "Replaces pixels, including with transparency",
+            Ink::Keep => "Paints only on existing pixels",
+            Ink::Behind => "Paints behind existing pixels",
+            Ink::Shade => "Steps through the selected palette colors",
         };
         menu = menu.item(
             MenuItem::new(ink.title())
@@ -399,7 +390,7 @@ fn ink(app: &App, look: &Look, layer: &mut Vec<El>) -> El {
 fn calm(app: &App, look: &Look) -> El {
     let it = Number {
         key: "calm",
-        name: "Steady: how far the line stays behind the pointer",
+        name: "Stroke stabilizer",
         value: app.art.tools.calm as i32,
         range: [0, 32],
         wide: 46.0,
@@ -407,7 +398,7 @@ fn calm(app: &App, look: &Look) -> El {
     };
     named(
         look,
-        "Steady",
+        "Stabilizer",
         number(app, look, it, |app, value| {
             app.art.tools.calm = value as f32;
         }),
@@ -417,7 +408,7 @@ fn calm(app: &App, look: &Look) -> El {
 fn spray(app: &App, look: &Look, part: usize) -> El {
     let it = Number {
         key: if part == 0 { "spray-reach" } else { "spray-flow" },
-        name: if part == 0 { "How far it sprays" } else { "How much comes out" },
+        name: if part == 0 { "Spray radius" } else { "Spray flow" },
         value: app.art.tools.spray[part],
         range: [1, 64],
         wide: 48.0,
@@ -431,7 +422,7 @@ fn all_layers(app: &App, look: &Look) -> El {
         look,
         "all-layers",
         &icons::ALL_LAYERS,
-        "Look at all the layers",
+        "Sample All Layers",
         app.art.tools.is_all_layers,
         |app, _| app.art.tools.is_all_layers = !app.art.tools.is_all_layers,
     )
@@ -441,20 +432,16 @@ fn flood(app: &App, look: &Look) -> El {
     let flood = app.art.tools.flood;
     let it = Number {
         key: "tolerance",
-        name: "How different a colour can be",
+        name: "Tolerance",
         value: flood.tolerance.into(),
         range: [0, 255],
         wide: 50.0,
         unit: "",
     };
-    let slanted = toggle(
-        look,
-        "slanted",
-        &icons::LINE,
-        "Go through corners too",
-        flood.is_slanted,
-        |app, _| app.art.tools.flood.is_slanted = !app.art.tools.flood.is_slanted,
-    );
+    let slanted =
+        toggle(look, "slanted", &icons::LINE, "Include Diagonals", flood.is_slanted, |app, _| {
+            app.art.tools.flood.is_slanted = !app.art.tools.flood.is_slanted
+        });
     row()
         .gap(3.0)
         .items_center()
@@ -465,14 +452,9 @@ fn flood(app: &App, look: &Look) -> El {
                 app.art.tools.flood.tolerance = value as u8;
             }),
         ))
-        .child(toggle(
-            look,
-            "joined",
-            &icons::JOIN,
-            "Only what touches",
-            flood.is_joined,
-            |app, _| app.art.tools.flood.is_joined = !app.art.tools.flood.is_joined,
-        ))
+        .child(toggle(look, "joined", &icons::JOIN, "Contiguous", flood.is_joined, |app, _| {
+            app.art.tools.flood.is_joined = !app.art.tools.flood.is_joined
+        }))
         .child(slanted.disabled(!flood.is_joined))
         .child(all_layers(app, look))
 }
@@ -481,7 +463,7 @@ fn gradient(app: &App, look: &Look) -> El {
     let tools = &app.art.tools;
     let kind = SegmentedControl::new(&["Line", "Circle"], Some(usize::from(tools.is_radial)))
         .key("gradient-kind")
-        .label("How it goes")
+        .label("Gradient type")
         .fit()
         .on_pick(|app: &mut App, at, _| app.art.tools.is_radial = at == 1)
         .build(&look.kit);
@@ -489,7 +471,7 @@ fn gradient(app: &App, look: &Look) -> El {
     let at = sizes.iter().position(|it| *it == tools.pattern);
     let pattern = SegmentedControl::new(&["Smooth", "2 × 2", "4 × 4", "8 × 8"], at)
         .key("gradient-pattern")
-        .label("The pattern it is made of")
+        .label("Dithering")
         .fit()
         .on_pick(move |app: &mut App, at, _| app.art.tools.pattern = sizes[at])
         .build(&look.kit);
@@ -505,21 +487,16 @@ fn joins(app: &App, look: &Look) -> El {
     row()
         .key("joins")
         .items_center()
-        .child(button("join-new", &icons::SELECT, "Select anew", Join::Replace))
-        .child(button("join-add", &icons::JOIN, "Add to the selection (Shift)", Join::Add))
-        .child(button("join-take", &icons::TAKE, "Take from the selection (Alt)", Join::Take))
-        .child(button("join-both", &icons::BOTH, "Keep what is in both", Join::Both))
+        .child(button("join-new", &icons::SELECT, "New Selection", Join::Replace))
+        .child(button("join-add", &icons::JOIN, "Add to Selection (Shift)", Join::Add))
+        .child(button("join-take", &icons::TAKE, "Subtract from Selection (Alt)", Join::Take))
+        .child(button("join-both", &icons::BOTH, "Intersect with Selection", Join::Both))
 }
 
 fn smooth(app: &App, look: &Look) -> El {
-    toggle(
-        look,
-        "smooth",
-        &icons::CURVE,
-        "Keep slanted edges whole when it is turned",
-        app.art.tools.is_smooth,
-        |app, _| app.art.tools.is_smooth = !app.art.tools.is_smooth,
-    )
+    toggle(look, "smooth", &icons::CURVE, "Smooth Rotation", app.art.tools.is_smooth, |app, _| {
+        app.art.tools.is_smooth = !app.art.tools.is_smooth
+    })
 }
 
 fn turn(app: &App, look: &Look, key: &'static str, act: Act) -> El {
@@ -530,7 +507,7 @@ fn turn(app: &App, look: &Look, key: &'static str, act: Act) -> El {
 fn more_menu(app: &App, look: &Look, layer: &mut Vec<El>) -> El {
     let trigger = look.icon_button("more", &icons::MORE, "More", |_: &mut App, _: &mut Tx| {});
     let mut menu = popup_menu(app, "more-menu", Popup::More, trigger)
-        .label("The sprite")
+        .label("Canvas")
         .placement(Placement::BottomEnd)
         .min_width(250.0);
     let groups: [&[Act]; 6] = [

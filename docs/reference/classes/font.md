@@ -1,6 +1,6 @@
 # Font
 
-What text is written with, in one size.
+A font for drawing text, at a fixed size.
 
 ```ghost
 import "lumen:canvas";
@@ -14,64 +14,64 @@ function draw() {
 }
 ```
 
-It comes from `lumen:font`. Text is drawn in the color of the canvas.
+Import it from `lumen:font`. Text is drawn in the current color of the canvas.
 
-## Writing
+## Drawing
 
 ### `new Font(path: string, size?: number)`
 
-Loads a TrueType or OpenType font in a size. With only a size, it is the font that comes with Lumen.
+Loads a TrueType or OpenType font at the given size. With only a size, it uses the font that comes with Lumen.
 
 ### `print(text, x: number, y: number, rotation: number = 0, scaleX: number = 1, scaleY: number = scaleX, originX: number = 0, originY: number = 0)`
 
-Writes text, with its top left corner at `x` and `y`.
+Draws text with its top-left corner at `x` and `y`.
 
 ### `printf(text, x: number, y: number, limit: number, align = "left", rotation: number = 0, scaleX: number = 1, scaleY: number = scaleX, originX: number = 0, originY: number = 0)`
 
-Writes text that starts a new line where it would become wider than `limit`. `align` is `"left"`, `"center"` or `"right"`.
+Draws text, wrapped to a maximum width of `limit`. `align` is `"left"`, `"center"` or `"right"`.
 
 ### `setLineHeight(height: number)`
 
-How far lines are from each other, in pixels. A font begins with what suits it.
+Sets the distance between lines, in pixels.
 
 ### `getLineHeight(): number`
 
-How far lines are from each other, in pixels.
+Returns the distance between lines, in pixels.
 
 ### `setSmooth(enabled: boolean)`
 
-Whether its edges are soft. Turn it off for a font that is made of pixels.
+Turns antialiasing on or off. Turn it off for pixel fonts.
 
 ### `isSmooth(): boolean`
 
-Whether its edges are soft.
+Returns whether antialiasing is on.
 
 ## Measuring
 
 ### `getWidth(text): number`
 
-How wide a text would be.
+Returns the width of the text, in pixels.
 
 ### `getWrap(text, limit: number): list`
 
-How a text would be put into lines, as `[width, lines]`: how wide the widest is, and all of them.
+Wraps the text to a maximum width and returns `[width, lines]`: the width of the longest line and a list of all lines.
 
 ### `getHeight(): number`
 
-How high a line is.
+Returns the height of a line, in pixels.
 
 ### `getAscent(): number`
 
-How far letters go up from the line that they stand on.
+Returns the distance from the baseline to the top of the tallest letters.
 
 ### `getDescent(): number`
 
-How far letters go down from the line that they stand on.
+Returns the distance from the baseline to the bottom of the lowest letters.
 
 ### `getBaseline(): number`
 
-How far down from the top the line is that letters stand on.
+Returns the distance from the top of a line to its baseline.
 
 ### `getSize(): number`
 
-Its size.
+Returns the font size.

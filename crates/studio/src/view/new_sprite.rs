@@ -53,10 +53,10 @@ pub fn new_sprite(app: &App, look: &Look, layer: &mut Vec<El>, is_tiles: bool) {
             .px(14.0)
             .gap(12.0)
             .items_center()
-            .child(row().w(52.0).child(text(name).font(BODY).color(look.ink)))
+            .child(row().w(72.0).child(text(name).font(BODY).color(look.ink)))
     };
     let folder = app.sprites_folder();
-    let folder = if folder.is_empty() { "The game's folder" } else { &folder };
+    let folder = if folder.is_empty() { "Game folder" } else { &folder };
     let side = |part: usize| {
         let it = Number {
             key: ["new-width", "new-height"][part],
@@ -71,7 +71,7 @@ pub fn new_sprite(app: &App, look: &Look, layer: &mut Vec<El>, is_tiles: bool) {
     let of_tiles = |what: usize, part: usize| {
         let it = Number {
             key: [["tile-wide", "tile-tall"], ["tiles-across", "tiles-down"]][what][part],
-            name: [["Width of a tile", "Height of a tile"], ["Columns", "Rows"]][what][part],
+            name: [["Tile width", "Tile height"], ["Columns", "Rows"]][what][part],
             value: app.art.new_tiles[what][part],
             range: [1, [256, 64][what]],
             wide: 78.0,
@@ -82,14 +82,14 @@ pub fn new_sprite(app: &App, look: &Look, layer: &mut Vec<El>, is_tiles: bool) {
     let times = || text("×").font(BODY).color(look.muted);
     let mut fields = vec![
         entry("Name").child(el().grow(1.0).w(0.0).child(input)),
-        entry("In").child(row().grow(1.0).w(0.0).child(line(folder, BODY, look.muted))),
+        entry("Location").child(row().grow(1.0).w(0.0).child(line(folder, BODY, look.muted))),
     ];
     if is_tiles {
         let [tile, count] = app.art.new_tiles;
         let size = format!("{} × {} px", tile[0] * count[0], tile[1] * count[1]);
         let size = text(size).font(SMALL).color(look.faint);
-        fields.push(entry("Tile").child(of_tiles(0, 0)).child(times()).child(of_tiles(0, 1)));
-        let count = entry("Count").child(of_tiles(1, 0)).child(times()).child(of_tiles(1, 1));
+        fields.push(entry("Tile size").child(of_tiles(0, 0)).child(times()).child(of_tiles(0, 1)));
+        let count = entry("Tiles").child(of_tiles(1, 0)).child(times()).child(of_tiles(1, 1));
         fields.push(count.child(el().grow(1.0)).child(size));
     } else {
         fields.push(entry("Size").child(side(0)).child(times()).child(side(1)));
@@ -137,9 +137,9 @@ pub fn new_sprite(app: &App, look: &Look, layer: &mut Vec<El>, is_tiles: bool) {
             let name = app.typed.text.trim();
             let name = if name.is_empty() { example } else { name };
             let words = if is_tiles {
-                format!("{name}.png to draw on, and {name}.{TILES_ENDING}")
+                format!("Creates {name}.png and {name}.{TILES_ENDING}.")
             } else {
-                format!("{name}.{ENDING}, and {name}.png for the game")
+                format!("Creates {name}.{ENDING} and {name}.png.")
             };
             (words, look.muted)
         }
@@ -156,15 +156,21 @@ pub fn new_sprite(app: &App, look: &Look, layer: &mut Vec<El>, is_tiles: bool) {
         .child(button("Cancel", ButtonVariant::Neutral, look, |app, tx| {
             app.show_over(None, tx);
         }))
-        .child(button("Make it", ButtonVariant::Contrast, look, move |app, tx| {
+        .child(button("Create", ButtonVariant::Contrast, look, move |app, tx| {
             make(app, tx, is_tiles);
         }));
     let hero = if is_tiles {
-        look.hero(&icons::TILES, GREEN, "New tileset", "A picture to draw on, for maps.")
+        look.hero(&icons::TILES, GREEN, "New Tileset", "An image of tiles for maps.")
     } else {
-        look.hero(&icons::PENCIL, PURPLE, "New sprite", "With layers, frames and animations.")
+        look.hero(
+            &icons::PENCIL,
+            PURPLE,
+            "New Sprite",
+            "An image with layers, frames and \
+            animations.",
+        )
     };
-    Dialog::new("new-sprite", if is_tiles { "New tileset" } else { "New sprite" })
+    Dialog::new("new-sprite", if is_tiles { "New Tileset" } else { "New Sprite" })
         .open(true)
         .header(false)
         .fit()
@@ -194,18 +200,18 @@ pub fn closing(app: &App, look: &Look, layer: &mut Vec<El>) {
     let Some(paths) = &app.closing else { return };
     let unsaved = app.unsaved(paths);
     let title = match &*unsaved {
-        [one] => format!("Save the changes in {}?", one.name()),
-        all => format!("Save the changes in {} files?", all.len()),
+        [one] => format!("Do you want to save the changes to {}?", one.name()),
+        all => format!("Do you want to save the changes to {} files?", all.len()),
     };
     let about = match &*unsaved {
-        [_] => "They are lost if you don't.".to_owned(),
+        [_] => "Your changes will be lost if you don't save them.".to_owned(),
         all => all.iter().map(|it| it.name()).collect::<Vec<_>>().join(", "),
     };
     let foot = row()
         .w_full()
         .gap(8.0)
         .items_center()
-        .child(button("Don't save", ButtonVariant::Neutral, look, |app, _| {
+        .child(button("Don't Save", ButtonVariant::Neutral, look, |app, _| {
             app.answer_closing(Some(false));
         }))
         .child(el().grow(1.0))

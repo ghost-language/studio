@@ -749,7 +749,7 @@ impl Document {
             Tool::Jumble => Paint::Jumble,
             _ if tools.ink == Ink::Shade => {
                 if tools.shades.len() < 2 {
-                    return Err("choose the colours to shade with in the palette first".to_owned());
+                    return Err("select the colors to shade with in the palette first".to_owned());
                 }
                 Paint::Shade(tools.shades.clone(), !touch.is_other)
             }
@@ -1337,7 +1337,7 @@ impl Document {
         let sprite = &mut self.now.sprite;
         let id = if is_group { sprite.add_group(Some(at)) } else { sprite.add_layer(Some(at)) };
         self.now.layer = id;
-        self.remember(if is_group { "New group" } else { "New layer" }, before);
+        self.remember(if is_group { "New Group" } else { "New Layer" }, before);
     }
 
     /// Adds another one like the layer that is seen, and goes there.
@@ -1354,7 +1354,7 @@ impl Document {
         let before = self.now.clone();
         let block = self.now.sprite.block(layer);
         if !self.now.sprite.remove_layer(layer) {
-            return Err("a sprite can't be without a layer".to_owned());
+            return Err("a sprite needs at least one layer".to_owned());
         }
         if self.now.sprite.place(self.now.layer).is_none() {
             let near = block.start.saturating_sub(1).min(self.now.sprite.layers.len() - 1);
@@ -1369,7 +1369,7 @@ impl Document {
         self.settle();
         let (before, at) = (self.now.clone(), self.layer());
         if !self.now.sprite.merge_down(at) {
-            return Err("there is no layer under it to merge it with".to_owned());
+            return Err("there is no layer below to merge with".to_owned());
         }
         self.now.layer = self.now.sprite.layers[at - 1].id;
         self.remember("Merge down", before);
@@ -1401,7 +1401,7 @@ impl Document {
         self.now.sprite.add_frame(at, begin);
         self.now.frame = at + 1;
         self.picked = None;
-        self.remember("New frame", before);
+        self.remember("New Frame", before);
     }
 
     /// The frames that something is done to: those that are picked, or the one that is seen.

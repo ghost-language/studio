@@ -1,6 +1,6 @@
 # Tilemap
 
-A map from the map editor: its tiles, what is in the way, and the things on it.
+A map from the map editor, with its tiles, collisions and objects.
 
 ```ghost
 import "lumen:canvas";
@@ -25,23 +25,23 @@ function draw() {
 }
 ```
 
-It comes from `lumen:map`. Water and other tiles that move do so by themselves, and only what can be seen is drawn. A layer with a parallax moves slower or faster than the others when the canvas is moved, as it is said in the map editor.
+Import it from `lumen:map`. Animated tiles play automatically, and only the visible part of the map is drawn. Layers with parallax scroll at their own speed when the canvas is translated.
 
-A **layer** is given by its name, or by its number from 0. Columns, rows and tiles are counted from 0 too.
+Pass a **layer** by its name or its number. Layers, columns, rows and tiles are numbered from 0.
 
 ### `new Tilemap(path: string)`
 
 Loads a `.map`.
 
-## Drawing it
+## Drawing
 
 ### `draw(x: number = 0, y: number = 0)`
 
-Draws all of its layers.
+Draws all layers.
 
 ### `drawSorted(things: list)`
 
-Draws the map together with what the game has on it, so that somebody in front of a tree covers it, and somebody behind it is covered. Each thing is a map with `y`, where its feet are, and `draw`, a function that draws it.
+Draws the map together with the game's characters and objects, sorted by depth. A character in front of a tree is drawn over it, and a character behind it is hidden by it. Each item is a map with `y`, the position of its feet, and `draw`, a function that draws it.
 
 ```ghost
 import { Tilemap } from "lumen:map";
@@ -59,7 +59,7 @@ function draw() {
 }
 ```
 
-Which tiles stand up, as trees and houses do, is said in the map editor, on the page *Depth* of a tile sheet.
+Mark tall objects such as trees and houses on the *Depth* tab of the tileset editor.
 
 ### `drawLayer(layer: string | number, x: number = 0, y: number = 0)`
 
@@ -67,39 +67,39 @@ Draws one layer.
 
 ### `drawBelow(layer: string | number, x: number = 0, y: number = 0)`
 
-Draws all layers below one, without that one. With people between two layers, a tree covers them even when they are in front of it, so a game with trees and houses uses `drawSorted`.
+Draws all layers below the given one, not including it. This is enough for simple maps. If characters can walk both in front of and behind trees or houses, use `drawSorted`.
 
 ### `drawAbove(layer: string | number, x: number = 0, y: number = 0)`
 
-Draws all layers above one, without that one.
+Draws all layers above the given one, not including it.
 
-## Walking on it
+## Collisions
 
 ### `move(x: number, y: number, width: number, height: number, byX: number, byY: number): map`
 
-How far a box can go. It stops at what is in the way, slides along walls, and goes up and down slopes. The answer has the `x` and `y` that it comes to, and `left`, `right`, `above` and `below`, which say where it was stopped: with `below`, somebody stands on the ground.
+Moves a box and stops it at solid tiles. The box slides along walls and follows slopes. Returns the new `x` and `y`, and `left`, `right`, `above` and `below`, which tell where it was blocked: if `below` is true, the box is standing on the ground.
 
 ### `isSolid(x: number, y: number, width: number = 0, height: number = 0): boolean`
 
-Whether something is in the way at a point, or anywhere in a box. Everything outside of the map is.
+Returns whether a point, or any part of a box, is solid. Everything outside the map is solid.
 
 ### `hasFlag(name: string, x: number, y: number, width: number = 0, height: number = 0): boolean`
 
-Whether a tile there has a flag, such as `"water"` or `"ladder"`. Tiles get them in the map editor, and what they mean is up to the game.
+Returns whether a tile at a point, or in a box, has a flag such as `"water"` or `"ladder"`. Flags are set in the tileset editor, and the game decides what they mean.
 
 ### `getFlags(layer: string | number, column: number, row: number): list`
 
-The names of all flags that one tile has.
+Returns the names of all flags on a tile.
 
-## The things on it
+## Objects
 
 ### `getObject(name: string): map?`
 
-One object by its name, such as where the player starts, or `null`. It has `name`, `kind`, `x`, `y`, `width`, `height`, `points` with the `x` and `y` of each of its corners, and `values` with what was written beside it in the editor. A value that links to another object is its name.
+Returns an object by its name, such as the player's starting point, or `null` if there is none. An object has `name`, `kind`, `x`, `y`, `width`, `height`, `points` with the `x` and `y` of each corner, and `values` with the values that were added in the editor. A value that links to another object contains its name.
 
 ### `getObjects(kind?: string): list`
 
-All objects, or those of one kind.
+Returns all objects, or those of one kind.
 
 ```ghost
 import { Tilemap } from "lumen:map";
@@ -113,7 +113,7 @@ for (let door in village.getObjects("door")) {
 
 ### `getObjectsAt(x: number, y: number, width: number = 0, height: number = 0): list`
 
-All objects that a point is in, or that a box touches.
+Returns all objects that contain a point or touch a box.
 
 ```ghost
 import { Tilemap } from "lumen:map";
@@ -125,62 +125,62 @@ function isInShop(hero) {
 }
 ```
 
-## Its tiles
+## Tiles
 
 ### `toTile(x: number, y: number): list`
 
-Which column and row a place is in, as `[column, row]`.
+Converts a position to a tile, as `[column, row]`.
 
 ### `getTile(layer: string | number, column: number, row: number): number?`
 
-Which tile is there, or `null` if there is none.
+Returns the tile at a position, or `null` if it is empty.
 
 ### `setTile(layer: string | number, column: number, row: number, tile: number?)`
 
-Puts another tile there, or takes it away with `null`. That is only so for this `Tilemap`, and the file stays as it is.
+Changes a tile, or removes it with `null`. This only affects this `Tilemap`, not the file.
 
 ### `getValues(layer: string | number, column: number, row: number): map`
 
-What was written about the tile in the editor.
+Returns the values that were added to the tile in the editor.
 
-## Its layers and its size
+## Layers and size
 
 ### `getLayers(): list`
 
-The names of its layers, from the lowest.
+Returns the names of all layers, from bottom to top.
 
 ### `isVisible(layer: string | number): boolean`
 
-Whether a layer is drawn.
+Returns whether a layer is visible.
 
 ### `setVisible(layer: string | number, enabled: boolean)`
 
-Shows or hides a layer, such as the roof of a house that somebody goes into.
+Shows or hides a layer, such as the roof of a house when the player goes inside.
 
 ### `getWidth(): number`
 
-How wide it is, in pixels.
+Returns the width of the map, in pixels.
 
 ### `getHeight(): number`
 
-How high it is, in pixels.
+Returns the height of the map, in pixels.
 
 ### `getDimensions(): list`
 
-Both, as `[width, height]`.
+Returns the size of the map as `[width, height]`, in pixels.
 
 ### `getColumns(): number`
 
-How many tiles are beside each other.
+Returns the number of columns.
 
 ### `getRows(): number`
 
-How many rows of tiles there are.
+Returns the number of rows.
 
 ### `getTileWidth(): number`
 
-How wide a tile is, in pixels.
+Returns the width of a tile, in pixels.
 
 ### `getTileHeight(): number`
 
-How high a tile is, in pixels.
+Returns the height of a tile, in pixels.

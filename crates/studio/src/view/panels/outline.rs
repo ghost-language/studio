@@ -44,8 +44,7 @@ pub fn outline(app: &App, look: &Look) -> El {
         all.iter().enumerate().map(|(at, it)| headed(it, is_page, Some(at) == here, look)).collect()
     };
     if rows.is_empty() {
-        let nothing =
-            if editor.is_ghost() { "It declares nothing yet." } else { "It has no headings yet." };
+        let nothing = if editor.is_ghost() { "No symbols" } else { "No headings" };
         return col().px(super::ROW).child(text(nothing).font(BODY).color(look.faint).wrap());
     }
     col().key("outline").role("tree").label("Outline").focus_group().w_full().children(rows)
@@ -95,7 +94,8 @@ fn of_map(editor: &MapEditor, look: &Look) -> El {
             .on_press(move |app: &mut App| {
                 app.change_map(|it| {
                     let document = &mut it.editor.document;
-                    document.edit_layer("Show or hide", at, |it| it.is_visible = !it.is_visible);
+                    document
+                        .edit_layer("Toggle Visibility", at, |it| it.is_visible = !it.is_visible);
                 });
             });
         let is_it = is_here && document.object().is_none();

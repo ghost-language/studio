@@ -1,6 +1,6 @@
 # lumen:mouse
 
-Where the mouse is, and its buttons and wheel.
+Reads the position, buttons and wheel of the mouse.
 
 ```ghost
 import "lumen:canvas";
@@ -11,58 +11,58 @@ function draw() {
 }
 ```
 
-The buttons are `"left"`, `"right"`, `"middle"`, and `"x1"` and `"x2"` on the side. For clicks, there are the callbacks
+The buttons are `"left"`, `"right"`, `"middle"`, `"x1"` and `"x2"`. To respond to clicks, you can also use the callbacks
 `mousepressed()` and `mousereleased()`.
 
-## Where it is
+## Position
 
 ### `x: number`
 
-How far to the right it is.
+The horizontal position of the pointer.
 
 ### `y: number`
 
-How far down it is.
+The vertical position of the pointer.
 
 ### `getPosition(): list`
 
-Both, as `[x, y]`.
+Returns the position as `[x, y]`.
 
 ### `getWorldPosition(): list`
 
-What it points at in the world, as `[x, y]`, with the camera that is set at the time. Ask for it in `draw()`, between `canvas.push()` and `canvas.pop()`.
+Returns the position in the world as `[x, y]`, using the current transform. Call it in `draw()`, between `canvas.push()` and `canvas.pop()`.
 
 ### `setPosition(x: number, y: number)`
 
-Puts it somewhere else.
+Moves the pointer.
 
 ## Buttons and wheel
 
 ### `isButtonDown(button: string): boolean`
 
-Whether a button is held down.
+Returns whether a button is held down.
 
 ### `isButtonUp(button: string): boolean`
 
-Whether a button is not held down.
+Returns whether a button is not held down.
 
 ### `wasButtonPressed(button: string): boolean`
 
-Whether a button went down since the last frame.
+Returns whether a button was pressed since the last frame.
 
 ### `wasButtonReleased(button: string): boolean`
 
-Whether a button came up since the last frame.
+Returns whether a button was released since the last frame.
 
 ### `wheel: number`
 
-How far the wheel was turned since the last frame. It is above zero for up.
+How far the wheel was scrolled since the last frame. Positive is up.
 
 ### `wheelX: number`
 
-The same to the side, which trackpads have.
+How far the wheel was scrolled sideways since the last frame, such as on a trackpad.
 
-## The pointer
+## Pointer
 
 ### `showCursor()`
 
@@ -70,16 +70,16 @@ Shows the pointer.
 
 ### `hideCursor()`
 
-Hides it, for a game that draws its own.
+Hides the pointer, such as when the game draws its own.
 
 ### `isVisible(): boolean`
 
-Whether the pointer is shown.
+Returns whether the pointer is visible.
 
 ### `setGrabbed(enabled: boolean)`
 
-Keeps it inside of the window.
+Keeps the pointer inside the window.
 
 ### `setRelativeMode(enabled: boolean)`
 
-Holds it where it is, and only says how it is moved, through `mousemoved()`. This is for looking around.
+Locks the pointer and only reports its movement through `mousemoved()`. Use it for first-person controls.

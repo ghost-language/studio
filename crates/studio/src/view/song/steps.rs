@@ -43,7 +43,7 @@ fn paint(app: &mut App, drag: &mut Drag, tx: &mut Tx) {
         let up = 1.0 - (drag.y - 8.0) / (drag.h - LOUD - 16.0);
         let key = (LOW + up.clamp(0.0, 1.0) * (HIGH - LOW)).round() as u8;
         let touch = (1.0 - (drag.y - (drag.h - LOUD)) / (LOUD - 6.0)).clamp(0.05, 1.0);
-        let name = if is_loud { "How loud" } else { "Paint notes" };
+        let name = if is_loud { "Volume" } else { "Paint notes" };
         editor.change_notes(name, true, |pattern| match at_step(pattern, step) {
             Some(at) if is_out => _ = pattern.notes.remove(at),
             Some(at) if is_loud => pattern.notes[at].touch = touch,
@@ -69,7 +69,7 @@ pub fn steps(editor: &SongEditor, look: &Look, accent: Color) -> El {
     });
     el().key("steps")
         .role("img")
-        .label("Paint how high each step is, and under it how loud")
+        .label("Draw the pitch of each step, and its volume below")
         .w_full()
         .h(TALL)
         .clip_rounded(0.0)

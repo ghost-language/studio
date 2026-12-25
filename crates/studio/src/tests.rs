@@ -161,7 +161,7 @@ fn starts_with_main_and_opens_what_is_pressed() {
     assert_eq!(colors[..], [[255, 0, 0, 255], [0, 0, 255, 255]]);
     assert!(window.find("picture").is_some());
 
-    press(&mut window, "Colours");
+    press(&mut window, "Colors");
     assert!(window.state.is_in_sight(Panel::Colors));
     press(&mut window, "#0000ff");
     assert_eq!(window.state.copied, Some([0, 0, 255, 255]));
@@ -195,7 +195,7 @@ fn finds_files_and_commands_by_what_is_typed() {
     assert_eq!(opened(&window), "resources/hit.wav");
     type_key(&mut window, Key::Command('k'));
     type_key(&mut window, Key::Down);
-    type_key(&mut window, Key::Text("hide the files".to_owned()));
+    type_key(&mut window, Key::Text("hide files".to_owned()));
     type_key(&mut window, Key::Enter);
     assert!(!window.state.is_open(Dock::Left));
 
@@ -266,14 +266,14 @@ fn a_new_game_is_made_and_opened() {
     window.update(|app, tx| Command::New.run(app, tx));
     settle(&mut window);
     type_key(&mut window, Key::Text("a/b".to_owned()));
-    assert_eq!(window.state.no_game.as_deref(), Some("a name can't have `/` in it"));
+    assert_eq!(window.state.no_game.as_deref(), Some("a name can't contain `/`"));
     type_key(&mut window, Key::Enter);
     assert!(window.state.over == Some(Over::NewGame));
     for _ in 0..2 {
         type_key(&mut window, Key::Backspace);
     }
     press(&mut window, "Empty");
-    press(&mut window, "Make it");
+    press(&mut window, "Create");
     assert!(window.state.over.is_none());
     assert_eq!(window.state.project.as_ref().unwrap().name, "a");
     let program = fs::read_to_string(game.0.join("games/a/main.gs")).unwrap();
@@ -283,7 +283,7 @@ fn a_new_game_is_made_and_opened() {
     window.update(|app, tx| Command::New.run(app, tx));
     settle(&mut window);
     type_key(&mut window, Key::Text("a".to_owned()));
-    assert_eq!(window.state.no_game.as_deref(), Some("there is a `a` in that folder already"));
+    assert_eq!(window.state.no_game.as_deref(), Some("`a` already exists in that folder"));
 }
 
 #[test]
@@ -650,7 +650,7 @@ fn a_game_is_changed_while_it_runs_and_the_changes_are_kept() {
         app.printed.iter().any(|it| matches!(it, Item::Report { .. }))
     });
     wait_until(&mut window, "the game goes on", |app| {
-        let said = "The game goes on with main.gs as it was before";
+        let said = "Couldn't reload main.gs. The game is still running the previous version";
         app.printed.iter().any(|it| matches!(it, Item::Note(note) if note.words == said))
     });
     assert!(window.state.is_running());
@@ -719,7 +719,7 @@ fn another_lumen_can_be_used_and_the_one_in_here_again() {
     assert!(window.find("problem").is_some());
     type_key(&mut window, Key::Command(','));
     press(&mut window, &Page::Playing.key());
-    press(&mut window, "Use the one in here");
+    press(&mut window, "Use Built-in");
     assert!(window.state.settings.lumen.is_none());
 }
 
@@ -893,12 +893,12 @@ fn files_have_tabs() {
     window.secondary_up(was.0, was.1);
     settle(&mut window);
     assert_eq!(window.find("tab b.gs"), Some(was));
-    choose(&mut window, "Close those to the right");
+    choose(&mut window, "Close to the Right");
     assert_eq!(tabs(&window), "c.gs [b.gs]");
     window.secondary_down(was.0, was.1);
     window.secondary_up(was.0, was.1);
     settle(&mut window);
-    choose(&mut window, "Close the others");
+    choose(&mut window, "Close Others");
     assert_eq!(tabs(&window), "[b.gs]");
 
     window.update(|app, _| app.close_all());
@@ -1543,7 +1543,7 @@ fn a_picture_with_layers_becomes_a_sprite_that_writes_the_picture() {
 
     // The picture says who writes it, and leads there.
     press(&mut window, "resources/hero.png");
-    press(&mut window, "Open the sprite");
+    press(&mut window, "Open Sprite");
     assert_eq!(opened(&window), "resources/hero.sprite");
 }
 
@@ -1573,7 +1573,7 @@ fn asks_before_changes_are_lost() {
     press(&mut window, "Cancel");
     assert_eq!((opened(&window), window.state.is_changed()), ("resources/hero.png", true));
     type_key(&mut window, Key::Command('w'));
-    press(&mut window, "Don't save");
+    press(&mut window, "Don't Save");
     assert!(window.state.sprite().is_none());
     press(&mut window, "resources/hero.png");
     assert_eq!(color_at(&window, [0, 0]), [255, 0, 0, 255], "they are gone for good");
@@ -1600,7 +1600,7 @@ fn what_is_not_saved_is_there_again_the_next_time() {
     assert!(window.find("bar").is_some());
     let place = window.state.sprite().unwrap().place.clone();
     assert!(place.is_some_and(|it| it.ends_with("hero.png")), "a map has to know whose it is");
-    press(&mut window, "Go back to the file");
+    press(&mut window, "Discard Changes");
     assert_eq!(color_at(&window, [0, 0]), [255, 0, 0, 255]);
     assert!(!window.state.is_changed() && window.find("bar").is_none());
     let kept = fs::read_dir(game.0.join(".settings/unsaved")).unwrap().count();
@@ -1628,7 +1628,7 @@ fn a_change_from_elsewhere_is_shown_and_nothing_is_lost() {
     window.update(|app, _| app.catch_up());
     settle(&mut window);
     assert_eq!(color_at(&window, [0, 0]), BLACK, "it is still here");
-    press(&mut window, "Use theirs");
+    press(&mut window, "Reload from Disk");
     assert_eq!(color_at(&window, [0, 3]), [1, 2, 3, 255]);
 
     drag(&mut window, [0, 0], [0, 0]);
@@ -1652,7 +1652,7 @@ fn a_sprite_is_made_and_animated() {
     assert!(window.state.no_game.is_some(), "there is a hero already");
     type_key(&mut window, Key::Text("2".to_owned()));
     press(&mut window, "16 × 16");
-    press(&mut window, "Make it");
+    press(&mut window, "Create");
     assert_eq!(opened(&window), "resources/hero2.sprite");
     assert!(game.0.join("resources/hero2.png").exists());
 

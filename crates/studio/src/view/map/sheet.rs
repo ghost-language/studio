@@ -30,15 +30,11 @@ const ZOOMS: [f32; 7] = [0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0];
 pub fn sheet(app: &App, editor: &MapEditor, look: &Look, most: f32, layer: &mut Vec<El>) -> El {
     let body = match editor.sheet() {
         Some((path, Ok(sheet))) => tiles(app, editor, path, sheet, look),
-        Some((_, Err(why))) => empty("The tileset can't be shown", why, look),
-        None if editor.map().layers.is_empty() => empty(
-            "No layer yet",
-            "Add one for tiles or for objects with the plus above them.",
-            look,
-        ),
-        None => {
-            empty("No tiles on this layer", "Choose a layer with tiles to draw with them.", look)
+        Some((_, Err(why))) => empty("Can't load the tileset", why, look),
+        None if editor.map().layers.is_empty() => {
+            empty("No layers yet", "Click + in Layers to add a tile or object layer.", look)
         }
+        None => empty("This is an object layer", "Select a tile layer to draw with tiles.", look),
     };
     let objects = editor.document.at_layer().filter(|it| !it.has_tiles());
     let body = match brushes(app, editor, look, layer) {
@@ -51,8 +47,8 @@ pub fn sheet(app: &App, editor: &MapEditor, look: &Look, most: f32, layer: &mut 
         (None, _) => body,
         (_, Some(it)) => of_object(app, editor, look, it, layer),
         (Some(_), None) => empty(
-            "No object is chosen",
-            "Click one on the map, or take the object tool and drag to make one.",
+            "No object selected",
+            "Click an object on the map, or drag with the Object tool to create one.",
             look,
         ),
     };
@@ -96,7 +92,7 @@ fn edge(most: f32) -> El {
 
 fn head(app: &App, editor: &MapEditor, look: &Look, layer: &mut Vec<El>) -> El {
     let mut left = row().gap(6.0).items_center().grow(1.0).w(0.0).scroll_x();
-    let close = look.icon_button("tiles-close", &icons::CLOSE, "Hide this", |app, tx| {
+    let close = look.icon_button("tiles-close", &icons::CLOSE, "Hide", |app, tx| {
         MapAct::Tiles.run(app, tx);
     });
     let band = row()
@@ -119,7 +115,7 @@ fn head(app: &App, editor: &MapEditor, look: &Look, layer: &mut Vec<El>) -> El {
     left = left.child(text("Tileset").font(HEADING).color(look.muted).pl(4.0).pr(2.0));
     if let Some((path, sheet)) = editor.sheet() {
         let name = path.rsplit_once('/').map_or(path, |it| it.1);
-        let trigger = drop_down(look, name, "The tileset of the layer").key("sheet");
+        let trigger = drop_down(look, name, "Layer tileset").key("sheet");
         let menu = popup_menu(app, "sheet-menu", MapPopup::Sheet, trigger).min_width(200.0);
         let menu = tile_items(app, menu, App::change_sheet);
         left = left.child(menu.build(&look.kit, layer));
@@ -144,7 +140,7 @@ fn head(app: &App, editor: &MapEditor, look: &Look, layer: &mut Vec<El>) -> El {
         .child(act_button(app, look, "open-tiles", MapAct::OpenTiles, false))
         .child(divider(look))
         .child(
-            look.icon_button("tiles-out", &icons::MINUS, "Smaller tiles", step(false))
+            look.icon_button("tiles-out", &icons::MINUS, "Zoom Out", step(false))
                 .disabled(zoom <= ZOOMS[0]),
         )
         .child(
@@ -154,7 +150,7 @@ fn head(app: &App, editor: &MapEditor, look: &Look, layer: &mut Vec<El>) -> El {
                 .child(text(format!("{:.0}%", zoom * 100.0)).font(SMALL).color(look.muted)),
         )
         .child(
-            look.icon_button("tiles-in", &icons::PLUS, "Larger tiles", step(true))
+            look.icon_button("tiles-in", &icons::PLUS, "Zoom In", step(true))
                 .disabled(zoom >= ZOOMS[ZOOMS.len() - 1]),
         )
         .child(divider(look))
@@ -173,7 +169,7 @@ fn terrains(app: &App, editor: &MapEditor, sheet: &Sheet, look: &Look) -> Option
             .key(format!("terrain {at}"))
             .role("button")
             .label(format!("Draw with {}", it.name))
-            .help(format!("Draw with {}: it finds its own edges", it.name))
+            .help(format!("Draw with {} (auto tiles)", it.name))
             .checked(is_taken)
             .h(24.0)
             .px(6.0)
@@ -279,7 +275,7 @@ fn tiles(app: &App, editor: &MapEditor, path: &str, sheet: &Sheet, look: &Look) 
     let mut picture =
         el().key(format!("sheet {path}"))
             .role("image")
-            .label("The tileset")
+            .label("Tileset")
             .size(wide, tall)
             .fill(look.block)
             .cursor(Cursor::Crosshair)
@@ -355,7 +351,7 @@ fn tiles(app: &App, editor: &MapEditor, path: &str, sheet: &Sheet, look: &Look) 
     let none = (columns[0] == 0 || columns[1] == 0).then(|| {
         row().gap(6.0).items_center().child(icon(&icons::HELP, 12.0).color(look.red.ink)).child(
             line(
-                "The picture is smaller than a tile. Edit the tileset to say how large they are.",
+                "The image is smaller than one tile. Edit the tileset to change the tile size.",
                 SMALL,
                 look.muted,
             ),

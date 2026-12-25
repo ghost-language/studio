@@ -57,7 +57,7 @@ fn nothing(words: &str, look: &Look) -> Inside {
 
 /// The button that has something else be under what is seen.
 fn ground(app: &App, look: &Look) -> El {
-    let help = format!("The ground: {}", app.previewing.ground.name());
+    let help = format!("Background: {}", app.previewing.ground.name());
     look.icon_button("preview-ground", &icons::CONTRAST, &help, |app, _| {
         let it = &mut app.previewing;
         it.ground = it.ground.next();
@@ -130,7 +130,7 @@ fn foot(app: &App, key: &str, size: [i32; 2], words: El, look: &Look) -> El {
     let fit = row()
         .key("preview-fit")
         .role("button")
-        .label("Fit the preview")
+        .label("Zoom to Fit")
         .help("Fit")
         .min_w(40.0)
         .h(24.0)
@@ -147,9 +147,9 @@ fn foot(app: &App, key: &str, size: [i32; 2], words: El, look: &Look) -> El {
         .items_center()
         .border_sides([1.0, 0.0, 0.0, 0.0], look.line)
         .child(row().grow(1.0).w(0.0).gap(7.0).items_center().child(words))
-        .child(button("preview-further", &icons::MINUS, "Smaller", |it| it.further(None)))
+        .child(button("preview-further", &icons::MINUS, "Zoom Out", |it| it.further(None)))
         .child(fit)
-        .child(button("preview-closer", &icons::PLUS, "Larger", |it| it.closer(None)))
+        .child(button("preview-closer", &icons::PLUS, "Zoom In", |it| it.closer(None)))
 }
 
 fn whole(stage: El, foot: El) -> El {
@@ -188,7 +188,7 @@ fn sprite(
     let is_still = app.art.is_still;
     let still = (count > 1).then(|| {
         let (image, name) =
-            if is_still { (&icons::PLAY, "Play") } else { (&icons::PAUSE, "Hold it still") };
+            if is_still { (&icons::PLAY, "Play") } else { (&icons::PAUSE, "Pause") };
         look.icon_button("preview-play", image, name, |app, _| {
             app.art.is_still = !app.art.is_still;
         })
@@ -283,7 +283,7 @@ fn of_sheet(app: &App, editor: &TilesEditor, key: &str, look: &Look, cx: &Cx<App
     if mark == Mark::Terrain {
         let has_some = set.terrains.get(editor.terrain).is_some_and(|it| !it.tiles.is_empty());
         if !has_some {
-            return nothing("Mark some tiles of a terrain, and it can be tried out here.", look);
+            return nothing("Add tiles to an auto tile set to test it here.", look);
         }
         let wide = app.panel_width(Panel::Preview) - 2.0 * (PAD + crate::view::EDGE + 1.0);
         let tried = auto::tried(editor, wide.min(420.0), look);
@@ -291,7 +291,7 @@ fn of_sheet(app: &App, editor: &TilesEditor, key: &str, look: &Look, cx: &Cx<App
     }
     let chosen = editor.chosen.filter(|_| matches!(mark, Mark::Moving | Mark::Values));
     let Some(at) = chosen.or(editor.hovered()) else {
-        return nothing("Point at a tile to see it large.", look);
+        return nothing("Hover over a tile to preview it.", look);
     };
     let times =
         if mark == Mark::Moving && chosen.is_some() { app.map_art.together } else { [1, 1] };
@@ -360,7 +360,7 @@ fn named(app: &App, look: &Look, cx: &Cx<App>) -> Inside {
             .child(chips);
     }
     let to = beside.file.clone();
-    let open = look.icon_button("preview-open", &icons::OPEN_OUTSIDE, "Open it", move |app, _| {
+    let open = look.icon_button("preview-open", &icons::OPEN_OUTSIDE, "Open", move |app, _| {
         app.open_file(&to);
     });
     inside.buttons.insert(0, open);

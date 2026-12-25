@@ -1,6 +1,6 @@
 # lumen:timer
 
-The time, in seconds.
+Measures time. All values are in seconds.
 
 ```ghost
 import "ghost:math";
@@ -12,40 +12,40 @@ function draw() {
 }
 ```
 
-`update(dt)` already hands over how long the last frame took, so most games need little of this.
+`update(dt)` already receives the duration of the last frame, which is all that most games need.
 
 ### `time: number`
 
-How long the game has been running.
+The time since the game started.
 
 ### `delta: number`
 
-How long the last frame took, as `update(dt)` gets it.
+The duration of the last frame, as passed to `update(dt)`.
 
 ### `averageDelta: number`
 
-How long a frame takes on average.
+The average duration of a frame.
 
 ### `fps: number`
 
-How many frames there were in the last second.
+The number of frames in the last second.
 
 ### `frame: number`
 
-How many frames there have been.
+The number of frames since the game started.
 
 ### `getTime(): number`
 
-The same as `timer.time`.
+Same as `timer.time`.
 
 ### `getDelta(): number`
 
-The same as `timer.delta`.
+Same as `timer.delta`.
 
 ### `getFps(): number`
 
-The same as `timer.fps`.
+Same as `timer.fps`.
 
 ### `sleep(seconds: number)`
 
-Does nothing for some time. **The whole game stands still**, so to wait for something, count the time in `update(dt)`, or use an `async` function and `os.wait()`.
+Pauses the program. **The whole game freezes**, so to wait for something, count the time in `update(dt)`, or use an `async` function and `os.wait()`.

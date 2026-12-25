@@ -77,7 +77,7 @@ pub fn knob(editor: &SongEditor, turned: Turned, color: Color, size: f32, look: 
         .key(format!("knob-{turned:?}"))
         .role("slider")
         .label(format!("{}: {written}", dial.name))
-        .help(format!("{written}. {} A double click puts it back.", dial.does))
+        .help(format!("{written}. {} Double-click to reset.", dial.does))
         .size(size, size)
         .shape(draw(size, color, [dial.part(value), middle], look));
     pulls(it, turned)

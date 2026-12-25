@@ -85,7 +85,7 @@ impl Desk {
             AudioOutput::open_silent(spec())
         } else {
             AudioOutput::open(spec()).or_else(|why| {
-                self.trouble = Some(format!("Nothing is heard: {why}"));
+                self.trouble = Some(format!("No sound: {why}"));
                 AudioOutput::open_silent(spec())
             })
         };
@@ -94,7 +94,7 @@ impl Desk {
                 output.play();
                 self.output = Some(output);
             }
-            Err(why) => self.trouble = Some(format!("Nothing is heard: {why}")),
+            Err(why) => self.trouble = Some(format!("No sound: {why}")),
         }
     }
 

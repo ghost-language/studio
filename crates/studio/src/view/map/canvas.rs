@@ -46,7 +46,7 @@ pub fn canvas(app: &App, editor: &MapEditor, camera: &Camera, look: &Look, cx: &
     let mut stage = el()
         .key("stage")
         .role("image")
-        .label("The map")
+        .label("Map")
         .w_full()
         .h_full()
         .fill(look.block)

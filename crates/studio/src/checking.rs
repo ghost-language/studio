@@ -66,8 +66,7 @@ impl App {
     /// Puts the program that is seen in Ghost's style.
     pub fn format(&mut self) {
         let is_done = self.text_mut().is_none_or(TextEditor::format);
-        self.art.note =
-            (!is_done).then(|| "It can't be formatted before it is a whole program.".to_owned());
+        self.art.note = (!is_done).then(|| "Can't format a file with syntax errors.".to_owned());
     }
 
     /// Has the programs looked at soon.

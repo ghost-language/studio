@@ -1,6 +1,6 @@
 # lumen:lumen
 
-The engine itself.
+Controls the engine.
 
 ```ghost
 import "lumen:lumen";
@@ -12,16 +12,16 @@ function keypressed(key) {
 
 ### `quit()`
 
-Ends the game after this frame.
+Quits the game after the current frame.
 
 ### `setTargetFps(frames: number)`
 
-How many frames a second to draw at most. 0 is as many as possible.
+Sets the maximum number of frames per second. 0 removes the limit.
 
 ### `getTargetFps(): number`
 
-How many frames a second are drawn at most.
+Returns the maximum number of frames per second.
 
 ### `version: string`
 
-Which Lumen this is.
+The version of Lumen.

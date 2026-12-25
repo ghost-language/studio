@@ -15,7 +15,7 @@ const PICTURE: [f32; 2] = [196.0, 110.0];
 pub fn new_game(app: &App, look: &Look, layer: &mut Vec<El>) {
     let input = TextInput::new(&app.typed)
         .label("Name")
-        .placeholder("My game")
+        .placeholder("My Game")
         .invalid(app.no_game.is_some())
         .width(None)
         .on_edit(|app: &mut App| &mut app.typed)
@@ -37,12 +37,12 @@ pub fn new_game(app: &App, look: &Look, layer: &mut Vec<El>) {
             .px(14.0)
             .gap(12.0)
             .items_center()
-            .child(row().w(52.0).child(text(name).font(BODY).color(look.ink)))
+            .child(row().w(72.0).child(text(name).font(BODY).color(look.ink)))
     };
     let choose = button("Choose…", ButtonVariant::Neutral, look, App::ask_for_games_folder);
     let fields = look.group([
         entry("Name").child(el().grow(1.0).w(0.0).child(input)),
-        entry("In")
+        entry("Location")
             .child(row().grow(1.0).w(0.0).child(line(&shown(&folder), BODY, look.muted)))
             .child(choose),
     ]);
@@ -54,7 +54,7 @@ pub fn new_game(app: &App, look: &Look, layer: &mut Vec<El>) {
     let starts = row()
         .key("starts")
         .role("radiogroup")
-        .label("Start with")
+        .label("Template")
         .w_full()
         .justify_between()
         .children(starts);
@@ -75,14 +75,14 @@ pub fn new_game(app: &App, look: &Look, layer: &mut Vec<El>) {
         .child(button("Cancel", ButtonVariant::Neutral, look, |app, tx| {
             app.show_over(None, tx);
         }))
-        .child(button("Make it", ButtonVariant::Contrast, look, App::make_game));
+        .child(button("Create", ButtonVariant::Contrast, look, App::make_game));
     let hero = look.hero(
         &icons::PLAYER,
         PURPLE,
-        "New game",
-        "A folder with a main.gs in it, and all yours from there.",
+        "New Game",
+        "Creates a folder with a main.gs file to start from.",
     );
-    Dialog::new("new-game", "New game")
+    Dialog::new("new-game", "New Game")
         .open(true)
         .header(false)
         .fit()

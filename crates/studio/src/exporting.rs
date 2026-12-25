@@ -33,7 +33,9 @@ impl App {
         tx.save_file(options, |app: &mut App, answer, _| match answer {
             Ok(Some(path)) => app.export_to(path),
             Ok(None) => {}
-            Err(why) => app.export = Some(Exported::Failed(format!("can't ask for a file: {why}"))),
+            Err(why) => {
+                app.export = Some(Exported::Failed(format!("can't open the file dialog: {why}")))
+            }
         });
     }
 
@@ -70,8 +72,8 @@ impl App {
             return Ok(beside);
         }
         Err(format!(
-            "can't find `{}`, which games are exported with. It comes with the download; if you \
-             built Lumen Studio yourself, run `cargo build -p lumen` too",
+            "can't find `{}`, which is needed to export games. Reinstall Lumen Studio, or run \
+             `cargo build -p lumen` if you built it yourself",
             beside.display()
         ))
     }
@@ -81,7 +83,7 @@ impl App {
         let Some(Exported::Running { to, answer }) = &self.export else { return false };
         let ended = match answer.try_recv() {
             Err(TryRecvError::Empty) => return false,
-            Err(TryRecvError::Disconnected) => Err("Lumen stopped before it was done".to_owned()),
+            Err(TryRecvError::Disconnected) => Err("the export stopped unexpectedly".to_owned()),
             Ok(ended) => ended,
         };
         self.export = Some(match ended {
@@ -102,8 +104,9 @@ impl App {
     pub fn reveal_export(&mut self, tx: &mut Tx) {
         if let Some(Exported::Done(to)) = &self.export {
             let shown = tx.reveal_path(to);
-            self.export =
-                shown.err().map(|why| Exported::Failed(format!("can't show where it is: {why}")));
+            self.export = shown
+                .err()
+                .map(|why| Exported::Failed(format!("can't show the exported file: {why}")));
         }
     }
 }

@@ -2,7 +2,7 @@ import "lumen:canvas";
 import "lumen:keyboard";
 import { Sprite } from "lumen:image";
 
-/// Who is played.
+/// The player character.
 class Player {
   x = 120;
   y = 80;
@@ -21,7 +21,7 @@ class Player {
     }
   }
 
-  /// Goes as far as nothing is in the way.
+  /// Moves until something blocks the way.
   walk(village, dx, dy) {
     let moved = village.move(this.x, this.y, 12, 8, dx, dy);
 

@@ -23,12 +23,12 @@ pub fn exporting(app: &App, look: &Look, layer: &mut Vec<El>) {
             &icons::PACKAGE,
             GREEN,
             format!("Exported {}", name(to)),
-            "It runs on its own, without Lumen.".to_owned(),
+            "Players don't need Lumen to run it.".to_owned(),
         ),
         Exported::Failed(why) => (
             &icons::PROBLEM,
             RED,
-            "The game wasn't exported".to_owned(),
+            "Couldn't export the game".to_owned(),
             format!("{}.", sentence(why)),
         ),
     };

@@ -1,6 +1,6 @@
 # Quad
 
-A part of a picture, for `drawQuad()` of an `Image`.
+A rectangular part of an image, for use with `Image.drawQuad()`.
 
 ```ghost
 import { Quad } from "lumen:canvas";
@@ -14,28 +14,28 @@ function draw() {
 }
 ```
 
-It comes from `lumen:canvas`. For frames of the same size, a `Spritesheet` is less work.
+Import it from `lumen:canvas`. If all parts have the same size, a `Spritesheet` is easier to use.
 
 ### `new Quad(x: number, y: number, width: number, height: number)`
 
-Says which part, in pixels of the picture.
+Creates a quad from a rectangle, in pixels of the image.
 
 ### `setViewport(x: number, y: number, width: number, height: number)`
 
-Makes it another part.
+Changes the rectangle.
 
 ### `getX(): number`
 
-Where it begins, from the left.
+Returns the left edge, in pixels.
 
 ### `getY(): number`
 
-Where it begins, from the top.
+Returns the top edge, in pixels.
 
 ### `getWidth(): number`
 
-How wide it is.
+Returns the width, in pixels.
 
 ### `getHeight(): number`
 
-How high it is.
+Returns the height, in pixels.

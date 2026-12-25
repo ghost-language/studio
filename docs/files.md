@@ -1,82 +1,76 @@
 # Files and tabs
 
-The files of the game are on the left, as they are in its folder. It is Ctrl in place of ⌘ on Windows
-and Linux, and Alt in place of ⌥.
+The *Files* panel shows the files in the game's folder. On Windows and Linux, use Ctrl instead of ⌘ and Alt
+instead of ⌥.
 
-## Making something
+## Create a file
 
-⌘N, or the **+** over the list, makes a file. Its name is typed right in the list, beside the file that is
-open:
+Press ⌘N or click **+** above the list, then type a name:
 
-- A name without an ending is a program: `player` makes `player.gs`.
-- A `/` makes folders: `enemies/slime` makes `slime.gs` in `enemies`.
-- `hero.sprite`, `town.map`, `coin.sound` and the like ask how it is to begin, as *New sprite…* and the
-  others do.
+- A name without an extension creates a Ghost file: `player` creates `player.gs`.
+- A `/` creates folders: `enemies/slime` creates `slime.gs` in `enemies`.
+- `hero.sprite`, `town.map` or `coin.sound` opens the dialog for that type.
 
-Enter makes it and Esc doesn't. To make something in a certain folder, right-click that.
+Press Enter to create it or Esc to cancel. To create a file in a specific folder, right-click the folder.
 
-## What can be done with one
+## File actions
 
-Right-click a file or a folder, or what is empty under them:
+Right-click a file, a folder or the empty space below them:
 
-| | Key | |
+| | Shortcut | |
 |---|---|---|
-| Rename | F2 | Its ending stays, unless you type another |
-| Duplicate | | Copies it beside itself, and asks for a name |
-| Copy path, copy full path | | As it is written in the game, or on your system |
-| Show in Finder | | Opens the folder it is in |
-| Open in its own app | | As a double-click there does |
-| Move to the Trash | ⌘⌫, or Delete | It can be taken out of there again |
+| Open to the Side | | Opens the file in a split |
+| Rename… | F2 | Keeps the extension unless you type another |
+| Duplicate | | Copies it to the same folder and asks for a name |
+| Copy Relative Path, Copy Path | | The path inside the game, or on your computer |
+| Reveal in Finder | | Shows it in its folder |
+| Open in Default App | | The same as double-clicking it there |
+| Move to Trash | ⌘⌫, or Delete | |
 
-→ and ← open and close a folder, and *Close all folders* is in the menu over the list.
+Press → and ← to expand and collapse folders. *Collapse All Folders* is in the menu above the list.
 
-**Drag** a file or a folder onto another folder to move it. Files from elsewhere can be dropped on a folder
-too, and are copied into it. A folder with a `main.gs` that is dropped on the window is opened.
+Drag a file or folder onto another folder to move it. Drop files from elsewhere to copy them into the
+game. Drop a folder with a `main.gs` on the window to open it.
 
-## Nothing is lost when something moves
+## References update automatically
 
-When a file gets another name or another place, what names it is changed as well: an `import`, the path of a
-picture or a sound in a program, the tiles of a map, the picture of a sheet. It is the same for a folder with
-everything in it. What you have typed and not saved stays, with the new path in it.
+When you rename or move a file, everything that refers to it is updated: imports, image and sound paths in
+code, the tilesets of a map and the image of a tileset. This also works for whole folders and for files with
+unsaved changes.
 
-A path that a program puts together while it runs can't be found so. `main.gs` stays where it is, as the
-game starts with it.
+Paths that your code builds while it runs can't be updated. `main.gs` can't be moved, because the game
+starts there.
 
 ## Tabs
 
-A file that is pressed once is only looked at, and makes way for the next one. Its name leans. Press it twice, or
-change something, and it stays.
+Clicking a file opens it as a preview, with its name in italics. The next file you open replaces it.
+Double-click the file or edit it to keep it open.
 
-⌘T opens a **new tab**: type to find a file, a command or something in the documentation, or make
-something new. What you choose is opened in that tab. The **+** beside the tabs does the same.
-
-| Key | |
+| Shortcut | |
 |---|---|
-| ⌘T | A new tab |
-| ⌘W | Close it |
-| ⇧⌘T | Open again what was closed |
-| ⌃Tab and ⌃⇧Tab, or ⇧⌘] and ⇧⌘[ | The next one, or the one before |
-| ⌘1 to ⌘8, and ⌘9 | The tab with that number, and the last |
-| ⌘P, or ⌘K | Find a file, or anything else |
-| ⇧⌘P | Find a command |
-| ⌘S, and ⌥⌘S | Save it, and save everything |
+| ⌘T | New tab, to search for or create something |
+| ⌘W | Close Tab |
+| ⇧⌘T | Reopen Closed Tab |
+| ⌃Tab and ⌃⇧Tab, or ⇧⌘] and ⇧⌘[ | Next or Previous Tab |
+| ⌘1 to ⌘8, and ⌘9 | Go to that tab, or to the last tab |
+| ⌘P, or ⌘K | Go to File |
+| ⇧⌘P | Command Palette |
+| ⌘S, and ⌥⌘S | Save, and Save All |
 
-Drag a tab to put it elsewhere, and right-click it for more.
+Drag a tab to move it, middle-click it to close it, and right-click it for more. Your tabs are restored the next
+time you open the game.
 
-## Files beside each other
+## Splits
 
-Two files, or as many as there is room for, can be seen at once: a program and its
-documentation, two programs, or a program and the map that it loads.
+See files side by side, such as code and its documentation, or a map and the code that loads it. Drag
+a tab or a file over the page. The blue area shows where it will go: near an edge creates a new split,
+and the center adds it to the tabs there.
 
-Drag a tab, or a file from the list, over the page. The blue area says where it goes: near a
-side it gets a page of its own there, and in the middle or between tabs it joins the others.
-
-| Keys | |
+| Shortcut | |
 | --- | --- |
-| ⌘\ | A page to the right, with a new tab |
-| ⌥⌘\ | A page below |
-| ⌥⌘→ and ⌥⌘← | The next page, and the one before |
+| ⌘\ | Split Right |
+| ⌥⌘\ | Split Down |
+| ⌥⌘→ and ⌥⌘← | Next or Previous Split |
 
-What you open is opened on the page that you used last. Drag the space between two pages to make
-one larger. A page goes away with its last tab, and *Put all tabs together* in the *View* menu
-makes them one again. A map follows a sprite that is drawn beside it, before that is saved.
+Files open in the split you used last. Drag the divider to resize. A split closes with its last tab, and
+*Join All Splits* in the *View* menu merges them. A map next to a sprite updates as you draw.

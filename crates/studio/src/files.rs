@@ -75,7 +75,7 @@ impl Opened {
     pub fn name(&self) -> &str {
         match &self.content {
             Content::Doc(reading) => reading.name(&self.file.path),
-            Content::New => "New tab",
+            Content::New => "New Tab",
             Content::Game => "Game",
             _ => self.file.name(),
         }
@@ -103,11 +103,11 @@ pub fn open(project: &Project, file: &File) -> Opened {
 fn read(path: &Path, file: &File) -> Result<Content, String> {
     let bytes = |most: u64| {
         if file.size > most {
-            return Err(format!("It is {}, which is too much to show.", file.size()));
+            return Err(format!("This file is too large to open ({}).", file.size()));
         }
-        fs::read(path).map_err(|why| format!("It can't be read: {why}."))
+        fs::read(path).map_err(|why| format!("Can't read this file: {why}."))
     };
-    let why = |why| format!("It can't be read: {why}.");
+    let why = |why| format!("Can't read this file: {why}.");
     match file.kind {
         Kind::Picture if file.is_sprite() => {
             let file = SpriteFile::read(&bytes(MOST_PICTURE)?).map_err(why)?;
@@ -118,8 +118,8 @@ fn read(path: &Path, file: &File) -> Result<Content, String> {
             Ok(Content::Sprite(Box::new(Editor::of_picture(image).at(path))))
         }
         Kind::Picture => {
-            let picture =
-                decode(&bytes(MOST_PICTURE)?).map_err(|why| format!("It can't be read: {why}."))?;
+            let picture = decode(&bytes(MOST_PICTURE)?)
+                .map_err(|why| format!("Can't read this file: {why}."))?;
             let colors = palette(&picture);
             let Picture { width, height, pixels } = picture;
             Ok(Content::Picture {
@@ -135,12 +135,12 @@ fn read(path: &Path, file: &File) -> Result<Content, String> {
             Ok(Content::Song(Box::new(SongEditor::new(song, is_sound))))
         }
         Kind::Sound if file.size > MOST_SOUND => {
-            Err(format!("It is {}, which is too much to play.", file.size()))
+            Err(format!("This file is too large to play ({}).", file.size()))
         }
         Kind::Sound => Ok(Content::Sound(Sound::read(path.to_owned()))),
         Kind::Code | Kind::Data | Kind::Other => {
-            let text =
-                String::from_utf8(bytes(MOST_TEXT)?).map_err(|_| "It is not text.".to_owned())?;
+            let text = String::from_utf8(bytes(MOST_TEXT)?)
+                .map_err(|_| "This isn't a text file.".to_owned())?;
             let beside = || path.parent().unwrap_or(path).to_owned();
             if file.is_map() {
                 let map = Map::read(&text).map_err(why)?;
@@ -214,5 +214,5 @@ pub fn decode(bytes: &[u8]) -> Result<Picture, String> {
             pixels: it.pixels,
         });
     }
-    Err("it is not a PNG, JPEG or GIF picture".to_owned())
+    Err("it isn't a PNG, JPEG or GIF image".to_owned())
 }

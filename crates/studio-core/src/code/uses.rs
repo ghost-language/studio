@@ -276,7 +276,7 @@ pub fn uses(
     path: &str,
     at: usize,
 ) -> Result<Uses, String> {
-    const NOTHING: &str = "there is no name here that Ghost knows";
+    const NOTHING: &str = "there is no symbol here to rename";
     let all: Vec<(&String, Vec<Written>)> =
         programs.iter().map(|(path, text)| (path, names_in(text))).collect();
     let here = all.iter().find(|it| it.0 == path).map_or(&[][..], |it| &it.1);
@@ -302,7 +302,7 @@ pub fn uses(
         meaning.sort = Sort::Variable;
     }
     if name == "constructor" && meaning.sort == Sort::Method {
-        why_not = Some("a constructor is always called that".to_owned());
+        why_not = Some("a constructor can't be renamed".to_owned());
     }
     // Only what follows a dot, and what is declared, can be one of these.
     let is_member = is_member(meaning.sort);
@@ -368,7 +368,7 @@ pub fn uses(
             before.ends_with(" as") || before.ends_with("import")
         });
         if !is_named {
-            why_not = Some(format!("`{name}` is called after its file"));
+            why_not = Some(format!("`{name}` is named after its file. Rename the file instead"));
         }
     }
     Ok(Uses { name, sort: meaning.sort, sure, maybe, why_not, targets })
@@ -395,13 +395,16 @@ impl Targets {
 pub fn why_no_name(name: &str) -> Option<String> {
     let is_name = |it: &[Written]| matches!(it, [one] if one.range == (0..name.len()));
     if name.is_empty() {
-        return Some("it needs a name".to_owned());
+        return Some("enter a name".to_owned());
     }
     let begins = name.starts_with(|it: char| it.is_alphabetic() || it == '_');
     if !begins || !name.chars().all(|it| it.is_alphanumeric() || it == '_') {
-        return Some("a name has letters, digits and `_`, and begins with no digit".to_owned());
+        return Some(
+            "a name can only contain letters, digits and `_`, and can't start with a digit"
+                .to_owned(),
+        );
     }
-    (!is_name(&names_in(name))).then(|| format!("`{name}` is a word of the language"))
+    (!is_name(&names_in(name))).then(|| format!("`{name}` is a reserved word"))
 }
 
 /// What each file says once something has another name, or why it can't get that. `with_maybe`
@@ -644,17 +647,17 @@ new Fast().walk(point.size);
         let why = |at: &str, name: &str| rename(MAIN, at, name, true).unwrap_err();
         assert_eq!(why("let |size", "x"), "`x` already exists at line 5 of `main.gs`");
         assert!(why("ada.|speed", "walk").contains("already"));
-        assert_eq!(why("let |size", "class"), "`class` is a word of the language");
+        assert_eq!(why("let |size", "class"), "`class` is a reserved word");
         assert_eq!(
             why("let |size", "2x"),
-            "a name has letters, digits and `_`, and begins with no digit"
+            "a name can only contain letters, digits and `_`, and can't start with a digit"
         );
-        assert_eq!(why("let |size", ""), "it needs a name");
+        assert_eq!(why("let |size", ""), "enter a name");
         let own = "class A { constructor() {} }\nimport \"ghost:math\";\nmath.floor(1.5);\n// it\n";
         let why = |at: &str| rename(own, at, "other", true).unwrap_err();
-        assert_eq!(why("|constructor"), "a constructor is always called that");
+        assert_eq!(why("|constructor"), "a constructor can't be renamed");
         assert!(why("math.|floor").starts_with("`floor` is a part of "));
-        assert_eq!(why("// |it"), "there is no name here that Ghost knows");
+        assert_eq!(why("// |it"), "there is no symbol here to rename");
     }
 
     #[test]

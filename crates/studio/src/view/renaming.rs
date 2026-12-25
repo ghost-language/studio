@@ -60,7 +60,7 @@ pub fn card(app: &App, card: &Card, look: &Look) -> El {
         .children((is_ready && card.why.is_none()).then(|| look.keycap("↵")));
     let maybe = card.found.as_ref().and_then(|it| it.as_ref().ok()).map_or(0, |it| it.maybe.len());
     let maybe = (is_ready && maybe > 0).then(|| {
-        let words = format!("{maybe} more might be the same");
+        let words = format!("Possible matches: {maybe}");
         row()
             .key("maybe")
             .w_full()
@@ -69,7 +69,7 @@ pub fn card(app: &App, card: &Card, look: &Look) -> El {
             .help("The type isn't known here, so these can't be matched for certain.")
             .child(el().grow(1.0).w(0.0).child(line(&words, SMALL, look.soft)))
             .child(
-                look.switch(card.with_maybe, "Rename those too", |app| {
+                look.switch(card.with_maybe, "Rename possible matches too", |app| {
                     if let Some(card) = &mut app.renaming.card {
                         card.with_maybe = !card.with_maybe;
                     }

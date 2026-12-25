@@ -192,7 +192,7 @@ fn field(
     let it = CodeEditor::new(&editor.edit)
         .plain()
         .key(CODE_FIELD)
-        .label("The text of the file")
+        .label("Editor")
         .style(look.code)
         .on_edit_opt(|app: &mut App| app.text_mut().map(|it| &mut it.edit))
         .on_key(|app: &mut App, key, tx| {
@@ -706,7 +706,7 @@ fn status(app: &App, editor: &TextEditor, known: &Known, look: &Look) -> El {
     };
     let mut left = row().gap(2.0).items_center().child(press(
         "place",
-        format!("Line {}, column {column}", at + 1),
+        format!("Line {}, Column {column}", at + 1),
         TextAct::GoToLine,
     ));
     let carets = editor.carets();

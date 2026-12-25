@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use rune::{
     Color, Cursor, Cx, Drag, El, ImageFilter, LineCap, Phase, PointerButton, PointerEvent,
-    ScrollSpec, Shape, Tx, col, el, icon, row, text,
+    ScrollFade, ScrollSpec, Shape, Tx, col, el, icon, row, text,
 };
 use studio_core::map::{Flag, MOST_CORNERS, Ready, TileSet, TileShape};
 use studio_core::sprite::{Area, Rgba};
@@ -38,7 +38,7 @@ pub fn page(app: &App, editor: &TilesEditor, camera: &Camera, look: &Look, cx: &
     let middle = match &editor.picture {
         Ok(_) => canvas(app, editor, camera, look, cx),
         Err(why) => {
-            let empty = look.empty(&icons::PICTURE, "No picture", why);
+            let empty = look.empty(&icons::PICTURE, "No image", why);
             col().key("no-picture").w_full().h_full().center().child(empty)
         }
     };
@@ -81,10 +81,10 @@ fn options(app: &App, look: &Look) -> El {
     let marks = row()
         .key("marks")
         .role("tablist")
-        .label("What is said of the tiles")
+        .label("Tile properties")
         .gap(2.0)
         .children(Mark::ALL.iter().map(mark));
-    let draw = look.icon_button("draw-tiles", &icons::PENCIL, "Draw on the tileset", |app, _| {
+    let draw = look.icon_button("draw-tiles", &icons::PENCIL, "Edit Image", |app, _| {
         app.draw_tiles();
     });
     let right = row()
@@ -111,8 +111,16 @@ fn options(app: &App, look: &Look) -> El {
         .items_center()
         .fill(look.page)
         .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
-        .child(row().grow(1.0).w(0.0).child(marks))
-        .child(right)
+        .child(
+            row()
+                .key("options-left")
+                .grow(1.0)
+                .w(0.0)
+                .scroll_x()
+                .scroll_fade(ScrollFade::strength(20.0))
+                .child(marks.shrink_by(0.0)),
+        )
+        .child(right.shrink_by(0.0))
 }
 
 pub fn part(look: &Look, name: &str) -> El {
@@ -162,7 +170,7 @@ fn sizes(app: &App, set: &TileSet, look: &Look) -> El {
         let it = Number { key, name, value, range: [least, 1024], wide: 76.0, unit: "px" };
         let field = number(app, look, it, move |app, value| {
             app.change_tiles(|it, _, _| {
-                it.document.edit("Size of the tiles", |set| change(set, value));
+                it.document.edit("Tile size", |set| change(set, value));
             });
         });
         row()
@@ -174,8 +182,8 @@ fn sizes(app: &App, set: &TileSet, look: &Look) -> El {
     part(look, "Tile size")
         .child(side("tile-width", "Width", set.tile[0], 1, |set, to| set.tile[0] = to))
         .child(side("tile-height", "Height", set.tile[1], 1, |set, to| set.tile[1] = to))
-        .child(side("tile-margin", "Around them", set.margin, 0, |set, to| set.margin = to))
-        .child(side("tile-spacing", "Between them", set.spacing, 0, |set, to| set.spacing = to))
+        .child(side("tile-margin", "Margin", set.margin, 0, |set, to| set.margin = to))
+        .child(side("tile-spacing", "Spacing", set.spacing, 0, |set, to| set.spacing = to))
 }
 
 /// Something with a name and a colour that tiles are marked with.
@@ -291,10 +299,14 @@ fn flags(app: &App, editor: &TilesEditor, look: &Look) -> El {
     let all = &editor.document.set().flags;
     let how = match all.get(editor.flag) {
         Some(it) => format!("In a game: map.hasFlag(\"{}\", x, y)", it.name),
-        None => "Press a tile to begin with one.".to_owned(),
+        None => "Click a tile to add one.".to_owned(),
     };
     part(look, "Flags")
-        .child(words(look, "What a tile is, for the game to ask: water, a ladder, something that hurts. Press tiles or drag over them."))
+        .child(words(
+            look,
+            "Labels that the game can check for, such as water or ladder. Click \
+            tiles or drag over them.",
+        ))
         .child(col().w_full().gap(1.0).children(all.iter().enumerate().map(entry)))
         .child(adds(look, "flag", "New flag", |it| {
             it.flag = it.document.add_flag();
@@ -341,7 +353,7 @@ fn collision(app: &App, editor: &TilesEditor, look: &Look) -> El {
                 });
             })
     };
-    let platform = look.switch(shape.is_platform, "Only from above", |app| {
+    let platform = look.switch(shape.is_platform, "One Way", |app| {
         app.change_tiles(|editor, tools, _| {
             reshape(editor, tools, |it, _| it.is_platform = !it.is_platform);
         });
@@ -349,19 +361,16 @@ fn collision(app: &App, editor: &TilesEditor, look: &Look) -> El {
     let platform = row()
         .w_full()
         .items_center()
-        .help("It can be jumped through from below, and stood on")
-        .child(text("Only from above").font(SMALL).color(look.soft).pl(2.0).grow(1.0))
+        .help("Can be jumped through from below")
+        .child(text("One Way").font(SMALL).color(look.soft).pl(2.0).grow(1.0))
         .child(platform.key("platform"));
     let count = match set.solid.len() {
-        0 => "No tile is in the way yet.".to_owned(),
-        1 => "One tile is in the way.".to_owned(),
-        count => format!("{count} tiles are in the way."),
+        0 => "No tiles have collision.".to_owned(),
+        1 => "1 tile has collision.".to_owned(),
+        count => format!("{count} tiles have collision."),
     };
     part(look, "Collision")
-        .child(words(
-            look,
-            "Choose what part of a tile is in the way, and press the tiles or drag over them.",
-        ))
+        .child(words(look, "Choose a shape, then click tiles or drag over them."))
         .children(
             Ready::ALL
                 .chunks(5)
@@ -370,7 +379,8 @@ fn collision(app: &App, editor: &TilesEditor, look: &Look) -> El {
         .child(large(editor, shape, look))
         .child(words(
             look,
-            "Pull the corners. The dots between them make more, and a right click takes one away.",
+            "Drag corners to move them and the dots between them to add more. Right-click a \
+             corner to remove it.",
         ))
         .child(platform)
         .child(words(look, count))
@@ -425,7 +435,7 @@ fn large(editor: &TilesEditor, shape: &TileShape, look: &Look) -> El {
     let stage = el()
         .key("shape-stage")
         .role("image")
-        .label("The part that is in the way")
+        .label("Collision shape")
         .size(wide + 2.0 * AROUND, tall + 2.0 * AROUND)
         .cursor(Cursor::Crosshair)
         .child(picture)
@@ -491,7 +501,11 @@ fn pull(app: &mut App, drag: &mut Drag, zoom: f32, is_other: bool) {
 /// What stands, and where its foot is.
 fn depth(app: &App, editor: &TilesEditor, look: &Look) -> El {
     let part = part(look, "Depth")
-        .child(words(look, "Drag over all of something that stands, such as a tree or a house. Whoever is in front of its foot covers it, and whoever is behind is covered."))
+        .child(words(
+            look,
+            "Drag over a whole object, such as a tree or a house. Characters in \
+            front of its base are drawn over it, and those behind it are hidden by it.",
+        ))
         .child(words(look, "In a game: map.drawSorted([{ y: hero.y, draw: drawHero }])"));
     let (set, columns) = (editor.document.set(), editor.grid()[0]);
     let Some((all, over)) = editor.chosen.and_then(|it| set.standing_with(it, columns)) else {
@@ -499,7 +513,7 @@ fn depth(app: &App, editor: &TilesEditor, look: &Look) -> El {
     };
     let foot = Number {
         key: "tile-foot",
-        name: "Foot, over the bottom",
+        name: "Base offset",
         value: over,
         range: [-256, 256],
         wide: 76.0,
@@ -516,10 +530,10 @@ fn depth(app: &App, editor: &TilesEditor, look: &Look) -> El {
         row()
             .w_full()
             .items_center()
-            .child(text("Foot over the bottom").font(SMALL).color(look.soft).pl(2.0).grow(1.0))
+            .child(text("Base offset").font(SMALL).color(look.soft).pl(2.0).grow(1.0))
             .child(foot),
     )
-    .child(words(look, format!("{count} that stand together.")))
+    .child(words(look, format!("{count} tiles selected.")))
 }
 
 /// How large a tile is shown in the column.
@@ -566,9 +580,10 @@ fn moving(app: &App, editor: &TilesEditor, look: &Look) -> El {
         .child(text("×").font(SMALL).color(look.muted))
         .child(side(1));
     let how = if size == [1, 1] {
-        "Drag over the tiles that one shows after the other. The first is the one to draw with."
+        "Drag over the tiles of the animation in order. Use the first one to draw."
     } else {
-        "Drag from the first picture to the last one. All of their tiles move together, and the first ones are those to draw with."
+        "Drag from the first frame to the last. Their tiles animate together. Use the first frame \
+         to draw."
     };
     let part = part(look, "Animations").child(sizes).child(words(look, how));
     let Some(chosen) = editor.chosen else { return part };
@@ -576,11 +591,11 @@ fn moving(app: &App, editor: &TilesEditor, look: &Look) -> El {
     let time = editor.since.elapsed().as_millis() as u64;
     let shown = together(editor, size, time, look);
     let Some(it) = set.moving.get(&chosen) else {
-        return part.children(shown).child(words(look, "It doesn't move."));
+        return part.children(shown).child(words(look, "Not animated"));
     };
     let time = Number {
         key: "tile-time",
-        name: "How long each is seen",
+        name: "Frame duration",
         value: it.time as i32,
         range: [10, 10_000],
         wide: 76.0,
@@ -589,7 +604,7 @@ fn moving(app: &App, editor: &TilesEditor, look: &Look) -> El {
     let time = number(app, look, time, move |app, value| {
         app.change_tiles(|editor, tools, _| {
             let tiles = editor.together(tools.together);
-            editor.document.edit("Time of the animation", |set| {
+            editor.document.edit("Animation time", |set| {
                 for it in tiles {
                     if let Some(it) = set.moving.get_mut(&it) {
                         it.time = value as u32;
@@ -601,7 +616,7 @@ fn moving(app: &App, editor: &TilesEditor, look: &Look) -> El {
     let gone = row()
         .key("moving-gone")
         .role("button")
-        .label("Stop the animation")
+        .label("Stop Animation")
         .h(24.0)
         .px(6.0)
         .gap(5.0)
@@ -609,7 +624,7 @@ fn moving(app: &App, editor: &TilesEditor, look: &Look) -> El {
         .radius(6.0)
         .hover(look.hover)
         .child(icon(&icons::DELETE, 12.0).color(look.muted))
-        .child(text("Take it away").font(SMALL).color(look.soft))
+        .child(text("Delete Animation").font(SMALL).color(look.soft))
         .on_press(move |app: &mut App| {
             app.change_tiles(|editor, tools, _| {
                 let tiles = editor.together(tools.together);
@@ -623,10 +638,10 @@ fn moving(app: &App, editor: &TilesEditor, look: &Look) -> El {
             row()
                 .w_full()
                 .items_center()
-                .child(text("Each for").font(SMALL).color(look.soft).pl(2.0).grow(1.0))
+                .child(text("Frame duration").font(SMALL).color(look.soft).pl(2.0).grow(1.0))
                 .child(time),
         )
-        .child(words(look, format!("{} pictures, from tile {chosen}.", it.frames.len())))
+        .child(words(look, format!("{} frames, from tile {chosen}.", it.frames.len())))
         .child(row().child(gone))
 }
 
@@ -666,7 +681,7 @@ fn of_tile(app: &App, editor: &TilesEditor, look: &Look) -> El {
     let Some(chosen) = editor.chosen else {
         return part.child(words(
             look,
-            "Press a tile to say more about it, such as how much damage it does. A map answers them with tile.values.",
+            "Click a tile to add values, such as damage. Read them in code with tile.values.",
         ));
     };
     let none = Vec::new();
@@ -789,7 +804,7 @@ fn canvas(app: &App, editor: &TilesEditor, camera: &Camera, look: &Look, cx: &Cx
     let stage = el()
         .key("stage")
         .role("image")
-        .label("The tileset")
+        .label("Tileset")
         .w_full()
         .h_full()
         .fill(look.block)
@@ -987,7 +1002,7 @@ fn status(app: &App, editor: &TilesEditor, look: &Look) -> El {
     } else if let Some(tile) = editor.hovered() {
         left = left.child(word(format!("Tile {tile}")));
         if set.solid.contains(&tile) {
-            left = left.child(word("In the way".to_owned()));
+            left = left.child(word("Collision".to_owned()));
         }
         left = left.children(set.flags_of(tile).map(|it| word(it.to_owned())));
         let terrain = set.terrain_of(tile).map(|it| set.terrains[it.0].name.clone());

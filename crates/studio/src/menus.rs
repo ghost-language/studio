@@ -139,12 +139,12 @@ fn is_in_edit(title: &str) -> bool {
 fn of_sprite(act: impl Fn(Command) -> Line) -> Vec<Line> {
     let menus = [
         ("Selection", Act::ChooseAll),
-        ("Change", Act::FlipAcross),
-        ("Colours", Act::SwapColors),
+        ("Transform", Act::FlipAcross),
+        ("Colors", Act::SwapColors),
         ("Layer", Act::NewLayer),
         ("Frame", Act::NewFrame),
         ("Animation", Act::Play),
-        ("Show", Act::Onion),
+        ("View", Act::Onion),
         ("Canvas", Act::Size),
     ];
     let mut all: Vec<Line> = Vec::new();
@@ -200,8 +200,8 @@ fn native(line: &Line, menu: &str, at: usize) -> MenuItem<App> {
 pub fn items(all: &[(&'static str, Vec<Line>)]) -> Vec<MenuItem<App>> {
     let about = MenuItem::about("About Lumen Studio", |app: &mut App, _: &mut Tx| {
         let about = AboutPanel::new().name("Lumen Studio").version(env!("CARGO_PKG_VERSION"));
-        if let Err(why) = about.credits("Make a game, or go on with one.").show() {
-            app.problem = Some(format!("can't say what this is: {why}"));
+        if let Err(why) = about.credits("Create a game or open an existing one.").show() {
+            app.problem = Some(format!("can't open the About window: {why}"));
         }
     });
     let mut items = vec![about];

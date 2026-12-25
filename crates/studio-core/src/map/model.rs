@@ -211,10 +211,10 @@ impl Collision {
     /// What it is called, for somebody to read.
     pub fn title(self) -> &'static str {
         match self {
-            Collision::Tiles => "Its solid tiles",
-            Collision::All => "Every tile",
-            Collision::Nothing => "Nothing",
-            Collision::Open => "Opens the way",
+            Collision::Tiles => "From tileset",
+            Collision::All => "All tiles",
+            Collision::Nothing => "None",
+            Collision::Open => "Walkable",
         }
     }
 
@@ -537,7 +537,7 @@ fn read_layer(from: &Value, [w, h]: [i32; 2]) -> Result<MapLayer, String> {
             let objects = list(from, "objects").iter().map(MapObject::read);
             Content::Objects(Rc::new(objects.collect()))
         }
-        _ => return Err(format!("the layer `{name}` in it is of no kind that is known")),
+        _ => return Err(format!("the layer `{name}` has an unknown type")),
     };
     Ok(MapLayer {
         name,
@@ -616,7 +616,7 @@ mod tests {
         assert_eq!(why("\"width\": 4", "\"width\": 0"), "its `width` can't be right");
         assert_eq!(
             why("\"version\": 1", "\"version\": 7"),
-            "it was made with a newer Lumen Studio, and this one could lose something of it"
+            "it was made with a newer version of Lumen Studio"
         );
         assert!(Map::read("nothing").is_err());
     }

@@ -1,79 +1,72 @@
 # Sounds and music
 
-A `.sound` is something short, such as a jump or a coin. A `.song` is music. Neither is a recording: they
-hold notes and what plays them, so they are small, can always be changed, and are played by the game
-itself. *New sound…* and *New song…* are in the palette (⌘K). It is Ctrl in place of ⌘ on Windows and
-Linux.
+A `.sound` is a sound effect, such as a jump or a coin. A `.song` is music. Both store notes and instruments instead of
+recorded audio, so they are small and stay editable, and the game plays them directly. Create one with *New Sound…*
+or *New Song…* in the command palette (⌘K). On Windows and Linux, use Ctrl instead of ⌘.
 
-## A sound
+## Sound effects
 
-Press *Coin*, *Jump*, *Laser* or another of the buttons at the top until one is nearly right. Each press makes
-a different one, and ⌘Z brings the last back. The dice make any sound at all, and the wand one that is nearly
-the same.
+Click *Coin*, *Jump*, *Laser* or another preset at the top until you find something close. Each click creates
+a new variation, and ⌘Z goes back to the previous one. The dice create a random sound, and the wand changes the
+current one slightly.
 
-Under the buttons are its steps. Pull over them to paint how high each one is, and over the band
-at the bottom for how loud. ⌥ takes steps out.
+Draw in the steps below to set the pitch of each step, and in the band at the bottom to set its volume. Hold ⌥ to
+erase. The sound plays after every change, and when you press Space.
 
-Whatever you change is heard as soon as you let go of it. Space plays it again.
-
-Then come the parts of what plays it. Choose one, and there is one picture of it and four knobs. The light
-under a name says whether it is on; press the light to turn it on or off. Turning a knob turns its part on.
+The rest of the page has the instrument, with a graph and up to four knobs for each part. Click the light below a name to
+turn a part on or off. Turning a knob also turns it on.
 
 | Part | |
 |---|---|
-| Wave | What it is made of: smooth, buzzing, hollow, or noise |
-| Second | Another wave beside it, higher, lower or a little out of tune |
-| Loudness | How a note begins, falls, stays and fades |
-| Filter | Takes the bright or the dark out |
-| Motion | Slides and trembles |
-| Drive | Makes it warm, and then rough |
-| Crush | Makes it sound like an old machine |
-| Tape | Wavers as an old tape does |
-| Echo | Says it again |
-| Reverb | Puts it in a room |
+| Wave | The basic sound: smooth, buzzy, hollow or noise |
+| Wave 2 | A second wave, layered with the first or modulating it |
+| Envelope | Attack, decay, sustain and release |
+| Filter | Removes high or low frequencies |
+| Modulation | Pitch slides and vibrato |
+| Drive | Warmth and distortion |
+| Crush | Lo-fi, like an old console |
+| Tape | The wobble of an old tape |
+| Echo | Repeats the sound |
+| Reverb | Adds the sound of a room |
 
-A knob is pulled up or down, more finely with ⇧, and a double-click puts it back. Loudness and most of the others
-can also be pulled in the picture.
+Drag a knob up or down, hold ⇧ for fine control, and double-click to reset it. You can also drag in most graphs.
 
-## A song
+## Songs
 
-At the top are the tracks, up to eight. Each has its patterns in a row, a volume, and a speaker to press when it is
-to be silent. Under them are the notes of the chosen pattern, or the instrument that plays it. Tab goes from
-one to the other.
+The top half is the arrangement, with up to eight tracks. Each has a volume and a mute button. The bottom
+half shows the notes of the selected pattern, or its instrument. Press Tab to switch between them.
 
-- **A double-click in an empty place** of a track puts a pattern there, and one on a pattern shows its notes.
-- **Pull a pattern** to where it is to be heard, or its end to have it go on. It comes again for as long as it
-  is given room. With ⌘ a copy is pulled.
-- **Right-click a pattern** to take it out, and the name of a track to rename or delete it.
-- **Two places can have the same pattern.** A change is heard in both. *Another one like it*, in the
-  list of patterns, makes one that is only like it.
+- **Double-click an empty space** in a track to create a pattern. Double-click a pattern to edit its notes.
+- **Drag a pattern** to move it, or hold ⌘ to copy it. Drag its end to repeat it.
+- **Right-click a pattern** to delete it, or a track name to rename or delete the track.
+- **A pattern can appear more than once.** Changes apply everywhere it is used. Choose *Duplicate Pattern* in the pattern list
+  for a separate copy.
 
 ### Notes
 
-A press writes a note, and pulling on makes it longer. Pull a note to move it, or its end to change how long it is.
-A double-click takes it out. ⇧ and a pull selects all in a frame, and ⌥ lets a note go anywhere, not
-only to the lines. The stems at the bottom are how hard each is struck.
+Click to add a note, and drag to make it longer. Drag a note to move it, or its end to change its length. Double-click
+to delete it. Hold ⇧ and drag to select several, and hold ⌥ to ignore the grid. The stems at the bottom set the
+velocity.
 
-Notes that belong to the key of the song are on the brighter rows. The dice throw some notes in, all of
-which belong to it.
+Lighter rows are in the key of the song. The dice add random notes in that key.
 
-Drums have a row for each. In *Instrument* a drum is chosen first, and has the same parts as any other sound.
+Drum tracks have a row for each drum. In *Instrument*, select a drum to edit its sound.
 
-## Playing
+## Keyboard shortcuts
 
-The keyboard is a piano: the rows from Z and from Q. Drums are on Z, X, C and so on.
+The rows from Z and Q play notes like a piano. Drums are on Z, X, C and so on.
 
-| Keys | |
+| Shortcut | |
 |---|---|
-| Space | Play, or stop |
+| Space | Play or stop |
 | Home | Go to the start |
-| ⌘L | Play it again and again |
-| - and = | Play an octave lower or higher |
-| Tab | The notes or the instrument |
-| ← → ↑ ↓ | Move the selected notes; with ⇧ by a bar or an octave |
-| ⌘D | Once more, right after it |
+| ⌘L | Loop |
+| - and = | Octave down or up |
+| Tab | Switch between notes and instrument |
+| ← → ↑ ↓ | Move the selected notes. Hold ⇧ to move by a bar or an octave. |
+| ⌘D | Duplicate |
 | ⌘A | Select all notes |
-| Delete | Delete what is selected |
+| Delete | Delete |
 
 ## In a game
 
@@ -93,17 +86,16 @@ function collect() {
 }
 ```
 
-A song can be changed while it plays. `music.setTrackVolume("Drums", 0)` takes the drums out until
-somebody is near, and `music.setTempo(160)` has it hurry. The page of `Source` has the rest.
+A song can change while it plays. `music.setTrackVolume("Drums", 0)` mutes the drums, and `music.setTempo(160)`
+speeds it up. See the reference for `Source`.
 
-For another program, *Write it as a WAV* makes one beside the file. It never replaces a recording that
-wasn't made here.
+*Export as WAV* creates an audio file next to the original, for use in other apps. It never overwrites a file that
+Lumen Studio didn't create.
 
-## The files
+## The file format
 
-Both are the same JSON, in which only what was changed is written. A note has a line of its own, with when it
-begins, how long it is, how high and how hard. There are 96 ticks in a beat, and 60 is the C in the
-middle.
+Both types use the same JSON. Values that have their default are left out. Each note is a line with its start, length,
+pitch and velocity. A beat has 96 ticks, and pitch 60 is middle C.
 
 ```json
 {

@@ -1,6 +1,6 @@
 # lumen:map
 
-Maps that the map editor made. It has no functions, only the class `Tilemap`.
+Contains the class `Tilemap`, for maps from the map editor.
 
 ```ghost
 import { Tilemap } from "lumen:map";

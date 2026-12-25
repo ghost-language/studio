@@ -235,7 +235,7 @@ impl App {
         // Every one is looked at before the first is written.
         let changed = after.keys().find(|it| self.text_of(it).as_ref() != before.get(*it)).cloned();
         if let Some(path) = changed {
-            let why = format!("`{path}` was changed meanwhile, so nothing was renamed");
+            let why = format!("`{path}` has changed on disk, so nothing was renamed");
             return self.problem = Some(why);
         }
         let with_before = |(path, after): (String, String)| {

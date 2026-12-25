@@ -1,77 +1,76 @@
 # Sprites
 
-Open a PNG or a `.sprite`, or make a new one with ⇧⌘N. It is Ctrl in place of ⌘ on Windows and Linux,
-and Alt in place of ⌥.
+Open a PNG or a `.sprite`, or press ⇧⌘N to create a sprite. On Windows and Linux, use Ctrl instead of ⌘
+and Alt instead of ⌥.
 
-What is set about a tool is over the canvas, the colours are on the left, the tools on the right, and
-the layers and frames at the bottom. Everything that can be done is also in the palette (⌘K) and in
-the menu at the right end of the band over the canvas.
+Tool options are above the canvas, colors on the left, tools on the right, and layers and frames at the
+bottom. Every command is also in the command palette (⌘K) and in the menu above the canvas.
 
 ## Tools
 
-| Key | Tool | |
+| Shortcut | Tool | |
 |---|---|---|
-| B | Pencil | Shift draws a line from where it was last, and ⌘ too keeps to even angles. *Pixel-perfect* takes the corners out of thin lines, and *Steady* calms a shaky hand. |
+| B | Pencil | Hold Shift to draw a line from the last point, and ⌘ to snap its angle. *Pixel-Perfect* removes corners from thin lines, and *Stabilizer* smooths shaky strokes. |
 | S | Spray | |
 | E | Eraser | |
-| I | Pick a colour | Alt does it with every tool that draws. |
-| G | Fill | How different a colour can be, whether it has to touch, and whether all layers count |
-| ⇧G | Gradient | Along a line or in a circle, smooth or in a pattern of dots |
-| L, ⇧L | Line, curve | Shift keeps to even angles. |
-| U, ⇧U | Rectangle, ellipse | Shift for a square or a circle, ⌘ from the middle. Space moves it while it is drawn. |
-| D, ⇧D | Contour, polygon | A shape that is filled when it is closed, or only its line |
-| T | Text | Click where it begins and type. It is a piece of its own at first, so it can be moved. The fonts are Silver, which games have too, and those in the folder of the game. |
+| I | Eyedropper | Hold Alt to use it with any drawing tool. |
+| G | Fill | Set the tolerance, and whether to fill contiguous pixels and sample all layers. |
+| ⇧G | Gradient | Linear or radial, smooth or dithered |
+| L, ⇧L | Line, curve | Hold Shift to snap the angle. |
+| U, ⇧U | Rectangle, ellipse | Hold Shift for a square or circle, ⌘ to draw from the center and Space to move it while drawing. |
+| D, ⇧D | Contour, polygon | A closed freehand or straight-edged shape, filled or outlined |
+| T | Text | Click and type. You can move the text until you confirm it. Uses Silver, which is included with Lumen, or a font in the game's folder. |
 | R, J | Blur, jumble | |
-| ⇧C | Slice | Drag to mark a part of the sprite and give it a name. |
-| M, ⇧S | Select a rectangle or an ellipse | Shift adds and Alt takes away. With both held, only what overlaps stays. |
+| ⇧C | Slice | Drag to create a named area. |
+| M, ⇧S | Rectangular and elliptical marquee | Hold Shift to add, Alt to subtract and both to intersect. |
 | Q, ⇧Q | Lasso, polygonal lasso | |
 | W | Magic wand | |
-| V | Move | Pull the corners to scale, and turn it from outside them. Shift keeps its shape, Alt keeps its middle. |
-| H, Z | Move the canvas, zoom | Space, or the middle button, moves it with every tool. |
+| V | Move | Drag corners to scale and outside them to rotate. Hold Shift to keep proportions and Alt to scale from the center. |
+| H, Z | Hand, zoom | Hold Space, or drag with the middle button, to pan with any tool. |
 
-The left button draws with the front colour and the right one with the back colour. X swaps them, and
-`[` and `]` change the size of the brush.
+The left button draws with the foreground color and the right button with the background color. Press X to swap
+them, and `[` and `]` to change the brush size.
 
-**Inks** say what is done with the colour: *paint* it over, *replace* what is there, *keep* to what is
-drawn already, go *behind* it, or *shade* through the colours that are marked in the palette (click
-one, then Shift-click another).
+**Inks** set how a color is applied. *Paint* draws over existing pixels, *Replace* also replaces them with transparency,
+*Lock alpha* draws only on existing pixels, *Behind* draws below them, and *Shade* steps through the colors
+selected in the palette.
 
-**Any piece of a picture can be a brush**: select it and press ⇧B.
+**Custom brushes**: select an area and press ⇧B to draw with it.
 
-## Colours
+## Colors
 
-Click a colour of the palette for the front, right-click for the back. Its menu has palettes to start
-with, sorts them, makes one of the colours in the sprite, has the sprite use no others, and opens and
-saves the files that sites such as Lospec have.
+Click a palette color to set the foreground color, and right-click to set the background color. Shift-click to
+select several. The palette menu has built-in palettes, sorts colors, creates a palette from the sprite, converts the
+sprite to the palette, and opens and saves palette files such as those from Lospec.
 
-⌘U adjusts hue, saturation, brightness and contrast, ⇧R replaces a colour and ⇧O draws an outline. The
-canvas shows it before it is done. All of them work on what is selected or picked, or on the layer.
+*Adjust Colors…* (⌘U) changes hue, saturation, brightness and contrast, *Replace Color…* (⇧R) swaps one color for
+another, and *Outline…* (⇧O) adds an outline. The canvas shows a preview. They apply to the selection, the selected
+cels or the layer.
 
 ## Layers, frames and animations
 
-A row is a layer and a column is a frame. Drag over cels or numbers to pick several, and drag a cel to
-move it (with ⌘, a copy goes there). Right-click for more. Double-click a layer to name it. A layer has
-a blend mode and an opacity, and can be hidden, locked or in a group.
+In the timeline, rows are layers and columns are frames. Drag to select several cels or frames. Drag a cel to
+move it, or hold ⌘ to copy it. Right-click for more. Double-click a layer to rename it. Layers have a blend mode and
+opacity, and can be hidden, locked and grouped.
 
-| Key | |
+| Shortcut | |
 |---|---|
-| ⌥N, ⌥B, ⌥M | A new frame: a copy, an empty one, or one with linked cels, which stay the same |
-| ⌥C | Delete the frames |
-| `,` and `.` | The frame before, and the next one |
-| Enter | Play, or stop |
-| F2 | Make an animation of the frames that are picked, with a name for the game |
-| F3 | See through to the frames before, in red, and after, in blue |
-| F7 | Show or hide the preview, which always plays |
-| Tab | Hide the timeline |
+| ⌥N, ⌥B, ⌥M | New frame, new empty frame, or new linked frame, whose cels stay the same |
+| ⌥C | Delete frames |
+| `,` and `.` | Previous or next frame |
+| Enter | Play or stop the animation |
+| F2 | New animation from the selected frames |
+| F3 | Onion skin, with previous frames in red and next frames in blue |
+| F7 | Toggle the preview |
+| Tab | Toggle the timeline |
 
-⇧M mirrors whatever is drawn, ⇧T repeats the sprite as a tile while you draw, ⌘' hides the lines between
-the pixels, and C changes the size of the canvas.
+⇧M turns on horizontal symmetry, ⇧T tiled mode and ⌘' the pixel grid. C changes the canvas size.
 
 ## Slices
 
-A slice is a rectangle with a name, the same in every frame. A game asks for it: where a sword hits, or
-where a hat goes. Take the Slice tool and drag to make one. Click one to choose it, pull its sides, and
-set its name and numbers over the canvas. ⌫ deletes it.
+A slice is a named rectangle that a game can read, such as where a sword hits or where a hat goes. It is the same in
+every frame. Drag with the Slice tool to create one. Click a slice to select it, drag its edges to resize it,
+and edit its name and position above the canvas. Press ⌫ to delete it.
 
 ```ghost
 let hand = hero.getSlice("hand");
@@ -80,28 +79,26 @@ sword.draw(x + hand.x, y + hand.y);
 
 ## Reference image
 
-*Reference Image…* in the menu over the canvas puts a picture under the sprite, to draw after. It keeps
-its own size, so a photo stays sharp. Drag it to where it belongs, and set how large it is and how much of
-it is seen. It is in the `.sprite`, and never in the picture or in the game.
+*Reference Image…* places an image below the sprite to trace. Drag it to move it, and set its scale and
+opacity. It is saved in the `.sprite`, and never exported.
 
-## Tiles
+## Tilesets
 
-A picture with a `.tiles` beside it is a sheet of tiles, and what is drawn keeps to them.
-[maps.md](maps.md) says how.
+An image with a `.tiles` file next to it opens as a tileset, and tools stay inside the tile you draw on.
+See [Maps and tiles](maps.md).
 
 ## Saving
 
-⌘S. A PNG stays a PNG for as long as it is one picture. Once it has layers or frames, it is kept as a
-`.sprite` beside the PNG, and goes on to write the PNG for the game. A new sprite writes one from the
-start, and the details on the right turn that off.
+Press ⌘S. A PNG stays a PNG until you add layers or frames. It is then saved as a `.sprite`, which also
+updates the PNG for the game. New sprites export a PNG by default. Turn that off in the *Details* panel.
 
-With several frames, the PNG has all of them in equal cells, as a game reads them. A sheet that was taken apart keeps its rows:
+With several frames, the PNG is a sprite sheet with equal cells:
 
 ```ghost
 let hero = new Spritesheet("resources/hero.png", 32, 32);
 ```
 
-A game can also load the `.sprite` itself, which knows its animations by name:
+A game can also load the `.sprite`, and play its animations by name:
 
 ```ghost
 import { Sprite } from "lumen:image";
@@ -110,21 +107,20 @@ let cat = new Sprite("resources/cat.sprite");
 cat.play("walk");
 ```
 
-What isn't saved is put aside every few seconds, and is there again after the app was closed or has
-crashed. A sprite that was changed in another app shows up at once. If it was changed here too, you are
-asked which one stays.
+Unsaved changes are backed up every few seconds and restored after a crash. If a sprite changes in another
+app, it reloads. If you also have unsaved changes, you choose which version to keep.
 
-## What is in a `.sprite`
+## The `.sprite` format
 
-It is a ZIP. Name it `.zip`, or open it with anything that unpacks those:
+A `.sprite` is a ZIP file:
 
 ```
 hero.sprite
   sprite.json      size, layers, frames, animations and palette
-  sheet.png        every frame as it is seen, in a grid
-  cels/1.png       what is drawn on one layer in one frame, and no larger than it has to be
+  sheet.png        all frames, flattened, in a grid
+  cels/1.png       the pixels of one layer in one frame, trimmed
   cels/2.png
-  editor/reference.png  the picture to draw after, if there is one
+  editor/reference.png  the reference image, if there is one
 ```
 
 ```json
@@ -156,6 +152,6 @@ hero.sprite
 }
 ```
 
-`slices` are there if the sprite has any, each with `name`, `x`, `y`, `width` and `height`, and so is
-`reference`. Frames count from 0, times are in milliseconds, and the lowest layer is the first. Two cels with the
-same picture are linked. What a newer version has added stays in the file when it is saved here.
+Frames count from 0, times are in milliseconds, and layers are listed from bottom to top. Cels with the same
+picture are linked. `slices` has the `name`, `x`, `y`, `width` and `height` of each slice, and `reference` describes the
+reference image. Fields from newer versions are kept when the file is saved.

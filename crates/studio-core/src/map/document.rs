@@ -320,7 +320,7 @@ impl MapDocument {
     /// Puts a layer above the one that is worked on, and goes to it.
     pub fn add_layer(&mut self, layer: MapLayer) {
         let at = (self.now.layer + 1).min(self.now.map.layers.len());
-        self.edit("New layer", |map| {
+        self.edit("New Layer", |map| {
             let name = map.free_name(&layer.name);
             map.layers.insert(at, MapLayer { name, ..layer });
         });
@@ -417,7 +417,7 @@ impl MapDocument {
     /// Why nothing can be put on the layer that is worked on, if it can't.
     pub fn why_not(&self) -> Option<String> {
         let Some(layer) = self.at_layer() else {
-            return Some("the map has no layer yet".to_owned());
+            return Some("the map has no layers".to_owned());
         };
         if layer.is_locked {
             return Some(format!("`{}` is locked", layer.name));
@@ -503,7 +503,7 @@ impl MapDocument {
                 self.why_not().map_or(Ok(()), Err)?;
                 return self.press_object(tool, press);
             }
-            MapTool::Object => return Err("objects need a layer of their own".to_owned()),
+            MapTool::Object => return Err("objects need an object layer".to_owned()),
             MapTool::Select => {
                 let is_inside = self.now.chosen.as_ref().is_some_and(|it| it.has(at));
                 if is_inside && tools.join == Join::Replace && !press.shift && !press.is_other {
@@ -520,8 +520,8 @@ impl MapDocument {
             }
             MapTool::Hand | MapTool::Zoom => return Ok(()),
             _ if !has_tiles => {
-                let why = "this layer has objects. Tiles need one of their own";
-                return Err(self.at_layer().map_or("the map has no layer yet", |_| why).to_owned());
+                let why = "this is an object layer. Tiles need a tile layer";
+                return Err(self.at_layer().map_or("the map has no layers", |_| why).to_owned());
             }
             _ => {
                 self.why_not().map_or(Ok(()), Err)?;
@@ -1258,7 +1258,7 @@ mod tests {
         assert_eq!(table.tools.stamp, Stamp::one(Cell::new(63)));
         table.stroke(MapTool::Pick, &[[2, 1], [1, 0]]);
         assert_eq!(table.tools.stamp, block(2, 2, 60));
-        assert_eq!(table.document.can_undo(), Some("New layer"), "picking changes nothing");
+        assert_eq!(table.document.can_undo(), Some("New Layer"), "picking changes nothing");
     }
 
     #[test]
@@ -1386,17 +1386,17 @@ mod tests {
         let why = |table: &mut Table, tool| {
             table.stroke_with(tool, &[[1.0, 1.0]], Press::default()).unwrap_err()
         };
-        assert_eq!(why(&mut table, MapTool::Object), "objects need a layer of their own");
+        assert_eq!(why(&mut table, MapTool::Object), "objects need an object layer");
         table.document.edit_layer("Lock", 0, |it| it.is_locked = true);
         assert_eq!(why(&mut table, MapTool::Stamp), "`ground` is locked");
         table.document.go_to_layer(1);
         assert_eq!(
             why(&mut table, MapTool::Fill),
-            "this layer has objects. Tiles need one of their own"
+            "this is an object layer. Tiles need a tile layer"
         );
         table.document.delete_layer();
         table.document.delete_layer();
-        assert_eq!(why(&mut table, MapTool::Stamp), "the map has no layer yet");
+        assert_eq!(why(&mut table, MapTool::Stamp), "the map has no layers");
     }
 
     #[test]

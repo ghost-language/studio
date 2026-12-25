@@ -412,7 +412,7 @@ impl App {
         };
         match self.settings.write(file) {
             Ok(()) => self.kept = self.settings.clone(),
-            Err(why) => self.problem = Some(format!("can't keep the settings: {why}")),
+            Err(why) => self.problem = Some(format!("can't save the settings: {why}")),
         }
     }
 
@@ -533,14 +533,20 @@ impl App {
                 ToEditor::Reloaded(files, later) => {
                     self.printed.note(NoteKind::Good, format!("Reloaded {}", files.join(", ")));
                     for (file, line) in later {
-                        let words = format!("{file}:{line} only runs when the game starts");
+                        let words = format!(
+                            "{file}:{line} only runs at startup. Restart the game \
+                            to apply it"
+                        );
                         self.printed.note(NoteKind::Careful, words);
                     }
                     self.catch_up();
                 }
                 ToEditor::Refused(files) => {
                     let files = files.join(", ");
-                    let words = format!("The game goes on with {files} as it was before");
+                    let words = format!(
+                        "Couldn't reload {files}. The game is still running the \
+                        previous version"
+                    );
                     self.printed.note(NoteKind::Careful, words);
                     self.catch_up();
                 }
@@ -692,7 +698,7 @@ impl App {
     pub fn go_to(&mut self, place: &Place, tx: &mut Tx) {
         let files = self.project.iter().flat_map(|project| &project.files);
         let Some(file) = files.into_iter().find(|file| file.path == place.path).cloned() else {
-            self.problem = Some(format!("there is no `{}` in the game", place.path));
+            self.problem = Some(format!("can't find `{}` in this game", place.path));
             return;
         };
         let was_seen = self.tabs.shown().is_some_and(|shown| shown.path() == file.path);
@@ -1017,7 +1023,7 @@ impl App {
         let from = self.project.as_ref().zip(self.opened());
         match from.and_then(|(project, opened)| project.linked(&opened.file, link)).cloned() {
             Some(file) => self.open_file(&file),
-            None => self.problem = Some(format!("there is no file at `{link}`")),
+            None => self.problem = Some(format!("can't find `{link}`")),
         }
     }
 
@@ -1056,12 +1062,12 @@ impl App {
 
     /// Asks for a folder to open.
     pub fn ask_for_project(&mut self, tx: &mut Tx) {
-        self.ask_for_folder("Open a game", tx, |app, folder| app.open_project(&folder));
+        self.ask_for_folder("Open Game", tx, |app, folder| app.open_project(&folder));
     }
 
     /// Asks for the folder that new games are made in.
     pub fn ask_for_games_folder(&mut self, tx: &mut Tx) {
-        self.ask_for_folder("Choose a folder for your games", tx, |app, folder| {
+        self.ask_for_folder("Choose Games Folder", tx, |app, folder| {
             app.settings.games_folder = Some(folder);
             app.check_name();
             app.keep_settings();
@@ -1077,7 +1083,7 @@ impl App {
         tx.open_folder(options, move |app: &mut App, answer, _| match answer {
             Ok(Some(folder)) => act(app, folder),
             Ok(None) => {}
-            Err(why) => app.problem = Some(format!("can't ask for a folder: {why}")),
+            Err(why) => app.problem = Some(format!("can't open the file dialog: {why}")),
         });
     }
 
@@ -1091,7 +1097,7 @@ impl App {
         tx.open_file(options, |app: &mut App, answer, _| match answer {
             Ok(Some(lumen)) => app.choose_lumen(Some(lumen)),
             Ok(None) => {}
-            Err(why) => app.problem = Some(format!("can't ask for a file: {why}")),
+            Err(why) => app.problem = Some(format!("can't open the file dialog: {why}")),
         });
     }
 
@@ -1441,8 +1447,8 @@ pub const SCENES: &[Scene] = &[
     ("exported", |app| app.export = Some(Exported::Done("Moss Garden".into()))),
     ("export-failed", |app| {
         app.export = Some(Exported::Failed(
-            "can't find `/home/ada/lumen/target/release/lumen`, which games are exported with. \
-             It comes with the download"
+            "can't find `/home/ada/lumen/target/release/lumen`, which is needed to export games. \
+             Reinstall Lumen Studio"
                 .to_owned(),
         ));
     }),

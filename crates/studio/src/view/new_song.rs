@@ -40,10 +40,10 @@ pub fn new_song(app: &App, look: &Look, layer: &mut Vec<El>, is_sound: bool) {
             .child(row().w(72.0).child(text(name).font(BODY).color(look.ink)))
     };
     let folder = app.songs_folder();
-    let folder = if folder.is_empty() { "The game's folder" } else { &folder };
+    let folder = if folder.is_empty() { "Game folder" } else { &folder };
     let mut fields = vec![
         entry("Name").child(el().grow(1.0).w(0.0).child(input)),
-        entry("In").child(row().grow(1.0).w(0.0).child(line(folder, BODY, look.muted))),
+        entry("Location").child(row().grow(1.0).w(0.0).child(line(folder, BODY, look.muted))),
     ];
     if is_sound {
         let sort = |it: Sort| {
@@ -66,7 +66,7 @@ pub fn new_song(app: &App, look: &Look, layer: &mut Vec<El>, is_sound: bool) {
             .chunks(4)
             .map(|those| row().gap(6.0).children(those.iter().map(|it| sort(*it))));
         fields.push(
-            entry("Begin with")
+            entry("Template")
                 .py(11.0)
                 .items_start()
                 .child(col().grow(1.0).w(0.0).gap(6.0).children(rows)),
@@ -98,23 +98,24 @@ pub fn new_song(app: &App, look: &Look, layer: &mut Vec<El>, is_sound: bool) {
                 .key("Cancel"),
         )
         .child(
-            Button::new("Make it")
+            Button::new("Create")
                 .variant(ButtonVariant::Contrast)
                 .on_press(move |app: &mut App, tx: &mut Tx| app.make_song(is_sound, tx))
                 .build(&look.kit)
-                .key("Make it"),
+                .key("Create"),
         );
     let hero = if is_sound {
-        look.hero(&icons::SOUND, BLUE, "New sound", "Something short, such as a jump or a hit.")
-    } else {
         look.hero(
-            &icons::MUSIC,
-            PURPLE,
-            "New song",
-            "Drums, bass, chords and a lead to begin with.",
+            &icons::SOUND,
+            BLUE,
+            "New Sound",
+            "A short sound effect, such as a jump or a \
+            hit.",
         )
+    } else {
+        look.hero(&icons::MUSIC, PURPLE, "New Song", "Starts with drums, bass, chords and a lead.")
     };
-    Dialog::new("new-song", if is_sound { "New sound" } else { "New song" })
+    Dialog::new("new-song", if is_sound { "New Sound" } else { "New Song" })
         .open(true)
         .header(false)
         .fit()

@@ -63,19 +63,18 @@ pub fn new_map(app: &App, look: &Look, layer: &mut Vec<El>) {
     };
     let times = || text("×").font(BODY).color(look.muted);
     let folder = app.maps_folder();
-    let folder = if folder.is_empty() { "The game's folder" } else { &folder };
+    let folder = if folder.is_empty() { "Game folder" } else { &folder };
     let name = new.tiles.as_deref().map(|it| it.rsplit_once('/').map_or(it, |it| it.1));
-    let trigger =
-        drop_down(look, name.unwrap_or("None yet"), "Which tiles it is made of").key("first-tiles");
+    let trigger = drop_down(look, name.unwrap_or("None"), "Tileset").key("first-tiles");
     let mut menu = popup_menu(app, "first-tiles", MapPopup::First, trigger).min_width(220.0);
     menu = tile_items(app, menu, |app, path| {
         app.choose_first_tiles(Some(path.to_owned()));
     });
-    let none = MenuItem::new("None yet").on_select(|it: &mut App| it.choose_first_tiles(None));
+    let none = MenuItem::new("None").on_select(|it: &mut App| it.choose_first_tiles(None));
     let menu = menu.separator().item(none);
     let fields = look.group([
         entry("Name").child(el().grow(1.0).w(0.0).child(input)),
-        entry("In").child(row().grow(1.0).w(0.0).child(line(folder, BODY, look.muted))),
+        entry("Location").child(row().grow(1.0).w(0.0).child(line(folder, BODY, look.muted))),
         entry("Tileset").child(menu.build(&look.kit, layer)),
         entry("Map size").child(side(0, false)).child(times()).child(side(1, false)),
         entry("Tile size").child(side(0, true)).child(times()).child(side(1, true)),
@@ -102,7 +101,7 @@ pub fn new_map(app: &App, look: &Look, layer: &mut Vec<El>) {
         .items_center()
         .child(row().grow(1.0).w(0.0).child(said))
         .child(button("Cancel", ButtonVariant::Neutral, |app, tx| app.show_over(None, tx)))
-        .child(button("Make it", ButtonVariant::Contrast, App::make_map));
+        .child(button("Create", ButtonVariant::Contrast, App::make_map));
     // A sheet that nobody has marked yet is made of the picture.
     let is_picture = new.tiles.as_deref().is_some_and(|it| it.to_lowercase().ends_with(".png"));
     let hint = is_picture.then(|| {
@@ -111,16 +110,10 @@ pub fn new_map(app: &App, look: &Look, layer: &mut Vec<El>) {
             .px(4.0)
             .items_center()
             .child(icon(&icons::HELP, 13.0).color(look.muted))
-            .child(
-                text(
-                    "Lumen Studio notes what it knows of these tiles in a file beside the picture.",
-                )
-                .font(SMALL)
-                .color(look.muted),
-            )
+            .child(text("Creates a tileset file next to the image.").font(SMALL).color(look.muted))
     });
-    let hero = look.hero(&icons::MAP, GREEN, "New map", "With layers of tiles, and objects on it.");
-    Dialog::new("new-map", "New map")
+    let hero = look.hero(&icons::MAP, GREEN, "New Map", "A map with tile and object layers.");
+    Dialog::new("new-map", "New Map")
         .open(true)
         .header(false)
         .fit()

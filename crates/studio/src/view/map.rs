@@ -131,7 +131,7 @@ fn status(app: &App, editor: &MapEditor, look: &Look) -> El {
                         .gap(4.0)
                         .items_center()
                         .child(icon(&icons::SOLID, 11.0).color(look.red.ink))
-                        .child(word("In the way".to_owned())),
+                        .child(word("Collision".to_owned())),
                 );
             }
         }

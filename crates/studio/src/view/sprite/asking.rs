@@ -20,12 +20,12 @@ const WIDE: f32 = 236.0;
 pub fn asking(app: &App, editor: &Editor, look: &Look, layer: &mut Vec<El>) -> Option<El> {
     let asking = app.art.asking?;
     let (title, done) = match asking {
-        Asking::Adjust(_) => ("Adjust the colours", "Change them"),
-        Asking::Outline(_) => ("Outline", "Draw it"),
-        Asking::Replace(..) => ("Replace a colour", "Replace it"),
-        Asking::Size(..) => ("Canvas size", "Change it"),
-        Asking::Scale(_) => ("Sprite size", "Scale it"),
-        Asking::Split(_) => ("Frames of a sheet", "Make them"),
+        Asking::Adjust(_) => ("Adjust Colors", "Apply"),
+        Asking::Outline(_) => ("Outline", "Apply"),
+        Asking::Replace(..) => ("Replace Color", "Replace"),
+        Asking::Size(..) => ("Canvas Size", "Resize"),
+        Asking::Scale(_) => ("Sprite Size", "Resize"),
+        Asking::Split(_) => ("Import Sprite Sheet", "Import"),
         Asking::Text(_) => ("Text", "Insert"),
         Asking::Reference => ("Reference Image", "Done"),
     };
@@ -44,9 +44,9 @@ pub fn asking(app: &App, editor: &Editor, look: &Look, layer: &mut Vec<El>) -> O
     let of =
         matches!(asking, Asking::Adjust(_) | Asking::Outline(_) | Asking::Replace(..)).then(|| {
             match (document.chosen(), document.picked()) {
-                (Some(_), _) => "Of what is selected".to_owned(),
-                (_, Some(_)) => "Of the cels that are picked".to_owned(),
-                _ => format!("Of the layer {}", editor.sprite().layers[document.layer()].name),
+                (Some(_), _) => "Applies to the selection".to_owned(),
+                (_, Some(_)) => "Applies to the selected cels".to_owned(),
+                _ => format!("Applies to {}", editor.sprite().layers[document.layer()].name),
             }
         });
     let button = |name: &str, variant| Button::new(name).variant(variant);
@@ -182,11 +182,11 @@ fn outline(it: Outline, look: &Look) -> El {
     col()
         .w_full()
         .gap(10.0)
-        .child(colored(look, "The colour that is drawn with", it.color))
-        .child(switch(look, "inside", "On the edge, not around it", it.is_inside, move |app| {
+        .child(colored(look, "Use Foreground Color", it.color))
+        .child(switch(look, "inside", "Inside", it.is_inside, move |app| {
             set(app, Asking::Outline(Outline { is_inside: !it.is_inside, ..it }));
         }))
-        .child(switch(look, "square", "Around corners too", it.is_square, move |app| {
+        .child(switch(look, "square", "Include corners", it.is_square, move |app| {
             set(app, Asking::Outline(Outline { is_square: !it.is_square, ..it }));
         }))
 }
@@ -195,7 +195,7 @@ fn replace([from, to]: [Rgba; 2], far: u8, look: &Look) -> El {
     col()
         .w_full()
         .gap(10.0)
-        .child(colored(look, "This colour", from))
+        .child(colored(look, "Color", from))
         .child(colored(look, "becomes", to))
         .child(slide(look, "far", "Tolerance", far.into(), [0.0, 255.0], move |app, value| {
             set(app, Asking::Replace([from, to], value as u8));
@@ -329,7 +329,7 @@ fn reference(app: &App, editor: &Editor, look: &Look) -> Option<El> {
                 editor.document.edit("Remove reference image", |sprite| sprite.reference = None);
             });
         }));
-    let words = "Drag on the canvas to move it. Games never show it.";
+    let words = "Drag on the canvas to move it. It isn't exported.";
     Some(
         col()
             .w_full()
@@ -411,7 +411,7 @@ fn canvas_size(app: &App, editor: &Editor, size: [i32; 2], at: [i32; 2], look: &
                 .w_full()
                 .items_center()
                 .child(
-                    col().child(text("Where the sprite stays").font(SMALL).color(look.soft)).child(
+                    col().child(text("Anchor").font(SMALL).color(look.soft)).child(
                         text(format!("{} × {}", signed(more), signed(tall)))
                             .font(SMALL)
                             .color(look.faint),
@@ -466,7 +466,7 @@ fn split(app: &App, editor: &Editor, size: [i32; 2], look: &Look) -> El {
     let words = match count {
         [0, _] | [_, 0] => "A frame can't be larger than the sheet.".to_owned(),
         [across, down] => {
-            format!("{} frames: {across} beside each other, {down} rows.", across * down)
+            format!("{} frames in {across} columns and {down} rows.", across * down)
         }
     };
     col()

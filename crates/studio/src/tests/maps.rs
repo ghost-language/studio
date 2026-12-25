@@ -32,21 +32,21 @@ fn with_map(game: &Game) -> Runtime<App> {
     settle(&mut window);
     window.update(|app, _| app.map_art.new.size = [10, 8]);
     letters(&mut window, "town");
-    press(&mut window, "Make it");
+    press(&mut window, "Create");
     assert_eq!(opened(&window), "resources/town.map");
     window
 }
 
 /// Where something is in the window, in pixels of what is on the canvas.
 fn place(window: &Runtime<App>, at: [f32; 2]) -> (f32, f32) {
-    let name = if window.state.map().is_some() { "The map" } else { name_of_canvas(window) };
+    let name = if window.state.map().is_some() { "Map" } else { name_of_canvas(window) };
     let [x, y, ..] = window.find_by_role("image", name).unwrap().rect;
     let ([left, top, ..], zoom) = (camera(window).place(), camera(window).zoom());
     (x + left + at[0] * zoom, y + top + at[1] * zoom)
 }
 
 fn name_of_canvas(window: &Runtime<App>) -> &'static str {
-    if window.state.sprite().is_some() { "The sprite" } else { "The tileset" }
+    if window.state.sprite().is_some() { "Canvas" } else { "Tileset" }
 }
 
 fn pull(window: &mut Runtime<App>, from: [f32; 2], to: [f32; 2]) {
@@ -72,7 +72,7 @@ fn tiles(window: &mut Runtime<App>, from: [i32; 2], to: [i32; 2]) {
 
 /// Takes a block of tiles from the sheet under the map.
 fn take(window: &mut Runtime<App>, from: [i32; 2], to: [i32; 2]) {
-    let [x, y, ..] = window.find_by_role("image", "The tileset").unwrap().rect;
+    let [x, y, ..] = window.find_by_role("image", "Tileset").unwrap().rect;
     let zoom = window.state.map_art.zoom;
     let middle = |it: [i32; 2]| {
         let [across, down] = it.map(|it| (it as f32 * 16.0 + 8.0) * zoom);
@@ -303,7 +303,7 @@ fn a_map_that_is_not_saved_is_there_again() {
     open(&mut window, "resources/town.map");
     assert!(window.state.is_changed() && window.find("bar").is_some());
     assert_eq!(window.state.map().unwrap().map().layers[0].cell([1, 1]).tile(), Some(0));
-    press(&mut window, "Go back to the file");
+    press(&mut window, "Discard Changes");
     assert!(window.state.map().unwrap().map().layers[0].cell([1, 1]).is_empty());
 }
 
@@ -393,7 +393,7 @@ fn shapes_and_flags_are_given_to_tiles() {
     assert_eq!(corners(&window), [[0, 8], [16, 8], [16, 16], [0, 16]]);
 
     // A corner of the last one is pulled, and only that tile changes with it.
-    let [x, y, wide, _] = window.find_by_role("image", "The part that is in the way").unwrap().rect;
+    let [x, y, wide, _] = window.find_by_role("image", "Collision shape").unwrap().rect;
     let (x, y, zoom) = (x + 8.0, y + 8.0, (wide - 16.0) / 16.0);
     pull_at(&mut window, (x, y + 8.0 * zoom), (x + 4.0 * zoom, y + 4.0 * zoom));
     assert_eq!(corners(&window)[0], [4, 4]);
@@ -464,7 +464,7 @@ fn a_sheet_is_made_to_be_drawn_on() {
     settle(&mut window);
     window.update(|app, _| app.art.new_tiles = [[8, 8], [4, 3]]);
     letters(&mut window, "cave");
-    press(&mut window, "Make it");
+    press(&mut window, "Create");
     assert_eq!(opened(&window), "resources/cave.png");
     let editor = window.state.sprite().unwrap();
     assert_eq!(editor.sprite().area(), Area::new(0, 0, 32, 24));

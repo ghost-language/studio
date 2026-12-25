@@ -39,29 +39,23 @@ pub mod wave {
     pub const MIX: usize = 6;
 }
 
-const KIND: Dial = Dial::choice("kind", "Wave", WAVES, "What it sounds like at first.");
+const KIND: Dial = Dial::choice("kind", "Wave", WAVES, "The waveform.");
 const SHAPE: Dial =
-    part("shape", "Shape", 0.0, "Changes the wave: how narrow a square is, how bright a sine.");
+    part("shape", "Shape", 0.0, "Changes the waveform, such as the width of a square wave.");
 const TUNE: Dial =
-    Dial::new("tune", "Tune", [-36.0, 0.0, 36.0], Unit::Keys, "How many keys higher it is.");
-const DETUNE: Dial =
-    part("detune", "Detune", 0.0, "Plays it three times, a little apart, which is wide and fat.");
+    Dial::new("tune", "Tune", [-36.0, 0.0, 36.0], Unit::Keys, "The pitch offset, in semitones.");
+const DETUNE: Dial = part("detune", "Detune", 0.0, "Layers detuned copies for a wider sound.");
 
-const WAVE: &[Dial] = &[KIND, SHAPE, part("level", "Level", 0.8, "How loud it is."), TUNE, DETUNE];
+const WAVE: &[Dial] = &[KIND, SHAPE, part("level", "Level", 0.8, "The volume."), TUNE, DETUNE];
 
 const SECOND: &[Dial] = &[
     KIND,
     SHAPE,
-    part("level", "Level", 0.5, "How loud it is, or how much it changes the first one."),
+    part("level", "Level", 0.5, "The volume, or the modulation depth for FM and Ring."),
     TUNE,
     DETUNE,
-    Dial::switch("on", "On", false, "Whether there is a second wave."),
-    Dial::choice(
-        "mix",
-        "Mix",
-        &["Add", "FM", "Ring"],
-        "Whether it is heard beside the first one, or changes how that one sounds.",
-    ),
+    Dial::switch("on", "On", false, "Turns the second wave on or off."),
+    Dial::choice("mix", "Mix", &["Add", "FM", "Ring"], "How the two waves are combined."),
 ];
 
 /// The dials of the filter.
@@ -79,25 +73,19 @@ pub mod filter {
 pub const FILTERS: &[&str] = &["Low", "Band", "High"];
 
 const FILTER: &[Dial] = &[
-    Dial::choice("kind", "Lets through", FILTERS, "Which tones it lets through."),
-    Dial::new(
-        "cutoff",
-        "Cutoff",
-        [20.0, 2_000.0, 20_000.0],
-        Unit::Hertz,
-        "Where it begins to take away.",
-    )
-    .bent(4.0),
-    part("peak", "Peak", 0.2, "How much what is at that place stands out."),
+    Dial::choice("kind", "Type", FILTERS, "The frequencies that pass through the filter."),
+    Dial::new("cutoff", "Cutoff", [20.0, 2_000.0, 20_000.0], Unit::Hertz, "The cutoff frequency.")
+        .bent(4.0),
+    part("peak", "Resonance", 0.2, "Boosts frequencies around the cutoff."),
     Dial::new(
         "sweep",
         "Sweep",
         [-1.0, 0.0, 1.0],
         Unit::Percent,
-        "How far away the cutoff begins, before it falls to where it belongs.",
+        "How far the cutoff starts from its value.",
     ),
-    time("time", "Time", 0.3, "How long that takes."),
-    Dial::switch("on", "On", false, "Whether the sound goes through it."),
+    time("time", "Time", 0.3, "How long the sweep takes."),
+    Dial::switch("on", "On", false, "Turns the filter on or off."),
 ];
 
 /// The dials of how loud it is.
@@ -110,10 +98,10 @@ pub mod loudness {
 }
 
 const LOUDNESS: &[Dial] = &[
-    time("attack", "Attack", 0.0, "How long it takes to be there."),
-    time("decay", "Decay", 0.3, "How long it falls after that."),
-    part("sustain", "Sustain", 0.7, "Where it stays while the key is held."),
-    time("release", "Release", 0.1, "How long it takes to be gone once the key is let go."),
+    time("attack", "Attack", 0.0, "The time to reach full volume."),
+    time("decay", "Decay", 0.3, "The time to fall to the sustain level."),
+    part("sustain", "Sustain", 0.7, "The level while the note is held."),
+    time("release", "Release", 0.1, "The time to fade out after the note ends."),
 ];
 
 /// The dials of how it moves.
@@ -128,21 +116,22 @@ pub mod motion {
 }
 
 /// What can wobble.
-pub const MOVES: &[&str] = &["Pitch", "Loudness", "Filter", "Shape"];
+pub const MOVES: &[&str] = &["Pitch", "Volume", "Filter", "Shape"];
 
 const MOTION: &[Dial] = &[
-    Dial::choice("moves", "Wobbles", MOVES, "What wobbles."),
+    Dial::choice("moves", "Target", MOVES, "What is modulated."),
     Dial::new(
         "slide",
         "Slide",
         [-60.0, 0.0, 60.0],
         Unit::Keys,
-        "How many keys away a note begins, before it slides to where it belongs.",
+        "How far from its pitch a note starts, in semitones.",
     ),
-    time("time", "Time", 0.1, "How long that takes."),
-    part("wobble", "Wobble", 0.0, "How far it wobbles."),
-    Dial::new("speed", "Speed", [0.2, 6.0, 40.0], Unit::Hertz, "How fast it wobbles.").bent(2.0),
-    Dial::switch("on", "On", false, "Whether it moves at all."),
+    time("time", "Time", 0.1, "How long the slide takes."),
+    part("wobble", "Depth", 0.0, "The amount of modulation."),
+    Dial::new("speed", "Rate", [0.2, 6.0, 40.0], Unit::Hertz, "The speed of the modulation.")
+        .bent(2.0),
+    Dial::switch("on", "On", false, "Turns modulation on or off."),
 ];
 
 /// The section of the first wave.
@@ -158,26 +147,26 @@ pub const MOTION_AT: usize = 4;
 
 /// Everything an instrument has.
 pub const SECTIONS: [Section; 5] = [
-    Section { key: "wave", name: "Wave", does: "What it is made of.", dials: WAVE },
+    Section { key: "wave", name: "Wave", does: "The main waveform.", dials: WAVE },
     Section {
         key: "second",
-        name: "Second",
-        does: "Another wave, beside the first or inside of it.",
+        name: "Wave 2",
+        does: "A second waveform, layered with the first or modulating it.",
         dials: SECOND,
     },
     Section {
         key: "loudness",
-        name: "Loudness",
-        does: "How loud a note is from its start to its end.",
+        name: "Envelope",
+        does: "The volume of a note over time.",
         dials: LOUDNESS,
     },
     Section {
         key: "filter",
         name: "Filter",
-        does: "Takes away what is above or below.",
+        does: "Removes high or low frequencies.",
         dials: FILTER,
     },
-    Section { key: "motion", name: "Motion", does: "Slides and wobbles.", dials: MOTION },
+    Section { key: "motion", name: "Modulation", does: "Pitch slide and vibrato.", dials: MOTION },
 ];
 
 const OFFSETS: [usize; SECTIONS.len() + 1] = {

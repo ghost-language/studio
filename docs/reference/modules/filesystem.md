@@ -1,6 +1,6 @@
 # lumen:filesystem
 
-What a game saves, in a folder that is all its own, and the files it comes with.
+Reads and writes save files, and reads files from the game's folder.
 
 ```ghost
 import "ghost:json";
@@ -19,53 +19,53 @@ function quit() {
 }
 ```
 
-A game is often somewhere that it can't write to, so saves go into the folder that the system has for them:
-`~/Library/Application Support/lumen/` on a Mac, `%AppData%\lumen\` on Windows, and `~/.local/share/lumen/` on Linux.
-Paths are in there, and none can lead out of it.
+Save files are stored in the standard location for each system: `~/Library/Application Support/lumen/` on macOS,
+`%AppData%\lumen\` on Windows, and `~/.local/share/lumen/` on Linux. Paths are relative to the save folder and can't
+leave it.
 
-## Saving
+## Save files
 
 ### `setIdentity(name: string)`
 
-What the folder of this game is called. Say it once in `load()`, before anything is read.
+Sets the name of the game's save folder. Call it once in `load()`, before reading any files.
 
 ### `write(path: string, text: string)`
 
-Writes a file, and makes the folders that it is in. The old one stays whole until the new one is complete.
+Writes a file, and creates missing folders. The old file isn't replaced until the new one is complete.
 
 ### `append(path: string, text: string)`
 
-Adds to the end of a file, or begins it.
+Adds text to the end of a file, and creates the file if it doesn't exist.
 
 ### `read(path: string): string?`
 
-What is in a file, or `null` if there is none, which is so when somebody plays for the first time.
+Returns the contents of a file, or `null` if it doesn't exist, such as the first time the game is played.
 
 ### `exists(path: string): boolean`
 
-Whether there is such a file or folder.
+Returns whether a file or folder exists.
 
 ### `remove(path: string)`
 
-Removes a file, or a folder that is empty. If there is none, nothing happens.
+Deletes a file or an empty folder. Does nothing if it doesn't exist.
 
 ### `createDirectory(path: string)`
 
-Makes a folder.
+Creates a folder.
 
 ### `getDirectoryItems(path: string = ""): list`
 
-The names of what is in a folder, in order.
+Returns the names of the files and folders in a folder, sorted.
 
 ### `getSaveDirectory(): string`
 
-Where all of it is, for showing to somebody.
+Returns the full path of the save folder.
 
-## What the game comes with
+## Game files
 
 ### `readAsset(path: string): string`
 
-What is in a file beside the game's code, such as a level or what people say.
+Returns the contents of a file in the game's folder, such as a level or dialogue.
 
 ```ghost
 import "ghost:json";

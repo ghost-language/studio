@@ -194,9 +194,9 @@ impl TileSet {
     pub fn make_missing(&self, terrain: usize, picture: &Image) -> Result<Made, String> {
         let size = self.tile;
         let [columns, rows] = self.grid([picture.width(), picture.height()]);
-        let of = self.terrains.get(terrain).filter(|_| columns > 0).ok_or("There are no tiles.")?;
+        let of = self.terrains.get(terrain).filter(|_| columns > 0).ok_or("No tiles.")?;
         if size[0] < 2 || size[1] < 2 {
-            return Err("The tiles are too small to be made of quarters.".to_owned());
+            return Err("The tiles are too small to split into quarters.".to_owned());
         }
         let quarters = self.quarters(terrain, columns, rows)?;
         let wide = self.wide(terrain, columns, picture);
@@ -278,7 +278,7 @@ impl TileSet {
         let last = tiles.iter().map(|it| it.0).max().unwrap_or_default();
         let height = self.place(last, columns).bottom() + self.margin;
         if height > MOST_SIDE {
-            return Err("The picture would be too high.".to_owned());
+            return Err("The image would be too tall.".to_owned());
         }
         Ok(Made { terrain, height: height.max(picture.height()), tiles, shapes, moving })
     }
@@ -355,7 +355,7 @@ impl TileSet {
         if let Some(first) = of.maker {
             let at = [first as i32 % columns, first as i32 / columns];
             if at[0] + 2 > columns || at[1] + 3 > rows {
-                return Err("RPG Maker's tiles are 2 across and 3 down.".to_owned());
+                return Err("RPG Maker auto tiles are 2 wide and 3 high.".to_owned());
             }
             let from = |sides: Sides, corner: usize| {
                 let [x, y] = Way::of(sides, CORNERS[corner]).in_maker(corner);
@@ -384,7 +384,7 @@ impl TileSet {
             return Ok(all);
         }
         Err(match lacks.into_iter().collect::<Vec<_>>()[..] {
-            _ if drawn.is_empty() => "Mark the tiles that are drawn already.",
+            _ if drawn.is_empty() => "Mark the tiles that are already drawn.",
             [Way::Inner] => "Mark the four inner corners too.",
             _ => "Mark a whole border with its middle, and the four inner corners.",
         }
@@ -503,7 +503,7 @@ mod tests {
         assert_eq!(why, "Mark a whole border with its middle, and the four inner corners.");
         set.terrains[0].tiles.clear();
         let why = set.make_missing(0, &picture).unwrap_err();
-        assert_eq!(why, "Mark the tiles that are drawn already.");
+        assert_eq!(why, "Mark the tiles that are already drawn.");
     }
 
     #[test]

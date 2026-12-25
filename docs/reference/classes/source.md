@@ -1,6 +1,6 @@
 # Source
 
-A sound or a piece of music: a `.sound` or a `.song` from the editor, or a WAV, OGG or MP3 file.
+A sound effect or a piece of music, loaded from a `.sound`, `.song`, WAV, OGG or MP3 file.
 
 ```ghost
 import { Source } from "lumen:audio";
@@ -14,83 +14,83 @@ function load() {
 }
 ```
 
-It comes from `lumen:audio`.
+Import it from `lumen:audio`.
 
-## Playing
+## Playback
 
 ### `new Source(path: string, kind = "static")`
 
-Loads one. `"static"` is for sounds, which can be heard several times at once. `"stream"` is for music, which is read while it plays. A `.song` is always music, so nothing has to be said of it.
+Loads a sound. Use `"static"` for sound effects, which can overlap, and `"stream"` for music, which is read from disk while it plays. A `.song` is always streamed, so `kind` can be left out.
 
 ### `play()`
 
-Plays it from the beginning.
+Plays the sound from the beginning.
 
 ### `stop()`
 
-Stops it.
+Stops the sound.
 
 ### `pause()`
 
-Holds it where it is.
+Pauses the sound.
 
 ### `resume()`
 
-Goes on after a pause.
+Resumes after a pause.
 
 ### `isPlaying(): boolean`
 
-Whether it can be heard.
+Returns whether the sound is playing.
 
 ### `isPaused(): boolean`
 
-Whether it was paused.
+Returns whether the sound is paused.
 
 ### `setLooping(enabled: boolean)`
 
-Whether it begins again at its end.
+Turns looping on or off.
 
 ### `isLooping(): boolean`
 
-Whether it begins again at its end.
+Returns whether looping is on.
 
 ### `clone(): Source`
 
-Another one of the same sound, with its own volume. Only for `"static"` ones.
+Returns a copy with its own volume. Only for `"static"` sources.
 
-## How it sounds
+## Volume and effects
 
 ### `setVolume(volume: number)`
 
-How loud it is, from 0 to 1.
+Sets the volume, from 0 to 1.
 
 ### `getVolume(): number`
 
-How loud it is.
+Returns the volume, from 0 to 1.
 
 ### `fadeIn(seconds: number)`
 
-Plays it, and gets louder over some time.
+Plays the sound and fades it in.
 
 ### `fadeOut(seconds: number)`
 
-Gets quieter over some time, and stops.
+Fades the sound out, then stops it.
 
 ### `setPanning(left: number, right: number)`
 
-How loud each side is, from 0 to 1. Only for `"static"` ones.
+Sets the volume of the left and right channels, from 0 to 1. Only for `"static"` sources.
 
 ### `setPosition(angle: number, distance: number)`
 
-Where it comes from: an angle in degrees, with 0 ahead and 90 to the right, and a distance from 0 to 1. Only for `"static"` ones.
+Places the sound around the listener. `angle` is in degrees, with 0 ahead and 90 to the right, and `distance` is from 0 to 1. Only for `"static"` sources.
 
 ### `clearEffects()`
 
-Is heard from both sides alike again.
+Removes panning and position.
 
 ## Songs
 
-A `.song` isn't a recording. It has notes and instruments, and is played while it is heard, so a game can change it while it plays: let the drums in when somebody is near, or go faster when time runs out. These are only for a `.song`, and what they set stays when it is played again.
+A `.song` contains notes and instruments rather than a recording, so a game can change it while it plays: bring in the drums when an enemy is near, or speed up when time is running out. These methods only work with a `.song`, and their settings are kept when it is played again.
 
 ```ghost
 import { Source } from "lumen:audio";
@@ -111,24 +111,24 @@ function fight() {
 
 ### `setTrackVolume(track: string, volume: number)`
 
-How loud one of its tracks is, from 0 to 1, by the name that the track has in the editor.
+Sets the volume of a track, from 0 to 1. Use the name of the track in the editor.
 
 ### `getTrackVolume(track: string): number`
 
-How loud one of its tracks is.
+Returns the volume of a track, from 0 to 1.
 
 ### `setTempo(tempo: number)`
 
-How many beats there are in a minute, from 20 to 400. The notes are as high as before.
+Sets the tempo in beats per minute, from 20 to 400. The pitch doesn't change.
 
 ### `getTempo(): number`
 
-How many beats there are in a minute.
+Returns the tempo, in beats per minute.
 
 ### `goTo(beat: number)`
 
-Goes on from a beat, counted from 0 as in the editor. If it isn't playing, it begins there.
+Jumps to a beat, counted from 0 as in the editor. If the song isn't playing, it starts from there.
 
 ### `getBeat(): number`
 
-Which beat it is at, with what has passed of it: `2.5` is in the middle of the third. This is for a game that moves with its music.
+Returns the current beat, including the fraction: `2.5` is halfway through the third beat. Use it to sync a game with its music.

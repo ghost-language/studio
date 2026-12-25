@@ -139,7 +139,7 @@ impl App {
         tx.open_file(options, |app: &mut App, answer, _| match answer {
             Ok(Some(path)) => app.take_reference(&path),
             Ok(None) => {}
-            Err(why) => app.art.note = Some(format!("can't ask for a file: {why}")),
+            Err(why) => app.art.note = Some(format!("can't open the file dialog: {why}")),
         });
     }
 
@@ -196,7 +196,7 @@ impl App {
             if !colors.is_empty() {
                 let snap = palette::snapping(colors);
                 editor.document.try_out(&|_, was| snap(was));
-                editor.document.keep("Use the palette");
+                editor.document.keep("Apply Palette");
             }
         });
     }
@@ -217,7 +217,7 @@ impl App {
     /// Asks for a palette, which many sites and apps write.
     pub fn open_palette(&mut self, tx: &mut Tx) {
         let options = FileDialogOptions {
-            title: "Open a palette".to_owned(),
+            title: "Open Palette".to_owned(),
             directory: self.project.as_ref().map(|it| it.folder.clone()),
             ..FileDialogOptions::default()
         };
@@ -232,7 +232,7 @@ impl App {
                     Err(why) => app.art.note = Some(format!("can't open the palette: {why}")),
                 },
                 Ok(None) => {}
-                Err(why) => app.art.note = Some(format!("can't ask for a file: {why}")),
+                Err(why) => app.art.note = Some(format!("can't open the file dialog: {why}")),
             }
         });
     }
@@ -282,7 +282,7 @@ impl App {
                 Err(why) => app.art.note = Some(format!("can't export it: {why}")),
             },
             Ok(None) => {}
-            Err(why) => app.art.note = Some(format!("can't ask for a file: {why}")),
+            Err(why) => app.art.note = Some(format!("can't open the file dialog: {why}")),
         });
     }
 }

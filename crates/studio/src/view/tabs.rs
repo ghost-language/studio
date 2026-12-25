@@ -121,23 +121,21 @@ fn tabs(app: &App, look: &Look, layer: &mut Vec<El>) -> El {
     }
     let is_own = all.get(at).is_some_and(|it| new_tab::is_own(it.path()));
     let mut menu = context_menu("tab-menu", strip, Some(point))
-        .label("The file")
+        .label("Tab")
         .min_width(210.0)
         .on_close(|app: &mut App| app.tab_menu = None)
         .item(close)
+        .item(act("Close Others", |app, path, _| app.close_others(path)).disabled(all.len() < 2))
         .item(
-            act("Close the others", |app, path, _| app.close_others(path)).disabled(all.len() < 2),
-        )
-        .item(
-            act("Close those to the right", |app, path, _| app.close_after(path))
+            act("Close to the Right", |app, path, _| app.close_after(path))
                 .disabled(at + 1 >= all.len()),
         )
-        .item(act("Close all", |app, _, _| app.close_all()))
+        .item(act("Close All", |app, _, _| app.close_all()))
         .separator()
-        .item(act("Keep open", |app, path, _| app.tabs.keep(path)).disabled(is_kept))
+        .item(act("Keep Open", |app, path, _| app.tabs.keep(path)).disabled(is_kept))
         .separator()
-        .item(beside("Move to the right", &icons::COLUMNS, Edge::Right))
-        .item(beside("Move below", &icons::ROWS, Edge::Bottom));
+        .item(beside("Move Right", &icons::COLUMNS, Edge::Right))
+        .item(beside("Move Down", &icons::ROWS, Edge::Bottom));
     if app.tabs.is_split() {
         menu = menu.item(Command::JoinPages.item(app));
     }
@@ -169,7 +167,7 @@ fn tab(app: &App, shown: &Shown, is_seen: bool, is_told: bool, at: usize, look: 
     let more = if shown.is_kept {
         String::new()
     } else {
-        format!("\nIt makes way for the next {next}. Double-click to keep it.")
+        format!("\nPreview: the next {next} you open replaces it. Double-click to keep it open.")
     };
     let path = if new_tab::is_own(&file.path) { title } else { &file.path };
     let mut name = row().gap(6.0).items_center();
@@ -195,7 +193,7 @@ fn tab(app: &App, shown: &Shown, is_seen: bool, is_told: bool, at: usize, look: 
     let dot = is_changed.then(|| {
         let dot = el().size(8.0, 8.0).radius(4.0).fill(look.soft);
         let dot = row().absolute(0.0, 0.0).size(CLOSE, CLOSE).center().child(dot);
-        dot.key("unsaved").label("Not saved").group_opacity(1.0, 0.0)
+        dot.key("unsaved").label("Unsaved").group_opacity(1.0, 0.0)
     });
     let close = el().size(CLOSE, CLOSE).children(dot).child(close);
     let mut it = look
@@ -238,7 +236,7 @@ fn held(image: &'static Icon, name: &str, look: &Look) -> El {
 fn page_or_source(app: &App, look: &Look) -> El {
     SegmentedControl::new(&["Preview", "Source"], Some(usize::from(app.is_source())))
         .key("page-or-source")
-        .label("How it is shown")
+        .label("View mode")
         .icons(&[Some(&icons::EYE), Some(&icons::SOURCE)])
         .icon_size(14.0)
         .icon_only(true)

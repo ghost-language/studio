@@ -1,6 +1,6 @@
 # Sprite
 
-A character or a thing with animations, made in the sprite editor.
+An animated sprite from the sprite editor.
 
 ```ghost
 import { Sprite } from "lumen:image";
@@ -24,86 +24,86 @@ function draw() {
 }
 ```
 
-It comes from `lumen:image`. It begins with the first animation of the file, or goes through all of its frames if there
-is none. Everybody on the screen needs one of their own, as each has its own time. The picture is loaded only once.
+Import it from `lumen:image`. A sprite starts with its first animation, or plays all frames if it has none. Create one
+`Sprite` for each character, since each keeps its own playback state. The file is only loaded once.
 
-## Showing it
+## Drawing
 
 ### `new Sprite(path: string)`
 
-Loads a `.sprite`. A picture works too, as a sprite with one frame.
+Loads a `.sprite`. Other images also work, as a sprite with a single frame.
 
 ### `update(seconds?: number)`
 
-Lets time go on. Without a number it is what the last frame took.
+Advances the animation. Without an argument, it uses the duration of the last frame.
 
 ### `draw(x: number, y: number, rotation: number = 0, scaleX: number = 1, scaleY: number = scaleX, originX: number = 0, originY: number = 0)`
 
-Draws the frame it is at. Angles are in radians, and a scale below zero mirrors it. The origin is the point of it that is at `x` and `y`, and that it turns around.
+Draws the current frame. Angles are in radians, and a negative scale mirrors the image. The origin is the point that is placed at `x` and `y`, and the image rotates around it.
 
-## Playing
+## Playback
 
 ### `play(name?: string, mode?: string)`
 
-Plays an animation. **It can be called in every frame**: one that plays already just goes on. With `"once"` it stops at its last frame, and with `"loop"` it never does. Without a name it goes on after a pause.
+Plays an animation. **It is safe to call this every frame**: an animation that is already playing continues. `mode` is `"once"` to stop at the last frame or `"loop"` to repeat. Without a name, playback resumes after a pause.
 
 ### `pause()`
 
-Stays at the frame it is at.
+Pauses on the current frame.
 
 ### `resume()`
 
-Goes on after a pause.
+Resumes after a pause.
 
 ### `stop()`
 
-Goes back to the beginning and stays there.
+Stops and returns to the first frame of the animation.
 
 ### `reset()`
 
-Begins again.
+Restarts the animation.
 
 ### `seek(seconds: number)`
 
-Goes to a time in the animation.
+Jumps to a time in the animation.
 
 ### `getSpeed(): number`
 
-How fast it plays, with 1 as it was drawn.
+Returns the playback speed. 1 is normal speed.
 
 ### `setSpeed(speed: number)`
 
-Plays faster or slower: 2 is twice as fast.
+Sets the playback speed. 2 is twice as fast.
 
 ### `clone(): Sprite`
 
-Another one, at the same time in the same animation.
+Returns a copy with its own playback state, at the same point in the same animation.
 
-## Asking
+## State
 
 ### `isPlaying(): boolean`
 
-Whether it moves.
+Returns whether the animation is playing.
 
 ### `isPaused(): boolean`
 
-Whether it was paused or stopped.
+Returns whether the animation is paused or stopped.
 
 ### `isFinished(): boolean`
 
-Whether an animation that plays `"once"` is at its end.
+Returns whether a `"once"` animation has reached its last frame.
 
 ### `getAnimation(): string?`
 
-The name of the animation that plays, or `null` if the file has none.
+Returns the name of the current animation, or `null` if the sprite has none.
 
 ### `getAnimations(): list`
 
-The names of all of them.
+Returns the names of all animations.
 
 ### `getSlice(name: string): map?`
 
-A part of the sprite that was marked in the editor, with `name`, `x`, `y`, `width` and `height`. It is `null` if there is none with that name. The numbers are pixels from the upper left corner of a frame.
+Returns a slice that was drawn in the editor, with its `name`, `x`, `y`, `width` and `height`, or `null` if there is no slice with that name. Positions are in pixels from the top-left corner of the frame.
 
 ```ghost
 import { Sprite } from "lumen:image";
@@ -118,36 +118,36 @@ function getSwordArea(x, y) {
 
 ### `getSlices(): list`
 
-All of them.
+Returns all slices.
 
 ### `getFrame(): number`
 
-Which frame of the file is shown, from 0.
+Returns the number of the current frame, counted from 0.
 
 ### `getFrameCount(): number`
 
-How many frames the file has.
+Returns the number of frames in the sprite.
 
 ### `getElapsed(): number`
 
-How long the animation has played, in seconds.
+Returns the current playback time, in seconds.
 
 ### `getLength(): number`
 
-How long the animation is, in seconds.
+Returns the length of the animation, in seconds.
 
 ### `getWidth(): number`
 
-How wide it is.
+Returns the width, in pixels.
 
 ### `getHeight(): number`
 
-How high it is.
+Returns the height, in pixels.
 
 ### `getDimensions(): list`
 
-Both, as `[width, height]`.
+Returns the size as `[width, height]`.
 
 ### `getSheet(): Spritesheet`
 
-All of its frames, as a `Spritesheet`.
+Returns all frames as a `Spritesheet`.

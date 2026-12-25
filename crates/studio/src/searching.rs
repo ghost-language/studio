@@ -331,7 +331,7 @@ impl App {
             let written = if self.text_of(&path).as_ref() == Some(&after) {
                 self.write_text(&path, &before)
             } else {
-                Err(format!("`{path}` was changed since, so it stays as it is"))
+                Err(format!("`{path}` has changed since the search, so it was skipped"))
             };
             why = why.or(written.err());
         }

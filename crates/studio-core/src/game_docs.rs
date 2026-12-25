@@ -82,7 +82,7 @@ fn of_class(path: &str, text: &str, entry: &Entry, members: &[Entry]) -> Written
     let members = || members.iter().filter(|it| it.depth == entry.depth + 1).filter(is_seen);
     let made = |it: &&Entry| it.meaning.name == "constructor";
     let groups: [(&str, Vec<&Entry>); 4] = [
-        ("Creating one", members().filter(made).collect()),
+        ("Constructor", members().filter(made).collect()),
         ("Cases", members().filter(|it| it.meaning.sort == Sort::Case).collect()),
         (
             "Properties",
@@ -198,7 +198,7 @@ mod tests {
         assert_eq!(
             all[0].text,
             "# Hero\n\nWho is played.\n\nThere is only one.\n\n`class Hero extends Actor`\n\n\
-             ## Creating one\n\n### `new Hero(name: string)`\n\n\
+             ## Constructor\n\n### `new Hero(name: string)`\n\n\
              ## Properties\n\n### `speed: number = 90`\n\nHow fast, in pixels.\n\n\
              ### `static best = 3`\n\n### `tall: number`\n\n\
              ## Methods\n\n### `walk(dx: number = 1): bool`\n\n Goes\n\n"

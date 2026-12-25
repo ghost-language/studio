@@ -135,7 +135,7 @@ pub fn read(text: &str) -> Result<Vec<Rgba>, String> {
         })
     };
     let colors: Vec<Rgba> = text.lines().filter_map(line).take(MOST_COLORS).collect();
-    if colors.is_empty() { Err("there are no colours in it".to_owned()) } else { Ok(colors) }
+    if colors.is_empty() { Err("it has no colors".to_owned()) } else { Ok(colors) }
 }
 
 /// A list as a `.hex` file.

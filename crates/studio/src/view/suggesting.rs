@@ -78,7 +78,7 @@ fn called(sort: Sort) -> &'static str {
         Sort::Type => "Type",
         Sort::Module => "Module",
         Sort::File => "File",
-        Sort::Word => "Word of the language",
+        Sort::Word => "Keyword",
     }
 }
 
@@ -213,7 +213,7 @@ pub fn all(
         let card = col()
             .key("card")
             .role("tooltip")
-            .label("What this is")
+            .label("Documentation")
             .w(wide)
             .max_h(TALLEST)
             .scroll(ScrollSpec::default())
@@ -282,10 +282,9 @@ pub fn said(meaning: &Meaning, look: &Look) -> El {
     let place = meaning.at.as_ref().filter(|_| meaning.import.is_none());
     let place = place.map(|(path, _)| note(&icons::CODE, path).key("place"));
     let import = meaning.import.as_ref().map(|it| note(&icons::PLUS, it).key("import"));
-    let guess = meaning.is_guess.then(|| {
-        note(&icons::HELP, "It isn't known what this is part of, and this has the same name.")
-            .key("guess")
-    });
+    let guess = meaning
+        .is_guess
+        .then(|| note(&icons::HELP, "Possible match: the type isn't known here.").key("guess"));
     col()
         .key("said")
         .w_full()
@@ -331,7 +330,7 @@ fn leads(app: &App, meaning: &Meaning, look: &Look) -> Option<El> {
         all.push(it.on_press(move |app: &mut App, tx: &mut Tx| app.read_about(spot, tx)));
     }
     if let Some((path, range)) = meaning.at.clone() {
-        let words = "Go to where it is made".to_owned();
+        let words = "Go to Definition".to_owned();
         let it = link("made", &icons::CODE, words, Some(TextAct::ToMade));
         all.push(it.on_press(move |app: &mut App, tx: &mut Tx| {
             app.go_and_remember(&path, range.clone(), tx);
@@ -373,7 +372,7 @@ fn list(
     let rows = col()
         .key("name-rows")
         .role("listbox")
-        .label("What could be written")
+        .label("Suggestions")
         .w_full()
         .padding(INSET)
         .growth(GrowthSpec::default())
@@ -497,7 +496,7 @@ fn call(meaning: &Meaning, argument: usize, spot: &Spot, look: &Look) -> El {
     let card = col()
         .key("call")
         .role("tooltip")
-        .label("What this call takes")
+        .label("Parameter hints")
         .max_w(CARD_WIDE)
         .px(10.0)
         .py(7.0)

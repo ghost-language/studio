@@ -121,7 +121,11 @@ pub fn export_game(lumen: &Path, folder: &Path, target: &Path) -> Result<(), Str
     let said = String::from_utf8_lossy(&done.stderr);
     let said = said.trim();
     let said = said.strip_prefix("error: ").unwrap_or(said);
-    Err(if said.is_empty() { "Lumen ended without saying why".to_owned() } else { said.to_owned() })
+    Err(if said.is_empty() {
+        "Lumen stopped without an error message".to_owned()
+    } else {
+        said.to_owned()
+    })
 }
 
 /// Has Windows open no terminal beside the window.

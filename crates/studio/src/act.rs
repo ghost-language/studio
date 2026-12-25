@@ -199,80 +199,80 @@ pub const ALL: &[Row] = &[
     (Act::Redo, "Redo", &icons::REDO, cmd_shift('z')),
     (Act::Cut, "Cut", &icons::CUT, cmd('x')),
     (Act::Copy, "Copy", &icons::COPY, cmd('c')),
-    (Act::CopyAll, "Copy all layers", &icons::ALL_LAYERS, cmd_shift('c')),
+    (Act::CopyAll, "Copy Merged", &icons::ALL_LAYERS, cmd_shift('c')),
     (Act::Paste, "Paste", &icons::PASTE, cmd('v')),
-    (Act::Delete, "Delete what is selected", &icons::DELETE, named("Delete")),
-    (Act::ChooseAll, "Select all", &icons::SELECT, cmd('a')),
-    (Act::ChooseNone, "Select nothing", &icons::CLOSE, cmd('d')),
-    (Act::ChooseAgain, "Select again", &icons::AGAIN, cmd_shift('d')),
-    (Act::Invert, "Invert the selection", &icons::CONTRAST, cmd_shift('i')),
-    (Act::Grow, "Grow the selection", &icons::PLUS, None),
-    (Act::Shrink, "Shrink the selection", &icons::MINUS, None),
-    (Act::Border, "Select the border", &icons::SELECT_ONE, None),
-    (Act::FlipAcross, "Flip horizontally", &icons::FLIP_ACROSS, shift('h')),
-    (Act::FlipDown, "Flip vertically", &icons::FLIP_DOWN, shift('v')),
-    (Act::TurnRight, "Rotate to the right", &icons::ROTATE, None),
-    (Act::TurnLeft, "Rotate to the left", &icons::ROTATE_LEFT, None),
-    (Act::ToBrush, "Make a brush of the selection", &icons::BRUSH, shift('b')),
-    (Act::SwapColors, "Swap the colours", &icons::SWAP, key('x')),
-    (Act::Replace, "Replace a colour…", &icons::PICKER, shift('r')),
-    (Act::Adjust, "Adjust the colours…", &icons::GENERAL, cmd('u')),
-    (Act::Outline, "Draw an outline…", &icons::BOTH, shift('o')),
-    (Act::NewLayer, "New layer", &icons::PLUS, shift('n')),
-    (Act::NewGroup, "New group", &icons::ADD_FOLDER, None),
-    (Act::CopyLayer, "Copy the layer", &icons::COPY_LAYER, None),
-    (Act::LayerByCopy, "New layer from a copy", &icons::ONION, None),
-    (Act::LayerByCut, "New layer from the selection", &icons::CUT, None),
-    (Act::MergeDown, "Merge with the layer below", &icons::MERGE, None),
-    (Act::DeleteLayer, "Delete the layer", &icons::DELETE, None),
-    (Act::HideLayer, "Show or hide the layer", &icons::EYE_OFF, shift('x')),
-    (Act::NewFrame, "New frame", &icons::PLUS, alt('n')),
-    (Act::EmptyFrame, "New empty frame", &icons::SELECT, alt('b')),
-    (Act::LinkedFrame, "New linked frame", &icons::CEL_LINK, alt('m')),
-    (Act::DeleteFrame, "Delete the frames", &icons::DELETE, alt('c')),
-    (Act::Reverse, "Reverse the frames", &icons::SWAP, None),
-    (Act::Link, "Link the cels", &icons::CEL_LINK, None),
-    (Act::Unlink, "Unlink the cel", &icons::UNLINK, None),
-    (Act::Animation, "Make an animation of the frames", &icons::TAG, function(2)),
-    (Act::Play, "Play or stop the animation", &icons::PLAY, named("Enter")),
-    (Act::NextFrame, "Next frame", &icons::STEP_ON, key('.')),
-    (Act::LastFrame, "Previous frame", &icons::STEP_BACK, key(',')),
-    (Act::ToStart, "First frame", &icons::FIRST, named("Home")),
-    (Act::ToEnd, "Last frame", &icons::LAST, named("End")),
-    (Act::Onion, "See through to other frames", &icons::ONION, function(3)),
-    (Act::Preview, "Show or hide the preview", &icons::PREVIEW, function(7)),
-    (Act::Timeline, "Show or hide the timeline", &icons::SIDE_BOTTOM, named("Tab")),
-    (Act::Grid, "Show or hide the pixel grid", &icons::GRID, cmd('\'')),
-    (Act::Mirror, "Mirror from left to right", &icons::MIRROR, shift('m')),
-    (Act::MirrorDown, "Mirror from top to bottom", &icons::MIRROR_DOWN, None),
-    (Act::Tiles, "Repeat it as a tile", &icons::TILES, shift('t')),
-    (Act::InTile, "Stay in the tile that is drawn in", &icons::IN_TILE, shift('i')),
-    (Act::MarkTiles, "Collision, flags and more of its tiles", &icons::EDIT_TILES, None),
+    (Act::Delete, "Delete", &icons::DELETE, named("Delete")),
+    (Act::ChooseAll, "Select All", &icons::SELECT, cmd('a')),
+    (Act::ChooseNone, "Deselect", &icons::CLOSE, cmd('d')),
+    (Act::ChooseAgain, "Reselect", &icons::AGAIN, cmd_shift('d')),
+    (Act::Invert, "Invert Selection", &icons::CONTRAST, cmd_shift('i')),
+    (Act::Grow, "Expand Selection", &icons::PLUS, None),
+    (Act::Shrink, "Contract Selection", &icons::MINUS, None),
+    (Act::Border, "Select Border", &icons::SELECT_ONE, None),
+    (Act::FlipAcross, "Flip Horizontal", &icons::FLIP_ACROSS, shift('h')),
+    (Act::FlipDown, "Flip Vertical", &icons::FLIP_DOWN, shift('v')),
+    (Act::TurnRight, "Rotate 90° Clockwise", &icons::ROTATE, None),
+    (Act::TurnLeft, "Rotate 90° Counterclockwise", &icons::ROTATE_LEFT, None),
+    (Act::ToBrush, "New Brush from Selection", &icons::BRUSH, shift('b')),
+    (Act::SwapColors, "Swap Colors", &icons::SWAP, key('x')),
+    (Act::Replace, "Replace Color…", &icons::PICKER, shift('r')),
+    (Act::Adjust, "Adjust Colors…", &icons::GENERAL, cmd('u')),
+    (Act::Outline, "Outline…", &icons::BOTH, shift('o')),
+    (Act::NewLayer, "New Layer", &icons::PLUS, shift('n')),
+    (Act::NewGroup, "New Group", &icons::ADD_FOLDER, None),
+    (Act::CopyLayer, "Duplicate Layer", &icons::COPY_LAYER, None),
+    (Act::LayerByCopy, "New Layer via Copy", &icons::ONION, None),
+    (Act::LayerByCut, "New Layer via Cut", &icons::CUT, None),
+    (Act::MergeDown, "Merge Down", &icons::MERGE, None),
+    (Act::DeleteLayer, "Delete Layer", &icons::DELETE, None),
+    (Act::HideLayer, "Toggle Layer Visibility", &icons::EYE_OFF, shift('x')),
+    (Act::NewFrame, "New Frame", &icons::PLUS, alt('n')),
+    (Act::EmptyFrame, "New Empty Frame", &icons::SELECT, alt('b')),
+    (Act::LinkedFrame, "New Linked Frame", &icons::CEL_LINK, alt('m')),
+    (Act::DeleteFrame, "Delete Frames", &icons::DELETE, alt('c')),
+    (Act::Reverse, "Reverse Frames", &icons::SWAP, None),
+    (Act::Link, "Link Cels", &icons::CEL_LINK, None),
+    (Act::Unlink, "Unlink Cel", &icons::UNLINK, None),
+    (Act::Animation, "New Animation from Frames", &icons::TAG, function(2)),
+    (Act::Play, "Play or Stop Animation", &icons::PLAY, named("Enter")),
+    (Act::NextFrame, "Next Frame", &icons::STEP_ON, key('.')),
+    (Act::LastFrame, "Previous Frame", &icons::STEP_BACK, key(',')),
+    (Act::ToStart, "First Frame", &icons::FIRST, named("Home")),
+    (Act::ToEnd, "Last Frame", &icons::LAST, named("End")),
+    (Act::Onion, "Onion Skin", &icons::ONION, function(3)),
+    (Act::Preview, "Toggle Preview", &icons::PREVIEW, function(7)),
+    (Act::Timeline, "Toggle Timeline", &icons::SIDE_BOTTOM, named("Tab")),
+    (Act::Grid, "Toggle Pixel Grid", &icons::GRID, cmd('\'')),
+    (Act::Mirror, "Horizontal Symmetry", &icons::MIRROR, shift('m')),
+    (Act::MirrorDown, "Vertical Symmetry", &icons::MIRROR_DOWN, None),
+    (Act::Tiles, "Tiled Mode", &icons::TILES, shift('t')),
+    (Act::InTile, "Lock to Tile", &icons::IN_TILE, shift('i')),
+    (Act::MarkTiles, "Edit Tileset", &icons::EDIT_TILES, None),
     (Act::Reference, "Reference Image…", &icons::PICTURE, None),
-    (Act::Size, "Canvas size…", &icons::CROP, key('c')),
-    (Act::Scale, "Sprite size…", &icons::FIT, None),
-    (Act::Crop, "Crop to the selection", &icons::CROP, None),
-    (Act::Trim, "Trim the empty edges", &icons::CUT, None),
-    (Act::Turn, "Rotate the sprite", &icons::ROTATE, None),
-    (Act::Flip, "Flip the sprite", &icons::FLIP_ACROSS, None),
-    (Act::Split, "Make frames of a sheet…", &icons::ANIMATION, None),
-    (Act::Colors, "Make a palette of the sprite", &icons::COLORS, None),
-    (Act::ExportSheet, "Export a sheet as PNG…", &icons::PICTURE, None),
-    (Act::ExportGif, "Export a GIF…", &icons::ANIMATION, None),
+    (Act::Size, "Canvas Size…", &icons::CROP, key('c')),
+    (Act::Scale, "Sprite Size…", &icons::FIT, None),
+    (Act::Crop, "Crop to Selection", &icons::CROP, None),
+    (Act::Trim, "Trim Sprite", &icons::CUT, None),
+    (Act::Turn, "Rotate Sprite", &icons::ROTATE, None),
+    (Act::Flip, "Flip Sprite", &icons::FLIP_ACROSS, None),
+    (Act::Split, "Import Sprite Sheet…", &icons::ANIMATION, None),
+    (Act::Colors, "New Palette from Sprite", &icons::COLORS, None),
+    (Act::ExportSheet, "Export Sprite Sheet…", &icons::PICTURE, None),
+    (Act::ExportGif, "Export GIF…", &icons::ANIMATION, None),
 ];
 
 /// What the tools are called, and their keys.
 pub const TOOLS: &[(Tool, &str, &Icon, Option<Keys>)] = &[
-    (Tool::Select, "Select a rectangle", &icons::SELECT, key('m')),
-    (Tool::SelectEllipse, "Select an ellipse", &icons::SELECT_CIRCLE, shift('s')),
+    (Tool::Select, "Rectangular Marquee", &icons::SELECT, key('m')),
+    (Tool::SelectEllipse, "Elliptical Marquee", &icons::SELECT_CIRCLE, shift('s')),
     (Tool::Lasso, "Lasso", &icons::LASSO, key('q')),
-    (Tool::SelectPolygon, "Polygonal lasso", &icons::SELECT_POLYGON, shift('q')),
-    (Tool::Wand, "Magic wand", &icons::WAND, key('w')),
+    (Tool::SelectPolygon, "Polygonal Lasso", &icons::SELECT_POLYGON, shift('q')),
+    (Tool::Wand, "Magic Wand", &icons::WAND, key('w')),
     (Tool::Move, "Move", &icons::MOVE, key('v')),
     (Tool::Pencil, "Pencil", &icons::PENCIL, key('b')),
     (Tool::Spray, "Spray", &icons::SPRAY, key('s')),
     (Tool::Eraser, "Eraser", &icons::CLEAR, key('e')),
-    (Tool::Picker, "Pick a colour", &icons::PICKER, key('i')),
+    (Tool::Picker, "Eyedropper", &icons::PICKER, key('i')),
     (Tool::Fill, "Fill", &icons::BUCKET, key('g')),
     (Tool::Gradient, "Gradient", &icons::GRADIENT, shift('g')),
     (Tool::Line, "Line", &icons::LINE, key('l')),
@@ -285,7 +285,7 @@ pub const TOOLS: &[(Tool, &str, &Icon, Option<Keys>)] = &[
     (Tool::Slice, "Slice", &icons::SLICE, shift('c')),
     (Tool::Blur, "Blur", &icons::BLUR, key('r')),
     (Tool::Jumble, "Jumble", &icons::JUMBLE, key('j')),
-    (Tool::Hand, "Move the canvas", &icons::HAND, key('h')),
+    (Tool::Hand, "Hand", &icons::HAND, key('h')),
     (Tool::Zoom, "Zoom", &icons::ZOOM, key('z')),
 ];
 
@@ -456,7 +456,7 @@ impl Act {
             Act::DeleteLayer => document.remove_layer(document.layer())?,
             Act::HideLayer => {
                 let at = document.layer();
-                document.edit("Show or hide", |sprite| {
+                document.edit("Toggle Visibility", |sprite| {
                     sprite.layers[at].is_visible = !sprite.layers[at].is_visible;
                 });
             }
@@ -485,7 +485,7 @@ impl Act {
                 let has =
                     |name: &str| document.sprite().animations.iter().any(|it| it.name == name);
                 let name = (1..).map(|at| format!("animation{at}")).find(|it| !has(it));
-                document.edit("New animation", |sprite| {
+                document.edit("New Animation", |sprite| {
                     sprite.animations.push(Animation {
                         name: name.unwrap_or_default(),
                         from: frames.start,
@@ -536,13 +536,13 @@ impl Act {
                     document.edit("Trim", |sprite| sprite.crop(bounds));
                 }
             }
-            Act::Turn => _ = document.edit("Rotate the sprite", |sprite| sprite.turn()),
-            Act::Flip => _ = document.edit("Flip the sprite", |sprite| sprite.flip(true)),
+            Act::Turn => _ = document.edit("Rotate Sprite", |sprite| sprite.turn()),
+            Act::Flip => _ = document.edit("Flip Sprite", |sprite| sprite.flip(true)),
             Act::Colors => {
                 let colors = palette::of_image(&document.sprite().sheet());
                 if colors.len() > palette::MOST_COLORS {
                     return Err(format!(
-                        "it has {} colours, and a palette can't have more than {}",
+                        "can't create a palette: the sprite has {} colors, and the most is {}",
                         colors.len(),
                         palette::MOST_COLORS
                     ));
@@ -717,9 +717,9 @@ pub fn answer(editor: &mut Editor, art: &mut Art) {
     try_out(editor, art);
     let document = &mut editor.document;
     match art.asking.take() {
-        Some(Asking::Adjust(_)) => document.keep("Adjust the colours"),
+        Some(Asking::Adjust(_)) => document.keep("Adjust Colors"),
         Some(Asking::Outline(_)) => document.keep("Outline"),
-        Some(Asking::Replace(..)) => document.keep("Replace a colour"),
+        Some(Asking::Replace(..)) => document.keep("Replace Color"),
         Some(Asking::Size([w, h], [across, down])) => {
             let area = document.sprite().area();
             // A third of what is added or taken goes to each side that the content isn't at.
@@ -730,13 +730,13 @@ pub fn answer(editor: &mut Editor, art: &mut Art) {
                 w,
                 h,
             );
-            document.edit("Canvas size", |sprite| sprite.crop(area));
+            document.edit("Canvas Size", |sprite| sprite.crop(area));
         }
         Some(Asking::Scale([w, h])) => {
-            document.edit("Sprite size", |sprite| sprite.scale(w, h));
+            document.edit("Sprite Size", |sprite| sprite.scale(w, h));
         }
         Some(Asking::Split([w, h])) => {
-            document.edit("Make frames", |sprite| _ = sprite.split(w, h));
+            document.edit("Import Sprite Sheet", |sprite| _ = sprite.split(w, h));
         }
         Some(Asking::Text(it)) => {
             art.lettering = it;
@@ -760,6 +760,6 @@ pub fn tip_name(brush: &Brush) -> &'static str {
         Tip::Round => "Round",
         Tip::Square => "Square",
         Tip::Line => "Line",
-        Tip::Picture(_) => "A picture",
+        Tip::Picture(_) => "Image",
     }
 }

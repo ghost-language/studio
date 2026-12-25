@@ -28,64 +28,71 @@ const fn tone(start: f32, does: &'static str) -> Dial {
 }
 
 const DRIVE: &[Dial] = &[
-    Dial::choice(
-        "kind",
-        "Kind",
-        &["Soft", "Hard", "Fold", "Tube"],
-        "What becomes of what is too loud.",
-    ),
-    part("drive", "Drive", 0.3, "How much louder it is made."),
-    tone(12_000.0, "Takes away what is above."),
-    Dial::new("level", "Level", [-18.0, 0.0, 12.0], Unit::Decibels, "How loud it comes out."),
-    part("mix", "Mix", 1.0, "How much of it is heard."),
+    Dial::choice("kind", "Type", &["Soft", "Hard", "Fold", "Tube"], "The shape of the distortion."),
+    part("drive", "Drive", 0.3, "The amount of distortion."),
+    tone(12_000.0, "Cuts frequencies above this value."),
+    Dial::new("level", "Level", [-18.0, 0.0, 12.0], Unit::Decibels, "The output level."),
+    part("mix", "Mix", 1.0, "The balance between the dry and processed sound."),
 ];
 
 const CRUSH: &[Dial] = &[
-    Dial::new("bits", "Bits", [1.0, 6.0, 16.0], Unit::Plain, "How few steps loudness has."),
+    Dial::new(
+        "bits",
+        "Bits",
+        [1.0, 6.0, 16.0],
+        Unit::Plain,
+        "The bit depth. Lower values are rougher.",
+    ),
     Dial::new(
         "rate",
         "Rate",
         [200.0, 11_025.0, 44_100.0],
         Unit::Hertz,
-        "How coarse it is in time.",
+        "The sample rate. Lower values are duller and grittier.",
     )
     .bent(3.0),
-    part("shake", "Shake", 0.0, "How unevenly its steps come."),
-    part("mix", "Mix", 1.0, "How much of it is heard."),
+    part("shake", "Jitter", 0.0, "Random variation in the sample rate."),
+    part("mix", "Mix", 1.0, "The balance between the dry and processed sound."),
 ];
 
 const TAPE: &[Dial] = &[
-    part("wobble", "Wobble", 0.35, "How unevenly it runs."),
-    part("age", "Age", 0.3, "How often it was played: duller, and it hisses."),
-    part("warm", "Warm", 0.4, "How loud it was recorded."),
-    part("mix", "Mix", 1.0, "How much of it is heard."),
+    part("wobble", "Wobble", 0.35, "The amount of pitch drift."),
+    part("age", "Age", 0.3, "Adds hiss and dulls the high end."),
+    part("warm", "Warmth", 0.4, "The amount of tape saturation."),
+    part("mix", "Mix", 1.0, "The balance between the dry and processed sound."),
 ];
 
 const ECHO: &[Dial] = &[
     Dial::choice(
         "way",
-        "Way",
-        &["Straight", "Ping-pong"],
-        "Whether it goes from one side to the other.",
+        "Mode",
+        &["Normal", "Ping-pong"],
+        "Ping-pong alternates between the left and right speakers.",
     ),
     Dial::new(
         "time",
         "Time",
         [0.0, 3.0, TIMES.len() as f32 - 1.0],
         Unit::Beats,
-        "How long after, in time with the music.",
+        "The time between echoes, in beats.",
     ),
-    part("back", "Feedback", 0.4, "How much comes back again."),
-    tone(6_000.0, "Takes away what is above, more with each time."),
-    part("mix", "Mix", 0.3, "How loud it is."),
+    part("back", "Feedback", 0.4, "How much of each echo is fed back."),
+    tone(6_000.0, "Cuts high frequencies from each echo."),
+    part("mix", "Mix", 0.3, "The level of the effect."),
 ];
 
 const REVERB: &[Dial] = &[
-    part("size", "Size", 0.5, "How large the room is."),
-    Dial::new("time", "Time", [0.1, 1.8, 12.0], Unit::Seconds, "How long it takes to fade.")
-        .bent(2.5),
-    part("soft", "Soft", 0.4, "How much the walls take from the high tones."),
-    part("mix", "Mix", 0.25, "How loud it is."),
+    part("size", "Size", 0.5, "The size of the room."),
+    Dial::new(
+        "time",
+        "Time",
+        [0.1, 1.8, 12.0],
+        Unit::Seconds,
+        "How long the reverb takes to fade out.",
+    )
+    .bent(2.5),
+    part("soft", "Damping", 0.4, "How quickly high frequencies fade."),
+    part("mix", "Mix", 0.25, "The level of the effect."),
 ];
 
 impl Kind {
@@ -105,11 +112,11 @@ impl Kind {
     /// What it does, in a sentence.
     pub fn does(self) -> &'static str {
         match self {
-            Kind::Drive => "Too loud for its own good: warm, or broken.",
-            Kind::Crush => "Few steps and few samples, as on an old machine.",
-            Kind::Tape => "An old tape, which wobbles and hisses.",
-            Kind::Echo => "It comes back, in time with the music.",
-            Kind::Reverb => "The room it is in.",
+            Kind::Drive => "Distortion, from warm to harsh.",
+            Kind::Crush => "Lowers the bit depth and sample rate.",
+            Kind::Tape => "Tape saturation, pitch drift and hiss.",
+            Kind::Echo => "Repeats the sound in time with the tempo.",
+            Kind::Reverb => "Adds the sound of a room.",
         }
     }
 

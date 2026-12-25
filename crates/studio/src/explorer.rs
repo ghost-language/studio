@@ -106,17 +106,17 @@ impl FileAct {
 
     pub fn title(self) -> &'static str {
         match self {
-            Beside => "Open to the right",
+            Beside => "Open to the Side",
             Rename => "Rename…",
             Duplicate => "Duplicate",
-            CopyPath => "Copy path",
-            CopyWholePath => "Copy full path",
-            Reveal if cfg!(target_os = "macos") => "Show in Finder",
-            Reveal if cfg!(windows) => "Show in Explorer",
-            Reveal => "Show in its folder",
-            Outside => "Open in its own app",
-            Trash if cfg!(windows) => "Move to the Recycle Bin",
-            Trash => "Move to the Trash",
+            CopyPath => "Copy Relative Path",
+            CopyWholePath => "Copy Path",
+            Reveal if cfg!(target_os = "macos") => "Reveal in Finder",
+            Reveal if cfg!(windows) => "Reveal in File Explorer",
+            Reveal => "Open Containing Folder",
+            Outside => "Open in Default App",
+            Trash if cfg!(windows) => "Move to Recycle Bin",
+            Trash => "Move to Trash",
         }
     }
 
@@ -290,7 +290,7 @@ impl App {
                 let is_own = matches!(naming, Naming::Of(it) if it.path == path);
                 let has = self.project.as_ref().is_some_and(|it| it.has(&path));
                 (has && !is_own && !self.is_same_file(naming, &path))
-                    .then(|| format!("There is a `{}` already.", Spot::file(&path).name()))
+                    .then(|| format!("`{}` already exists.", Spot::file(&path).name()))
             }
         };
         self.explorer.why = why.filter(|_| is_typed);
@@ -354,7 +354,10 @@ impl App {
             return Ok(());
         }
         if matches!(Kind::of(path), Kind::Picture | Kind::Sound) {
-            return Err(format!("a `.{end}` can't begin empty. Make a sprite or a sound instead"));
+            return Err(format!(
+                "a `.{end}` file can't be empty. Use New Sprite or New Sound \
+                instead"
+            ));
         }
         let text = if matches!(&*end, "json" | "tmj") { "{}\n" } else { "" };
         let Some(project) = &self.project else { return Ok(()) };
@@ -441,7 +444,11 @@ impl App {
             return self.open_project(&folder);
         }
         let Some(root) = self.project.as_ref().map(|it| it.folder.clone()) else {
-            self.problem = Some("a game is a folder with a `main.gs` in it".to_owned());
+            self.problem = Some(
+                "`main.gs` has to stay in the game folder, because the game \
+                starts there"
+                    .to_owned(),
+            );
             return;
         };
         for path in paths {
@@ -473,7 +480,10 @@ impl App {
             let is_text = matches!(shown.opened.content, Content::Text(_));
             if edited.contains(shown.path()) && shown.is_changed() && !is_text {
                 let from = &it.from;
-                return Err(format!("save `{}` first, as it names `{from}`", shown.path()));
+                return Err(format!(
+                    "save `{}` first, because it refers to `{from}`",
+                    shown.path()
+                ));
             }
         }
         let there: HashSet<String> = project.files.iter().map(|it| it.path.clone()).collect();
@@ -557,7 +567,7 @@ impl App {
                 self.close_now(&open);
                 self.catch_up();
             }
-            Err(why) => self.problem = Some(format!("can't throw `{path}` away: {why}")),
+            Err(why) => self.problem = Some(format!("can't delete `{path}`: {why}")),
         }
     }
 

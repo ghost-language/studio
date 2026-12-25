@@ -48,7 +48,7 @@ impl Found {
             Found::Command(_) => "Commands",
             Found::File(_) => "Files",
             Found::Game(_) => "Games",
-            Found::Name(..) => "In this file",
+            Found::Name(..) => "Symbols",
             Found::Doc(spot) => app.docs.all[spot.doc].shelf.title(),
         }
     }
@@ -174,7 +174,8 @@ fn on_key(app: &mut App, key: &KeyEvent, tx: &mut Tx) -> bool {
 
 pub fn palette(app: &App, look: &Look, layer: &mut Vec<El>) {
     let is_sought = app.typed.text.starts_with(SOUGHT);
-    let label = if is_sought { "Search the documentation" } else { "Find a file or a command" };
+    let label =
+        if is_sought { "Search Documentation" } else { "Search files, commands and documentation" };
     let input = TextInput::new(&app.typed)
         .label(label)
         .placeholder(label)
@@ -193,15 +194,14 @@ pub fn palette(app: &App, look: &Look, layer: &mut Vec<El>) {
         .key("typed");
     let found = Rc::new(found(app, &app.typed.text));
     let list = if found.is_empty() {
-        let nothing = if is_sought { "Nothing is said of that" } else { "Nothing is called that" };
-        let nothing = text(nothing).font(BODY).color(look.faint);
+        let nothing = text("No results").font(BODY).color(look.faint);
         row().w_full().grow(1.0).px(16.0).pt(14.0).child(nothing)
     } else {
         let (keys, rows, look) = (Rc::clone(&found), Rc::clone(&found), Look::of(look.is_dark));
         let rows = col()
             .key("found-rows")
             .role("listbox")
-            .label("What is found")
+            .label("Results")
             .w_full()
             .padding(6.0)
             .growth(GrowthSpec::default())
@@ -231,7 +231,7 @@ pub fn palette(app: &App, look: &Look, layer: &mut Vec<El>) {
             .scroll_margin(6.0)
             .child(rows)
     };
-    Dialog::new("palette", "Find a file or a command")
+    Dialog::new("palette", "Go to File")
         .open(true)
         .header(false)
         .width(560.0)
@@ -282,9 +282,7 @@ fn hints(look: &Look) -> El {
         .child(el().grow(1.0))
         .child(first(">", "Commands"))
         .child(first("?", "Documentation"))
-        .child(first("@", "In this file"))
-        .child(look.key_in("Esc", look.soft))
-        .child(text("Close").font(SMALL).color(look.muted).ml(-10.0))
+        .child(first("@", "Symbols"))
         .a11y_hidden()
 }
 

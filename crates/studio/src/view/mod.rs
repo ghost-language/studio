@@ -72,7 +72,7 @@ pub fn window(app: &App, cx: &mut Cx<App>) -> El {
             .flat_main(true)
             .pane_motion(PaneMotion::new())
             .reduced_motion(is_still)
-            .region_labels("The left side", "The right side")
+            .region_labels("Left sidebar", "Right sidebar")
     };
     // What is under the page is only under that, so the right side stays as tall as it is.
     let is_under = app.is_open(Dock::Bottom);

@@ -30,10 +30,12 @@ pub fn from_tiled(
 ) -> Result<(Map, Vec<(String, TileSet)>), String> {
     let from = rune_json::parse_owned(text).map_err(|why| why.to_string())?;
     if word(&from, "orientation") != Some("orthogonal") {
-        return Err("only maps can be read whose tiles are in straight rows".to_owned());
+        return Err("only orthogonal maps are supported".to_owned());
     }
     if is(&from, "infinite", false) {
-        return Err("it is endless. In Tiled, take that away in the settings of the map".to_owned());
+        return Err("infinite maps aren't supported. In Tiled, turn off Infinite in the map's \
+            properties"
+            .to_owned());
     }
     let side = |name: &str| {
         whole(&from, name, 1..=super::MOST_TILES)
@@ -94,7 +96,10 @@ pub fn name_of(path: &str) -> String {
 }
 
 fn set_of(from: &Value, folder: &str) -> Result<(String, TileSet), String> {
-    let picture = word(from, "image").ok_or("one of its tilesets has a picture for every tile")?;
+    let picture = word(from, "image").ok_or(
+        "tilesets made from a collection of images aren't \
+        supported",
+    )?;
     let picture =
         if folder.is_empty() { picture.to_owned() } else { format!("{folder}/{picture}") };
     let side = |name: &str| whole(from, name, 1..=1024).unwrap_or(16);
@@ -196,7 +201,10 @@ fn add_layers(
 /// A layer for each sheet that one from Tiled uses, as ours have a single one.
 fn tile_layers(from: &Value, name: &str, map: &Map, sets: &[Set]) -> Result<Vec<MapLayer>, String> {
     let data = from.get("data").and_then(Value::as_array).ok_or_else(|| {
-        format!("the tiles of `{name}` are packed. In Tiled, set the map's format to CSV")
+        format!(
+            "the layer `{name}` is compressed. In Tiled, set the map's Tile Layer Format to \
+            CSV"
+        )
     })?;
     let width = map.size[0] as usize;
     let mut found: BTreeMap<usize, Vec<Vec<Cell>>> = BTreeMap::new();
@@ -345,10 +353,10 @@ mod tests {
     #[test]
     fn it_says_what_to_do_in_tiled() {
         let why = |from: &str, to: &str| from_tiled(&TOWN.replace(from, to), read).unwrap_err();
-        assert!(why("\"infinite\": false", "\"infinite\": true").starts_with("it is endless"));
+        assert!(why("\"infinite\": false", "\"infinite\": true").starts_with("infinite maps"));
         assert_eq!(
             why("[3, 2147483652, 102]", "\"eJw=\""),
-            "the tiles of `ground` are packed. In Tiled, set the map's format to CSV"
+            "the layer `ground` is compressed. In Tiled, set the map's Tile Layer Format to CSV"
         );
         assert!(why("inn.tsj", "inn.tsx").contains("embed it in the map"));
         assert!(is_tiled(TOWN) && !is_tiled("{}"));

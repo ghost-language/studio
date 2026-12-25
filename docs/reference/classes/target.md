@@ -1,6 +1,6 @@
 # Target
 
-A picture that a game draws itself, to use it as often as it likes.
+An off-screen image that you can draw to.
 
 ```ghost
 import canvas, { Target } from "lumen:canvas";
@@ -20,24 +20,24 @@ function draw() {
 }
 ```
 
-It comes from `lumen:canvas`. What is slow to draw is drawn once, and a whole frame in one can go through a `Shader`.
+Import it from `lumen:canvas`. Use a target to draw something complex once and reuse it, or to apply a `Shader` to a whole frame.
 
 ### `new Target(width: number, height: number)`
 
-An empty one of a size.
+Creates an empty target of the given size.
 
 ### `draw(x: number, y: number, rotation: number = 0, scaleX: number = 1, scaleY: number = scaleX, originX: number = 0, originY: number = 0)`
 
-Draws it as an image is drawn. Angles are in radians, and a scale below zero mirrors it. The origin is the point of it that is at `x` and `y`, and that it turns around.
+Draws the target like an image. Angles are in radians, and a negative scale mirrors the image. The origin is the point that is placed at `x` and `y`, and the image rotates around it.
 
 ### `getWidth(): number`
 
-How wide it is.
+Returns the width, in pixels.
 
 ### `getHeight(): number`
 
-How high it is.
+Returns the height, in pixels.
 
 ### `getDimensions(): list`
 
-Both, as `[width, height]`.
+Returns the size as `[width, height]`.

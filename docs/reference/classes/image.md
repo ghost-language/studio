@@ -1,6 +1,6 @@
 # Image
 
-A picture: a PNG, a JPEG, a GIF or a `.sprite`.
+An image, loaded from a PNG, JPEG, GIF or `.sprite` file.
 
 ```ghost
 import { Image } from "lumen:image";
@@ -13,40 +13,40 @@ function draw() {
 }
 ```
 
-It comes from `lumen:image`. Making the same one twice costs nothing, as the file is only loaded once.
+Import it from `lumen:image`. Each file is only loaded once, however many images you create from it.
 
 ### `new Image(path: string)`
 
-Loads a picture from the game's folder.
+Loads an image from the game's folder.
 
 ### `draw(x: number, y: number, rotation: number = 0, scaleX: number = 1, scaleY: number = scaleX, originX: number = 0, originY: number = 0)`
 
-Draws it with its top left corner at `x` and `y`. Angles are in radians, and a scale below zero mirrors it. The origin is the point of it that is at `x` and `y`, and that it turns around.
+Draws the image with its top-left corner at `x` and `y`. Angles are in radians, and a negative scale mirrors the image. The origin is the point that is placed at `x` and `y`, and the image rotates around it.
 
 ### `drawQuad(quad: Quad, x: number, y: number, rotation: number = 0, scaleX: number = 1, scaleY: number = scaleX, originX: number = 0, originY: number = 0)`
 
-Draws the part of it that a `Quad` says.
+Draws the part of the image that a `Quad` describes.
 
 ### `clip(x: number, y: number, width: number, height: number = width): Image`
 
-A part of it, as an image of its own. It uses the same pixels, so it costs nothing.
+Returns part of the image as a new image. Both share the same pixels, so this uses no extra memory.
 
 ### `getWidth(): number`
 
-How wide it is.
+Returns the width, in pixels.
 
 ### `getHeight(): number`
 
-How high it is.
+Returns the height, in pixels.
 
 ### `getDimensions(): list`
 
-Both, as `[width, height]`.
+Returns the size as `[width, height]`.
 
 ### `getPixel(x: number, y: number): Color`
 
-The color at one place in it, which has to be inside of it. A level can be a small picture, with a color for each thing.
+Returns the color of a pixel. The position has to be inside the image. This is handy for storing levels as small images, with a color for each object.
 
 ### `setFilter(filter: string)`
 
-How it looks when it is larger than it is: `"nearest"` keeps the pixels sharp, as it does from the start, and `"linear"` blurs them.
+Sets how the image is scaled: `"nearest"` keeps pixels sharp and is the default, and `"linear"` smooths them.

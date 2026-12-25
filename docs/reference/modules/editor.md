@@ -1,6 +1,6 @@
 # lumen:editor
 
-Panels in Lumen Studio, for changing a game while it runs.
+Adds panels to Lumen Studio for tuning a game while it runs.
 
 ```ghost
 import "lumen:editor";
@@ -14,13 +14,13 @@ editor.panel("Player", (panel) => {
 });
 ```
 
-Play the game in the editor, and the panel is beside it. In a game that is played on its own nothing of this happens,
-so it can stay in there.
+The panel appears in the editor while the game runs. Outside the editor these functions do nothing, so you can leave
+them in your game.
 
 ### `panel(name: string, fill: function)`
 
-Makes a panel, or gives the one of that name something else. `fill` gets a `Panel` and says what is on it. It is called about ten times a second while somebody looks, so it shows what is true at that time.
+Creates a panel, or replaces the one with that name. `fill` receives a `Panel` and adds controls to it. While the panel is visible, `fill` is called about ten times a second, so the panel always shows current values.
 
 ### `isOpen: boolean`
 
-Whether the editor plays the game, for things that only you should see.
+Whether the game was started from the editor. Use it for debug features.

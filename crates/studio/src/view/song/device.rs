@@ -41,7 +41,7 @@ fn tabs(app: &App, editor: &SongEditor, look: &Look, accent: Color) -> El {
             .radius(8.0)
             .child(el().size(16.0, 4.0).radius(2.0).fill(light));
         if part.has_switch() {
-            let label = if is_on { "Turn it off" } else { "Turn it on" };
+            let label = if is_on { "Turn Off" } else { "Turn On" };
             lamp = lamp
                 .role("switch")
                 .label(format!("{}: {label}", part.name()))
@@ -170,7 +170,7 @@ fn drawn(editor: &SongEditor, part: Part, look: &Look, accent: Color) -> El {
     let picture = el()
         .key(format!("screen-{part:?}"))
         .role("img")
-        .label(format!("{}. Pull it to change it", part.name()))
+        .label(format!("{}. Drag to adjust", part.name()))
         .w_full()
         .grow(1.0)
         .min_h(0.0)
@@ -195,15 +195,17 @@ fn knobs(editor: &SongEditor, part: Part, look: &Look, accent: Color) -> El {
         let turned = Turned::Dial(part, at);
         let said = col()
             .w(76.0)
+            .shrink()
             .child(line(dial.name, HEADING, if is_on { look.ink } else { look.muted }))
             .child(line(&dial.write(editor.value(turned)), SMALL, look.muted));
         row()
             .grow(1.0)
             .w(0.0)
-            .gap(10.0)
+            .px(4.0)
+            .gap(8.0)
             .items_center()
             .justify_center()
-            .child(knob(editor, turned, color, KNOB, look))
+            .child(knob(editor, turned, color, KNOB, look).shrink_by(0.0))
             .child(said)
     });
     row().w_full().h(KNOBS).items_center().children(four)
@@ -238,7 +240,7 @@ pub fn head(app: &App, editor: &SongEditor, look: &Look, layer: &mut Vec<El>) ->
         }
         return all;
     }
-    let trigger = small_button("Instruments", "Begin with another instrument", look);
+    let trigger = small_button("Instruments", "Choose Instrument", look);
     let mut menu = popup(app, "presets".to_owned(), trigger);
     let mut group = "";
     for preset in presets::PRESETS {
@@ -249,7 +251,7 @@ pub fn head(app: &App, editor: &SongEditor, look: &Look, layer: &mut Vec<El>) ->
         menu = menu.item(MenuItem::new(preset.name).on_select(move |app: &mut App| {
             app.song_art.popup = None;
             app.change_song(|editor| {
-                editor.change_patch("Another instrument", |it| *it = (preset.make)());
+                editor.change_patch("Change Instrument", |it| *it = (preset.make)());
                 if matches!(editor.track().map(|it| &it.instrument), Some(Instrument::Synth(_))) {
                     editor.strike(60);
                 }

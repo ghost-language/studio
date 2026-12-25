@@ -296,7 +296,7 @@ impl TileSet {
         let side = |name: &str| {
             whole(&from, name, 1..=1024).ok_or_else(|| format!("its `{name}` can't be right"))
         };
-        let picture = word(&from, "picture").ok_or("it doesn't say which picture it is for")?;
+        let picture = word(&from, "picture").ok_or("it doesn't name its image")?;
         let mut set = TileSet::new(picture, [side("width")?, side("height")?]);
         set.margin = whole(&from, "margin", 0..=1024).unwrap_or(0);
         set.spacing = whole(&from, "spacing", 0..=1024).unwrap_or(0);
@@ -406,10 +406,7 @@ mod tests {
         assert!(text.contains("\"depth\": { \"3\": 16, \"4\": -2 },\n"), "{text}");
         let more = text.replacen("\"solid\"", "\"weather\": 1, \"solid\"", 1);
         assert!(TileSet::read(&more).unwrap().write().contains("\"weather\": 1"));
-        assert_eq!(
-            TileSet::read("{ \"version\": 1 }").unwrap_err(),
-            "it doesn't say which picture it is for"
-        );
+        assert_eq!(TileSet::read("{ \"version\": 1 }").unwrap_err(), "it doesn't name its image");
     }
 
     #[test]

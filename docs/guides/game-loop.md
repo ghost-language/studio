@@ -1,8 +1,10 @@
 # The game loop
 
-What Lumen calls in a game, and when. All of it is optional: write the functions that your game needs, in `main.gs`.
+The functions that Lumen calls in your game.
 
-Lumen calls `load()` once, and then `update()` and `draw()` for every frame, until the game is over.
+Define them in `main.gs`. All of them are optional.
+
+Lumen calls `load()` once, then `update()` and `draw()` once per frame until the game quits.
 
 ```ghost
 import "lumen:canvas";
@@ -22,76 +24,76 @@ function draw() {
 }
 ```
 
-## Every game
+## Main functions
 
 ### `load()`
 
-Called once, before the first frame. If it fails, the game can't go on.
+Called once, before the first frame. An error here stops the game.
 
 ### `update(seconds: number)`
 
-Called before every `draw()`, with how many seconds the last frame took. Multiply everything that moves by it, so that it is as fast on every computer. It is never more than a quarter of a second, so nothing jumps through a wall after a hiccup.
+Called before each `draw()` with the duration of the last frame, in seconds. Multiply speeds by it so that the game runs at the same speed on every computer. It is limited to 0.25, so that nothing passes through walls after a slow frame.
 
 ### `draw()`
 
-Draws a frame. The color, the transform and everything else but the font are what they were at the start each time.
+Draws a frame. The color, transform and other canvas settings are reset each time, except for the font.
 
 ### `quit(): boolean`
 
-Called when the window is closed. Answer `true` to stay, to ask whether to save for example.
+Called when the player closes the window. Return `true` to keep the game open, such as to ask about unsaved progress.
 
-## Keys
+## Keyboard
 
 ### `keypressed(key: string, isRepeat: boolean)`
 
-A key went down. While it is held it is called again and again, with `isRepeat` as `true`. This is for menus. For walking, ask `keyboard.isDown()` in `update()`.
+Called when a key is pressed. While the key is held, it is called repeatedly with `isRepeat` set to `true`. Use it for menus. For movement, use `keyboard.isDown()` in `update()`.
 
 ### `keyreleased(key: string)`
 
-A key came up.
+Called when a key is released.
 
 ### `textinput(text: string)`
 
-Something was typed. It is only called between `keyboard.startTextInput()` and `keyboard.stopTextInput()`.
+Called when text is typed, between `keyboard.startTextInput()` and `keyboard.stopTextInput()`.
 
 ## Mouse
 
 ### `mousepressed(x: number, y: number, button: string, clicks: number)`
 
-A button went down. `clicks` is 2 for a double click.
+Called when a mouse button is pressed. `clicks` is 2 for a double-click.
 
 ### `mousereleased(x: number, y: number, button: string)`
 
-A button came up.
+Called when a mouse button is released.
 
 ### `mousemoved(x: number, y: number, byX: number, byY: number)`
 
-The mouse was moved, to a place and by how much.
+Called when the mouse moves, with its position and the distance it moved.
 
 ### `wheelmoved(x: number, y: number)`
 
-The wheel was turned. `y` is above zero for up.
+Called when the wheel is scrolled. A positive `y` is up.
 
 ## Gamepads
 
 ### `joystickadded(count: number)`
 
-A gamepad was plugged in. `count` is how many there are now.
+Called when a gamepad is connected. `count` is the number of connected gamepads.
 
 ### `joystickremoved(count: number)`
 
-A gamepad was taken away.
+Called when a gamepad is disconnected. `count` is the number of connected gamepads.
 
-## The window
+## Window
 
 ### `resize(width: number, height: number)`
 
-The window has another size.
+Called when the window is resized.
 
 ### `focus(hasFocus: boolean)`
 
-Somebody went to another window, or came back. It is a good time to pause.
+Called when the window gains or loses focus. Use it to pause the game.
 
 ### `reloaded(files: list)`
 
-Files were saved while the game runs, and it uses them now. `files` has their paths. See *Changing a game while it runs*.
+Called after files were reloaded while the game runs. `files` is a list of their paths. See *Hot reload*.

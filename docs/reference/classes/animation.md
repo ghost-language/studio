@@ -1,6 +1,6 @@
 # Animation
 
-Some frames of a `Spritesheet`, one after the other.
+An animation made of frames from a `Spritesheet`.
 
 ```ghost
 import { Animation, Spritesheet } from "lumen:image";
@@ -17,106 +17,106 @@ function draw() {
 }
 ```
 
-It comes from `lumen:image`. If you draw in Lumen's sprite editor, use a `Sprite` instead: it knows its animations.
+Import it from `lumen:image`. For sprites from the sprite editor, use a `Sprite` instead, which already has its animations.
 
-## Showing it
+## Drawing
 
 ### `new Animation(sheet: Spritesheet, frames: list, seconds: number, mode = "loop")`
 
-Goes through some frames, each for some seconds. With `"loop"` it begins again, with `"pingpong"` it goes back and forth, and with `"once"` it stops at the last one.
+Creates an animation from frame numbers, each shown for the given number of seconds. `mode` is `"loop"` to repeat, `"pingpong"` to play back and forth, or `"once"` to stop at the last frame.
 
 ### `update(seconds?: number)`
 
-Lets time go on. Without a number it is what the last frame took.
+Advances the animation. Without an argument, it uses the duration of the last frame.
 
 ### `draw(x: number, y: number, rotation: number = 0, scaleX: number = 1, scaleY: number = scaleX, originX: number = 0, originY: number = 0)`
 
-Draws the frame it is at. Angles are in radians, and a scale below zero mirrors it. The origin is the point of it that is at `x` and `y`, and that it turns around.
+Draws the current frame. Angles are in radians, and a negative scale mirrors the image. The origin is the point that is placed at `x` and `y`, and the image rotates around it.
 
-## Playing
+## Playback
 
 ### `play()`
 
-Goes on from where it is.
+Starts or resumes playback.
 
 ### `pause()`
 
-Stays at the frame it is at.
+Pauses on the current frame.
 
 ### `resume()`
 
-Goes on after a pause.
+Resumes after a pause.
 
 ### `stop()`
 
-Goes back to the beginning and stays there.
+Stops and returns to the first frame.
 
 ### `reset()`
 
-Begins again.
+Restarts from the first frame.
 
 ### `seek(seconds: number)`
 
-Goes to a time in it.
+Jumps to a time in the animation.
 
 ### `clone(): Animation`
 
-Another one, with a time of its own. Two people who walk need one each.
+Returns a copy with its own playback state. Use one for each character that plays the animation separately.
 
 ### `getDuration(): number`
 
-How long each frame is shown, in seconds.
+Returns the duration of each frame, in seconds.
 
 ### `setDuration(seconds: number)`
 
-Shows each frame for another time.
+Sets the duration of each frame, in seconds.
 
 ### `getSpeed(): number`
 
-How fast it plays, with 1 as usual.
+Returns the playback speed. 1 is normal speed.
 
 ### `setSpeed(speed: number)`
 
-Plays faster or slower. Below zero it goes backwards.
+Sets the playback speed. 2 is twice as fast, and a negative speed plays backwards.
 
 ### `getMode(): string`
 
-What it does at the end: `"loop"`, `"pingpong"` or `"once"`.
+Returns the playback mode: `"loop"`, `"pingpong"` or `"once"`.
 
 ### `setMode(mode: string)`
 
-Changes what it does at the end.
+Sets the playback mode: `"loop"`, `"pingpong"` or `"once"`.
 
-## Asking
+## State
 
 ### `isPlaying(): boolean`
 
-Whether it moves.
+Returns whether the animation is playing.
 
 ### `isPaused(): boolean`
 
-Whether it was paused or stopped.
+Returns whether the animation is paused or stopped.
 
 ### `isFinished(): boolean`
 
-Whether it plays `"once"` and is at its end.
+Returns whether a `"once"` animation has reached its last frame.
 
 ### `getFrame(): number`
 
-Which frame of the sheet is shown.
+Returns the number of the current frame in the spritesheet.
 
 ### `getFrameCount(): number`
 
-How many frames it goes through.
+Returns the number of frames in the animation.
 
 ### `getElapsed(): number`
 
-How long it has played, in seconds.
+Returns the current playback time, in seconds.
 
 ### `getLength(): number`
 
-How long all of it is, in seconds.
+Returns the total length, in seconds.
 
 ### `getSheet(): Spritesheet`
 
-The sheet that its frames are from.
+Returns the spritesheet that the frames come from.

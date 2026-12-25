@@ -1,6 +1,6 @@
 # Spritesheet
 
-A picture that is cut into frames of the same size, which are counted from 0, row by row.
+An image split into frames of the same size. Frames are numbered from 0, row by row.
 
 ```ghost
 import { Spritesheet } from "lumen:image";
@@ -13,44 +13,44 @@ function draw() {
 }
 ```
 
-It comes from `lumen:image`.
+Import it from `lumen:image`.
 
 ### `new Spritesheet(image: string | Image, width: number, height: number = width)`
 
-Cuts up a picture, from a path or an `Image`, into frames of a size.
+Splits an image into frames of the given size. `image` is a path or an `Image`.
 
 ### `draw(frame: number, x: number, y: number, rotation: number = 0, scaleX: number = 1, scaleY: number = scaleX, originX: number = 0, originY: number = 0)`
 
-Draws one frame. Angles are in radians, and a scale below zero mirrors it. The origin is the point of it that is at `x` and `y`, and that it turns around.
+Draws a frame. Angles are in radians, and a negative scale mirrors the image. The origin is the point that is placed at `x` and `y`, and the image rotates around it.
 
 ### `getQuad(frame: number): Quad`
 
-Where a frame is in the picture, as a `Quad`.
+Returns the position of a frame in the image, as a `Quad`.
 
 ### `getImage(): Image`
 
-The whole picture.
+Returns the whole image.
 
 ### `getCount(): number`
 
-How many frames there are.
+Returns the number of frames.
 
 ### `getColumns(): number`
 
-How many are beside each other.
+Returns the number of columns.
 
 ### `getRows(): number`
 
-How many rows there are.
+Returns the number of rows.
 
 ### `getFrameWidth(): number`
 
-How wide a frame is.
+Returns the width of a frame, in pixels.
 
 ### `getFrameHeight(): number`
 
-How high a frame is.
+Returns the height of a frame, in pixels.
 
 ### `getFrameDimensions(): list`
 
-Both, as `[width, height]`.
+Returns the size of a frame as `[width, height]`.

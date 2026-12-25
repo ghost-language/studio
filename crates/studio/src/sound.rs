@@ -35,9 +35,10 @@ impl Sound {
         let answer = Arc::clone(&heard);
         thread::spawn(move || {
             let read = || {
-                let bytes = fs::read(path).map_err(|why| format!("It can't be read: {why}."))?;
-                let clip =
-                    AudioClip::decode(bytes).map_err(|why| format!("It can't be read: {why}."))?;
+                let bytes =
+                    fs::read(path).map_err(|why| format!("Can't read this file: {why}."))?;
+                let clip = AudioClip::decode(bytes)
+                    .map_err(|why| format!("Can't read this file: {why}."))?;
                 let peaks = wave::peaks(clip.samples(), clip.channels().into(), PEAKS);
                 Ok(Heard { clip, peaks })
             };
@@ -109,7 +110,7 @@ impl Sound {
         if self.player.is_none() {
             let clip = self.clip()?.clone();
             let player = AudioClipPlayer::open(clip.clone()).or_else(|why| {
-                self.trouble = Some(format!("nothing is heard: {why}"));
+                self.trouble = Some(format!("no sound: {why}"));
                 AudioClipPlayer::open_silent(clip)
             });
             self.player = player.ok();

@@ -48,10 +48,10 @@ impl Kind {
     pub fn title(self) -> &'static str {
         match self {
             Kind::Code => "Code",
-            Kind::Picture => "Pictures",
+            Kind::Picture => "Images",
             Kind::Sound => "Sounds",
             Kind::Data => "Data",
-            Kind::Other => "Other files",
+            Kind::Other => "Other",
         }
     }
 }
@@ -86,12 +86,12 @@ impl File {
         match (self.kind, end.as_deref()) {
             (Kind::Code, _) => "Ghost code",
             (Kind::Picture, Some(ENDING)) => "Sprite",
-            (Kind::Picture, _) => "Picture",
+            (Kind::Picture, _) => "Image",
             (Kind::Sound, Some("song")) => "Song",
-            (Kind::Sound, Some("sound")) => "Sound effect",
+            (Kind::Sound, Some("sound")) => "Sound Effect",
             (Kind::Sound, _) => "Sound",
             (Kind::Data, Some(MAP_ENDING)) => "Map",
-            (Kind::Data, Some(TILES_ENDING)) => "Tiles",
+            (Kind::Data, Some(TILES_ENDING)) => "Tileset",
             (Kind::Data, _) => "Data",
             (Kind::Other, Some("md" | "markdown")) => "Markdown",
             (Kind::Other, Some("wgsl" | "glsl")) => "Shader",
@@ -106,7 +106,7 @@ impl File {
 
     /// Whether it is a song, or a sound that is made of notes.
     pub fn is_song(&self) -> bool {
-        matches!(self.what(), "Song" | "Sound effect")
+        matches!(self.what(), "Song" | "Sound Effect")
     }
 
     /// Whether it is a map.
@@ -116,7 +116,7 @@ impl File {
 
     /// Whether it says what is known of the tiles in a picture.
     pub fn is_tiles(&self) -> bool {
-        self.what() == "Tiles"
+        self.what() == "Tileset"
     }
 
     /// Whether it is a PNG, which can be drawn on as well.
@@ -159,7 +159,7 @@ impl Project {
         let shown = folder.display();
         let folder = folder.canonicalize().map_err(|why| format!("can't open `{shown}`: {why}"))?;
         if !folder.join("main.gs").is_file() {
-            return Err(format!("`{shown}` has no `main.gs`, which is what a game starts with"));
+            return Err(format!("`{shown}` isn't a Lumen game, because it has no `main.gs`"));
         }
         let (mut files, mut inside) = (Vec::new(), Vec::new());
         let mut folders = vec![(folder.clone(), String::new())];
@@ -339,7 +339,7 @@ mod tests {
     fn says_why_a_folder_is_not_a_game() {
         let folder = Folder::new("not", &["notes.txt"]);
         let why = Project::open(&folder.0).unwrap_err();
-        assert!(why.ends_with("has no `main.gs`, which is what a game starts with"), "{why}");
+        assert!(why.ends_with("because it has no `main.gs`"), "{why}");
         let why = Project::open(&folder.0.join("nowhere")).unwrap_err();
         assert!(why.starts_with("can't open `"), "{why}");
     }

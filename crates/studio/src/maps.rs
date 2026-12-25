@@ -568,7 +568,7 @@ impl App {
         let name = self.typed.text.trim();
         let folder = self.project.as_ref()?.folder.join(self.maps_folder());
         let is_there = folder.join(format!("{name}.{MAP_ENDING}")).exists();
-        why_no_name(name).or_else(|| is_there.then(|| format!("There is a `{name}` already.")))
+        why_no_name(name).or_else(|| is_there.then(|| format!("`{name}` already exists.")))
     }
 
     pub fn make_map(&mut self, tx: &mut Tx) {
@@ -623,7 +623,7 @@ impl App {
     pub fn take_from_tiled(&mut self) {
         match self.made_from_tiled() {
             Ok(file) => self.open_map(&file),
-            Err(why) => self.problem = Some(format!("can't make a map of it: {why}")),
+            Err(why) => self.problem = Some(format!("can't convert the map: {why}")),
         }
     }
 
@@ -656,7 +656,10 @@ impl App {
         let Some(editor) = self.map() else { return };
         let (map, [wide, tall]) = (editor.map(), editor.map().pixels());
         if wide.max(tall) > MOST_SIDE {
-            let why = format!("can't export it: a picture of {wide} × {tall} is too large");
+            let why = format!(
+                "can't export the map: an image of {wide} × {tall} pixels is too \
+                large"
+            );
             return self.art.note = Some(why);
         }
         let (_, bytes) = draw(map, &editor.sheets, map.area(), 1, 0);

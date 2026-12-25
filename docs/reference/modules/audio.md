@@ -1,6 +1,6 @@
 # lumen:audio
 
-Sounds and music, one by one and all together.
+Plays sounds and music, and controls the master volume.
 
 ```ghost
 import audio, { Source } from "lumen:audio";
@@ -19,28 +19,28 @@ function keypressed(key) {
 }
 ```
 
-A sound is a `Source`, made from a `.sound` or a `.song` of the editor, or from a WAV, OGG or MP3 file. Up to 32 of them are heard at once.
+Each sound is a `Source`, loaded from a `.sound`, `.song`, WAV, OGG or MP3 file. Up to 32 sounds can play at once.
 
 ### `play(source: Source)`
 
-Plays a sound, just as its own `play()` does.
+Plays a sound. Same as calling `play()` on the source.
 
 ### `stop(source?: Source)`
 
-Stops one sound, or all of them.
+Stops one sound, or all sounds.
 
 ### `pause()`
 
-Holds everything that plays, as a pause menu does.
+Pauses all sounds, such as while a pause menu is open.
 
 ### `resume()`
 
-Lets everything go on after `audio.pause()`.
+Resumes all sounds after `audio.pause()`.
 
 ### `setVolume(volume: number)`
 
-How loud everything is, from 0 to 1. This is the one to put in a game's settings.
+Sets the master volume, from 0 to 1.
 
 ### `getVolume(): number`
 
-How loud everything is.
+Returns the master volume, from 0 to 1.

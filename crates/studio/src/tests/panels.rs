@@ -128,7 +128,7 @@ fn the_menu_of_a_tab_moves_hides_and_puts_back() {
         settle(window);
     };
     open(&mut window, "Outline");
-    choose(&mut window, "Move to the left");
+    choose(&mut window, "Move to Left Sidebar");
     assert_eq!(seen(&window, Dock::Left), "[Files] | [Outline]");
     open(&mut window, "Outline");
     let there = window.find_by_role("menuitemcheckbox", "Details").unwrap().rect;

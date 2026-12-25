@@ -38,7 +38,7 @@ fn made(game: &Game, what: Command, name: &str) -> Runtime<App> {
     window.update(|app, tx| what.run(app, tx));
     settle(&mut window);
     letters(&mut window, name);
-    press(&mut window, "Make it");
+    press(&mut window, "Create");
     window
 }
 

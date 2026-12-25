@@ -39,7 +39,7 @@ pub fn colors(app: &App, editor: &Editor, look: &Look, layer: &mut Vec<El>) -> E
         .child(text("Palette").font(HEADING).color(look.muted))
         .child(el().grow(1.0))
         .child(
-            look.icon_button("add-color", &icons::PLUS, "Add the colour", |app, _| {
+            look.icon_button("add-color", &icons::PLUS, "Add Color", |app, _| {
                 let color = app.art.tools.front;
                 app.change_sprite(|editor, _| {
                     editor.document.edit("Palette", |sprite| {
@@ -83,7 +83,10 @@ fn swatch(app: &App, look: &Look, at: usize, it: Rgba, is_front: bool, side: f32
     el().key(format!("color {at}"))
         .role("button")
         .label(hex(it))
-        .help(format!("{}\nRight-click for the other colour, Shift-click to mark.", hex(it)))
+        .help(format!(
+            "{}\nRight-click to set the background color, Shift-click to select.",
+            hex(it)
+        ))
         .size(side, side)
         .padding(1.0)
         .child(inside)
@@ -105,7 +108,8 @@ fn swatch(app: &App, look: &Look, at: usize, it: Rgba, is_front: bool, side: f32
 }
 
 fn menu(app: &App, look: &Look, layer: &mut Vec<El>) -> El {
-    let trigger = look.icon_button("palette-menu-button", &icons::MORE, "Palettes", |_, _| {});
+    let trigger =
+        look.icon_button("palette-menu-button", &icons::MORE, "Palette Options", |_, _| {});
     let mut menu = popup_menu(app, "palette-menu", Popup::Palette, trigger).min_width(210.0);
     for (at, (name, author, _)) in palette::PRESETS.iter().enumerate() {
         let item = MenuItem::new(*name).on_select(move |app: &mut App| {
@@ -123,16 +127,16 @@ fn menu(app: &App, look: &Look, layer: &mut Vec<El>) -> El {
     };
     let act = |name: &str, act: fn(&mut App, &mut Tx)| MenuItem::new(name).on_select_tx(act);
     menu.separator()
-        .item(sort("Sort by hue", Order::Hue))
-        .item(sort("Sort by brightness", Order::Light))
+        .item(sort("Sort by Hue", Order::Hue))
+        .item(sort("Sort by Brightness", Order::Light))
         .item(sort("Reverse", Order::Reverse))
         .separator()
         .item(super::act_item(app, Act::Colors))
-        .item(act("Use its colours only", |app, _| app.snap_to_palette()))
-        .item(act("Take out what is marked", |app, _| app.remove_marked()))
+        .item(act("Convert Sprite to Palette", |app, _| app.snap_to_palette()))
+        .item(act("Delete Selected Colors", |app, _| app.remove_marked()))
         .separator()
-        .item(act("Open a palette…", App::open_palette))
-        .item(act("Save the palette…", App::save_palette))
+        .item(act("Open Palette…", App::open_palette))
+        .item(act("Save Palette…", App::save_palette))
         .build(&look.kit, layer)
 }
 
@@ -151,17 +155,17 @@ fn chosen(app: &App, look: &Look) -> El {
         })
         .build(&look.kit)
         .key("picker")
-        .label("The colour that is drawn with");
+        .label("Use Foreground Color");
     let alpha = Slider::new("alpha", f32::from(front[3]))
         .range(0.0..=255.0)
         .step(1.0)
-        .label("How solid it is")
+        .label("Opacity")
         .hide_label()
         .fill()
         .on_change(|app: &mut App, value, _| app.art.tools.front[3] = value as u8)
         .build(&look.kit);
     let button = |color: Rgba, is_back: bool| {
-        let name = if is_back { "The right button draws with it" } else { "It is drawn with" };
+        let name = if is_back { "Background color" } else { "Foreground color" };
         el().key(if is_back { "back" } else { "front" })
             .role("button")
             .label(name)
@@ -181,7 +185,7 @@ fn chosen(app: &App, look: &Look) -> El {
         .child(button(front, false).absolute(0.0, 0.0));
     let typed = match art.typing.as_deref() {
         Some("hex") => TextInput::new(&art.words)
-            .label("Its code")
+            .label("Hex")
             .text_style(SMALL)
             .height(22.0)
             .width(Some(78.0))
@@ -204,8 +208,8 @@ fn chosen(app: &App, look: &Look) -> El {
         _ => row()
             .key("hex")
             .role("button")
-            .label("Type its code")
-            .help("Type its code")
+            .label("Hex color")
+            .help("Hex color")
             .w(78.0)
             .h(22.0)
             .px(6.0)

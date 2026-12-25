@@ -178,7 +178,7 @@ impl Side<'_> {
         let mut inside = inside(app, seen.shown, look, cx, layer);
         if self.is_across() && is_last {
             let close = |app: &mut App, _: &mut Tx| app.toggle(Dock::Bottom);
-            let close = look.icon_button("close-output", &icons::CLOSE, "Hide the bottom", close);
+            let close = look.icon_button("close-output", &icons::CLOSE, "Hide Bottom Panel", close);
             inside.buttons.push(close);
             inside.wide += 28.0;
         }
@@ -484,12 +484,12 @@ fn menu(
             })
     };
     let mut menu = context_menu("panel-menu", tabs, Some(point))
-        .label("The panel")
+        .label("Panel")
         .min_width(210.0)
         .on_close(|app: &mut App| app.moving.menu = None)
-        .item(to("Move to the left", Dock::Left, &icons::SIDE_LEFT))
-        .item(to("Move to the right", Dock::Right, &icons::SIDE_RIGHT))
-        .item(to("Move to the bottom", Dock::Bottom, &icons::SIDE_BOTTOM))
+        .item(to("Move to Left Sidebar", Dock::Left, &icons::SIDE_LEFT))
+        .item(to("Move to Right Sidebar", Dock::Right, &icons::SIDE_RIGHT))
+        .item(to("Move to Bottom Panel", Dock::Bottom, &icons::SIDE_BOTTOM))
         .separator();
     for panel in Panel::ALL {
         let is_there = app.panels().find(panel).is_some();

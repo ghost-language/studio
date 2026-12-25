@@ -30,7 +30,7 @@ pub fn layers(app: &App, editor: &MapEditor, look: &Look, layer: &mut Vec<El>) -
     // The uppermost is the first one.
     let rows = (0..map.layers.len()).rev().map(|at| layer_row(app, editor, look, at));
     let none = map.layers.is_empty().then(|| {
-        let words = "The map has no layers yet. Add one with the plus.";
+        let words = "No layers yet. Click + to add one.";
         text(words).font(SMALL).color(look.muted).wrap().px(PAD).py(8.0)
     });
     let list = col().key("layer-list").w_full().px(5.0).py(5.0).gap(1.0).children(rows);
@@ -59,7 +59,7 @@ pub fn layers(app: &App, editor: &MapEditor, look: &Look, layer: &mut Vec<El>) -
 }
 
 fn head(app: &App, look: &Look, layer: &mut Vec<El>) -> El {
-    let trigger = look.icon_button("new-layer", &icons::PLUS, "New layer", |_, _| {});
+    let trigger = look.icon_button("new-layer", &icons::PLUS, "New Layer", |_, _| {});
     let menu = popup_menu(app, "new-layer", MapPopup::NewLayer, trigger).min_width(210.0);
     let menu = tile_items(app, menu.group_label("Tileset"), |app, path| {
         app.add_layer(Some(path));
@@ -116,20 +116,20 @@ fn layer_row(app: &App, editor: &MapEditor, look: &Look, at: usize) -> El {
             .child(icon(image, 13.0).color(color))
     };
     let eye = if it.is_visible {
-        small("eye", &icons::EYE, "Hide the layer", look.muted)
+        small("eye", &icons::EYE, "Hide Layer", look.muted)
     } else {
-        small("eye", &icons::EYE_OFF, "Show the layer", look.faint)
+        small("eye", &icons::EYE_OFF, "Show Layer", look.faint)
     };
     let eye = eye.on_press(move |app: &mut App| {
         app.change_map(|it| {
             let document = &mut it.editor.document;
-            document.edit_layer("Show or hide", at, |it| it.is_visible = !it.is_visible);
+            document.edit_layer("Toggle Visibility", at, |it| it.is_visible = !it.is_visible);
         });
     });
     let lock = if it.is_locked {
-        small("lock", &icons::LOCK, "Unlock the layer", look.faint)
+        small("lock", &icons::LOCK, "Unlock Layer", look.faint)
     } else {
-        small("lock", &icons::LOCK_OPEN, "Lock the layer", look.faint).group_opacity(0.0, 1.0)
+        small("lock", &icons::LOCK_OPEN, "Lock Layer", look.faint).group_opacity(0.0, 1.0)
     };
     let lock = lock.on_press(move |app: &mut App| {
         app.change_map(|it| {
@@ -144,7 +144,7 @@ fn layer_row(app: &App, editor: &MapEditor, look: &Look, at: usize) -> El {
     let key = format!("map-layer {at}");
     let words = match &app.art.typing {
         Some(typed) if *typed == key => TextInput::new(&app.art.words)
-            .label("The name of the layer")
+            .label("Layer name")
             .text_style(SMALL)
             .height(20.0)
             .width(None)
@@ -233,10 +233,10 @@ fn rename(app: &mut App, at: usize) {
             .enumerate()
             .any(|(other, layer)| other != at && layer.name == name);
         if is_taken {
-            it.art.note = Some(format!("there is a layer `{name}` already"));
+            it.art.note = Some(format!("a layer named `{name}` already exists"));
             return;
         }
-        it.editor.document.edit_layer("Rename the layer", at, |it| it.name = name);
+        it.editor.document.edit_layer("Rename Layer", at, |it| it.name = name);
     });
 }
 
@@ -266,10 +266,10 @@ fn named(look: &Look, name: &str, it: El) -> El {
 /// What a layer says about where a player can go, in a word.
 fn short(it: Collision) -> &'static str {
     match it {
-        Collision::Tiles => "As the tiles say",
-        Collision::All => "Every tile",
-        Collision::Nothing => "Nothing",
-        Collision::Open => "Opens the way",
+        Collision::Tiles => "From tileset",
+        Collision::All => "All tiles",
+        Collision::Nothing => "None",
+        Collision::Open => "Walkable",
     }
 }
 
@@ -368,7 +368,7 @@ fn of_tiles(
             it.editor.document.slide_layer("Opacity", |it| it.opacity = to);
         });
     });
-    let trigger = drop_down(look, short(collision), "What is in the way of a player here")
+    let trigger = drop_down(look, short(collision), "Which tiles on this layer block movement")
         .key("collision")
         .max_w(116.0);
     let mut menu = popup_menu(app, "collision", MapPopup::Collision, trigger).min_width(250.0);
@@ -377,7 +377,7 @@ fn of_tiles(
         menu = menu.item(item.on_select(move |app: &mut App| {
             app.map_art.popup = None;
             app.change_map(|it| {
-                it.editor.document.edit_layer("In the way", at, |it| {
+                it.editor.document.edit_layer("Collision", at, |it| {
                     if let Content::Tiles { collision, .. } = &mut it.content {
                         *collision = one;
                     }
@@ -407,7 +407,7 @@ fn of_tiles(
         .child(named(look, "Opacity", opacity))
         .child(named(look, "Tint", tint))
         .child(named(look, "Parallax", speeds))
-        .child(named(look, "In the way", menu.build(&look.kit, layer)))
+        .child(named(look, "Collision", menu.build(&look.kit, layer)))
 }
 
 /// What stands for an object: a point or a box, in the color of its kind.
@@ -451,7 +451,8 @@ fn of_objects(editor: &MapEditor, look: &Look, layer: &MapLayer) -> El {
     };
     let list = col().w_full().gap(1.0).children(objects.iter().enumerate().map(entry));
     let hint = objects.is_empty().then(|| {
-        let words = "Things that the game finds by name: where a player begins, doors, areas. Take the object tool and drag.";
+        let words = "Named places for the game to find, such as a start point or a door. Drag \
+            with the Object tool to add one.";
         text(words).font(SMALL).color(look.muted).wrap()
     });
     // There can be many of them, and as many layers.
@@ -551,7 +552,7 @@ pub fn of_object(
         .child(named(look, "Name", name))
         .child(named(look, "Kind", kind))
         .child(named(look, "Shape", shape))
-        .child(named(look, "At", at))
+        .child(named(look, "Position", at))
         .child(named(look, "Size", size));
     let has = column()
         .key("object-values")
@@ -642,8 +643,8 @@ pub fn values(
         let close = row()
             .key(format!("value-gone {at}"))
             .role("button")
-            .label("Take the value away")
-            .help("Take the value away")
+            .label("Remove Value")
+            .help("Remove Value")
             .size(18.0, 24.0)
             .center()
             .child(icon(&icons::CLOSE, 11.0).color(look.faint))
@@ -739,7 +740,7 @@ pub fn asking(app: &App, editor: &MapEditor, look: &Look) -> Option<El> {
         .child(
             col()
                 .grow(1.0)
-                .child(text("Where the map stays").font(SMALL).color(look.soft))
+                .child(text("Anchor").font(SMALL).color(look.soft))
                 .child(text(more).font(SMALL).color(look.faint)),
         )
         .child(col().children(spots));
@@ -753,12 +754,12 @@ pub fn asking(app: &App, editor: &MapEditor, look: &Look) -> Option<El> {
     let card = col()
         .key("asking")
         .role("dialog")
-        .label("Map size")
+        .label("Map Size")
         .w(236.0)
         .padding(14.0)
         .gap(12.0)
         .hit()
-        .child(text("Map size").font(PART).color(look.ink))
+        .child(text("Map Size").font(PART).color(look.ink))
         .child(side(0))
         .child(side(1))
         .child(stays)
@@ -768,7 +769,7 @@ pub fn asking(app: &App, editor: &MapEditor, look: &Look) -> Option<El> {
                 .gap(8.0)
                 .justify_end()
                 .child(button("Cancel", ButtonVariant::Neutral, |it| it.map_art.asking = None))
-                .child(button("Change it", ButtonVariant::Contrast, |it| {
+                .child(button("Resize", ButtonVariant::Contrast, |it| {
                     it.change_map(resize);
                 })),
         );
