@@ -1,7 +1,8 @@
 # Lumen's editor
 
 An app for making games with [Lumen](https://github.com/ghost-language/lumen), in Rust on
-[Rune](https://github.com/anomalyco/rune). It was called Studio. Lumen is a part of it, so there is
+[Rune](https://github.com/anomalyco/rune). It was called Studio, as this
+repository still is. Lumen is a part of it, so there is
 nothing else to install to play a game.
 
 It opens a game's folder and shows its code, pages, pictures, sounds and data. It makes a new

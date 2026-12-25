@@ -68,7 +68,7 @@ pins, which is the one Lumen does:
   look at its own work.
 
 **The way out if Rune fails us** is to keep it to one side: documents, tools, undo and file
-formats are in `studio-core`, which knows of no interface at all.
+formats are in `editor-core`, which knows of no interface at all.
 
 `ghost-language/vscode` stays, for those who have an editor already.
 
@@ -87,7 +87,7 @@ Its code is the specification, all of it in Lumen's repository:
 
 Rules that come with it:
 
-- **One `Look`** is made from those values (`crates/studio/src/theme.rs`), with the `Kit` that
+- **One `Look`** is made from those values (`crates/editor/src/theme.rs`), with the `Kit` that
   Rune's widgets read, and nothing else names a colour.
 - A dark shell, with rounded cards on it: the page, and panels on its left, on its right and
   under it. At first the files are on the left, what belongs to the open one is on the right with
@@ -136,7 +136,7 @@ for what is chosen. Take how they work, never how they look: that is §3.
 Runs the game that is open and shows what it prints. **Start with a process of its own**,
 `lumen <folder>`, in its own window: a game that never ends or that crashes can't take
 unsaved work with it. What Ghost reports is asked for as it is drawn for a terminal, and
-`studio-core`'s `print.rs` takes that apart, so that the output draws the same report: the
+`editor-core`'s `print.rs` takes that apart, so that the output draws the same report: the
 code and its marks, what would fix it, and the calls, with a link for each place. Its errors
 already have a window with *Restart* (`R`), which reads every file again.
 
@@ -234,7 +234,7 @@ writes comes from the same entries. Pages for a game's own classes, from its `//
 
 ```
 the app               windows, panels, the Kit, input           → Rune
-  └ studio-core       documents, tools, undo, commands, files   → std, ghost-lang, and four of Rune's
+  └ editor-core       documents, tools, undo, commands, files   → std, ghost-lang, and four of Rune's
                                                                    small crates: PNG, JPEG, ZIP and JSON
   └ lumen             runs and draws the game, in a process of its own
 ```
@@ -251,10 +251,10 @@ the app               windows, panels, the Kit, input           → Rune
   `lumen` has to come along for that, as a second program in the app or as something to fetch.
   It is also what `lumen` on a terminal would be.
 - **The code stays in this repository for now**, and moves to Lumen's later, with the engine,
-  `studio-core` and the app as three crates of one workspace: one version, one commit of Rune,
+  `editor-core` and the app as three crates of one workspace: one version, one commit of Rune,
   one release. Until then a new Lumen comes in here by its commit in `Cargo.toml`.
 
-- **`studio-core` has no interface**, so that all of it is tested without one: a list of
+- **`editor-core` has no interface**, so that all of it is tested without one: a list of
   strokes in, a file out.
 - **Undo keeps what changed**, such as a rectangle of pixels before and after.
 - **Everything is a `Command`** with a name, a shortcut and whether it can be used now. The

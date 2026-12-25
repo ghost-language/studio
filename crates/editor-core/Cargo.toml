@@ -1,0 +1,21 @@
+[package]
+name = "lumen-editor-core"
+description = "What the editor knows of games and their files. It has no interface."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[lib]
+name = "editor_core"
+
+[dependencies]
+ghost-lang.workspace = true
+regex.workspace = true
+rune-codecs.workspace = true
+rune-deflate.workspace = true
+rune-json.workspace = true
+
+[lints]
+workspace = true
