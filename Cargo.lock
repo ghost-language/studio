@@ -74,7 +74,7 @@ dependencies = [
 [[package]]
 name = "ghost-lang"
 version = "1.0.0-beta.4"
-source = "git+https://github.com/ghost-language/ghost?rev=af2f80bf51851593e0d17ecb30f9c8c6f7523777#af2f80bf51851593e0d17ecb30f9c8c6f7523777"
+source = "git+https://github.com/ghost-language/ghost?rev=2c862cfe5fb20b1bdba221e2a35322bea83d3052#2c862cfe5fb20b1bdba221e2a35322bea83d3052"
 dependencies = [
  "jiff",
  "regex",
@@ -212,7 +212,7 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 [[package]]
 name = "lumen"
 version = "0.3.0"
-source = "git+https://github.com/ghost-language/lumen?rev=da2f1481368904246c9edbdcd0d5f07de371e7e4#da2f1481368904246c9edbdcd0d5f07de371e7e4"
+source = "git+https://github.com/ghost-language/lumen?rev=ae978b210ad92efd66957c2c298d38e63401f2ce#ae978b210ad92efd66957c2c298d38e63401f2ce"
 dependencies = [
  "ghost-lang",
  "gilrs",
