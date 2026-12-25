@@ -128,11 +128,16 @@ function maps() {
     is([town.hasFlag("cold", 9, 7), town.hasFlag("cold", 9, 1)], [false, true]);
     is([town.getFlags("ground", 2, 0), town.getFlags("ground", 1, 0), town.getFlags("ground", 3, 0)], [["wet"], ["cold"], []]);
 
-    is(town.getObjects().length(), 2);
+    is(town.getObjects().length(), 3);
     let door = town.getObjects("door")[0];
     is([door.name, door.x, door.height, door.values.to, door.values.locked], ["inn", 8, 6.5, "inn.map", true]);
-    is(town.getObject("start"), { "name": "start", "kind": "", "x": 4, "y": 3, "width": 0, "height": 0, "values": {} });
+    is(town.getObject("start"), { "name": "start", "kind": "", "x": 4, "y": 3, "width": 0, "height": 0, "points": [4, 3], "values": {} });
     is(town.getObject("nobody"), null);
+    is([door.points, town.getObject("pond").points], [[8, 0, 16, 0, 16, 6.5, 8, 6.5], [16, 2, 24, 2, 16, 10]]);
+    is(town.getObject(town.getObject("pond").values.by), door);
+    let named = (things) => things.map((it) => it.name);
+    is([named(town.getObjectsAt(17, 3)), named(town.getObjectsAt(23, 9)), named(town.getObjectsAt(14, 1, 5, 5))], [["pond"], [], ["inn", "pond"]]);
+    is(named(town.getObjectsAt(0, 0, 5)), ["start"]);
 
     // What a game changes is only so for this one.
     let other = new Tilemap("town.map");

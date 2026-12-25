@@ -80,11 +80,24 @@ The layout is shown under the pointer before it is pressed, and the right button
 | I | Pick | Takes tiles from the map for the brush |
 | G, L, U | Fill, line, rectangle | |
 | M | Select | Shift adds, and Alt takes away. Pull what is selected to move it, with Alt for a copy. |
-| O | Object | A point or a box with a name, a kind and values |
+| O | Object | A point, a box or a polygon with a name, a kind and values |
 | H | Move the map | Space, or the middle button, does it with every tool. |
 
 X, Y and Z flip and turn the brush, and R picks from it at random. ⇧G shows the grid, ⇧S what is in the
 way, and Tab hides the tiles.
+
+**Brushes** that are needed again and again, such as a house, are saved with the bookmark over the map.
+They are to the right of the tiles, and stay in the file of the map.
+
+**An object** is a point, a box or a polygon. *Shape* changes it from one to another. Pull the corners of
+a polygon, or the dot in the middle of a line to make another corner. The right button deletes one. Corners
+go to half tiles, and with Alt to every pixel. *Add Link* gives an object a value that leads to another
+one, which an arrow on the map shows: a switch to its gate, or one end of a tunnel to the other. A link
+goes on leading there when the other object is renamed.
+
+**A layer** has an opacity, a tint that its colors are multiplied with, and a parallax. That is how far it moves
+in a game while the map moves by 100%: mountains in the distance have 50%, and what is right before the
+eyes 130%. The editor always shows a layer where its tiles are.
 
 Each layer says what of it is in the way: the tiles that say so themselves, every one, none, or that it
 *opens the way*, as a bridge does over a river.
@@ -107,6 +120,9 @@ function draw() {
     island.drawSorted([{ y: hero.y + 6, draw: drawHero }]);
 }
 ```
+
+`getObjectsAt(x, y)` answers the objects that a place is in, and `points` of an object has its corners, for
+`canvas.polygon()`. A link is the name of the other object, for `getObject()`.
 
 `drawSorted` draws the map and what is given to it from the back to the front: `y` is where somebody's
 feet are, and *Depth* says it of the tiles. `drawBelow` and `drawAbove` draw some of the layers only.
@@ -145,4 +161,6 @@ them.
 In a `.map` each layer has a `name`, whether it is `visible` and `locked`, and an `opacity`. One with
 tiles names its sheet, says what `collision` it has (`tiles`, `all`, `nothing` or `open`), and has a text
 for each row, with a number for each tile and `.` where there is none. One with objects has a list of
-them. What a newer version has added stays in both files when they are saved here.
+them, with `corners` for a polygon, which are counted from where the object is. `tint` and `parallax` are
+there if they aren't as usual, and a link is `{ "object": "gate" }`. `brushes` are the saved ones, each with
+its `tiles` and `rows`. What a newer version has added stays in both files when they are saved here.

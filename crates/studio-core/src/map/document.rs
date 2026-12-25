@@ -3,7 +3,8 @@
 
 use super::draw::Sheets;
 use super::history::History;
-use super::model::{Cell, Content, Map, MapLayer, MapObject, Stamp};
+use super::model::{Brush, Cell, Content, Map, MapLayer, Stamp};
+use super::object::{MOST_POINTS, MapObject};
 use super::patch::{chance, fit};
 use super::tiles::TileSet;
 use crate::sprite::{Area, Join, Mask, draw};
@@ -115,6 +116,8 @@ enum Busy {
     Moves { from: [i32; 2], is_copy: bool },
     /// An object moves, or one of its sides does. Both numbers are 0 for all of it.
     Pulls { from: [f32; 2], sides: [i32; 2] },
+    /// A corner of a polygon moves.
+    Bends { corner: usize, from: [f32; 2], was: [i32; 2] },
     /// An object is made.
     Makes { from: [f32; 2] },
 }
@@ -252,6 +255,38 @@ impl MapDocument {
         let before = self.now.clone();
         edit(&mut self.now.map);
         self.remember(name, before)
+    }
+
+    /// Changes a value while it is pulled, which is undone all at once.
+    pub fn slide(&mut self, name: &'static str, edit: impl FnOnce(&mut Map)) {
+        self.settle();
+        let before = self.now.clone();
+        edit(&mut self.now.map);
+        self.after_change();
+        if before.map != self.now.map {
+            self.history.slide(name, before);
+        }
+    }
+
+    /// The same for the object that is chosen.
+    pub fn slide_object(&mut self, name: &'static str, edit: impl FnOnce(&mut MapObject)) {
+        let (layer, Some(object)) = (self.now.layer, self.now.object) else { return };
+        self.slide(name, |map| {
+            let objects = map.layers.get_mut(layer).and_then(MapLayer::objects_mut);
+            if let Some(it) = objects.and_then(|it| it.get_mut(object)) {
+                edit(it);
+            }
+        });
+    }
+
+    /// The same for the layer that is worked on.
+    pub fn slide_layer(&mut self, name: &'static str, edit: impl FnOnce(&mut MapLayer)) {
+        let layer = self.now.layer;
+        self.slide(name, |map| {
+            if let Some(layer) = map.layers.get_mut(layer) {
+                edit(layer);
+            }
+        });
     }
 
     /// Does something to the object that is chosen.
@@ -393,7 +428,8 @@ impl MapDocument {
     /// Which part of the object that is chosen is at a place: its sides, both 0 for its middle.
     pub fn grip_at(&self, press: Press) -> Option<[i32; 2]> {
         let object = self.at_object()?;
-        if object.is_point() {
+        // The corners of a polygon are pulled one by one.
+        if object.is_point() || !object.corners.is_empty() {
             return None;
         }
         let near = |side: usize| {
@@ -416,10 +452,31 @@ impl MapDocument {
         Some([near(0)?, near(1)?])
     }
 
+    /// The corner of the polygon that is chosen at a place, or the line there on which another can
+    /// be made, by the corner before it.
+    pub fn corner_at(&self, press: Press) -> Option<Result<usize, usize>> {
+        let object = self.at_object().filter(|it| !it.corners.is_empty())?;
+        let corners = object.outline();
+        let far = |it: [f32; 2]| (it[0] - press.at[0]).hypot(it[1] - press.at[1]);
+        let near = |all: Vec<[f32; 2]>| {
+            let all = all.into_iter().map(far).enumerate().filter(|it| it.1 <= press.reach * 1.5);
+            all.min_by(|a, b| a.1.total_cmp(&b.1)).map(|it| it.0)
+        };
+        let places = corners.iter().map(|it| it.map(|it| it as f32)).collect();
+        let next = corners.iter().cycle().skip(1);
+        let middle = |(a, b): (&[i32; 2], &[i32; 2])| [0, 1].map(|at| (a[at] + b[at]) as f32 / 2.0);
+        let middles = || corners.iter().zip(next).map(middle).collect();
+        let has_room = corners.len() < MOST_POINTS;
+        near(places).map(Ok).or_else(|| near(middles()).filter(|_| has_room).map(Err))
+    }
+
     /// The object that is at a place. The last is on top.
     pub fn object_at(&self, press: Press) -> Option<usize> {
         let [x, y] = press.at;
         self.at_layer()?.objects().iter().rposition(|it| {
+            if !it.corners.is_empty() {
+                return it.has(press.at);
+            }
             let area = it.area();
             let reach = if it.is_point() { press.reach.max(4.0) } else { 0.0 };
             x >= area.x as f32 - reach
@@ -562,6 +619,15 @@ impl MapDocument {
                 self.now = before.clone();
                 self.pull(from, sides, press);
                 Busy::Pulls { from, sides }
+            }
+            Busy::Bends { corner, from, was } => {
+                let by = [press.at[0] - from[0], press.at[1] - from[1]];
+                if by != [0.0, 0.0] {
+                    let to = [0, 1].map(|side| was[side] as f32 + by[side]);
+                    let to = self.near(to, press, 2);
+                    self.bend(|corners| corners[corner] = to);
+                }
+                Busy::Bends { corner, from, was }
             }
             Busy::Makes { from } => {
                 self.now = before.clone();
@@ -757,7 +823,23 @@ impl MapDocument {
 
     fn press_object(&mut self, tool: MapTool, press: Press) -> Result<(), String> {
         let before = self.now.clone();
-        let busy = if let Some(sides) = self.grip_at(press).filter(|it| *it != [0, 0]) {
+        let busy = if let Some(found) = self.corner_at(press) {
+            if press.is_other {
+                if let Ok(corner) = found {
+                    self.remove_corner(corner);
+                }
+                return Ok(());
+            }
+            let mut was = self.near(press.at, press, 2);
+            let corner = found.unwrap_or_else(|after| {
+                self.bend(|corners| corners.insert(after + 1, was));
+                after + 1
+            });
+            self.bend(|corners| was = corners[corner]);
+            self.revision += 1;
+            self.busy = Some((before, Busy::Bends { corner, from: press.at, was }));
+            return Ok(());
+        } else if let Some(sides) = self.grip_at(press).filter(|it| *it != [0, 0]) {
             Busy::Pulls { from: press.at, sides }
         } else if let Some(object) = self.object_at(press) {
             self.now.object = Some(object);
@@ -784,6 +866,54 @@ impl MapDocument {
         }
         self.busy = Some((was, busy));
         Ok(())
+    }
+
+    fn bend(&mut self, change: impl FnOnce(&mut Vec<[i32; 2]>)) {
+        let (layer, Some(object)) = (self.now.layer, self.now.object) else { return };
+        let objects = self.now.map.layers.get_mut(layer).and_then(MapLayer::objects_mut);
+        if let Some(it) = objects.and_then(|it| it.get_mut(object)) {
+            let mut corners = it.outline();
+            change(&mut corners);
+            it.set_outline(&corners);
+        }
+    }
+
+    /// Takes a corner of the polygon that is chosen away. A triangle keeps its three.
+    fn remove_corner(&mut self, corner: usize) {
+        let before = self.now.clone();
+        self.bend(|corners| {
+            if corners.len() > 3 {
+                corners.remove(corner);
+            }
+        });
+        self.remember("Delete corner", before);
+    }
+
+    /// Gives the object that is chosen another name. What leads to it still does.
+    pub fn rename_object(&mut self, name: &str) {
+        let (layer, Some(object)) = (self.now.layer, self.now.object) else { return };
+        self.edit("Rename object", |map| map.rename_object(layer, object, name));
+    }
+
+    // Brushes.
+
+    /// Keeps tiles of the layer's sheet with the map. Says whether they weren't kept before.
+    pub fn keep_brush(&mut self, stamp: &Stamp) -> bool {
+        let Some(tiles) = self.at_layer().and_then(MapLayer::tiles) else { return false };
+        let brush = Brush { tiles: tiles.to_owned(), stamp: stamp.clone() };
+        if stamp.is_empty() || self.now.map.brushes.contains(&brush) {
+            return false;
+        }
+        self.edit("Save brush", |map| map.brushes.push(brush))
+    }
+
+    /// Forgets a brush.
+    pub fn delete_brush(&mut self, at: usize) {
+        self.edit("Delete brush", |map| {
+            if at < map.brushes.len() {
+                map.brushes.remove(at);
+            }
+        });
     }
 
     fn copy_object(&mut self, object: usize) {
@@ -917,6 +1047,7 @@ fn name_of(busy: &Busy) -> &'static str {
         Busy::Moves { .. } => "Move",
         Busy::Pulls { sides: [0, 0], .. } => "Move object",
         Busy::Pulls { .. } => "Size object",
+        Busy::Bends { .. } => "Move corner",
         Busy::Makes { .. } => "New object",
     }
 }
@@ -1183,6 +1314,70 @@ mod tests {
         assert_eq!(table.document.map().layers[1].objects().len(), 2);
         table.document.go(true);
         assert_eq!(table.document.map().layers[1].objects().len(), 3);
+    }
+
+    #[test]
+    fn the_corners_of_a_polygon_are_pulled() {
+        let mut table = Table::new(6, 6);
+        table.document.add_layer(Map::object_layer("things"));
+        table.tools.tool = MapTool::Object;
+        table.stroke(MapTool::Object, &[[1, 1], [3, 3]]);
+        let document = &mut table.document;
+        document.edit_object("Shape", |it| it.set_outline(&it.outline()));
+        let mut tools = table.tools.clone();
+        let sheets = sheets();
+        let at = |x: f32, y: f32| Press { at: [x, y], reach: 1.0, alt: true, ..Press::default() };
+        let mut pull = |document: &mut MapDocument, from: Press, to: Press| {
+            document.press(&mut tools, &sheets, from).unwrap();
+            document.drag(&mut tools, &sheets, to);
+            document.release(&mut tools);
+        };
+        let outline = |document: &MapDocument| document.at_object().unwrap().outline();
+        let [first, _, last, _] = outline(document)[..] else { panic!() };
+        let end = last.map(|it| it as f32);
+        pull(document, at(end[0], end[1]), at(end[0] + 3.0, end[1] + 2.0));
+        assert_eq!(outline(document)[2], [last[0] + 3, last[1] + 2]);
+        // One more is made between two, and the other button takes it away.
+        let middle = [(first[0] + last[0]) as f32 / 2.0, first[1] as f32];
+        pull(document, at(middle[0], middle[1]), at(middle[0], middle[1] - 1.0));
+        assert_eq!(outline(document).len(), 5);
+        assert_eq!(outline(document)[1][1], first[1] - 1);
+        let press = Press { is_other: true, ..at(middle[0], middle[1] - 1.0) };
+        document.press(&mut tools, &sheets, press).unwrap();
+        assert_eq!(outline(document).len(), 4);
+        [(); 3].iter().for_each(|()| document.go(true));
+        assert_eq!(outline(document)[2], last);
+    }
+
+    #[test]
+    fn a_value_that_is_pulled_is_undone_at_once() {
+        let mut table = Table::new(4, 4);
+        let document = &mut table.document;
+        let opacity = |document: &MapDocument| document.map().layers[0].opacity;
+        for to in [200, 150, 100] {
+            document.slide_layer("Opacity", |it| it.opacity = to);
+        }
+        document.set_saved(true);
+        document.slide_layer("Opacity", |it| it.opacity = 90);
+        assert!(document.is_changed(), "it goes on after it was saved");
+        document.slide_layer("Tint", |it| it.tint = [0, 0, 0, 255]);
+        document.go(true);
+        assert_eq!(opacity(document), 90);
+        document.go(true);
+        assert_eq!((opacity(document), document.can_undo()), (255, None));
+    }
+
+    #[test]
+    fn brushes_are_kept_once() {
+        let mut table = Table::new(4, 4);
+        let stamp = Stamp { w: 2, h: 1, cells: vec![Cell::new(1), Cell::EMPTY] };
+        let document = &mut table.document;
+        assert!(document.keep_brush(&stamp) && !document.keep_brush(&stamp));
+        assert!(!document.keep_brush(&Stamp::one(Cell::EMPTY)));
+        assert_eq!(document.map().brushes[0].stamp, stamp);
+        assert_eq!(Map::read(&document.map().write()).as_ref(), Ok(document.map()));
+        document.delete_brush(0);
+        assert!(document.map().brushes.is_empty());
     }
 
     #[test]

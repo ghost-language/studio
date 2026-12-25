@@ -23,7 +23,8 @@
       "kind": "objects",
       "objects": [
         { "name": "start", "kind": "", "x": 4, "y": 3 },
-        { "name": "inn", "kind": "door", "x": 8, "y": 0, "width": 8, "height": 6.5, "values": { "to": "inn.map", "locked": true } }
+        { "name": "inn", "kind": "door", "x": 8, "y": 0, "width": 8, "height": 6.5, "values": { "to": "inn.map", "locked": true } },
+        { "name": "pond", "kind": "", "x": 16, "y": 2, "width": 8, "height": 8, "corners": "0,0 8,0 0,8", "values": { "by": { "object": "inn" } } }
       ]
     },
     {
@@ -31,6 +32,8 @@
       "kind": "tiles",
       "visible": false,
       "opacity": 128,
+      "tint": "#ff8000",
+      "parallax": [0.5, 1],
       "tiles": "town.tiles",
       "collision": "open",
       "rows": ["  .   .   .   .", "  .   3   .   ."]

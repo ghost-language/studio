@@ -671,7 +671,7 @@ fn of_tile(app: &App, editor: &TilesEditor, look: &Look) -> El {
     };
     let none = Vec::new();
     let all = editor.document.set().values.get(&chosen).unwrap_or(&none);
-    let list = values(app, look, &format!("tile {chosen}"), all, move |app, edit| {
+    let list = values(app, look, &format!("tile {chosen}"), all, None, move |app, edit| {
         app.change_tiles(|editor, _, _| {
             editor.document.edit("Values", |set| {
                 let all = set.values.entry(chosen).or_default();

@@ -2,7 +2,7 @@
 //! of the list of commands, and the keys, the menus and the tooltips are made from it as well.
 
 use rune::{Icon, Key, KeyEvent, Tx};
-use studio_core::map::{MapTool, Stamp};
+use studio_core::map::{self, MapTool, Stamp};
 use studio_core::sprite::Join;
 
 use crate::act::{Keys, cmd, cmd_shift, key, named, shift};
@@ -27,6 +27,7 @@ pub enum MapAct {
     Down,
     Turn,
     Random,
+    KeepBrush,
     Objects,
     CopyLayer,
     DeleteLayer,
@@ -58,6 +59,7 @@ pub const ALL: &[Row] = &[
     (MapAct::Down, "Flip the brush vertically", &icons::FLIP_DOWN, key('y')),
     (MapAct::Turn, "Rotate the brush", &icons::ROTATE, key('z')),
     (MapAct::Random, "Pick from the brush at random", &icons::RANDOM, key('r')),
+    (MapAct::KeepBrush, "Save Brush", &icons::BOOKMARK, None),
     (MapAct::Objects, "New layer for objects", &icons::OBJECTS, shift('n')),
     (MapAct::CopyLayer, "Copy the layer", &icons::COPY_LAYER, None),
     (MapAct::DeleteLayer, "Delete the layer", &icons::DELETE, None),
@@ -137,6 +139,16 @@ impl MapAct {
                 tools.terrain.is_none() && !tools.stamp.is_empty()
             }
             MapAct::Random => tools.terrain.is_none(),
+            MapAct::KeepBrush => {
+                let is_known = |it: &map::Brush| {
+                    it.stamp == tools.stamp
+                        && document.at_layer().and_then(|it| it.tiles()) == Some(&*it.tiles)
+                };
+                has_tiles
+                    && tools.terrain.is_none()
+                    && !tools.stamp.is_empty()
+                    && !document.map().brushes.iter().any(is_known)
+            }
             MapAct::CopyLayer | MapAct::DeleteLayer | MapAct::HideLayer => {
                 document.at_layer().is_some()
             }
@@ -200,6 +212,10 @@ impl MapAct {
             MapAct::Down => brush(&mut tools.tools.stamp, Stamp::down),
             MapAct::Turn => brush(&mut tools.tools.stamp, Stamp::right),
             MapAct::Random => tools.tools.is_random = !tools.tools.is_random,
+            MapAct::KeepBrush => {
+                document.keep_brush(&tools.tools.stamp);
+                tools.is_tiles_open = true;
+            }
             MapAct::CopyLayer => {
                 if let Some(mut layer) = document.at_layer().cloned() {
                     layer.name = document.map().free_name(&format!("{} copy", layer.name));

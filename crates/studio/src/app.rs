@@ -38,7 +38,7 @@ use crate::finding::Finding;
 use crate::fonts::{self, SIZES, Use};
 use crate::live::{self, Live};
 use crate::map_act;
-use crate::maps::MapArt;
+use crate::maps::{MapArt, MapPopup};
 use crate::menus;
 use crate::new_tab::{self, NewTab};
 use crate::picking::Picking;
@@ -1669,6 +1669,44 @@ pub const SCENES: &[Scene] = &[
             it.editor.document.go_to_layer(at);
             it.editor.document.choose_object(Some(0));
             it.camera.zoom_to(2.0, None);
+        });
+    }),
+    ("map-shapes", |app| {
+        app.show(".map");
+        app.map_art.tools.tool = MapTool::Object;
+        app.change_map(|it| {
+            let map = it.editor.map();
+            let at = map.layers.iter().position(|it| !it.has_tiles()).unwrap_or_default();
+            let document = &mut it.editor.document;
+            document.go_to_layer(at);
+            document.edit("Sample", |map| {
+                let objects = map.layers[at].objects_mut().into_iter().flatten();
+                let mut names = objects.map(|it| it.name.clone()).filter(|it| !it.is_empty());
+                let first = names.next().unwrap_or_default();
+                let mut field = map::MapObject::default();
+                (field.name, field.kind) = ("meadow".to_owned(), "area".to_owned());
+                field.set_outline(&[[336, 192], [448, 176], [496, 240], [432, 304], [352, 272]]);
+                field.values.push(("guard".to_owned(), map::MapValue::Object(first)));
+                map.layers[at].objects_mut().into_iter().for_each(|it| it.push(field.clone()));
+            });
+            let last = document.at_layer().map_or(0, |it| it.objects().len()).checked_sub(1);
+            document.choose_object(last);
+            it.camera.zoom_to(2.0, None);
+            it.camera.look_at([416.0, 240.0]);
+        });
+    }),
+    ("map-tint", |app| {
+        app.show(".map");
+        app.change_map(|it| {
+            for (w, first) in [(2, 0), (1, 5), (3, 26)] {
+                let cells = (0..2).flat_map(|y| (0..w).map(move |x| first + y * 25 + x));
+                let cells = cells.map(|it| map::Cell::new(it as u32)).collect();
+                it.tools.tools.stamp = Stamp { w, h: 2, cells };
+                it.editor.document.keep_brush(&it.tools.tools.stamp);
+            }
+            it.editor.document.slide_layer("Tint", |it| it.tint = [150, 170, 255, 255]);
+            it.tools.tint = rune_kit::Hsv::from_srgb8([150, 170, 255]);
+            it.tools.popup = Some(MapPopup::Tint);
         });
     }),
     ("map-new", |app| {

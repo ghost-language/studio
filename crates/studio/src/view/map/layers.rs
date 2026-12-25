@@ -1,8 +1,14 @@
 //! The layers, to the left of the map, with what is to be known of the one that is worked on.
 
 use rune::{Color, Drag, El, Phase, PointerPress, ScrollSpec, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, MenuItem, TextInput, context_menu};
-use studio_core::map::{Collision, Content, MOST_TILES, MapLayer, MapObject, MapValue};
+use rune_kit::{
+    Button, ButtonVariant, ColorPicker, Hsv, MenuItem, Placement, Popover, SegmentedControl,
+    TextInput, context_menu,
+};
+use studio_core::map::{
+    Collision, Content, MOST_PARALLAX, MOST_TILES, MapLayer, MapObject, MapValue, NO_TINT,
+};
+use studio_core::sprite::{Rgba, color, hex};
 
 use super::{act_item, color_of, popup_menu, tile_items};
 use crate::app::App;
@@ -12,7 +18,7 @@ use crate::maps::{MapEditor, MapPopup};
 use crate::parts::line;
 use crate::theme::*;
 use crate::view::field::field;
-use crate::view::sprite::{Number, drop_down, number};
+use crate::view::sprite::{FIELD, Number, drop_down, number, srgb};
 
 /// How wide they are, and how tall one is.
 const WIDE: f32 = 204.0;
@@ -47,9 +53,9 @@ pub fn layers(app: &App, editor: &MapEditor, look: &Look, layer: &mut Vec<El>) -
                 .grow(1.0)
                 .min_h(0.0)
                 .scroll(ScrollSpec::default())
-                .child(list)
-                .children(about),
+                .child(list),
         )
+        .children(about)
 }
 
 fn head(app: &App, look: &Look, layer: &mut Vec<El>) -> El {
@@ -267,6 +273,78 @@ fn short(it: Collision) -> &'static str {
     }
 }
 
+/// What the tiles of a layer are tinted with, which is picked in a card.
+fn tint(app: &App, look: &Look, tint: Rgba, layer: &mut Vec<El>) -> El {
+    let trigger = row()
+        .key("tint")
+        .role("button")
+        .label("Tint")
+        .help("Tint")
+        .h(FIELD)
+        .pl(4.0)
+        .pr(5.0)
+        .gap(4.0)
+        .items_center()
+        .radius(6.0)
+        .border(1.0, look.line)
+        .hover(look.hover)
+        .child(el().size(26.0, 14.0).radius(4.0).fill(srgb(tint)).border(1.0, look.edge))
+        .child(icon(&icons::CHEVRON_DOWN, 11.0).color(look.faint).a11y_hidden())
+        .on_press(move |app: &mut App| {
+            let tools = &mut app.map_art;
+            let is_open = tools.popup == Some(MapPopup::Tint);
+            tools.popup = (!is_open).then_some(MapPopup::Tint);
+            tools.tint = Hsv::from_srgb8([tint[0], tint[1], tint[2]]);
+        });
+    if app.map_art.popup != Some(MapPopup::Tint) {
+        return trigger;
+    }
+    let set = |app: &mut App, color: Rgba| {
+        app.change_map(|it| it.editor.document.slide_layer("Tint", |it| it.tint = color));
+    };
+    let picker = ColorPicker::new(app.map_art.tint)
+        .size(218.0, 130.0)
+        .on_change(move |app: &mut App, picked: Hsv, _: &mut Tx| {
+            app.map_art.tint = picked;
+            let [r, g, b] = picked.to_srgb8();
+            set(app, [r, g, b, 255]);
+        })
+        .build(&look.kit)
+        .key("tint-picker")
+        .label("Tint");
+    let figures = field(app, look, "tint-hex", "Hex", &hex(tint), move |app, words| {
+        if let Some([r, g, b, _]) = color(words) {
+            app.map_art.tint = Hsv::from_srgb8([r, g, b]);
+            set(app, [r, g, b, 255]);
+        }
+    });
+    let reset = Button::new("Reset")
+        .variant(ButtonVariant::Neutral)
+        .disabled(tint == NO_TINT)
+        .on_press(move |app: &mut App, _: &mut Tx| {
+            app.map_art.tint = Hsv::from_srgb8([255; 3]);
+            set(app, NO_TINT);
+        })
+        .build(&look.kit)
+        .key("tint-reset");
+    let foot = row()
+        .w_full()
+        .gap(8.0)
+        .items_center()
+        .child(row().w(92.0).child(figures))
+        .child(el().grow(1.0))
+        .child(reset);
+    Popover::new("tint-card")
+        .label("Tint")
+        .trigger(trigger)
+        .placement(Placement::BottomStart)
+        .padding(10.0)
+        .open(true)
+        .on_close(|app: &mut App| app.map_art.popup = None)
+        .child(col().w(218.0).gap(10.0).child(picker).child(foot))
+        .build(&look.kit, layer)
+}
+
 fn of_tiles(
     app: &App,
     editor: &MapEditor,
@@ -287,7 +365,7 @@ fn of_tiles(
     let opacity = number(app, look, opacity, move |app, value| {
         app.change_map(|it| {
             let to = (value * 255 / 100) as u8;
-            it.editor.document.edit_layer("Opacity", at, |it| it.opacity = to);
+            it.editor.document.slide_layer("Opacity", |it| it.opacity = to);
         });
     });
     let trigger = drop_down(look, short(collision), "What is in the way of a player here")
@@ -307,11 +385,29 @@ fn of_tiles(
             });
         }));
     }
-    part(look, &it.name).key("about-layer").child(named(look, "Opacity", opacity)).child(named(
-        look,
-        "In the way",
-        menu.build(&look.kit, layer),
-    ))
+    let speed = |side: usize| {
+        let it = Number {
+            key: ["parallax-x", "parallax-y"][side],
+            name: ["Horizontal parallax", "Vertical parallax"][side],
+            value: it.parallax[side],
+            range: [0, MOST_PARALLAX],
+            wide: 57.0,
+            unit: "%",
+        };
+        number(app, look, it, move |app, value| {
+            app.change_map(|it| {
+                it.editor.document.slide_layer("Parallax", |it| it.parallax[side] = value);
+            });
+        })
+    };
+    let speeds = row().gap(4.0).child(speed(0)).child(speed(1));
+    let tint = tint(app, look, it.tint, layer);
+    part(look, &it.name)
+        .key("about-layer")
+        .child(named(look, "Opacity", opacity))
+        .child(named(look, "Tint", tint))
+        .child(named(look, "Parallax", speeds))
+        .child(named(look, "In the way", menu.build(&look.kit, layer)))
 }
 
 /// What stands for an object: a point or a box, in the color of its kind.
@@ -358,7 +454,14 @@ fn of_objects(editor: &MapEditor, look: &Look, layer: &MapLayer) -> El {
         let words = "Things that the game finds by name: where a player begins, doors, areas. Take the object tool and drag.";
         text(words).font(SMALL).color(look.muted).wrap()
     });
-    part(look, "Objects").key("objects").child(list).children(hint)
+    // There can be many of them, and as many layers.
+    part(look, "Objects")
+        .key("objects")
+        .grow(1.0)
+        .min_h(0.0)
+        .scroll(ScrollSpec::default())
+        .child(list)
+        .children(hint)
 }
 
 /// Changes the object that is chosen.
@@ -367,9 +470,15 @@ fn change(app: &mut App, name: &'static str, edit: impl FnOnce(&mut MapObject)) 
 }
 
 /// The object that is chosen, under the map: what it is, and what else is to be known of it.
-pub fn of_object(app: &App, look: &Look, it: &MapObject) -> El {
+pub fn of_object(
+    app: &App,
+    editor: &MapEditor,
+    look: &Look,
+    it: &MapObject,
+    layer: &mut Vec<El>,
+) -> El {
     let name = field(app, look, "object-name", "Name", &it.name, |app, words| {
-        change(app, "Rename the object", |it| it.name = words.to_owned());
+        app.change_map(|it| it.editor.document.rename_object(words));
     });
     let kind = field(app, look, "object-kind", "Kind, such as door", &it.kind, |app, words| {
         change(app, "Kind of object", |it| it.kind = words.to_owned());
@@ -381,7 +490,7 @@ pub fn of_object(app: &App, look: &Look, it: &MapObject) -> El {
                 set: fn(&mut MapObject, i32)| {
         let it = Number { key, name, value, range: [least, 1 << 20], wide: 66.0, unit: "" };
         let field = number(app, look, it, move |app, value| {
-            change(app, name, |it| set(it, value));
+            app.change_map(|it| it.editor.document.slide_object(name, |it| set(it, value)));
         });
         let letter = &name[..1];
         row()
@@ -399,9 +508,40 @@ pub fn of_object(app: &App, look: &Look, it: &MapObject) -> El {
     let size = row()
         .w_full()
         .justify_between()
-        .child(side("object-w", "Width", it.size[0], 0, |it, to| it.size[0] = to))
-        .child(side("object-h", "Height", it.size[1], 0, |it, to| it.size[1] = to));
-    let values = values(app, look, "object", &it.values, |app, edit| {
+        .child(side("object-w", "Width", it.size[0], 0, |it, to| it.resize([to, it.size[1]])))
+        .child(side("object-h", "Height", it.size[1], 0, |it, to| it.resize([it.size[0], to])));
+    let is = [it.is_point(), it.corners.is_empty(), true].iter().position(|it| *it);
+    let tile = editor.map().tile;
+    let shape = SegmentedControl::new(&["Point", "Box", "Polygon"], is)
+        .key("object-shape")
+        .label("Shape")
+        .icons(&[Some(&icons::CIRCLE_DOT), Some(&icons::SQUARE), Some(&icons::POLYGON)])
+        .icon_size(14.0)
+        .icon_only(true)
+        .fit()
+        .on_pick(move |app: &mut App, at, _| {
+            change(app, "Shape of object", |it| {
+                if at == 0 {
+                    return it.resize([0, 0]);
+                }
+                if it.is_point() {
+                    it.size = tile;
+                }
+                if at == 1 {
+                    it.corners.clear();
+                } else if it.corners.is_empty() {
+                    it.set_outline(&it.outline());
+                }
+            });
+        })
+        .build(&look.kit);
+    let others = editor.map().layers.iter().flat_map(|it| it.objects());
+    let others = others.filter(|other| !other.name.is_empty() && other.name != it.name);
+    let mut others: Vec<String> = others.map(|it| it.name.clone()).collect();
+    others.sort_unstable();
+    others.dedup();
+    let links = Some((&*others, layer));
+    let values = values(app, look, "object", &it.values, links, |app, edit| {
         change(app, "Values", |it| edit(&mut it.values));
     });
     let column = || col().gap(8.0).px(14.0).py(12.0);
@@ -410,6 +550,7 @@ pub fn of_object(app: &App, look: &Look, it: &MapObject) -> El {
         .w(292.0)
         .child(named(look, "Name", name))
         .child(named(look, "Kind", kind))
+        .child(named(look, "Shape", shape))
         .child(named(look, "At", at))
         .child(named(look, "Size", size));
     let has = column()
@@ -431,12 +572,49 @@ pub fn of_object(app: &App, look: &Look, it: &MapObject) -> El {
 /// Changes the values that something has.
 pub type Edit = Box<dyn FnOnce(&mut Vec<(String, MapValue)>)>;
 
-/// What else is to be known of something: names with values, which a game reads.
+/// Which object a value leads to, to choose another.
+fn link(
+    app: &App,
+    look: &Look,
+    at: usize,
+    to: &str,
+    others: &[String],
+    layer: &mut Vec<El>,
+    set: impl Fn(&mut App, Edit) + Clone + 'static,
+) -> El {
+    let trigger = drop_down(look, to, "Object").key(format!("link {at}")).w_full();
+    let popup = MapPopup::Link(at);
+    let mut menu = popup_menu(app, "link-menu", popup, trigger).min_width(170.0);
+    for name in others {
+        let (set, name, is_it) = (set.clone(), name.clone(), *name == to);
+        menu = menu.item(MenuItem::new(&*name.clone()).checked(is_it).on_select(
+            move |app: &mut App| {
+                app.map_art.popup = None;
+                let to = MapValue::Object(name.clone());
+                set(app, Box::new(move |all| all[at].1 = to));
+            },
+        ));
+    }
+    menu.build(&look.kit, layer).w_full()
+}
+
+/// Another value, with a name that is still free.
+fn add(name: &'static str, value: MapValue) -> Edit {
+    Box::new(move |all| {
+        let names = (1..).map(|at| if at == 1 { name.to_owned() } else { format!("{name}{at}") });
+        let name = names.into_iter().find(|it| all.iter().all(|(other, _)| other != it));
+        all.push((name.unwrap_or_default(), value));
+    })
+}
+
+/// What else is to be known of something: names with values, which a game reads. `links` has the
+/// names of the objects that a value can lead to.
 pub fn values(
     app: &App,
     look: &Look,
     of: &str,
     all: &[(String, MapValue)],
+    mut links: Option<(&[String], &mut Vec<El>)>,
     edit: impl Fn(&mut App, Edit) + Clone + 'static,
 ) -> El {
     let more = edit.clone();
@@ -449,17 +627,18 @@ pub fn values(
                     first(app, Box::new(move |all| all[at].0 = words));
                 }
             });
-        let value = field(
-            app,
-            look,
-            &format!("{of}-value {at}"),
-            "Value",
-            &value.text(),
-            move |app, words| {
-                let value = MapValue::typed(words);
-                other(app, Box::new(move |all| all[at].1 = value));
-            },
-        );
+        let value = match (value, &mut links) {
+            (MapValue::Object(to), Some((others, layer))) => {
+                link(app, look, at, to, others, layer, other)
+            }
+            _ => {
+                let key = format!("{of}-value {at}");
+                field(app, look, &key, "Value", &value.text(), move |app, words| {
+                    let value = MapValue::typed(words);
+                    other(app, Box::new(move |all| all[at].1 = value));
+                })
+            }
+        };
         let close = row()
             .key(format!("value-gone {at}"))
             .role("button")
@@ -480,31 +659,30 @@ pub fn values(
             .child(row().grow(1.0).w(0.0).child(value))
             .child(close)
     };
-    let add = row()
-        .key("add-value")
-        .role("button")
-        .label("Add a value")
-        .h(24.0)
-        .px(6.0)
-        .gap(5.0)
-        .items_center()
-        .radius(6.0)
-        .hover(look.hover)
-        .child(icon(&icons::PLUS, 12.0).color(look.muted))
-        .child(text("Add a value").font(SMALL).color(look.soft))
-        .on_press(move |app: &mut App| {
-            more(
-                app,
-                Box::new(|all| {
-                    let names = (1..)
-                        .map(|at| if at == 1 { "value".to_owned() } else { format!("value{at}") });
-                    let name =
-                        names.into_iter().find(|it| all.iter().all(|(other, _)| other != it));
-                    all.push((name.unwrap_or_default(), MapValue::Number(0.0)));
-                }),
-            );
-        });
-    col().w_full().gap(5.0).children(all.iter().enumerate().map(entry)).child(row().child(add))
+    let button = |key: &'static str, name: &'static str, image, new: fn(&str) -> Edit, to: &str| {
+        let (more, to) = (more.clone(), to.to_owned());
+        row()
+            .key(key)
+            .role("button")
+            .label(name)
+            .h(24.0)
+            .px(6.0)
+            .gap(5.0)
+            .items_center()
+            .radius(6.0)
+            .hover(look.hover)
+            .child(icon(image, 12.0).color(look.muted))
+            .child(text(name).font(SMALL).color(look.soft))
+            .on_press(move |app: &mut App| more(app, new(&to)))
+    };
+    let rows: Vec<El> = all.iter().enumerate().map(entry).collect();
+    let value =
+        button("add-value", "Add Value", &icons::PLUS, |_| add("value", MapValue::Number(0.0)), "");
+    let link = links.and_then(|it| it.0.first()).map(|first| {
+        let new = |to: &str| add("target", MapValue::Object(to.to_owned()));
+        button("add-link", "Add Link", &icons::CEL_LINK, new, first)
+    });
+    col().w_full().gap(5.0).children(rows).child(row().gap(4.0).child(value).children(link))
 }
 
 /// What is asked before the map gets another size.

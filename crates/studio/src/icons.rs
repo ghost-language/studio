@@ -18,6 +18,7 @@ icons! {
     ASTERISK = "asterisk";
     BACK = "rotate-ccw";
     BLUR = "droplet";
+    BOOKMARK = "bookmark";
     BOTH = "squares-intersect";
     BOX = "box";
     BRACKETS = "brackets";
@@ -155,6 +156,7 @@ icons! {
     SOUND = "audio-lines";
     SOURCE = "code";
     SPRAY = "spray-can";
+    SQUARE = "square";
     STAMP = "stamp";
     STEP_BACK = "step-back";
     STEP_ON = "step-forward";

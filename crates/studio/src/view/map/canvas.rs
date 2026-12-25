@@ -4,7 +4,7 @@ use rune::{
     Color, Cursor, Cx, Drag, El, ImageFilter, LineCap, Phase, PointerButton, PointerEvent, Shape,
     Tx, el, row, text,
 };
-use studio_core::map::{MapLayer, MapObject, MapTool};
+use studio_core::map::{Map, MapLayer, MapObject, MapTool, MapValue};
 use studio_core::sprite::Area;
 
 use super::{color_of, grip, is_for_objects};
@@ -89,6 +89,7 @@ pub fn canvas(app: &App, editor: &MapEditor, camera: &Camera, look: &Look, cx: &
             stage = stage.children(names(layer, is_here, pixels, look));
         }
     }
+    marks = links(marks, map, pixels, look);
     if let Some(part) = brush(app, editor) {
         stage = stage.child(picture(&part).key("brush").group_opacity(0.8, 0.8));
     }
@@ -116,6 +117,9 @@ fn cursor(app: &App, editor: &MapEditor, camera: &Camera) -> Cursor {
     if has_objects && is_for_objects(tool) {
         let mut press = press_at(camera, [0.0; 2], Default::default());
         press.at = at;
+        if document.corner_at(press).is_some() {
+            return Cursor::Crosshair;
+        }
         return match document.grip_at(press) {
             Some([0, 0]) => Cursor::Move,
             Some([_, 0]) => Cursor::ResizeEw,
@@ -246,7 +250,7 @@ fn objects(mut shape: Shape, layer: &MapLayer, is_here: bool, seen: Seen, look: 
             continue;
         }
         let color = color_of(if it.kind.is_empty() { &it.name } else { &it.kind }, look);
-        let [x, y, w, h] = area;
+        let [x, y, ..] = area;
         if it.is_point() {
             let dot = |size: f32| [x - size, y - size, 2.0 * size, 2.0 * size];
             shape = shape
@@ -255,14 +259,50 @@ fn objects(mut shape: Shape, layer: &MapLayer, is_here: bool, seen: Seen, look: 
                 .rounded_rect(dot(POINT - 1.0), POINT - 1.0, color.alpha(strength));
             continue;
         }
-        let corners = vec![[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
-        shape = shape.rect(area, color.alpha(0.18 * strength)).stroke_with(
+        let corners: Vec<_> = it.outline().into_iter().map(|it| seen.pixel(it)).collect();
+        shape = shape.fill(corners.clone(), color.alpha(0.18 * strength)).stroke_with(
             corners,
             true,
             1.5,
             LineCap::Butt,
             color.alpha(strength),
         );
+    }
+    shape
+}
+
+/// Where a line to an object goes: to the middle of its corners.
+fn middle(it: &MapObject, seen: Seen) -> [f32; 2] {
+    let corners = it.outline();
+    let sum = |side: usize| corners.iter().map(|it| it[side] as f32).sum::<f32>();
+    seen.at([0, 1].map(|side| sum(side) / corners.len() as f32))
+}
+
+/// Lines with an arrow from objects to those that their values lead to.
+fn links(mut shape: Shape, map: &Map, seen: Seen, look: &Look) -> Shape {
+    let shown = map.layers.iter().filter(|it| it.is_visible).flat_map(MapLayer::objects);
+    for it in shown {
+        for (_, value) in &it.values {
+            let MapValue::Object(name) = value else { continue };
+            let Some(other) = map.object_named(name) else { continue };
+            let (from, to) = (middle(it, seen), middle(other, seen));
+            let far = (to[0] - from[0]).hypot(to[1] - from[1]);
+            if far < 12.0 {
+                continue;
+            }
+            let ahead = [(to[0] - from[0]) / far, (to[1] - from[1]) / far];
+            // It ends a little before, where a point has its dot.
+            let tip = [0, 1].map(|side| to[side] - ahead[side] * (POINT + 4.0));
+            let wing = |by: f32| {
+                [tip[0] - ahead[0] * 9.0 - ahead[1] * by, tip[1] - ahead[1] * 9.0 + ahead[0] * by]
+            };
+            let end = [tip[0] - ahead[0] * 7.0, tip[1] - ahead[1] * 7.0];
+            let color = color_of(if it.kind.is_empty() { &it.name } else { &it.kind }, look);
+            shape = shape
+                .segment(from, end, 4.0, LineCap::Butt, Color::BLACK.alpha(0.35))
+                .segment(from, end, 2.0, LineCap::Butt, color)
+                .fill(vec![tip, wing(5.0), wing(-5.0)], color);
+        }
     }
     shape
 }
@@ -308,7 +348,21 @@ fn held(mut shape: Shape, editor: &MapEditor, seen: Seen) -> Shape {
         });
         return seen_line(shape, ring.collect(), true);
     }
-    shape = seen_line(shape, vec![[x, y], [x + w, y], [x + w, y + h], [x, y + h]], true);
+    let corners: Vec<_> = it.outline().into_iter().map(|it| seen.pixel(it)).collect();
+    shape = seen_line(shape, corners.clone(), true);
+    if !it.corners.is_empty() {
+        let next = corners.iter().cycle().skip(1);
+        for (a, b) in corners.iter().zip(next) {
+            let at = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
+            let dot = |size: f32| [at[0] - size, at[1] - size, 2.0 * size, 2.0 * size];
+            shape = shape.rounded_rect(dot(3.0), 3.0, Color::BLACK.alpha(0.5)).rounded_rect(
+                dot(2.0),
+                2.0,
+                Color::WHITE,
+            );
+        }
+        return corners.into_iter().fold(shape, grip);
+    }
     let sides = [(0, 0), (1, 0), (2, 0), (0, 1), (2, 1), (0, 2), (1, 2), (2, 2)];
     sides
         .into_iter()

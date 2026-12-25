@@ -1,10 +1,11 @@
 //! The tiles, under the map. A drag over them takes a block of them.
 
 use rune::{
-    Color, Cursor, Drag, El, ImageFilter, LineCap, MagnifyEvent, Phase, Shape, Tx, col, el, icon,
-    row, text,
+    Color, Cursor, Drag, El, ImageFilter, LineCap, MagnifyEvent, Phase, PointerPress, ScrollSpec,
+    Shape, Tx, col, el, icon, row, text,
 };
-use studio_core::map::{Cell, MapTool, Sheet, Stamp};
+use rune_kit::{MenuItem, context_menu};
+use studio_core::map::{Brush, Cell, MapTool, Sheet, Stamp};
 use studio_core::sprite::{Area, Mask};
 
 use super::layers::of_object;
@@ -40,9 +41,15 @@ pub fn sheet(app: &App, editor: &MapEditor, look: &Look, most: f32, layer: &mut 
         }
     };
     let objects = editor.document.at_layer().filter(|it| !it.has_tiles());
+    let body = match brushes(app, editor, look, layer) {
+        Some(brushes) if objects.is_none() => {
+            row().w_full().grow(1.0).min_h(0.0).child(body.w(0.0)).child(brushes)
+        }
+        _ => body,
+    };
     let body = match (objects, editor.document.at_object()) {
         (None, _) => body,
-        (_, Some(it)) => of_object(app, look, it),
+        (_, Some(it)) => of_object(app, editor, look, it, layer),
         (Some(_), None) => empty(
             "No object is chosen",
             "Click one on the map, or take the object tool and drag to make one.",
@@ -196,6 +203,68 @@ fn terrains(app: &App, editor: &MapEditor, sheet: &Sheet, look: &Look) -> Option
             .child(divider(look))
             .children(all.iter().enumerate().map(chip))
     })
+}
+
+/// The brushes that are kept with the map, for the sheet of the layer.
+fn brushes(app: &App, editor: &MapEditor, look: &Look, layer: &mut Vec<El>) -> Option<El> {
+    let path = editor.sheet()?.0;
+    let all = editor.map().brushes.iter().enumerate().filter(|it| it.1.tiles == path);
+    let button = |(at, it): (usize, &Brush)| {
+        let tools = &app.map_art.tools;
+        let is_taken = tools.terrain.is_none() && tools.stamp == it.stamp;
+        let name = format!("Brush of {} × {} tiles", it.stamp.w, it.stamp.h);
+        let stamp = it.stamp.clone();
+        let button = row()
+            .key(format!("brush {at}"))
+            .role("button")
+            .label(name.clone())
+            .help(name)
+            .checked(is_taken)
+            .size(44.0, 44.0)
+            .center()
+            .radius(CONTROL)
+            .children(swatch(editor, &it.stamp, look, 34.0))
+            .on_press(move |app: &mut App| {
+                let tools = &mut app.map_art.tools;
+                (tools.stamp, tools.terrain) = (stamp.clone(), None);
+                if !tools.tool.draws() {
+                    app.take_map_tool(MapTool::Stamp);
+                }
+            })
+            .on_secondary_press(move |app: &mut App, point: PointerPress, _: &mut Tx| {
+                app.map_art.brush_menu = Some((at, point));
+            });
+        if is_taken { look.raise(button, CONTROL) } else { button.hover(look.hover) }
+    };
+    let all: Vec<El> = all.map(button).collect();
+    if all.is_empty() {
+        return None;
+    }
+    let list = row().key("brush-list").w_full().px(6.0).pb(8.0).gap(2.0).wrap().children(all);
+    let list = match app.map_art.brush_menu {
+        None => list,
+        Some((at, point)) => {
+            let delete = MenuItem::new("Delete Brush").icon(&icons::DELETE);
+            context_menu("brush-menu", list, Some(point))
+                .min_width(170.0)
+                .on_close(|app: &mut App| app.map_art.brush_menu = None)
+                .item(delete.on_select(move |app: &mut App| {
+                    app.map_art.brush_menu = None;
+                    app.change_map(|it| it.editor.document.delete_brush(at));
+                }))
+                .build(&look.kit, layer)
+        }
+    };
+    Some(
+        col()
+            .key("brushes")
+            .w(154.0)
+            .h_full()
+            .border_sides([0.0, 0.0, 0.0, 1.0], look.line)
+            .scroll(ScrollSpec::default())
+            .child(line("Brushes", HEADING, look.muted).px(12.0).pt(9.0).pb(4.0))
+            .child(list),
+    )
 }
 
 fn tiles(app: &App, editor: &MapEditor, path: &str, sheet: &Sheet, look: &Look) -> El {

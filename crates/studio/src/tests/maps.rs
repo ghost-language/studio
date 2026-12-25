@@ -138,6 +138,59 @@ fn a_map_is_made_and_drawn_on() {
 }
 
 #[test]
+fn an_object_becomes_a_polygon_and_leads_to_another() {
+    let game = game("map-polygons");
+    let mut window = with_map(&game);
+    type_key(&mut window, Key::Text("o".to_owned()));
+    tiles(&mut window, [1, 1], [1, 1]);
+    tiles(&mut window, [4, 2], [6, 4]);
+    let [x, y, w, h] = window.find_by_role("radio", "Polygon").unwrap().rect;
+    pull_at(&mut window, (x + w / 2.0, y + h / 2.0), (x + w / 2.0, y + h / 2.0));
+    // A corner is pulled, and so is the middle of a line, which makes one more.
+    pull(&mut window, [112.0, 80.0], [128.0, 96.0]);
+    pull(&mut window, [88.0, 32.0], [88.0, 16.0]);
+    press(&mut window, "add-link");
+    type_key(&mut window, Key::Command('s'));
+    let objects = |game: &Game| map(game).layers[2].objects().to_vec();
+    let it = &objects(&game)[1];
+    assert_eq!(it.outline(), [[64, 32], [88, 16], [112, 32], [128, 96], [64, 80]]);
+    let link = |to: &str| [("target".to_owned(), MapValue::Object(to.to_owned()))];
+    assert_eq!(it.values, link("object 1"));
+
+    // The link still leads there when the other gets a new name.
+    window.update(|app, _| {
+        app.change_map(|it| {
+            it.editor.document.choose_object(Some(0));
+            it.editor.document.rename_object("spring");
+        });
+    });
+    settle(&mut window);
+    type_key(&mut window, Key::Command('s'));
+    assert_eq!(objects(&game)[1].values, link("spring"));
+}
+
+#[test]
+fn a_brush_is_saved_and_a_layer_moves_at_its_own_speed() {
+    let game = game("map-brushes");
+    let mut window = with_map(&game);
+    take(&mut window, [1, 0], [2, 1]);
+    press(&mut window, "map-keep");
+    take(&mut window, [0, 0], [0, 0]);
+    press(&mut window, "brush 0");
+    assert_eq!(window.state.map_art.tools.stamp.w, 2);
+    window.update(|app, _| {
+        app.change_map(|it| {
+            it.editor.document.slide_layer("Parallax", |it| it.parallax = [50, 100]);
+        });
+    });
+    press(&mut window, "tint");
+    assert!(window.find_by_role("button", "Reset").is_ok());
+    type_key(&mut window, Key::Command('s'));
+    let saved = map(&game);
+    assert_eq!((saved.brushes.len(), saved.layers[0].parallax), (1, [50, 100]));
+}
+
+#[test]
 fn a_tool_goes_to_a_layer_it_can_be_used_on() {
     let game = game("map-layers");
     let mut window = with_map(&game);

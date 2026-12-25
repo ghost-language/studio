@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
 use rune::{Pixels, PointerPress, Tx};
+use rune_kit::Hsv;
 use studio_core::map::{
     Cell, Layout, MAP_ENDING, Map, MapDocument, MapLayer, MapTools, Press, Sheet, Sheets,
     TILES_ENDING, TileSet, TileShape, draw, from_tiled, name_of, path_from, path_in,
@@ -42,6 +43,10 @@ pub enum MapPopup {
     Collision,
     /// Which sheet a layer has its tiles from.
     Sheet,
+    /// What the tiles of a layer are tinted with.
+    Tint,
+    /// Which object a value of another leads to.
+    Link(usize),
     More,
     /// Which tiles a new map begins with.
     First,
@@ -73,6 +78,10 @@ pub struct MapArt {
     pub popup: Option<MapPopup>,
     /// Where the menu of a layer is open.
     pub menu: Option<PointerPress>,
+    /// The saved brush that the menu is open for, and where.
+    pub brush_menu: Option<(usize, PointerPress)>,
+    /// The tint as it is picked, as the hue of gray would be lost otherwise.
+    pub tint: Hsv,
     /// How large the map is to be, and where what is on it goes: 0 to 2 for each side.
     pub asking: Option<([i32; 2], [i32; 2])>,
     pub new: NewMap,
@@ -97,6 +106,8 @@ impl Default for MapArt {
             zoom: 2.0,
             popup: None,
             menu: None,
+            brush_menu: None,
+            tint: Hsv::from_srgb8([255; 3]),
             asking: None,
             new: NewMap { size: [40, 30], tile: [16, 16], tiles: None },
             mark: Mark::Solid,

@@ -3,9 +3,9 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use super::model::{Cell, Map, MapLayer};
+use super::model::{Cell, Map, MapLayer, NO_TINT};
 use super::tiles::TileSet;
-use crate::sprite::{Area, Image, from_png};
+use crate::sprite::{Area, Image, Rgba, from_png};
 
 /// A sheet with its picture.
 #[derive(Clone, Debug)]
@@ -86,7 +86,7 @@ pub fn draw(
         let [w, h] = sheet.set.tile;
         let corner = [(x - area.x) * tw, (y - area.y + 1) * th - h];
         let turn = layer.cell([x, y]).turn();
-        put(&mut out, size, corner, step, [w, h], layer.opacity, |at| {
+        put(&mut out, size, corner, step, [w, h], (layer.opacity, layer.tint), |at| {
             let [x, y] = turn.source(at, [w, h]);
             sheet.picture.get([place.x + x, place.y + y])
         });
@@ -127,7 +127,7 @@ fn put(
     corner: [i32; 2],
     step: i32,
     [w, h]: [i32; 2],
-    opacity: u8,
+    (opacity, tint): (u8, Rgba),
     pixel: impl Fn([i32; 2]) -> [u8; 4],
 ) {
     // The first place that is looked at which is on the tile, and the first after it.
@@ -135,7 +135,12 @@ fn put(
     let across = first(corner[0]).max(0)..first(corner[0] + w).min(wide);
     for y in first(corner[1]).max(0)..first(corner[1] + h).min(tall) {
         for x in across.clone() {
-            let [r, g, b, a] = pixel([x * step - corner[0], y * step - corner[1]]);
+            let mut of_tile = pixel([x * step - corner[0], y * step - corner[1]]);
+            if tint != NO_TINT {
+                let part = |side: usize| u32::from(of_tile[side]) * u32::from(tint[side]) / 255;
+                of_tile = std::array::from_fn(|side| part(side) as u8);
+            }
+            let [r, g, b, a] = of_tile;
             let alpha = u32::from(a) * u32::from(opacity) / 255;
             if alpha == 0 {
                 continue;
@@ -241,6 +246,19 @@ mod tests {
         assert_eq!(reds(draw(&map, &sheets(), map.area(), 2, 0)), [[3, 0], [0, 2]]);
         map.layers[0].is_visible = false;
         assert_eq!(reds(draw(&map, &sheets(), map.area(), 2, 0)), [[0, 0], [0, 0]]);
+    }
+
+    #[test]
+    fn a_layer_is_tinted() {
+        let mut map = Map::new([1, 1], [2, 2]);
+        let mut layer = map.tile_layer("a", "a.tiles");
+        (layer.tint, layer.parallax) = ([128, 0, 255, 255], [50, 125]);
+        layer.set([0, 0], Cell::new(1));
+        map.layers.push(layer);
+        assert_eq!(reds(draw(&map, &sheets(), map.area(), 1, 0)), [[1, 2], [3, 4]]);
+        let text = map.write();
+        assert!(text.contains(r##""tint": "#8000ff""##) && text.contains("[0.5, 1.25]"));
+        assert_eq!(Map::read(&text), Ok(map));
     }
 
     #[test]

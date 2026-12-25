@@ -183,8 +183,9 @@ It takes from Godot that a property is painted over many tiles, collision shapes
 platforms that hold only from above, tiles that come up by chance and that a map is drawn in the order
 of what stands on it; from Tiled its terrains and objects with values; from Picotron and
 PICO-8 flags without a meaning of their own, and that a tile is drawn, marked and put on the map
-without leaving the app. Not there yet, as games ask for them: layers that move at another speed or are tinted, polygons and links between objects, brushes
-that are kept, and drawing only the tiles with a flag.
+without leaving the app. A layer can be tinted and move at its own speed, objects can be polygons and
+lead to one another, and brushes are saved with the map. Not there yet, as games ask for it: drawing only
+the tiles with a flag.
 
 **Saves a format of our own**, as JSON, which `new Tilemap(path)` of Lumen reads. It was designed by
 these rules:

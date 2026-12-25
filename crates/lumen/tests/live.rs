@@ -220,6 +220,35 @@ function draw() {
 }
 
 #[test]
+fn a_layer_moves_at_its_own_speed() {
+    let folder = Folder::new("parallax");
+    folder.paint("land.png", [8, 8], [255; 4]);
+    let tiles = r#"{ "version": 1, "picture": "land.png", "width": 8, "height": 8 }"#;
+    folder.save("land.tiles", tiles);
+    folder.save(
+        "land.map",
+        r##"{ "version": 1, "width": 9, "height": 1, "tileWidth": 8, "tileHeight": 8, "layers": [
+            { "name": "hills", "kind": "tiles", "tiles": "land.tiles", "tint": "#ff0000",
+              "parallax": [0.5, 1], "rows": [". . . . 0"] },
+            { "name": "ground", "kind": "tiles", "tiles": "land.tiles", "rows": ["0 . . . 0"] }
+        ] }"##,
+    );
+    folder.save(
+        "main.gs",
+        r#"
+import "lumen:canvas";
+import { Tilemap } from "lumen:map";
+let land = new Tilemap("land.map");
+function draw() { canvas.translate(-20, 0); land.draw(); }
+"#,
+    );
+    let mut played = Played::new(folder);
+    // The ground went by 20 and the hills by 10.
+    let seen = [2, 13, 23, 29].map(|x| played.pixel(x, 2));
+    assert_eq!(seen, [[0; 3], [255; 3], [255, 0, 0], [255, 0, 0]]);
+}
+
+#[test]
 fn a_sprite_goes_on_with_the_frames_that_it_has_now() {
     let sprite = |folder: &Folder, side: u32, colors: &[[u8; 4]], times: &str, name: &str| {
         let across = side * colors.len() as u32;

@@ -25,7 +25,7 @@ function draw() {
 }
 ```
 
-It comes from `lumen:map`. Water and other tiles that move do so by themselves, and only what can be seen is drawn.
+It comes from `lumen:map`. Water and other tiles that move do so by themselves, and only what can be seen is drawn. A layer with a parallax moves slower or faster than the others when the canvas is moved, as it is said in the map editor.
 
 A **layer** is given by its name, or by its number from 0. Columns, rows and tiles are counted from 0 too.
 
@@ -95,7 +95,7 @@ The names of all flags that one tile has.
 
 ### `getObject(name: string): map?`
 
-One object by its name, such as where the player starts, or `null`. It has `name`, `kind`, `x`, `y`, `width`, `height`, and `values` with what was written beside it in the editor.
+One object by its name, such as where the player starts, or `null`. It has `name`, `kind`, `x`, `y`, `width`, `height`, `points` with the `x` and `y` of each of its corners, and `values` with what was written beside it in the editor. A value that links to another object is its name.
 
 ### `getObjects(kind?: string): list`
 
@@ -108,6 +108,20 @@ let village = new Tilemap("village.map");
 
 for (let door in village.getObjects("door")) {
     console.log(door.values.to);
+}
+```
+
+### `getObjectsAt(x: number, y: number, width: number = 0, height: number = 0): list`
+
+All objects that a point is in, or that a box touches.
+
+```ghost
+import { Tilemap } from "lumen:map";
+
+let village = new Tilemap("village.map");
+
+function isInShop(hero) {
+    return village.getObjectsAt(hero.x, hero.y).some((it) => it.kind == "shop");
 }
 ```
 

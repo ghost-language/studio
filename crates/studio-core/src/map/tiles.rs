@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use rune_json::Value;
 
-use super::model::MapValue;
+use super::object::MapValue;
 use super::patch::Sides;
 use super::shape::TileShape;
 use super::text::{self, entry, list, unknown, whole, word};
@@ -321,7 +321,7 @@ impl TileSet {
             fields.filter_map(|(name, it)| Some((name.parse().ok()?, it.clone()))).collect()
         };
         for (tile, it) in named(from.get("shapes")) {
-            if let Some(corners) = it.as_str().and_then(TileShape::corners_in) {
+            if let Some(corners) = it.as_str().and_then(super::shape::corners_in) {
                 set.shapes.insert(tile, corners);
             }
         }

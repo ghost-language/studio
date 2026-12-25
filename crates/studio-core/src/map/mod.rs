@@ -7,6 +7,7 @@ mod document;
 mod draw;
 mod history;
 mod model;
+mod object;
 mod patch;
 mod paths;
 mod set;
@@ -20,9 +21,10 @@ pub use document::{MapDocument, MapTool, MapTools, Press};
 pub use draw::{Sheet, SheetError, Sheets, draw, tile_image};
 pub use history::History;
 pub use model::{
-    Cell, Collision, Content, MAP_ENDING, MOST_TILES, Map, MapLayer, MapObject, MapValue, Stamp,
-    Turn,
+    Brush, Cell, Collision, Content, MAP_ENDING, MOST_PARALLAX, MOST_TILES, Map, MapLayer, NO_TINT,
+    Stamp, Turn,
 };
+pub use object::{MOST_POINTS, MapObject, MapValue};
 pub use patch::{Layout, Sides, fit};
 pub use paths::{path_from, path_in};
 pub use set::TileDocument;

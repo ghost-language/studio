@@ -45,7 +45,8 @@ pub fn options(app: &App, editor: &MapEditor, look: &Look, layer: &mut Vec<El>) 
             .child(act_button(app, look, "map-down", MapAct::Down, false))
             .child(act_button(app, look, "map-turn", MapAct::Turn, false))
             .child(divider(look))
-            .child(act_button(app, look, "map-random", MapAct::Random, tools.is_random));
+            .child(act_button(app, look, "map-random", MapAct::Random, tools.is_random))
+            .child(act_button(app, look, "map-keep", MapAct::KeepBrush, false));
     }
     let words = |words: &'static str| text(words).font(SMALL).color(look.muted).pl(4.0);
     left = match tool {

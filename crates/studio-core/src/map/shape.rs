@@ -160,20 +160,24 @@ impl TileShape {
         }
     }
 
-    /// As it is in a file: `0,8 16,8 16,16`.
+    /// As it is in a file.
     pub(super) fn written(&self) -> String {
-        let corners = self.corners.iter().map(|[x, y]| format!("{x},{y}"));
-        corners.collect::<Vec<_>>().join(" ")
+        written(&self.corners)
     }
+}
 
-    pub(super) fn corners_in(text: &str) -> Option<Vec<[i32; 2]>> {
-        let corner = |it: &str| {
-            let (x, y) = it.split_once(',')?;
-            Some([x.parse().ok()?, y.parse().ok()?])
-        };
-        let all: Option<Vec<_>> = text.split_whitespace().map(corner).collect();
-        all.filter(|it| it.len() > 2)
-    }
+/// Corners as they are in a file: `0,8 16,8 16,16`.
+pub(super) fn written(corners: &[[i32; 2]]) -> String {
+    corners.iter().map(|[x, y]| format!("{x},{y}")).collect::<Vec<_>>().join(" ")
+}
+
+pub(super) fn corners_in(text: &str) -> Option<Vec<[i32; 2]>> {
+    let corner = |it: &str| {
+        let (x, y) = it.split_once(',')?;
+        Some([x.parse().ok()?, y.parse().ok()?])
+    };
+    let all: Option<Vec<_>> = text.split_whitespace().map(corner).collect();
+    all.filter(|it| it.len() > 2)
 }
 
 impl Turn {
@@ -304,8 +308,8 @@ mod tests {
         it.remove_corner(0, size);
         assert_eq!(it.corners.len(), 3);
         assert_eq!(it.written(), "16,0 16,16 0,16");
-        assert_eq!(TileShape::corners_in(&it.written()), Some(it.corners));
-        assert_eq!(TileShape::corners_in("1,2 3,4"), None);
+        assert_eq!(corners_in(&it.written()), Some(it.corners));
+        assert_eq!(corners_in("1,2 3,4"), None);
         for ready in Ready::ALL {
             let corners = ready.corners(size);
             assert!(corners.iter().flatten().all(|it| (0..=16).contains(it)), "{ready:?}");
