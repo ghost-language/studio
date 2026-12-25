@@ -11,6 +11,7 @@ use crate::docs;
 use crate::icons;
 use crate::live::Live;
 use crate::map_act::{self, MapAct};
+use crate::song_act::{self, SongAct};
 use crate::studio::{Over, Studio};
 use crate::tabs::Shown;
 use crate::text::TextEditor;
@@ -56,6 +57,9 @@ pub enum Command {
     SearchDocs,
     /// Makes a map.
     NewMap,
+    /// Makes a sound, or a song.
+    NewSound,
+    NewSong,
     /// Makes one of ours of the map of Tiled that is seen.
     FromTiled,
     /// Says of the tiles in the picture that is seen which are in the way, and more.
@@ -68,13 +72,15 @@ pub enum Command {
     Map(MapAct),
     /// Something that is done to the text that is seen.
     Text(TextAct),
+    /// Something that is done to the song that is seen, or to the sound.
+    Song(SongAct),
 }
 
 use Command::*;
 
 impl Command {
     /// Every one of the app itself, in the order they are listed.
-    const OWN: [Command; 28] = [
+    const OWN: [Command; 30] = [
         Play,
         Stop,
         Save,
@@ -83,6 +89,8 @@ impl Command {
         NewSprite,
         NewTiles,
         NewMap,
+        NewSound,
+        NewSong,
         FromTiled,
         MarkTiles,
         Open,
@@ -109,9 +117,16 @@ impl Command {
     pub fn all() -> impl Iterator<Item = Command> {
         let of_maps = map_act::ALL.iter().map(|it| Map(it.0));
         let of_texts = text_act::ALL.iter().map(|it| Text(it.0));
+        let of_songs = song_act::ALL.iter().map(|it| Song(it.0));
         let of_sprites = act::ALL.iter().map(|it| Sprite(it.0));
         let panels = Panel::ALL.into_iter().map(Command::Panel);
-        Command::OWN.into_iter().chain(panels).chain(of_sprites).chain(of_maps).chain(of_texts)
+        Command::OWN
+            .into_iter()
+            .chain(panels)
+            .chain(of_sprites)
+            .chain(of_maps)
+            .chain(of_texts)
+            .chain(of_songs)
     }
 
     /// What it is called. Some do the opposite when they are used again.
@@ -125,10 +140,13 @@ impl Command {
             NewSprite => "New sprite…",
             NewTiles => "New tileset…",
             NewMap => "New map…",
+            NewSound => "New sound…",
+            NewSong => "New song…",
             FromTiled | MarkTiles | Docs | SearchDocs => self.title(),
             Sprite(act) => act.title(),
             Map(act) => act.title(),
             Text(act) => act.title(),
+            Song(act) => act.title(),
             New => "New game…",
             Open => "Open a game…",
             Find => "Find a file or a command",
@@ -179,11 +197,14 @@ impl Command {
             NewSprite => "New sprite",
             NewTiles => "New tileset",
             NewMap => "New map",
+            NewSound => "New sound",
+            NewSong => "New song",
             FromTiled => "Make a map of the one from Tiled",
             MarkTiles => "Use the picture for tiles",
             Sprite(act) => act.title(),
             Map(act) => act.title(),
             Text(act) => act.title(),
+            Song(act) => act.title(),
             Find => "Find a file or a command",
             ReadAgain => "Read the folder again",
             ShowFolder => "Show the folder",
@@ -201,10 +222,13 @@ impl Command {
             NewSprite => &icons::PENCIL,
             NewTiles => &icons::TILES,
             NewMap | FromTiled => &icons::MAP,
+            NewSound => &icons::SOUND,
+            NewSong => &icons::MUSIC,
             MarkTiles => &icons::EDIT_TILES,
             Sprite(act) => act.icon(),
             Map(act) => act.icon(),
             Text(act) => act.icon(),
+            Song(act) => act.icon(),
             New => &icons::NEW,
             Open => &icons::FOLDER_OPEN,
             Find => &icons::SEARCH,
@@ -254,7 +278,10 @@ impl Command {
             NewSprite => return Some(('n', true)),
             NewMap => return Some(('m', true)),
             // Its keys are in the list of what can be done to one.
-            Sprite(_) | Map(_) | Text(_) | ShowFolder | OpenOutside | Theme => return None,
+            Sprite(_) | Map(_) | Text(_) | Song(_) | ShowFolder | OpenOutside | Theme => {
+                return None;
+            }
+            NewSound | NewSong => return None,
             FromTiled | MarkTiles | NewTiles | ResetPanels | Command::Panel(_) => return None,
         };
         Some((key, false))
@@ -269,6 +296,9 @@ impl Command {
             return act.keys();
         }
         if let Text(act) = self {
+            return act.keys();
+        }
+        if let Song(act) = self {
             return act.keys();
         }
         let (key, is_shifted) = self.key()?;
@@ -318,7 +348,7 @@ impl Command {
     /// Whether it does anything now.
     pub fn can(self, studio: &Studio) -> bool {
         match self {
-            Play | ReadAgain | ShowFolder | NewSprite | NewTiles | NewMap => {
+            Play | ReadAgain | ShowFolder | NewSprite | NewTiles | NewMap | NewSound | NewSong => {
                 studio.project.is_some()
             }
             FromTiled => studio.is_tiled(),
@@ -329,6 +359,7 @@ impl Command {
             Sprite(act) => act.can(studio),
             Map(act) => act.can(studio),
             Text(act) => act.can(studio),
+            Song(act) => act.can(studio),
             CloseFile => studio.opened().is_some(),
             OpenClosed => studio.tabs.has_closed(),
             NextFile | LastFile => studio.tabs.all().len() > 1,
@@ -355,11 +386,14 @@ impl Command {
             NewSprite => studio.show_over(Some(Over::NewSprite), tx),
             NewTiles => studio.show_over(Some(Over::NewTiles), tx),
             NewMap => studio.show_over(Some(Over::NewMap), tx),
+            NewSound => studio.show_over(Some(Over::NewSound), tx),
+            NewSong => studio.show_over(Some(Over::NewSong), tx),
             FromTiled => studio.take_from_tiled(),
             MarkTiles => studio.mark_picture(),
             Sprite(act) => act.run(studio, tx),
             Map(act) => act.run(studio, tx),
             Text(act) => act.run(studio, tx),
+            Song(act) => act.run(studio, tx),
             New => studio.show_over(Some(Over::NewGame), tx),
             Open => studio.ask_for_project(tx),
             Find => studio.show_over(Some(Over::Palette), tx),

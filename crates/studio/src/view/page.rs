@@ -8,7 +8,7 @@ use studio_core::Dock;
 
 use super::panels::files::{icon_of, name_of};
 use super::toolbar::TALL;
-use super::{EDGE, code, docs, document, map, preview, sound, sprite, tabs, tiles};
+use super::{EDGE, code, docs, document, map, preview, song, sound, sprite, tabs, tiles};
 use crate::commands::Command;
 use crate::files::Content;
 use crate::icons;
@@ -167,6 +167,7 @@ fn body(studio: &Studio, shown: &Shown, look: &Look, cx: &Cx<Studio>, layer: &mu
             None => el(),
         },
         Content::Sound(sound) => sound::page(sound, look, cx).key(opened.file.path.clone()),
+        Content::Song(editor) => song::page(studio, editor, look, cx, layer),
         Content::Doc(reading) => docs::page(*reading, studio, look)
             .key(shown.key())
             .on_scroll_offset(shown.hears_scroll())

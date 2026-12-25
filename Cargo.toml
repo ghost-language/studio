@@ -15,7 +15,7 @@ repository = "https://github.com/ghost-language/studio"
 # For the colours of code: only what reads a program, without its server and its time zones.
 ghost-lang = { git = "https://github.com/ghost-language/ghost", rev = "2c862cfe5fb20b1bdba221e2a35322bea83d3052", default-features = false }
 # What runs a game. It is a part of this program, which starts itself again for it.
-lumen = { git = "https://github.com/ghost-language/lumen", rev = "ae978b210ad92efd66957c2c298d38e63401f2ce" }
+lumen = { git = "https://github.com/ghost-language/lumen", rev = "31a06e40a71e346beca63aa687aa4fb392cb525c" }
 # To find things in a text. Ghost has it already, for its own patterns.
 regex = "1.12"
 rune = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75", features = ["native-file-dialog"] }

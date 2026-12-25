@@ -341,7 +341,15 @@ pub fn number(
     if !unit.is_empty() {
         field = field.suffix(unit);
     }
-    field.build(&look.kit).key(key).help(name)
+    let field = field.build(&look.kit).key(key).help(name);
+    // Return is done with it, so that the keys are the canvas's again.
+    field.chain_on_key_preview(|_: &mut Studio, key: &rune::KeyEvent, tx: &mut Tx| {
+        let is_done = key.key == rune::Key::Enter;
+        if is_done {
+            tx.blur();
+        }
+        is_done
+    })
 }
 
 /// A thin line between things in a band.

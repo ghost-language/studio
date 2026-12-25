@@ -20,6 +20,37 @@ pub fn time(seconds: f64) -> String {
     format!("{}:{:02}.{:02}", parts / 6_000, parts / 100 % 60, parts % 100)
 }
 
+/// What stands at the end of a WAV that the editor wrote: with which program it was made.
+const MADE_BY: &[u8] = b"LIST\x12\0\0\0INFOISFT\x06\0\0\0Lumen\0";
+
+/// Whether a WAV was written by the editor, which may then write it again.
+pub fn is_ours(file: &[u8]) -> bool {
+    file.starts_with(b"RIFF") && file.ends_with(MADE_BY)
+}
+
+/// Writes a sound as a WAV of 16 bits, which every other program can read.
+pub fn write(samples: &[f32], channels: u16, rate: u32) -> Vec<u8> {
+    let size = samples.len() as u32 * 2;
+    let mut file = Vec::with_capacity(size as usize + 44 + MADE_BY.len());
+    file.extend(b"RIFF");
+    file.extend((36 + size + MADE_BY.len() as u32).to_le_bytes());
+    file.extend(b"WAVEfmt ");
+    file.extend(16_u32.to_le_bytes());
+    file.extend(1_u16.to_le_bytes());
+    file.extend(channels.to_le_bytes());
+    file.extend(rate.to_le_bytes());
+    file.extend((rate * u32::from(channels) * 2).to_le_bytes());
+    file.extend((channels * 2).to_le_bytes());
+    file.extend(16_u16.to_le_bytes());
+    file.extend(b"data");
+    file.extend(size.to_le_bytes());
+    for it in samples {
+        file.extend(((it.clamp(-1.0, 1.0) * 32_767.0).round() as i16).to_le_bytes());
+    }
+    file.extend(MADE_BY);
+    file
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -31,6 +62,17 @@ mod tests {
         assert_eq!(peaks(&sound, 1, 8)[1], [-0.5, 0.0]);
         assert_eq!(peaks(&[0.5], 1, 3), [[0.0, 0.5]; 3]);
         assert_eq!(peaks(&[], 2, 2), [[0.0; 2]; 2]);
+    }
+
+    #[test]
+    fn writes_what_others_can_read() {
+        let file = write(&[0.0, 1.0, -2.0, 0.5], 2, 48_000);
+        assert_eq!((&file[..4], &file[8..16], file.len()), (&b"RIFF"[..], &b"WAVEfmt "[..], 78));
+        assert_eq!(file[4..8], 70_u32.to_le_bytes());
+        assert!(is_ours(&file) && !is_ours(&file[..52]));
+        let samples: Vec<i16> =
+            file[44..52].chunks(2).map(|it| i16::from_le_bytes([it[0], it[1]])).collect();
+        assert_eq!(samples, [0, 32_767, -32_767, 16_384]);
     }
 
     #[test]

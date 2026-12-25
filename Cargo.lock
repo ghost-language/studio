@@ -212,7 +212,7 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 [[package]]
 name = "lumen"
 version = "0.3.0"
-source = "git+https://github.com/ghost-language/lumen?rev=ae978b210ad92efd66957c2c298d38e63401f2ce#ae978b210ad92efd66957c2c298d38e63401f2ce"
+source = "git+https://github.com/ghost-language/lumen?rev=31a06e40a71e346beca63aa687aa4fb392cb525c#31a06e40a71e346beca63aa687aa4fb392cb525c"
 dependencies = [
  "ghost-lang",
  "gilrs",

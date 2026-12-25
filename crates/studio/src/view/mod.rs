@@ -11,6 +11,7 @@ mod marks;
 mod minimap;
 mod new_game;
 mod new_map;
+mod new_song;
 mod new_sprite;
 mod page;
 pub mod palette;
@@ -18,6 +19,7 @@ pub mod panels;
 pub mod preview;
 mod report;
 pub mod settings;
+pub mod song;
 mod sound;
 mod sprite;
 mod suggesting;
@@ -107,6 +109,8 @@ pub fn window(studio: &Studio, cx: &mut Cx<Studio>) -> El {
         Some(Over::Palette) => palette::palette(studio, &look, &mut layer),
         Some(Over::NewGame) => new_game::new_game(studio, &look, &mut layer),
         Some(Over::NewMap) => new_map::new_map(studio, &look, &mut layer),
+        Some(Over::NewSound) => new_song::new_song(studio, &look, &mut layer, true),
+        Some(Over::NewSong) => new_song::new_song(studio, &look, &mut layer, false),
         Some(Over::NewSprite) => new_sprite::new_sprite(studio, &look, &mut layer, false),
         Some(Over::NewTiles) => new_sprite::new_sprite(studio, &look, &mut layer, true),
         Some(Over::Settings) => settings::settings(studio, &look, &mut layer),
@@ -118,6 +122,8 @@ pub fn window(studio: &Studio, cx: &mut Cx<Studio>) -> El {
         .color(look.ink)
         .on_window_focus(|studio: &mut Studio, is_here, _| {
             studio.art.is_space = false;
+            // A key that is let go in another window is never heard of.
+            studio.change_song(crate::song::SongEditor::lift_all);
             if is_here {
                 studio.catch_up();
             }
@@ -126,6 +132,11 @@ pub fn window(studio: &Studio, cx: &mut Cx<Studio>) -> El {
             // Space moves the canvas for as long as it is held.
             if matches!(&key.key, Key::Text(it) if it == " ") {
                 studio.art.is_space = false;
+            }
+            if let Key::Text(typed) = &key.key
+                && let Some(editor) = studio.song_mut()
+            {
+                typed.chars().flat_map(char::to_lowercase).for_each(|it| editor.lift(it));
             }
             false
         })
