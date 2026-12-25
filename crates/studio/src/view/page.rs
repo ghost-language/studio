@@ -12,7 +12,7 @@ use super::{EDGE, code, docs, document, map, preview, song, sound, sprite, tabs,
 use crate::commands::Command;
 use crate::files::Content;
 use crate::icons;
-use crate::parts::line;
+use crate::parts::{at_once, line};
 use crate::studio::Studio;
 use crate::tabs::Shown;
 use crate::theme::*;
@@ -33,7 +33,7 @@ pub fn page(studio: &Studio, look: &Look, cx: &mut Cx<Studio>, layer: &mut Vec<E
     }
     card = card.child(match studio.tabs.shown() {
         Some(shown) => body(studio, shown, look, cx, layer),
-        None => welcome(studio, look),
+        None => at_once(welcome(studio, look)),
     });
     let left = if studio.is_open(Dock::Left) { 0.0 } else { EDGE };
     let right = if studio.is_open(Dock::Right) { 0.0 } else { EDGE };
@@ -178,5 +178,6 @@ fn body(studio: &Studio, shown: &Shown, look: &Look, cx: &Cx<Studio>, layer: &mu
             col().key("nothing").w_full().h_full().center().pb(TALL).child(empty)
         }
     };
-    row().key("body").w_full().grow(1.0).min_h(0.0).child(inside)
+    let page = col().key(format!("page of {}", shown.path())).w_full().h_full().child(inside);
+    row().key("body").w_full().grow(1.0).min_h(0.0).child(at_once(page))
 }

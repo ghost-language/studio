@@ -10,7 +10,7 @@ use super::panels::files::icon_of;
 use super::{docs, preview};
 use crate::commands::Command;
 use crate::icons;
-use crate::parts::line;
+use crate::parts::{at_once, line};
 use crate::studio::Studio;
 use crate::tabs::Shown;
 use crate::theme::*;
@@ -43,6 +43,7 @@ pub fn head(studio: &Studio, look: &Look, cx: &Cx<Studio>, layer: &mut Vec<El>) 
     if studio.tabs.shown().is_some_and(Shown::has_page) {
         controls = controls.child(page_or_source(studio, look).ml(6.0));
     }
+    let controls = at_once(controls.key(format!("controls of {}", studio.shown_path())));
     look.head().key("page-head").child(tabs(studio, look, cx, layer)).child(controls)
 }
 

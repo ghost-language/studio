@@ -1,11 +1,20 @@
 //! The small things that the window is made of, as Lumen's error window has them.
 
-use rune::{Align, Color, El, Icon, Shadow, Shape, TextStyle, Tx, col, el, icon, row, text};
+use rune::{
+    Align, Color, El, Icon, Shadow, Shape, TextStyle, Transition, Tx, col, el, icon, row, text,
+};
 use rune_kit::{IconButton, IconButtonVariant, Switch};
 
 use crate::commands::Command;
 use crate::studio::Studio;
 use crate::theme::*;
+
+/// Something that is there at once and gone at once. Whoever goes to another tab wants to see that
+/// one: two pages that are seen through each other for a moment look like a mistake. It needs a key
+/// that says what it is of, so that it isn't taken for the one before it.
+pub fn at_once(it: El) -> El {
+    it.mount_whole().transition(Transition::none())
+}
 
 impl Look {
     /// Something that stands out from the page.
@@ -52,11 +61,14 @@ impl Look {
             let middle = el().fill(self.page).pin(Some(from), Some(0.0), Some(ROUND), Some(0.0));
             let left = self.tab_side(false).pin(Some(-ROUND), Some(0.0), None, Some(0.0));
             let right = self.tab_side(true).pin(None, Some(0.0), Some(-ROUND), Some(0.0));
-            it.child(middle).children((!is_first).then_some(left)).child(right)
+            // Each has a key, so that none is taken for another when the next tab is seen.
+            it.child(at_once(middle.key("middle")))
+                .children((!is_first).then(|| at_once(left.key("left"))))
+                .child(at_once(right.key("right")))
         } else {
             it.hover(self.hover)
         };
-        it.child(icon(image, 14.0).color(color).a11y_hidden()).child(name)
+        it.child(icon(image, 14.0).color(color).a11y_hidden().key("icon")).child(name.key("name"))
     }
 
     /// A side of the tab that is seen. It bends outwards into the line under the band, and

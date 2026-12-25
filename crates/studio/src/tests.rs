@@ -828,6 +828,34 @@ fn files_have_tabs() {
     assert!(!window.state.right().is_open());
 }
 
+/// Nothing of the file before is seen through the next one, and nothing flies across the tabs.
+#[test]
+fn the_next_tab_is_there_at_once() {
+    let game = Game::new("at-once");
+    fs::write(game.0.join("page.md"), "# A page\n\nWith words.\n").unwrap();
+    fs::write(game.0.join("a.gs"), "let x = 1;\n").unwrap();
+    let mut window = window(Some(&game));
+    press_twice(&mut window, "a.gs");
+    press_twice(&mut window, "page.md");
+    press(&mut window, "tab a.gs");
+    let places = |window: &Runtime<Studio>| {
+        ["a.gs", "page.md"].map(|it| window.find(&format!("tab {it}/icon")))
+    };
+    let was = places(&window);
+    assert!(was.iter().all(Option::is_some));
+    let (x, y) = window.find("tab page.md").unwrap();
+    window.pointer_down(x, y);
+    window.pointer_up(x, y);
+    window.frame(1.0 / 60.0);
+    assert!(window.find("page of page.md").is_some());
+    assert!(window.find("page of a.gs").is_none());
+    assert_eq!(places(&window), was);
+    let controls = window.find("page-or-source");
+    settle(&mut window);
+    assert_eq!(window.find("page-or-source"), controls);
+    assert_eq!(places(&window), was);
+}
+
 #[test]
 fn the_tab_that_is_seen_is_in_sight() {
     let game = Game::new("many");

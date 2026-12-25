@@ -21,6 +21,7 @@ use super::toolbar::TALL;
 use crate::commands::Command;
 use crate::docks::{Seen, icon_of, name};
 use crate::icons;
+use crate::parts::at_once;
 use crate::studio::Studio;
 use crate::theme::*;
 
@@ -184,8 +185,16 @@ impl Side<'_> {
             .card(col().key(key.clone()).role("region").label(name(seen.shown)).w_full().h_full())
             .padding(1.0);
         let card = card.child(self.head(seen, &key, size, inside.buttons, inside.wide, cx, layer));
-        let body = col().key("inside").w_full().grow(1.0).min_h(0.0).child(inside.body);
-        let card = card.child(body).children(self.mark(seen, &key, size, cx));
+        // What is about the open file is another one's with the next.
+        let of = match seen.shown {
+            Panel::Files | Panel::Output | Panel::Problems | Panel::Game => "",
+            _ => studio.shown_path(),
+        };
+        let body = col().key(format!("inside {} {of}", name(seen.shown))).w_full().h_full();
+        let body = at_once(body.child(inside.body));
+        let card = card
+            .child(el().key("inside").w_full().grow(1.0).min_h(0.0).child(body))
+            .children(self.mark(seen, &key, size, cx));
         self.takes(card, seen, &key, size, cx)
     }
 
