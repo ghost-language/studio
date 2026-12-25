@@ -10,9 +10,10 @@ use rune::{
 use studio_core::sprite::{Area, Brush, Grip, Lattice, Mask, Rgba, Tip, Tool};
 
 use super::srgb;
+use crate::app::App;
 use crate::art::{Editor, touch, touch_of};
 use crate::camera::Camera;
-use crate::studio::Studio;
+use crate::pages::on_page;
 use crate::theme::*;
 use crate::view::marks::{Seen, ants, grid, over, seen_line};
 use crate::view::preview;
@@ -28,17 +29,11 @@ const PANS: f32 = 1.0;
 const PICKS: f32 = 2.0;
 const ZOOMS: f32 = 3.0;
 
-pub fn canvas(
-    studio: &Studio,
-    editor: &Editor,
-    camera: &Camera,
-    look: &Look,
-    cx: &Cx<Studio>,
-) -> El {
+pub fn canvas(app: &App, editor: &Editor, camera: &Camera, look: &Look, cx: &Cx<App>) -> El {
     let ([left, top, across, down], zoom) = (camera.place(), camera.zoom());
-    let room = cx.layout_size("stage").unwrap_or_default();
+    let room = cx.layout_size_in(&app.tabs.scope(), "stage").unwrap_or_default();
     let seen = Seen { left, top, zoom: [zoom, zoom], room };
-    let (art, sprite) = (&studio.art, editor.sprite());
+    let (art, sprite) = (&app.art, editor.sprite());
     let filter = if zoom >= 1.0 { ImageFilter::Nearest } else { ImageFilter::Linear };
     let picture = |pixels: &Pixels, x: f32, y: f32| {
         el().absolute(x, y).size(across, down).pixels(pixels).image_filter(filter)
@@ -56,17 +51,17 @@ pub fn canvas(
         .h_full()
         .fill(look.block)
         .clip_rounded(0.0)
-        .cursor(cursor(studio, editor, camera))
+        .cursor(cursor(app, editor, camera))
         .pointer_buttons([PointerButton::Middle, PointerButton::Secondary])
         .on_drag(drag)
-        .on_pointer_move_local(hover)
-        .on_hover_change(|studio: &mut Studio, is_over, _| {
-            if let Some(editor) = studio.sprite_mut().filter(|_| !is_over) {
+        .on_pointer_move_local(on_page(app, hover))
+        .on_hover_change(on_page(app, |app: &mut App, is_over: bool, _: &mut Tx| {
+            if let Some(editor) = app.sprite_mut().filter(|_| !is_over) {
                 editor.hover = None;
             }
-        })
-        .on_wheel(preview::wheel)
-        .on_magnify(preview::magnify);
+        }))
+        .on_wheel(on_page(app, preview::wheel))
+        .on_magnify(on_page(app, preview::magnify));
     // The tiles around it are the same picture.
     let again = &art.tools.again;
     // In a sheet each tile goes on by itself, which is seen in the corner.
@@ -99,20 +94,20 @@ pub fn canvas(
         marks = ants(marks, mask, seen, art.ants);
     }
     marks = corners(marks, editor, seen);
-    marks = held(marks, studio, editor, seen);
+    marks = held(marks, app, editor, seen);
     if editor.play.is_none() {
-        marks = brush(marks, studio, editor, seen);
+        marks = brush(marks, app, editor, seen);
     }
     stage = stage.child(over(marks));
     if by_tile.is_none() {
-        stage = stage.children(axis(studio, seen, whole, true, look));
-        stage = stage.children(axis(studio, seen, whole, false, look));
+        stage = stage.children(axis(app, seen, whole, true, look));
+        stage = stage.children(axis(app, seen, whole, false, look));
     }
-    el().key(format!("canvas {}", studio.shown_path())).w_full().h_full().child(stage)
+    el().key(format!("canvas {}", app.shown_path())).w_full().h_full().child(stage)
 }
 
-fn cursor(studio: &Studio, editor: &Editor, camera: &Camera) -> Cursor {
-    let art = &studio.art;
+fn cursor(app: &App, editor: &Editor, camera: &Camera) -> Cursor {
+    let art = &app.art;
     match art.tools.tool {
         _ if camera.is_held() => return Cursor::Grabbing,
         _ if art.is_space => return Cursor::Grab,
@@ -134,9 +129,9 @@ fn cursor(studio: &Studio, editor: &Editor, camera: &Camera) -> Cursor {
     }
 }
 
-fn hover(studio: &mut Studio, event: PointerEvent, tx: &mut Tx) {
+fn hover(app: &mut App, event: PointerEvent, tx: &mut Tx) {
     let mods = tx.mods();
-    let Some((editor, art, camera)) = studio.at_work() else { return };
+    let Some((editor, art, camera)) = app.at_work() else { return };
     let touch = touch(camera, [event.x, event.y], mods, art);
     editor.hover = Some(touch.at);
     if editor.document.is_waiting() {
@@ -145,9 +140,9 @@ fn hover(studio: &mut Studio, event: PointerEvent, tx: &mut Tx) {
     }
 }
 
-fn drag(studio: &mut Studio, drag: &mut Drag, tx: &mut Tx) {
+fn drag(app: &mut App, drag: &mut Drag, tx: &mut Tx) {
     let (mods, button) = (tx.mods(), tx.button());
-    let Some((editor, art, camera)) = studio.at_work() else { return };
+    let Some((editor, art, camera)) = app.at_work() else { return };
     let touch = touch_of(camera, drag, mods, art);
     editor.hover = Some(touch.at);
     if matches!(drag.phase, Phase::Down) {
@@ -228,8 +223,8 @@ fn corners(shape: Shape, editor: &Editor, seen: Seen) -> Shape {
 }
 
 /// The box that a piece is pulled by.
-fn held(mut shape: Shape, studio: &Studio, editor: &Editor, seen: Seen) -> Shape {
-    let (document, tool) = (&editor.document, studio.art.tools.tool);
+fn held(mut shape: Shape, app: &App, editor: &Editor, seen: Seen) -> Shape {
+    let (document, tool) = (&editor.document, app.art.tools.tool);
     let is_held = tool == Tool::Move || tool.selects() && !document.is_busy();
     let Some(place) = document.frame_of_chosen().filter(|_| is_held) else { return shape };
     if document.is_waiting() {
@@ -276,10 +271,10 @@ fn edges_of(brush: &Brush) -> Rc<Vec<[[i32; 2]; 2]>> {
 }
 
 /// What the brush would leave where the pointer is.
-fn brush(mut shape: Shape, studio: &Studio, editor: &Editor, seen: Seen) -> Shape {
-    let tools = &studio.art.tools;
+fn brush(mut shape: Shape, app: &App, editor: &Editor, seen: Seen) -> Shape {
+    let tools = &app.art.tools;
     let is_drawing = tools.tool.has_brush() || matches!(tools.tool, Tool::Fill | Tool::Gradient);
-    let Some(at) = editor.hover.filter(|_| is_drawing && !studio.art.is_space) else {
+    let Some(at) = editor.hover.filter(|_| is_drawing && !app.art.is_space) else {
         return shape;
     };
     let [x, y] = at.map(|it| it.floor() as i32);
@@ -310,8 +305,8 @@ fn brush(mut shape: Shape, studio: &Studio, editor: &Editor, seen: Seen) -> Shap
 }
 
 /// The line that strokes are mirrored at, with something to pull it by.
-fn axis(studio: &Studio, seen: Seen, whole: Area, is_across: bool, look: &Look) -> Option<El> {
-    let again = &studio.art.tools.again;
+fn axis(app: &App, seen: Seen, whole: Area, is_across: bool, look: &Look) -> Option<El> {
+    let again = &app.art.tools.again;
     let sum = if is_across { again.across } else { again.down }?;
     let side = usize::from(!is_across);
     let middle = [0, 1].map(|it| if it == side { (sum + 1) as f32 / 2.0 } else { 0.0 });
@@ -334,8 +329,8 @@ fn axis(studio: &Studio, seen: Seen, whole: Area, is_across: bool, look: &Look) 
     };
     let zoom = seen.zoom[0];
     let grip = grip.label("Where it is mirrored").on_drag(
-        move |studio: &mut Studio, drag: &mut Drag, _: &mut Tx| {
-            let again = &mut studio.art.tools.again;
+        move |app: &mut App, drag: &mut Drag, _: &mut Tx| {
+            let again = &mut app.art.tools.again;
             let sum = if is_across { &mut again.across } else { &mut again.down };
             if matches!(drag.phase, Phase::Down) {
                 drag.data = sum.unwrap_or_default() as f32;

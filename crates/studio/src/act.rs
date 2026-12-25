@@ -7,9 +7,9 @@ use studio_core::sprite::{
     Adjust, Animation, Begin, Brush, Outline, Picked, Place, Tip, Tool, Way, palette,
 };
 
+use crate::app::App;
 use crate::art::{Art, Asking, Editor};
 use crate::icons;
-use crate::studio::Studio;
 
 /// Something that can be done to a sprite.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -318,15 +318,15 @@ impl Act {
     }
 
     /// Whether it does anything now.
-    pub fn can(self, studio: &Studio) -> bool {
-        let Some(editor) = studio.sprite() else { return false };
+    pub fn can(self, app: &App) -> bool {
+        let Some(editor) = app.sprite() else { return false };
         let (document, sprite) = (&editor.document, editor.sprite());
         let has_choice = document.chosen().is_some();
         let has_frames = sprite.frames.len() > 1;
         match self {
             Act::Undo => document.can_undo().is_some(),
             Act::Redo => document.can_redo().is_some(),
-            Act::Paste => studio.art.clip.is_some(),
+            Act::Paste => app.art.clip.is_some(),
             Act::ChooseNone
             | Act::Grow
             | Act::Shrink
@@ -352,18 +352,18 @@ impl Act {
     }
 
     /// Does it, if it can be done now.
-    pub fn run(self, studio: &mut Studio, tx: &mut Tx) {
-        if !self.can(studio) {
+    pub fn run(self, app: &mut App, tx: &mut Tx) {
+        if !self.can(app) {
             return;
         }
         match self {
-            Act::ExportSheet => return studio.export_sheet(tx),
-            Act::MarkTiles => return studio.mark_picture(),
-            Act::ExportGif => return studio.export_gif(tx),
-            Act::Preview => return studio.show_or_hide(Panel::Preview),
+            Act::ExportSheet => return app.export_sheet(tx),
+            Act::MarkTiles => return app.mark_picture(),
+            Act::ExportGif => return app.export_gif(tx),
+            Act::Preview => return app.show_or_hide(Panel::Preview),
             _ => {}
         }
-        studio.change_sprite(|editor, art| {
+        app.change_sprite(|editor, art| {
             (art.note, art.said) = (None, None);
             // What was asked before is not answered by doing something else.
             if art.asking.take().is_some() {
@@ -563,23 +563,23 @@ fn layers_of(editor: &Editor) -> Vec<usize> {
 
 /// The keys that work on a sprite and aren't in the list: the arrows, Escape, the size of the
 /// brush, and what ends a shape.
-pub fn on_key(studio: &mut Studio, event: &KeyEvent, tx: &mut Tx) -> bool {
+pub fn on_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     let base = tx.key_base();
     let is_plain = !event.mods.cmd && !event.mods.alt && !event.mods.ctrl;
     match &event.key {
         Key::Text(it) if it == " " && is_plain => {
-            studio.art.is_space = true;
+            app.art.is_space = true;
             return true;
         }
         Key::Text(it) if is_plain && (it == "[" || it == "]") => {
             let by = if it == "]" { 1 } else { -1 };
-            let brush = studio.art.tools.held_mut();
+            let brush = app.art.tools.held_mut();
             brush.size = (brush.size + by).clamp(1, studio_core::sprite::MOST_SIZE);
             return true;
         }
-        Key::Escape => return studio.change_sprite(escape).unwrap_or(false),
+        Key::Escape => return app.change_sprite(escape).unwrap_or(false),
         Key::Enter if is_plain => {
-            let is_done = studio.change_sprite(|editor, art| {
+            let is_done = app.change_sprite(|editor, art| {
                 if art.asking.is_some() {
                     answer(editor, art);
                 } else if editor.document.is_waiting() {
@@ -603,17 +603,17 @@ pub fn on_key(studio: &mut Studio, event: &KeyEvent, tx: &mut Tx) -> bool {
                 Key::Up => [0, -far],
                 _ => [0, far],
             };
-            return studio.change_sprite(|editor, art| arrow(editor, art, by)).unwrap_or(false);
+            return app.change_sprite(|editor, art| arrow(editor, art, by)).unwrap_or(false);
         }
         _ => {}
     }
     // The keys of a tool that is taken already do more with it.
     if let Some(tool) = tool_of(event, base) {
-        let tools = &mut studio.art.tools;
+        let tools = &mut app.art.tools;
         if tools.tool == tool && matches!(tool, Tool::Rectangle | Tool::Ellipse) {
             tools.is_filled = !tools.is_filled;
         }
-        studio.change_sprite(|editor, art| {
+        app.change_sprite(|editor, art| {
             editor.document.finish_with(Some(&art.tools));
             art.take(tool);
         });
@@ -621,7 +621,7 @@ pub fn on_key(studio: &mut Studio, event: &KeyEvent, tx: &mut Tx) -> bool {
     }
     match Act::of(event, base) {
         Some(act) => {
-            act.run(studio, tx);
+            act.run(app, tx);
             true
         }
         None => false,

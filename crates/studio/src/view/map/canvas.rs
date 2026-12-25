@@ -8,9 +8,10 @@ use studio_core::map::{MapLayer, MapObject, MapTool};
 use studio_core::sprite::Area;
 
 use super::{color_of, grip, is_for_objects};
+use crate::app::App;
 use crate::camera::Camera;
 use crate::maps::{AtMap, MapEditor, Part, press_at};
-use crate::studio::Studio;
+use crate::pages::on_page;
 use crate::theme::*;
 use crate::view::marks::{Seen, ants, blocker, grid, over, seen_line};
 use crate::view::preview;
@@ -29,16 +30,10 @@ const PANS: f32 = 1.0;
 const PICKS: f32 = 2.0;
 const ZOOMS: f32 = 3.0;
 
-pub fn canvas(
-    studio: &Studio,
-    editor: &MapEditor,
-    camera: &Camera,
-    look: &Look,
-    cx: &Cx<Studio>,
-) -> El {
+pub fn canvas(app: &App, editor: &MapEditor, camera: &Camera, look: &Look, cx: &Cx<App>) -> El {
     let ([left, top, across, down], zoom) = (camera.place(), camera.zoom());
-    let room = cx.layout_size("stage").unwrap_or_default();
-    let (tools, map) = (&studio.map_art, editor.map());
+    let room = cx.layout_size_in(&app.tabs.scope(), "stage").unwrap_or_default();
+    let (tools, map) = (&app.map_art, editor.map());
     let tile = map.tile.map(|it| it as f32 * zoom);
     let seen = Seen { left, top, zoom: tile, room };
     let pixels = Seen { left, top, zoom: [zoom, zoom], room };
@@ -56,22 +51,22 @@ pub fn canvas(
         .h_full()
         .fill(look.block)
         .clip_rounded(0.0)
-        .cursor(cursor(studio, editor, camera))
+        .cursor(cursor(app, editor, camera))
         .pointer_buttons([PointerButton::Middle, PointerButton::Secondary])
         .on_drag(drag)
-        .on_pointer_move_local(|studio: &mut Studio, event: PointerEvent, tx: &mut Tx| {
+        .on_pointer_move_local(on_page(app, |app: &mut App, event: PointerEvent, tx: &mut Tx| {
             let mods = tx.mods();
-            studio.change_map(|it| {
+            app.change_map(|it| {
                 it.editor.hover = Some(press_at(it.camera, [event.x, event.y], mods).at);
             });
-        })
-        .on_hover_change(|studio: &mut Studio, is_over, _| {
-            if let Some(editor) = studio.map_mut().filter(|_| !is_over) {
+        }))
+        .on_hover_change(on_page(app, |app: &mut App, is_over: bool, _: &mut Tx| {
+            if let Some(editor) = app.map_mut().filter(|_| !is_over) {
                 editor.hover = None;
             }
-        })
-        .on_wheel(preview::wheel)
-        .on_magnify(preview::magnify);
+        }))
+        .on_wheel(on_page(app, preview::wheel))
+        .on_magnify(on_page(app, preview::magnify));
     let ground = el().absolute(left, top).size(across, down).fill(look.page);
     stage = stage.child(ground.key("picture").border(1.0, look.edge));
     // Before the canvas was laid out once, there is no telling what is in sight.
@@ -94,23 +89,23 @@ pub fn canvas(
             stage = stage.children(names(layer, is_here, pixels, look));
         }
     }
-    if let Some(part) = brush(studio, editor) {
+    if let Some(part) = brush(app, editor) {
         stage = stage.child(picture(&part).key("brush").group_opacity(0.8, 0.8));
     }
     if let Some(mask) = editor.document.chosen() {
-        marks = ants(marks, mask, seen, studio.art.ants);
+        marks = ants(marks, mask, seen, app.art.ants);
     }
     marks = held(marks, editor, pixels);
-    marks = outline(marks, studio, editor, seen);
+    marks = outline(marks, app, editor, seen);
     stage = stage.child(over(marks));
-    el().key(format!("canvas {}", studio.shown_path())).w_full().h_full().child(stage)
+    el().key(format!("canvas {}", app.shown_path())).w_full().h_full().child(stage)
 }
 
-fn cursor(studio: &Studio, editor: &MapEditor, camera: &Camera) -> Cursor {
-    let tool = studio.map_art.tools.tool;
+fn cursor(app: &App, editor: &MapEditor, camera: &Camera) -> Cursor {
+    let tool = app.map_art.tools.tool;
     match tool {
         _ if camera.is_held() => return Cursor::Grabbing,
-        _ if studio.art.is_space => return Cursor::Grab,
+        _ if app.art.is_space => return Cursor::Grab,
         MapTool::Hand => return Cursor::Grab,
         MapTool::Zoom => return Cursor::ZoomIn,
         _ => {}
@@ -135,9 +130,9 @@ fn cursor(studio: &Studio, editor: &MapEditor, camera: &Camera) -> Cursor {
     if tool == MapTool::Select && is_inside { Cursor::Move } else { Cursor::Crosshair }
 }
 
-fn drag(studio: &mut Studio, drag: &mut Drag, tx: &mut Tx) {
+fn drag(app: &mut App, drag: &mut Drag, tx: &mut Tx) {
     let (mods, button) = (tx.mods(), tx.button());
-    studio.change_map(|it| {
+    app.change_map(|it| {
         let AtMap { editor, art, tools, camera } = it;
         let mut press = press_at(camera, [drag.x, drag.y], mods);
         press.is_other = button == PointerButton::Secondary;
@@ -321,25 +316,25 @@ fn held(mut shape: Shape, editor: &MapEditor, seen: Seen) -> Shape {
 }
 
 /// Whether something would be put down where the pointer is.
-fn is_drawing(studio: &Studio, editor: &MapEditor) -> bool {
-    let tool = studio.map_art.tools.tool;
+fn is_drawing(app: &App, editor: &MapEditor) -> bool {
+    let tool = app.map_art.tools.tool;
     let has_tiles = editor.document.at_layer().is_some_and(MapLayer::has_tiles);
-    has_tiles && (tool.draws() || tool == MapTool::Pick) && !studio.art.is_space
+    has_tiles && (tool.draws() || tool == MapTool::Pick) && !app.art.is_space
 }
 
 /// What the brush would put down where the pointer is.
-fn brush(studio: &Studio, editor: &MapEditor) -> Option<Part> {
-    let at = editor.hover.filter(|_| is_drawing(studio, editor))?;
+fn brush(app: &App, editor: &MapEditor) -> Option<Part> {
+    let at = editor.hover.filter(|_| is_drawing(app, editor))?;
     let path = editor.document.at_layer()?.tiles()?;
-    let tools = &studio.map_art.tools;
+    let tools = &app.map_art.tools;
     let (_, cells) = editor.document.preview(tools, &editor.sheets, at);
     editor.small(cells, path)
 }
 
 /// The places that the brush reaches.
-fn outline(shape: Shape, studio: &Studio, editor: &MapEditor, seen: Seen) -> Shape {
-    let Some(at) = editor.hover.filter(|_| is_drawing(studio, editor)) else { return shape };
-    let area = editor.document.preview(&studio.map_art.tools, &editor.sheets, at).0;
+fn outline(shape: Shape, app: &App, editor: &MapEditor, seen: Seen) -> Shape {
+    let Some(at) = editor.hover.filter(|_| is_drawing(app, editor)) else { return shape };
+    let area = editor.document.preview(&app.map_art.tools, &editor.sheets, at).0;
     let [x, y] = seen.pixel([area.x, area.y]);
     let [right, bottom] = seen.pixel([area.right(), area.bottom()]);
     seen_line(shape, vec![[x, y], [right, y], [right, bottom], [x, bottom]], true)

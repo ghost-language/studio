@@ -17,11 +17,13 @@ use rune_kit::{CodeEditor, GutterEvent, GutterLineFill, IndentStyle, LineNumberG
 use studio_core::code::{self, Problem, indent_of};
 
 use super::{finding, minimap, report, sprite, suggesting};
+use crate::app::App;
 use crate::commands::Command;
 use crate::finding::{Found, MOST_SHOWN};
 use crate::icons;
+use crate::menus;
+use crate::pages::on_page;
 use crate::parts::line;
-use crate::studio::Studio;
 use crate::tabs::Shown;
 use crate::text::{Known, TextEditor};
 use crate::text_act::{self, TextAct};
@@ -45,26 +47,22 @@ const REPORT: f32 = 680.0;
 
 pub type Layout = rune_kit::CodeLayoutSnapshot;
 
-pub fn page(
-    studio: &Studio,
-    shown: &Shown,
-    editor: &TextEditor,
-    look: &Look,
-    cx: &Cx<Studio>,
-) -> El {
-    let room = cx.layout_size("code-room").unwrap_or_default();
-    let wraps = studio.settings.code.wraps;
+pub fn page(app: &App, shown: &Shown, editor: &TextEditor, look: &Look, cx: &Cx<App>) -> El {
+    let room = cx.layout_size_in(&app.tabs.scope(), "code-room").unwrap_or_default();
+    let wraps = app.settings.code.wraps;
     let known = editor.known();
     // One more place for the arrows that fold, and the same width however far it is scrolled.
     let side = gutter_width_for_lines(known.starts.len(), look.code) + 14.0;
-    let has_map = studio.settings.code.has_map && room[0] >= LEAST_FOR_MAP;
+    let has_map = app.settings.code.has_map && room[0] >= LEAST_FOR_MAP;
     // What is left for the text, between the numbers and what is on the right.
     let room = [room[0] - if has_map { minimap::WIDE } else { 0.0 }, room[1]];
     let wide = (room[0] - side - 2.0 * PAD[0] - BAR).max(100.0);
     let wrap = (wraps && room[0] > 0.0).then_some(wide);
-    let found = if studio.finding.is_open { studio.finding.look(editor) } else { Found::default() };
+    // What is looked for is looked for in the text that has the keys.
+    let is_finding = app.finding.is_open && app.tabs.is_here();
+    let found = if is_finding { app.finding.look(editor) } else { Found::default() };
 
-    let field = field(studio, editor, &known, &found, wrap, look);
+    let field = field(app, editor, &known, &found, wrap, look);
     // It is that of the text as it is now, as the field was just built.
     let Some(layout) = editor.layout.snapshot() else { return field };
     let letter = look.letter_of_code();
@@ -73,19 +71,19 @@ pub fn page(
         sheet = sheet.child(band(PAD[1] + layout.y_for_byte(*at), look));
     }
     sheet = sheet.child(field);
-    if studio.settings.code.has_guides {
+    if app.settings.code.has_guides {
         sheet = sheet.child(guides(editor, &known, &layout, [letter, room[1]], look));
     }
     sheet = sheet.children(chips(editor, &known, &layout, look));
-    if studio.settings.code.says_problems {
-        sheet = sheet.children(said(studio, editor, &known, &layout, look));
+    if app.settings.code.says_problems {
+        sheet = sheet.children(said(app, editor, &known, &layout, look));
     }
     // There is as much room under the last line as there is over it, so that it can be anywhere.
     let below = (room[1] - 4.0 * look.code.line_height).max(0.0);
     let spot = editor.spot.unwrap_or(editor.edit.focus).min(editor.text().len());
     let [x, y] = layout.position_for_byte(spot);
     let near = suggesting::Room { wide: room[0] - side - BAR - PAD[0], tall: room[1] };
-    let helps = suggesting::all(studio, editor, &known, &layout, &near, look);
+    let helps = suggesting::all(app, editor, &known, &layout, &near, look);
     sheet = sheet.children(open_report(editor, &known, &layout, room[0] - side, look)).child(
         el().key(SPOT)
             .pin(Some(PAD[0] + x), Some(PAD[1] + y), None, None)
@@ -105,15 +103,17 @@ pub fn page(
         .child(gutter)
         .child(across);
     let under = el().key("under").w_full().h(below).cursor(Cursor::Text).a11y_hidden().on_press(
-        |studio: &mut Studio, tx: &mut Tx| {
-            if let Some(editor) = studio.text_mut() {
+        |app: &mut App, tx: &mut Tx| {
+            if let Some(editor) = app.text_mut() {
                 let end = editor.text().len();
                 editor.set_carets(&[[end, end]]);
             }
-            tx.focus(CODE_FIELD, false);
+            app.write_here(tx);
         },
     );
     let goes_back = shown.goes_back();
+    // Whoever types goes on where they are, whatever is opened beside that.
+    let writes = app.tabs.is_here().then(|| app.tabs.scope());
     let hears = shown.hears_scroll();
     let tall = look.code.line_height;
     let scroller = col()
@@ -121,17 +121,22 @@ pub fn page(
         .w_full()
         .h_full()
         .scroll(ScrollSpec::default())
-        .on_scroll_offset_state(move |studio: &mut Studio, place: ScrollPos, tx: &mut Tx| {
-            hears(place);
-            let top = ((place.offset[1] - PAD[1]).max(0.0) / tall) as usize;
-            let is_same = studio.text().is_none_or(|it| it.top.replace(top) == top);
-            if is_same {
-                tx.live_only();
-            }
-        })
+        .on_scroll_offset_state(on_page(
+            app,
+            move |app: &mut App, place: ScrollPos, tx: &mut Tx| {
+                hears(place);
+                let top = ((place.offset[1] - PAD[1]).max(0.0) / tall) as usize;
+                let is_same = app.text().is_none_or(|it| it.top.replace(top) == top);
+                if is_same {
+                    tx.live_only();
+                }
+            },
+        ))
         .on_mount_any(move |tx| {
             goes_back(tx);
-            tx.focus(CODE_FIELD, false);
+            if let Some(page) = &writes {
+                tx.focus_in(page.clone(), CODE_FIELD, false);
+            }
         })
         .child(col().w_full().child(lines).child(under))
         .scroll_bar(&look.kit);
@@ -139,7 +144,7 @@ pub fn page(
     let marks = marks(shown, editor, &known, &found, &layout, [room[1], content], look);
     let mut inside =
         el().key("code-room").w_full().grow(1.0).min_h(0.0).child(scroller).child(marks);
-    if studio.settings.code.has_headings && !wraps {
+    if app.settings.code.has_headings && !wraps {
         let right = BAR + if has_map { minimap::WIDE } else { 0.0 };
         inside = inside.children(headings(editor, &known, &layout, [side, right], look));
     }
@@ -147,20 +152,20 @@ pub fn page(
         let it = minimap::minimap(shown, editor, &known, &found, &layout, room[1], look);
         inside = inside.child(it);
     }
-    inside = inside.children(finding::line(studio, known.starts.len(), look));
+    inside = inside.children(finding::line(app, known.starts.len(), look));
     col()
         .key("text")
         .w_full()
         .h_full()
         .children(editor.upkeep.bar.as_ref().map(|it| sprite::bar(it, look)))
-        .children(studio.finding.is_open.then(|| finding::bar(studio, &found, look)))
+        .children(is_finding.then(|| finding::bar(app, &found, look)))
         .child(inside)
-        .child(status(studio, editor, &known, look))
+        .child(status(app, editor, &known, look))
 }
 
 /// The text itself.
 fn field(
-    studio: &Studio,
+    app: &App,
     editor: &TextEditor,
     known: &Known,
     found: &Found,
@@ -175,25 +180,31 @@ fn field(
     let wrong = known.problems.iter().map(|it| {
         TextDecoration::underline(seen(it, editor.text())).wavy().color(red).thickness(1.0)
     });
-    CodeEditor::new(&editor.edit)
+    // A name looks like a link while it is one.
+    let leading = app.leading();
+    let link = leading.clone().map(|it| TextDecoration::underline(it).color(look.blue.ink));
+    let it = CodeEditor::new(&editor.edit)
         .plain()
         .key(CODE_FIELD)
         .label("The text of the file")
         .style(look.code)
-        .on_edit_opt(|studio: &mut Studio| studio.text_mut().map(|it| &mut it.edit))
-        .on_key(|studio: &mut Studio, key, tx| {
-            studio.suggest_on_key(key, tx) || text_act::on_key(studio, key, tx)
+        .on_edit_opt(|app: &mut App| app.text_mut().map(|it| &mut it.edit))
+        .on_key(|app: &mut App, key, tx| {
+            app.suggest_on_key(key, tx)
+                || text_act::on_key(app, key, tx)
+                || app.next_page_on_key(key, tx)
         })
-        .on_input_selection(|studio: &mut Studio, _: &mut Tx| studio.suggest_after_moving())
-        .on_hover_offset(|studio: &mut Studio, at, tx: &mut Tx| studio.point_at(at, tx))
-        .on_input_press(|studio: &mut Studio, press, _: &mut Tx| {
+        .field_menu(menus::of_text, menus::picked)
+        .on_input_selection(|app: &mut App, _: &mut Tx| app.suggest_after_moving())
+        .on_hover_offset(on_page(app, |app: &mut App, at, tx: &mut Tx| app.point_at(at, tx)))
+        .on_input_press(|app: &mut App, press, _: &mut Tx| {
             let at = press.glyph_offset().filter(|_| press.mods().primary() && press.clicks() == 1);
             if let Some(at) = at {
-                studio.go_to_made(at);
+                app.go_to_made(at);
             }
             at.is_some()
         })
-        .on_change(|studio: &mut Studio, _: &mut Tx| studio.has_typed())
+        .on_change(|app: &mut App, _: &mut Tx| app.has_typed())
         .highlight_spans(move |_: &str| {
             let span = |(range, kind): &(std::ops::Range<usize>, rune_kit::syntax::Syntax)| {
                 Span::new(range.start, range.end).color(theme.color(*kind))
@@ -205,9 +216,9 @@ fn field(
         .internal_scroll(false)
         .width(None)
         .padding(PAD[0], PAD[1])
-        .wrap(studio.settings.code.wraps)
+        .wrap(app.settings.code.wraps)
         .wrap_width(wrap)
-        .auto_close_pairs(studio.settings.code.closes_pairs)
+        .auto_close_pairs(app.settings.code.closes_pairs)
         .auto_indent(true)
         // As in VS Code, which leaves the other one for going to where something is made.
         .multi_caret_click(MultiCaretClick::Alt)
@@ -216,9 +227,10 @@ fn field(
         .highlight_matching_brackets(false)
         .folds(&editor.fold_ranges())
         .text_highlights(lit(editor, known, found, look))
-        .text_decorations(wrong)
+        .text_decorations(wrong.chain(link))
         .layout_handle(&editor.layout)
-        .build(&look.kit)
+        .build(&look.kit);
+    if leading.is_some() { it.cursor(Cursor::Pointer) } else { it }
 }
 
 /// What is underlined of a problem. Some are at the end of a line, where nothing is.
@@ -283,15 +295,15 @@ fn gutter(
         .active_line(Some(active))
         .pad_y(PAD[1])
         .folds(&editor.fold_ranges())
-        .on_fold_toggle(|studio: &mut Studio, line, _: &mut Tx| {
-            if let Some(editor) = studio.text_mut() {
+        .on_fold_toggle(|app: &mut App, line, _: &mut Tx| {
+            if let Some(editor) = app.text_mut() {
                 editor.turn_fold(line);
             }
         })
         .gutter_line_fills(wrong.chain(failed))
-        .on_gutter_press(|studio: &mut Studio, event: GutterEvent, tx: &mut Tx| {
+        .on_gutter_press(|app: &mut App, event: GutterEvent, tx: &mut Tx| {
             // A number selects its line, and those that it is pulled over.
-            if let Some(editor) = studio.text_mut() {
+            if let Some(editor) = app.text_mut() {
                 let known = editor.known();
                 let end = |line: usize| {
                     known.starts.get(line + 1).copied().unwrap_or(editor.text().len())
@@ -305,7 +317,7 @@ fn gutter(
                 drop(known);
                 editor.set_carets(&[caret]);
             }
-            tx.focus(CODE_FIELD, false);
+            app.write_here(tx);
             true
         })
         .build(&look.kit)
@@ -399,8 +411,8 @@ fn chips(editor: &TextEditor, known: &Known, layout: &Layout, look: &Look) -> Ve
                 .hover(look.edge)
                 .cursor(Cursor::Pointer)
                 .child(icon(&icons::MORE, 11.0).color(look.soft))
-                .on_press(move |studio: &mut Studio| {
-                    if let Some(editor) = studio.text_mut() {
+                .on_press(move |app: &mut App| {
+                    if let Some(editor) = app.text_mut() {
                         editor.turn_fold(line);
                     }
                 })
@@ -409,15 +421,9 @@ fn chips(editor: &TextEditor, known: &Known, layout: &Layout, look: &Look) -> Ve
 }
 
 /// What is wrong, at the end of its line. It opens the report.
-fn said(
-    studio: &Studio,
-    editor: &TextEditor,
-    known: &Known,
-    layout: &Layout,
-    look: &Look,
-) -> Vec<El> {
+fn said(app: &App, editor: &TextEditor, known: &Known, layout: &Layout, look: &Look) -> Vec<El> {
     // The line that is still being written isn't done, and nobody has to be told.
-    let written = studio.names().map(|it| known.line_of(it.from));
+    let written = app.names().map(|it| known.line_of(it.from));
     let mut last = None;
     let mut all = Vec::new();
     for (at, problem) in known.problems.iter().enumerate() {
@@ -449,15 +455,15 @@ fn said(
                 .cursor(Cursor::Pointer)
                 .child(icon(&icons::PROBLEM, 12.0).color(look.red.ink).a11y_hidden())
                 .child(text(words).font(SMALL).color(look.red.ink.alpha(0.85)).nowrap())
-                .on_press(move |studio: &mut Studio, tx: &mut Tx| {
-                    if let Some(editor) = studio.text_mut() {
+                .on_press(move |app: &mut App, tx: &mut Tx| {
+                    if let Some(editor) = app.text_mut() {
                         if editor.open == Some(at) {
                             editor.open = None;
                         } else {
                             editor.open_problem(at);
                         }
                     }
-                    tx.focus(CODE_FIELD, false);
+                    app.write_here(tx);
                 }),
         );
     }
@@ -480,11 +486,11 @@ fn open_report(
     let [x, y] = layout.position_for_byte(indent);
     let wide = (wide - x - 2.0 * PAD[0] - BAR).clamp(280.0, REPORT);
     let words = problem.text.clone();
-    let close = look.icon_button("close-report", &icons::CLOSE, "Close", |studio, tx| {
-        if let Some(editor) = studio.text_mut() {
+    let close = look.icon_button("close-report", &icons::CLOSE, "Close", |app, tx| {
+        if let Some(editor) = app.text_mut() {
             editor.open = None;
         }
-        tx.focus(CODE_FIELD, false);
+        app.write_here(tx);
     });
     let card = report::card(
         &problem.report.under_its_line(),
@@ -558,13 +564,13 @@ fn headings(
                     .pl(PAD[0])
                     .nowrap(),
             )
-            .on_press(move |studio: &mut Studio, tx: &mut Tx| {
-                if let Some(editor) = studio.text_mut() {
+            .on_press(move |app: &mut App, tx: &mut Tx| {
+                if let Some(editor) = app.text_mut() {
                     let at = editor.line_start(line);
                     editor.go_to(at..at);
                 }
-                studio.follow_spot(tx);
-                tx.focus(CODE_FIELD, false);
+                app.follow_spot(tx);
+                app.write_here(tx);
             })
     };
     Some(
@@ -616,7 +622,7 @@ fn marks(
 }
 
 /// The line under the text: where the caret is, what is wrong and how the file is written.
-fn status(studio: &Studio, editor: &TextEditor, known: &Known, look: &Look) -> El {
+fn status(app: &App, editor: &TextEditor, known: &Known, look: &Look) -> El {
     let to = editor.caret()[1];
     let at = known.line_of(to);
     let column = editor.text()[known.starts[at]..to].chars().count() + 1;
@@ -633,8 +639,8 @@ fn status(studio: &Studio, editor: &TextEditor, known: &Known, look: &Look) -> E
             .radius(5.0)
             .hover(look.hover)
             .child(text(words).font(SMALL).color(look.muted))
-            .on_press(move |studio: &mut Studio, tx: &mut Tx| {
-                Command::Text(act).run(studio, tx);
+            .on_press(move |app: &mut App, tx: &mut Tx| {
+                Command::Text(act).run(app, tx);
             })
     };
     let mut left = row().gap(2.0).items_center().child(press(
@@ -674,10 +680,10 @@ fn status(studio: &Studio, editor: &TextEditor, known: &Known, look: &Look) -> E
                 .hover(look.red.back)
                 .child(icon(&icons::PROBLEM, 12.0).color(look.red.ink).a11y_hidden())
                 .child(text(words).font(SMALL).color(look.red.ink))
-                .on_press(move |studio: &mut Studio, tx: &mut Tx| act.run(studio, tx)),
+                .on_press(move |app: &mut App, tx: &mut Tx| act.run(app, tx)),
         );
     }
-    let note = studio.art.note.as_ref().map(|it| line(it, SMALL, look.red.ink));
+    let note = app.art.note.as_ref().map(|it| line(it, SMALL, look.red.ink));
     let indent = match editor.indent {
         IndentStyle::Tabs => "Tabs".to_owned(),
         IndentStyle::Spaces(count) => format!("{count} spaces"),

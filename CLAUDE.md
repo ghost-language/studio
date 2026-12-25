@@ -2,12 +2,12 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-This is Lumen: an engine that runs games written in Ghost, and an editor, an app for making them.
+This is Lumen: an engine that runs games written in Ghost, and Lumen Studio, an app for making them. *Lumen*
+alone is the engine, also in what somebody reads: a game runs with Lumen, and a file is opened in Lumen Studio.
 
 - `crates/lumen` is the engine and the `lumen` command. **Its own `CLAUDE.md` is about it**; what follows here is
-  about all of it, and about the editor.
-- `crates/studio` and `crates/studio-core` are the editor. It was called Studio, which is still in the names of
-  the crates, but nobody who uses it is to read that: it says Lumen. `docs/plan.md` is its plan, with what was
+  about all of it, and about the app.
+- `crates/studio` and `crates/studio-core` are Lumen Studio. `docs/plan.md` is its plan, with what was
   decided, the order to build in, and how far it is. Read it first, and keep it true.
 - `docs/` has what people read, `examples/` games to look at and to test with.
 - `go/` is the engine as it was in Go, only to compare with. It has a `CLAUDE.md` too. Change it only when asked.
@@ -19,7 +19,7 @@ All crates have one version, and get Ghost and Rune at the commits that the `Car
 ```bash
 cargo run -- examples/60_rpg             # open a game in the editor
 cargo run -p lumen -- examples/60_rpg    # only play it
-cargo test -p lumen                      # not with `--workspace`: these start the `lumen` that was built
+cargo test -p lumen
 cargo test -p studio -p studio-core
 cargo fmt --all && cargo clippy --workspace --all-targets -- -D warnings
 make check                               # those, and every example without a window
@@ -40,19 +40,26 @@ that is seen. Do it in both themes:
 cargo run -- --snap window.png --settle --theme dark --size 1200x760 --scale 2 --scene picture examples/60_rpg
 ```
 
-`--list-scenes` says which scenes there are (`SCENES` in `studio.rs`), and `--tree tree.json`
+That is Rune's `tooling`, a feature that is on unless the app is built to be given to somebody
+(`--no-default-features`). `--list-scenes` says which scenes there are (`SCENES` in `app.rs`), and `--tree tree.json`
 writes where everything is. `docs/error-window.png` and `docs/error-window-light.png` are
 what it has to look like.
 
-## Where things are in the editor
+## Where things are in Lumen Studio
 
 - `crates/studio-core` knows of games and their files and has no interface. Documents,
   tools, undo and file formats go here, with tests.
-- `crates/studio` is the app. `studio.rs` is its state and what can be done to it,
+- `crates/studio` is the app. `app.rs` is its state and what can be done to it,
   `view/` the toolbar, page, panels and dialogs, `parts.rs` the small things they are made of, and
   `files.rs` reads what is shown.
-- `tabs.rs` has the files that are open: which one is seen, and how each was left. `Studio` asks it,
-  and `view/tabs.rs` draws it.
+- `tabs.rs` has the files that are open: which one is seen, and how each was left. `App` asks it,
+  and `view/tabs.rs` draws it. Files can be seen beside each other, each page with tabs of its own:
+  `studio-core/pages.rs` says where the pages are, `view/pages.rs` draws them and takes what is dropped.
+  One page has the keys. `Tabs` answers about the page that is *meant*, which is that one unless
+  `App::within` says another: so drawing, `poll` and answers from threads go through `within` or `on_any`,
+  and a handler for a wheel or a pointer that only passes by is wrapped in `on_page`. A press needs
+  neither, as it gives its page the keys first. Read a size with `cx.layout_size_in(&app.tabs.scope(), …)`,
+  as a key stands once in each page. What is about all files that are open asks `every()`, not `all()`.
 - `studio_core::panels` has which panels there are and where each one is, which is a part of the settings.
   `docks.rs` says which have something to show now, and opens the sides; ask it (`is_in_sight`, `reveal`) and never
   a side. `view/panels/mod.rs` draws the groups, their tabs, and where one that is dragged would go; what is in a
@@ -69,6 +76,10 @@ what it has to look like.
   tests, with `^` for the letter that begins a colour.
 - `view/settings.rs` has a page for each thing. A new setting is a field of `Settings` in
   `studio_core`, a row there, and a word in `Page::words` so that it is found.
+- `explorer.rs` is what is done to files in the list of them: made, renamed, moved, copied, thrown
+  away. `studio_core::moves` finds what names a file, and writes it anew. Whatever keeps the path of an open file has to hear of it in `Shown::goes_to`.
+- `new_tab.rs` is the page of a new tab, which stands in `Tabs` under a path that no file can have (`is_own`).
+- `menus.rs` makes the menu bar of a Mac from the commands, and the menu of a text. A new command belongs in one of its menus.
 - `sound.rs` reads and plays the open sound, in a thread, and `studio_core::wave` measures it.
 - `song.rs` is a `.song` or a `.sound` that is open, a `SongEditor`: a sound is a song with one track and
   one pattern. What it is, what it sounds like and how it is written is Lumen's (`lumen::synth`), so a
@@ -85,17 +96,18 @@ what it has to look like.
 - `text.rs` is a text that is open, a `TextEditor`: Rune's `TextEdit` holds the text, the carets and what
   can be undone, and `Known` what was found out about the text as it is, once for each change. What is
   done to a text without a window is in `studio_core::code`, each in a file of its own.
-  `text_act.rs` has everything that can be done to one, with its keys. `finding.rs` finds and replaces.
+  `text_act.rs` has everything that can be done to one, with its keys. `finding.rs` finds and replaces,
+  and `searching.rs` does so in every file of the game, in a thread, with `studio_core::code::look_through`.
   `view/code.rs` draws it: whatever lies over the text is placed with the layout of the same frame.
 - `checking.rs` looks for what is wrong, in a thread, with Ghost's `Checker` and
   `lumen::modules::describe`, which knows what the `lumen:` modules have. Problems move with the text
   until it has looked again.
 - `suggesting.rs` has what is suggested, what a name means and what a call takes. A thread keeps one
   `Checker::for_editing` and answers, and `studio_core::code::answer` puts the question. An answer is
-  used only if it is still about what is at the caret: `Studio::names`, `card` and `call` say so, and
+  used only if it is still about what is at the caret: `App::names`, `card` and `call` say so, and
   `view/suggesting.rs` draws nothing else.
 - `docs.rs` has the documentation: Ghost's pages (`ghost_lang::reference::PAGES`), Lumen's
-  (`lumen::modules::PAGES`) and five about the editor, both from `docs/`. They are Markdown, and tests hold
+  (`lumen::modules::PAGES`) and six about the app, both from `docs/`. They are Markdown, and tests hold
   them to what they are about. Ghost's are in its own repository, so correct one there. `studio_core::docs`
   puts them in order, searches them and follows their links, and `view/docs.rs` draws the first page and the
   others. A page is open in a tab like a file, as `docs:` and its place.

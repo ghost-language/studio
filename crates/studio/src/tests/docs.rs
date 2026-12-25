@@ -10,14 +10,14 @@ use crate::docs::{docs, part_key};
 const CANVAS: &str = "docs:lumen/reference/modules/canvas.md";
 
 /// The page that is seen, and the part of it that something led to.
-fn reading(window: &Runtime<Studio>) -> (String, Option<String>) {
+fn reading(window: &Runtime<App>) -> (String, Option<String>) {
     let reading = window.state.reading().expect("a page is open");
     let part =
         reading.page().zip(reading.part).and_then(|(doc, at)| doc.page.parts[at].name.clone());
     (reading.name().to_owned(), part)
 }
 
-fn key(window: &mut Runtime<Studio>, key: Key, shift: bool) {
+fn key(window: &mut Runtime<App>, key: Key, shift: bool) {
     window.key(KeyEvent { key, mods: Mods { shift, ..Mods::default() } });
     settle(window);
 }
@@ -28,7 +28,7 @@ fn a_name_in_a_program_leads_to_its_page_and_back() {
     let (_game, mut window) = editing("docs-name");
     put_caret(&mut window, "canvas.setCol");
     key(&mut window, Key::Function(1), false);
-    wait_until(&mut window, "the page opens", |studio| studio.reading().is_some());
+    wait_until(&mut window, "the page opens", |app| app.reading().is_some());
     assert_eq!(reading(&window), ("lumen:canvas".to_owned(), Some("setColor".to_owned())));
     let part = docs().all[window.state.reading().unwrap().doc.unwrap()].part("setColor").unwrap();
     // It is seen, though it is far down.
@@ -38,7 +38,7 @@ fn a_name_in_a_program_leads_to_its_page_and_back() {
     assert_eq!(tabs(&window), "main.gs [canvas.md]");
 
     // A link leads on, in the same tab.
-    window.update(|studio, tx| studio.follow("../classes/color.md", tx));
+    window.update(|app, tx| app.follow("../classes/color.md", tx));
     settle(&mut window);
     assert_eq!(reading(&window), ("Color".to_owned(), None));
     assert_eq!(tabs(&window), "main.gs [color.md]");
@@ -55,7 +55,7 @@ fn what_is_made_nowhere_is_read_about() {
     let (_game, mut window) = editing("docs-made");
     put_caret(&mut window, "canvas.setCol");
     key(&mut window, Key::Function(12), false);
-    wait_until(&mut window, "the page opens", |studio| studio.reading().is_some());
+    wait_until(&mut window, "the page opens", |app| app.reading().is_some());
     assert_eq!(reading(&window).1.as_deref(), Some("setColor"));
 }
 
@@ -72,12 +72,12 @@ fn something_is_found_in_the_documentation() {
 
     // It is found among everything else too, after what belongs to the game.
     window.state.typed = TextEdit::new("main");
-    let found = view::palette::found(&window.state);
+    let found = view::palette::found(&window.state, &window.state.typed.text);
     assert!(matches!(&found[0], view::palette::Found::File(it) if it.path == "main.gs"));
     window.state.typed = TextEdit::new("getMousePo");
-    assert!(view::palette::found(&window.state).is_empty());
+    assert!(view::palette::found(&window.state, &window.state.typed.text).is_empty());
     window.state.typed = TextEdit::new("getposition");
-    let found = view::palette::found(&window.state);
+    let found = view::palette::found(&window.state, &window.state.typed.text);
     assert!(found.iter().any(|it| matches!(it, view::palette::Found::Doc(_))));
 }
 
@@ -93,7 +93,7 @@ fn every_page_is_in_the_list_and_can_be_seen() {
     let count = docs().all.len();
     for doc in 0..count {
         let spot = studio_core::docs::Spot { doc, part: None };
-        window.update(|studio, tx| studio.read_about(spot, tx));
+        window.update(|app, tx| app.read_about(spot, tx));
         window.frame(1.0 / 60.0);
         assert_eq!(reading(&window).0, docs().all[doc].page.title);
     }
@@ -105,7 +105,7 @@ fn every_page_is_in_the_list_and_can_be_seen() {
 #[test]
 fn a_page_stays_as_a_file_does() {
     let game = Game::new("docs-stays");
-    let tab = |path: &str, is_shown| OpenTab { path: path.to_owned(), is_shown };
+    let tab = |path: &str, is_shown| OpenTab { path: path.to_owned(), page: 0, is_shown };
     let settings = Settings {
         games: vec![game.0.canonicalize().unwrap()],
         tabs: vec![tab("main.gs", false), tab(CANVAS, true), tab("docs:gone.md", false)],
@@ -114,13 +114,13 @@ fn a_page_stays_as_a_file_does() {
     let mut window = window_with(settings, None, Some(&game));
     assert_eq!(tabs(&window), "main.gs [canvas.md]");
     fs::write(game.0.join("other.gs"), "").unwrap();
-    window.update(|studio, _| studio.catch_up());
+    window.update(|app, _| app.catch_up());
     settle(&mut window);
     assert_eq!(tabs(&window), "main.gs [canvas.md]");
     // It isn't a file, so that nothing can be done to one.
     assert!(!Command::OpenOutside.can(&window.state));
-    window.update(|studio, _| studio.close_shown());
-    window.update(|studio, _| studio.open_closed());
+    window.update(|app, _| app.close_shown());
+    window.update(|app, _| app.open_closed());
     settle(&mut window);
     assert_eq!(tabs(&window), "main.gs [canvas.md]");
     // The panel leads to what is on the page.
@@ -133,12 +133,12 @@ fn a_page_stays_as_a_file_does() {
 fn an_example_is_copied() {
     let game = Game::new("docs-copy");
     let mut window = window(Some(&game));
-    window.update(|studio, tx| {
-        studio.go_to_doc("docs:lumen/guides/first-game.md", 0..0, tx);
+    window.update(|app, tx| {
+        app.go_to_doc("docs:lumen/guides/first-game.md", 0..0, tx);
     });
     settle(&mut window);
     press(&mut window, "copy-example");
     assert!(window.state.example.0.starts_with("import \"lumen:canvas\";"));
     assert!(window.state.example.1.is_copied());
-    wait_until(&mut window, "it is said for a while", |studio| !studio.example.1.is_copied());
+    wait_until(&mut window, "it is said for a while", |app| !app.example.1.is_copied());
 }

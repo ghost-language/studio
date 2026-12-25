@@ -4,26 +4,26 @@ use rune::{El, row, text};
 use studio_core::map::{Cell, MapTool, Stamp};
 
 use super::{act_button, act_item, popup_menu, swatch};
+use crate::app::App;
 use crate::commands::Command;
 use crate::icons;
 use crate::map_act::{JOINS, MOST_SIZE, MapAct};
 use crate::maps::{MapEditor, MapPopup};
-use crate::studio::Studio;
 use crate::theme::*;
 use crate::view::sprite::{Number, divider, number, toggle};
 
 /// How tall the band is.
 const TALL: f32 = 38.0;
 
-pub fn options(studio: &Studio, editor: &MapEditor, look: &Look, layer: &mut Vec<El>) -> El {
-    let art = &studio.map_art;
+pub fn options(app: &App, editor: &MapEditor, look: &Look, layer: &mut Vec<El>) -> El {
+    let art = &app.map_art;
     let (tools, tool) = (&art.tools, art.tools.tool);
     let mut left = row().key("options-left").gap(5.0).items_center().grow(1.0).w(0.0).scroll_x();
     let is_terrain = tools.terrain.is_some();
     let has_stamp =
         matches!(tool, MapTool::Stamp | MapTool::Fill | MapTool::Rectangle | MapTool::Line);
     if has_stamp {
-        left = left.child(held(studio, editor, look));
+        left = left.child(held(app, editor, look));
     }
     if tool == MapTool::Eraser || has_stamp && is_terrain && tool != MapTool::Fill {
         let it = Number {
@@ -34,18 +34,18 @@ pub fn options(studio: &Studio, editor: &MapEditor, look: &Look, layer: &mut Vec
             wide: 72.0,
             unit: "tiles",
         };
-        left = left.child(number(studio, look, it, |studio, value| {
-            studio.map_art.tools.size = value;
+        left = left.child(number(app, look, it, |app, value| {
+            app.map_art.tools.size = value;
         }));
     }
     if has_stamp && !is_terrain {
         left = left
             .child(divider(look))
-            .child(act_button(studio, look, "map-across", MapAct::Across, false))
-            .child(act_button(studio, look, "map-down", MapAct::Down, false))
-            .child(act_button(studio, look, "map-turn", MapAct::Turn, false))
+            .child(act_button(app, look, "map-across", MapAct::Across, false))
+            .child(act_button(app, look, "map-down", MapAct::Down, false))
+            .child(act_button(app, look, "map-turn", MapAct::Turn, false))
             .child(divider(look))
-            .child(act_button(studio, look, "map-random", MapAct::Random, tools.is_random));
+            .child(act_button(app, look, "map-random", MapAct::Random, tools.is_random));
     }
     let words = |words: &'static str| text(words).font(SMALL).color(look.muted).pl(4.0);
     left = match tool {
@@ -55,13 +55,13 @@ pub fn options(studio: &Studio, editor: &MapEditor, look: &Look, layer: &mut Vec
             &icons::JUMBLE,
             "Everywhere on the layer, not only what touches",
             tools.is_everywhere,
-            |studio, _| {
-                studio.map_art.tools.is_everywhere = !studio.map_art.tools.is_everywhere;
+            |app, _| {
+                app.map_art.tools.is_everywhere = !app.map_art.tools.is_everywhere;
             },
         )),
         MapTool::Select => left.children(JOINS.map(|(key, name, image, join)| {
-            toggle(look, key, image, name, tools.join == join, move |studio, _| {
-                studio.map_art.tools.join = join;
+            toggle(look, key, image, name, tools.join == join, move |app, _| {
+                app.map_art.tools.join = join;
             })
         })),
         MapTool::Object => left
@@ -71,8 +71,8 @@ pub fn options(studio: &Studio, editor: &MapEditor, look: &Look, layer: &mut Vec
                 &icons::GRID,
                 "Fit objects to the tiles",
                 tools.is_fitting,
-                |studio, _| {
-                    studio.map_art.tools.is_fitting = !studio.map_art.tools.is_fitting;
+                |app, _| {
+                    app.map_art.tools.is_fitting = !app.map_art.tools.is_fitting;
                 },
             ))
             .child(words("Drag for a box, or click for a point.")),
@@ -87,17 +87,17 @@ pub fn options(studio: &Studio, editor: &MapEditor, look: &Look, layer: &mut Vec
         .key("options-right")
         .items_center()
         .child(
-            look.icon_button("save", &icons::SAVE, "Save", |studio, _| studio.save_shown())
+            look.icon_button("save", &icons::SAVE, "Save", |app, _| app.save_shown())
                 .help_keys(Command::Save.keys())
-                .disabled(!studio.is_changed()),
+                .disabled(!app.is_changed()),
         )
-        .child(act_button(studio, look, "undo", MapAct::Undo, false))
-        .child(act_button(studio, look, "redo", MapAct::Redo, false))
+        .child(act_button(app, look, "undo", MapAct::Undo, false))
+        .child(act_button(app, look, "redo", MapAct::Redo, false))
         .child(divider(look))
-        .child(act_button(studio, look, "map-solid", MapAct::Solid, art.shows_solid))
-        .child(act_button(studio, look, "map-grid", MapAct::Grid, art.has_grid))
-        .child(act_button(studio, look, "map-tiles", MapAct::Tiles, art.is_tiles_open))
-        .child(more_menu(studio, look, layer));
+        .child(act_button(app, look, "map-solid", MapAct::Solid, art.shows_solid))
+        .child(act_button(app, look, "map-grid", MapAct::Grid, art.has_grid))
+        .child(act_button(app, look, "map-tiles", MapAct::Tiles, art.is_tiles_open))
+        .child(more_menu(app, look, layer));
     row()
         .key("options")
         .w_full()
@@ -113,8 +113,8 @@ pub fn options(studio: &Studio, editor: &MapEditor, look: &Look, layer: &mut Vec
 }
 
 /// What is put down next: the tiles, or the terrain.
-fn held(studio: &Studio, editor: &MapEditor, look: &Look) -> El {
-    let tools = &studio.map_art.tools;
+fn held(app: &App, editor: &MapEditor, look: &Look) -> El {
+    let tools = &app.map_art.tools;
     let sheet = editor.sheet().and_then(|it| it.1.as_ref().ok());
     let terrain = tools.terrain.and_then(|at| sheet?.set.terrains.get(at));
     let band = row().key("map-held").gap(6.0).items_center().pr(2.0);
@@ -137,9 +137,9 @@ fn held(studio: &Studio, editor: &MapEditor, look: &Look) -> El {
         .child(text(words).font(SMALL).color(look.muted))
 }
 
-fn more_menu(studio: &Studio, look: &Look, layer: &mut Vec<El>) -> El {
+fn more_menu(app: &App, look: &Look, layer: &mut Vec<El>) -> El {
     let trigger = look.icon_button("map-more", &icons::MORE, "More", |_, _| {});
-    let mut menu = popup_menu(studio, "map-more", MapPopup::More, trigger).min_width(240.0);
+    let mut menu = popup_menu(app, "map-more", MapPopup::More, trigger).min_width(240.0);
     let groups: [&[MapAct]; 4] = [
         &[MapAct::Cut, MapAct::Copy, MapAct::Paste, MapAct::Delete],
         &[MapAct::ChooseAll, MapAct::ChooseNone, MapAct::Invert],
@@ -151,8 +151,8 @@ fn more_menu(studio: &Studio, look: &Look, layer: &mut Vec<El>) -> El {
             menu = menu.separator();
         }
         for act in group {
-            let item = act_item(studio, *act);
-            let is_on = *act == MapAct::Moving && studio.map_art.is_moving;
+            let item = act_item(app, *act);
+            let is_on = *act == MapAct::Moving && app.map_art.is_moving;
             menu = menu.item(if is_on { item.checked(true) } else { item });
         }
     }

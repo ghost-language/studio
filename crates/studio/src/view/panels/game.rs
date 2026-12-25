@@ -12,9 +12,9 @@ use rune_kit::{
 use crate::icons;
 use studio_core::Panel;
 
+use crate::app::App;
 use crate::live::{Live, Shown, ShownKind, Unkept, control_key, key, number, value_of};
 use crate::parts::line;
-use crate::studio::Studio;
 use crate::theme::*;
 use crate::view::EDGE;
 
@@ -32,8 +32,8 @@ const FIELD_TALL: f32 = 22.0;
 const VALUE: TextStyle = TextStyle { line_height: 18.0, ..CODE };
 
 /// What the panel has, and what is under that.
-pub fn game(studio: &Studio, look: &Look, layer: &mut Vec<El>) -> (El, Option<El>) {
-    let Some(live) = &studio.live else { return (el(), None) };
+pub fn game(app: &App, look: &Look, layer: &mut Vec<El>) -> (El, Option<El>) {
+    let Some(live) = &app.live else { return (el(), None) };
     if live.has_ended() {
         let rows = live.unkept().map(|it| difference(it, look));
         let about = "The game has ended. This is what you changed in it.";
@@ -41,7 +41,7 @@ pub fn game(studio: &Studio, look: &Look, layer: &mut Vec<El>) -> (El, Option<El
         return (col().key("changes").child(about).children(rows), keep_all(live, look));
     }
     if !live.has_begun() {
-        let words = if studio.settings.lumen.is_some() {
+        let words = if app.settings.lumen.is_some() {
             "Waiting for the game. One that runs with an older Lumen can't be looked into."
         } else {
             "The game is starting."
@@ -54,7 +54,7 @@ pub fn game(studio: &Studio, look: &Look, layer: &mut Vec<El>) -> (El, Option<El
         let rows = controls
             .iter()
             .enumerate()
-            .map(|(at, control)| self::control(studio, live, name, at, control, look, layer));
+            .map(|(at, control)| self::control(app, live, name, at, control, look, layer));
         inside = inside
             .child(title(name, look))
             .child(col().key(format!("panel {name}")).w_full().children(rows))
@@ -68,7 +68,7 @@ pub fn game(studio: &Studio, look: &Look, layer: &mut Vec<El>) -> (El, Option<El
         let words = text("The game has none.").font(BODY).color(look.faint);
         inside = inside.child(words);
     }
-    let rows = rows.map(|shown| variable(studio, live, shown, look));
+    let rows = rows.map(|shown| variable(app, live, shown, look));
     let tree = col().key("variables").role("tree").label("Variables").w_full().children(rows);
     (inside.child(tree), keep_all(live, look))
 }
@@ -88,7 +88,7 @@ fn keep_all(live: &Live, look: &Look) -> Option<El> {
     let label = if live.has_ended() { "Forget them" } else { "Put them back" };
     let keep = Button::new("Keep")
         .variant(ButtonVariant::Contrast)
-        .on_press(|studio: &mut Studio, _: &mut Tx| studio.keep(None))
+        .on_press(|app: &mut App, _: &mut Tx| app.keep(None))
         .build(&look.kit)
         .key("keep-all")
         .help("Write them into the code");
@@ -103,8 +103,8 @@ fn keep_all(live: &Live, look: &Look) -> Option<El> {
             .items_center()
             .border_sides([1.0, 0.0, 0.0, 0.0], look.line)
             .child(el().grow(1.0).w(0.0).child(line(&words, SMALL, look.soft)))
-            .child(look.icon_button("put-back", &icons::UNDO, label, |studio, _| {
-                studio.put_back();
+            .child(look.icon_button("put-back", &icons::UNDO, label, |app, _| {
+                app.put_back();
             }))
             .child(keep),
     )
@@ -114,8 +114,8 @@ fn keep_all(live: &Live, look: &Look) -> Option<El> {
 fn keep(live: &Live, places: Vec<Place>, look: &Look) -> Option<El> {
     let change = live.unkept().find(|it| places.contains(&it.place))?;
     let words = format!("Write {} into the code, where it says {}", change.to, change.from);
-    let button = look.icon_button("keep", &icons::SAVE, &words, move |studio, _| {
-        studio.keep(Some(&places));
+    let button = look.icon_button("keep", &icons::SAVE, &words, move |app, _| {
+        app.keep(Some(&places));
     });
     Some(button)
 }
@@ -130,8 +130,8 @@ fn difference(change: Unkept, look: &Look) -> El {
         .child(icon(&icons::RIGHT, 11.0).color(look.faint).a11y_hidden())
         .child(line(&change.to, VALUE, look.ink));
     let words = format!("Write {} into the code", change.to);
-    let keep = look.icon_button("keep", &icons::SAVE, &words, move |studio, _| {
-        studio.keep(Some(&places));
+    let keep = look.icon_button("keep", &icons::SAVE, &words, move |app, _| {
+        app.keep(Some(&places));
     });
     // Its picture ends where the lines do.
     row()
@@ -148,7 +148,7 @@ fn difference(change: Unkept, look: &Look) -> El {
 
 // Variables
 
-fn variable(studio: &Studio, live: &Live, shown: Shown, look: &Look) -> El {
+fn variable(app: &App, live: &Live, shown: Shown, look: &Look) -> El {
     let Shown { place, depth, is_open, kind } = shown;
     let (name, has_parts) = match &kind {
         ShownKind::File => (place.file.clone(), true),
@@ -177,12 +177,12 @@ fn variable(studio: &Studio, live: &Live, shown: Shown, look: &Look) -> El {
     if let ShownKind::Variable(variable) = &kind {
         it = it
             .children(keep(live, vec![place.clone()], look))
-            .child(value(studio, live, &place, variable, look));
+            .child(value(app, live, &place, variable, look));
     }
     if has_parts {
         it = it.expanded(is_open).focusable(true).hover(look.hover).on_press(
-            move |studio: &mut Studio| {
-                if let Some(live) = &mut studio.live {
+            move |app: &mut App| {
+                if let Some(live) = &mut app.live {
                     live.toggle(&place);
                 }
             },
@@ -192,12 +192,12 @@ fn variable(studio: &Studio, live: &Live, shown: Shown, look: &Look) -> El {
 }
 
 /// What a variable has. It can be changed if the game lets it.
-fn value(studio: &Studio, live: &Live, place: &Place, it: &Row, look: &Look) -> El {
+fn value(app: &App, live: &Live, place: &Place, it: &Row, look: &Look) -> El {
     let key = key(place);
     let set = {
         let place = place.clone();
-        move |studio: &mut Studio, value: Value| {
-            if let Some(live) = &mut studio.live {
+        move |app: &mut App, value: Value| {
+            if let Some(live) = &mut app.live {
                 live.set(&place, value);
             }
         }
@@ -207,7 +207,7 @@ fn value(studio: &Studio, live: &Live, place: &Place, it: &Row, look: &Look) -> 
         Some(Value::Bool(is_on)) => switch(&it.name, *is_on, look, set),
         Some(Value::Integer(value)) => field(live, key, &it.name, *value as f64, None, look, set),
         Some(Value::Decimal(value)) => field(live, key, &it.name, *value, None, look, set),
-        Some(Value::String(words)) => typed(studio, live, key, &it.name, words, look, set),
+        Some(Value::String(words)) => typed(app, live, key, &it.name, words, look, set),
         _ => {
             let color = match it.value {
                 Some(_) => look.syntax.color(rune_kit::syntax::Syntax::Number),
@@ -225,8 +225,8 @@ fn stepped(value: f64, step: f64) -> Value {
     number((value * 1e6).round() / 1e6)
 }
 
-fn switch(name: &str, is_on: bool, look: &Look, set: impl Fn(&mut Studio, Value) + 'static) -> El {
-    let act = move |studio: &mut Studio| set(studio, Value::Bool(!is_on));
+fn switch(name: &str, is_on: bool, look: &Look, set: impl Fn(&mut App, Value) + 'static) -> El {
+    let act = move |app: &mut App| set(app, Value::Bool(!is_on));
     look.switch(is_on, name, act).key("switch")
 }
 
@@ -238,7 +238,7 @@ fn field(
     value: f64,
     range: Option<([f64; 2], f64)>,
     look: &Look,
-    set: impl Fn(&mut Studio, Value) + Clone + 'static,
+    set: impl Fn(&mut App, Value) + Clone + 'static,
 ) -> El {
     let new = NumberFieldState::new(Some(value));
     let state = live.numbers.get(&key).unwrap_or(&new);
@@ -262,17 +262,17 @@ fn field(
         .text_style(VALUE)
         .height(FIELD_TALL)
         .width(Some(FIELD))
-        .on_edit_opt(move |studio: &mut Studio| {
-            let numbers = &mut studio.live.as_mut()?.numbers;
+        .on_edit_opt(move |app: &mut App| {
+            let numbers = &mut app.live.as_mut()?.numbers;
             let new = || NumberFieldState::new(Some(value));
             Some(numbers.entry(key.clone()).or_insert_with(new))
         })
-        .on_scrub(move |studio: &mut Studio, value, _: ScrubPhase, _: &mut Tx| {
-            scrub(studio, stepped(value, step));
+        .on_scrub(move |app: &mut App, value, _: ScrubPhase, _: &mut Tx| {
+            scrub(app, stepped(value, step));
         })
-        .on_commit(move |studio: &mut Studio, value| {
+        .on_commit(move |app: &mut App, value| {
             if let Some(value) = value {
-                commit(studio, number(value));
+                commit(app, number(value));
             }
         });
     if let Some(([least, most], _)) = range {
@@ -283,25 +283,25 @@ fn field(
 
 /// Some text, which becomes a field when it is pressed.
 fn typed(
-    studio: &Studio,
+    app: &App,
     live: &Live,
     key: String,
     name: &str,
     words: &str,
     look: &Look,
-    set: impl Fn(&mut Studio, Value) + Clone + 'static,
+    set: impl Fn(&mut App, Value) + Clone + 'static,
 ) -> El {
     let is_typed = live.typing.as_ref().is_some_and(|(typing, _)| *typing == key);
     if is_typed {
         let on_key = {
             let set = set.clone();
-            move |studio: &mut Studio, key: &KeyEvent, _: &mut Tx| {
-                let Some(live) = &mut studio.live else { return false };
+            move |app: &mut App, key: &KeyEvent, _: &mut Tx| {
+                let Some(live) = &mut app.live else { return false };
                 match key.key {
                     Key::Enter => live.typing = None,
                     Key::Escape => {
                         if let Some((_, before)) = live.typing.take() {
-                            set(studio, Value::String(before));
+                            set(app, Value::String(before));
                         }
                     }
                     _ => return false,
@@ -309,15 +309,15 @@ fn typed(
                 true
             }
         };
-        return TextInput::new(&studio.value)
+        return TextInput::new(&app.value)
             .label(name)
             .text_style(VALUE)
             .height(FIELD_TALL)
             .width(Some(FIELD))
-            .on_edit(|studio: &mut Studio| &mut studio.value)
-            .on_change(move |studio: &mut Studio, _: &mut Tx| {
-                let words = studio.value.text.to_string();
-                set(studio, Value::String(words));
+            .on_edit(|app: &mut App| &mut app.value)
+            .on_change(move |app: &mut App, _: &mut Tx| {
+                let words = app.value.text.to_string();
+                set(app, Value::String(words));
             })
             .on_key_preview(on_key)
             .build(&look.kit)
@@ -342,10 +342,10 @@ fn typed(
         .focusable(true)
         .hover(look.hover)
         .child(line(&shown, VALUE, color))
-        .on_press(move |studio: &mut Studio, tx: &mut Tx| {
-            if let Some(live) = &mut studio.live {
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            if let Some(live) = &mut app.live {
                 live.typing = Some((key.clone(), words.clone()));
-                studio.value = TextEdit::new(&words);
+                app.value = TextEdit::new(&words);
                 tx.focus_when_shown("value", true);
             }
         })
@@ -354,7 +354,7 @@ fn typed(
 // What the game shows itself
 
 fn control(
-    studio: &Studio,
+    app: &App,
     live: &Live,
     panel: &str,
     at: usize,
@@ -366,8 +366,8 @@ fn control(
     let key = control_key(panel, at);
     let change = {
         let (panel, label) = (panel.to_owned(), label.clone());
-        move |studio: &mut Studio, value: Value| {
-            if let Some(live) = &mut studio.live {
+        move |app: &mut App, value: Value| {
+            if let Some(live) = &mut app.live {
                 live.change(&panel, at, &label, value);
             }
         }
@@ -395,8 +395,8 @@ fn control(
             let (value, range) = (size(value), ([*least, *most], *step));
             let (to, whole) = (change.clone(), *step);
             // The game is told of steps, whatever the slider makes of them.
-            let slide = move |studio: &mut Studio, value: f32, _: bool| {
-                to(studio, stepped(value.into(), whole));
+            let slide = move |app: &mut App, value: f32, _: bool| {
+                to(app, stepped(value.into(), whole));
             };
             let slider = Slider::new(format!("slide {key}"), value as f32)
                 .range(*least as f32..=*most as f32)
@@ -416,27 +416,27 @@ fn control(
             named(switch(label, *is_on, look, change))
         }
         (ControlKind::Text(_), Some(Value::String(words))) => {
-            named(typed(studio, live, key.clone(), label, words, look, change))
+            named(typed(app, live, key.clone(), label, words, look, change))
         }
         (ControlKind::Choice(_, all), Some(Value::String(word))) => {
             let options = all.iter().map(|word| SelectOption::new(word.clone(), word.clone()));
-            let state = studio.selects.get(&key).copied().unwrap_or_else(SelectState::new);
+            let state = app.selects.get(&key).copied().unwrap_or_else(SelectState::new);
             let name = key.clone();
             let select = Select::options(format!("choose {key}"), options)
                 .label(label.clone())
                 .current(Some(word))
                 .current_label(Some(word))
-                .open_state(&state, move |studio: &mut Studio| {
-                    studio.selects.entry(name.clone()).or_default()
+                .open_state(&state, move |app: &mut App| {
+                    app.selects.entry(name.clone()).or_default()
                 })
-                .on_choose(move |studio: &mut Studio, word, _: &mut Tx| {
-                    change(studio, Value::String(word.to_owned()));
+                .on_choose(move |app: &mut App, word, _: &mut Tx| {
+                    change(app, Value::String(word.to_owned()));
                 })
                 .build(&look.kit, layer);
             named(select.mr(-6.0))
         }
         (ControlKind::Color(_), Some(Value::String(hex))) => {
-            let width = studio.panel_width(Panel::Game) - BESIDE;
+            let width = app.panel_width(Panel::Game) - BESIDE;
             let (swatch, picker) = color(live, &key, label, hex, width, look, change);
             col().w_full().child(named(swatch)).children(picker)
         }
@@ -447,7 +447,7 @@ fn control(
         (ControlKind::Button, _) => {
             let button = Button::new(label.clone())
                 .variant(ButtonVariant::Neutral)
-                .on_press(move |studio: &mut Studio, _: &mut Tx| change(studio, Value::Null))
+                .on_press(move |app: &mut App, _: &mut Tx| change(app, Value::Null))
                 .build(&look.kit);
             el().w_full().py(4.0).child(button.w_full())
         }
@@ -464,7 +464,7 @@ fn color(
     hex: &str,
     width: f32,
     look: &Look,
-    change: impl Fn(&mut Studio, Value) + 'static,
+    change: impl Fn(&mut App, Value) + 'static,
 ) -> (El, Option<El>) {
     let channels = lumen::color::from_hex(hex).map_or([0; 4], |color| color.0);
     let [r, g, b, a] = channels;
@@ -489,22 +489,22 @@ fn color(
         .hover(look.hover)
         .child(el().size(13.0, 13.0).radius(4.0).fill(Color::srgba_u8(r, g, b, a)))
         .child(line(words, VALUE, look.ink))
-        .on_press(move |studio: &mut Studio| {
-            if let Some(live) = &mut studio.live {
+        .on_press(move |app: &mut App| {
+            if let Some(live) = &mut app.live {
                 live.picking = (!is_open).then(|| (name.clone(), own));
             }
         });
     let Some(hsv) = picking else { return (swatch, None) };
     let picker = ColorPicker::new(hsv)
         .size(width, 130.0)
-        .on_change(move |studio: &mut Studio, hsv, _: &mut Tx| {
-            if let Some(live) = &mut studio.live
+        .on_change(move |app: &mut App, hsv, _: &mut Tx| {
+            if let Some(live) = &mut app.live
                 && let Some((_, now)) = &mut live.picking
             {
                 *now = hsv;
             }
             let [r, g, b] = hsv.to_srgb8();
-            change(studio, lumen::live::color([r, g, b, a]));
+            change(app, lumen::live::color([r, g, b, a]));
         })
         .build(&look.kit);
     (swatch, Some(el().py(8.0).child(picker)))

@@ -12,11 +12,12 @@ use super::knob::{TINY, knob};
 use super::roll::outline;
 use super::screen::{Pen, mixed};
 use super::{color_of, popup};
+use crate::app::App;
 use crate::icons;
+use crate::pages::on_page;
 use crate::parts::line;
 use crate::song::{Lower, SongEditor, Turned, presets};
 use crate::song_act::SongAct;
-use crate::studio::Studio;
 use crate::theme::*;
 use crate::view::field::field;
 
@@ -37,15 +38,15 @@ pub enum HeldClip {
     End(Clip),
 }
 
-pub fn arrangement(studio: &Studio, editor: &SongEditor, look: &Look, layer: &mut Vec<El>) -> El {
+pub fn arrangement(app: &App, editor: &SongEditor, look: &Look, layer: &mut Vec<El>) -> El {
     let song = editor.song();
-    let heads = (0..song.tracks.len()).map(|at| head(studio, editor, at, look));
+    let heads = (0..song.tracks.len()).map(|at| head(app, editor, at, look));
     let heads = col().w(HEAD).children(heads);
-    let heads = menu(studio, look, heads, layer);
+    let heads = menu(app, look, heads, layer);
     let heads =
-        if song.tracks.len() < TRACKS { heads.child(adds(studio, look, layer)) } else { heads };
+        if song.tracks.len() < TRACKS { heads.child(adds(app, look, layer)) } else { heads };
     let tall = song.tracks.len() as f32 * LANE;
-    let lanes = lanes(editor, look).h(tall);
+    let lanes = lanes(app, editor, look).h(tall);
     let body = row()
         .w_full()
         .child(heads)
@@ -61,7 +62,7 @@ pub fn arrangement(studio: &Studio, editor: &SongEditor, look: &Look, layer: &mu
                 .h(RULER)
                 .border_sides([1.0, 0.0, 1.0, 0.0], look.line)
                 .child(el().w(HEAD))
-                .child(ruler(editor, look)),
+                .child(ruler(app, editor, look)),
         )
         .child(
             col()
@@ -81,20 +82,18 @@ fn height_of(level: f32) -> f32 {
 }
 
 /// A track's name, and how it is heard.
-fn head(studio: &Studio, editor: &SongEditor, at: usize, look: &Look) -> El {
+fn head(app: &App, editor: &SongEditor, at: usize, look: &Look) -> El {
     let track = &editor.song().tracks[at];
     let is_it = at == editor.track;
     let color = color_of(track.color);
     let level = editor.desk.seen.levels.get(at).copied().unwrap_or_default();
     let part = height_of(level[0].max(level[1]));
     let edge = look.line;
-    let name = if is_it && studio.art.typing.as_deref() == Some(NAME) {
-        let set = move |studio: &mut Studio, name: &str| {
-            studio.change_song(|it| {
-                it.edit("Name of a track", |it| it.tracks[at].name = name.into())
-            });
+    let name = if is_it && app.art.typing.as_deref() == Some(NAME) {
+        let set = move |app: &mut App, name: &str| {
+            app.change_song(|it| it.edit("Name of a track", |it| it.tracks[at].name = name.into()));
         };
-        el().grow(1.0).w(0.0).child(field(studio, look, NAME, "Name", &track.name, set))
+        el().grow(1.0).w(0.0).child(field(app, look, NAME, "Name", &track.name, set))
     } else {
         line(&track.name, SMALL, if is_it { look.ink } else { look.soft }).grow(1.0)
     };
@@ -118,10 +117,10 @@ fn head(studio: &Studio, editor: &SongEditor, at: usize, look: &Look) -> El {
         .child(name)
         .child(mute(track.is_muted, at, look))
         .child(knob(editor, Turned::Volume(at), color, 24.0, look))
-        .on_press(move |studio: &mut Studio| studio.change_song(|it| it.choose_track(at)))
-        .on_secondary_press(move |studio: &mut Studio, point: PointerPress, _: &mut Tx| {
-            studio.change_song(|it| it.choose_track(at));
-            studio.song_art.menu = Some(point);
+        .on_press(move |app: &mut App| app.change_song(|it| it.choose_track(at)))
+        .on_secondary_press(move |app: &mut App, point: PointerPress, _: &mut Tx| {
+            app.change_song(|it| it.choose_track(at));
+            app.song_art.menu = Some(point);
         });
     if is_it { it.fill(look.select) } else { it.hover(look.hover) }
 }
@@ -130,29 +129,28 @@ fn head(studio: &Studio, editor: &SongEditor, at: usize, look: &Look) -> El {
 const NAME: &str = "track-name";
 
 /// The menu of a track.
-fn menu(studio: &Studio, look: &Look, heads: El, layer: &mut Vec<El>) -> El {
-    if studio.song_art.menu.is_none() {
+fn menu(app: &App, look: &Look, heads: El, layer: &mut Vec<El>) -> El {
+    if app.song_art.menu.is_none() {
         return heads;
     }
-    let rename = MenuItem::new("Rename").icon(&icons::PENCIL).on_select_tx(
-        |studio: &mut Studio, tx: &mut Tx| {
-            studio.song_art.menu = None;
-            let name = studio.song().and_then(SongEditor::track).map(|it| it.name.clone());
-            studio.art.begin_typing(NAME, &name.unwrap_or_default());
+    let rename =
+        MenuItem::new("Rename").icon(&icons::PENCIL).on_select_tx(|app: &mut App, tx: &mut Tx| {
+            app.song_art.menu = None;
+            let name = app.song().and_then(SongEditor::track).map(|it| it.name.clone());
+            app.art.begin_typing(NAME, &name.unwrap_or_default());
             tx.focus_when_shown("typed-field", true);
-        },
-    );
+        });
     let act = |act: SongAct| {
-        MenuItem::new(act.title()).icon(act.icon()).disabled(!act.can(studio)).on_select_tx(
-            move |studio: &mut Studio, tx: &mut Tx| {
-                studio.song_art.menu = None;
-                act.run(studio, tx);
+        MenuItem::new(act.title()).icon(act.icon()).disabled(!act.can(app)).on_select_tx(
+            move |app: &mut App, tx: &mut Tx| {
+                app.song_art.menu = None;
+                act.run(app, tx);
             },
         )
     };
-    context_menu("track-menu", heads, studio.song_art.menu)
+    context_menu("track-menu", heads, app.song_art.menu)
         .min_width(200.0)
-        .on_close(|studio: &mut Studio| studio.song_art.menu = None)
+        .on_close(|app: &mut App| app.song_art.menu = None)
         .item(rename)
         .item(act(SongAct::CopyPattern))
         .separator()
@@ -176,8 +174,8 @@ fn mute(is_muted: bool, at: usize, look: &Look) -> El {
         .radius(6.0)
         .hover(look.select)
         .child(icon(image, 13.0).color(ink))
-        .on_press(move |studio: &mut Studio| {
-            studio.change_song(|it| {
+        .on_press(move |app: &mut App| {
+            app.change_song(|it| {
                 it.edit("Leave a track out", |song| {
                     song.tracks[at].is_muted = !song.tracks[at].is_muted;
                 });
@@ -185,7 +183,7 @@ fn mute(is_muted: bool, at: usize, look: &Look) -> El {
         })
 }
 
-fn adds(studio: &Studio, look: &Look, layer: &mut Vec<El>) -> El {
+fn adds(app: &App, look: &Look, layer: &mut Vec<El>) -> El {
     let trigger = row()
         .role("button")
         .label("Add a track")
@@ -197,13 +195,12 @@ fn adds(studio: &Studio, look: &Look, layer: &mut Vec<El>) -> El {
         .hover(look.hover)
         .child(icon(&icons::PLUS, 13.0).color(look.muted))
         .child(text("Add a track").font(SMALL).color(look.muted));
-    let mut menu = popup(studio, "add-track".to_owned(), trigger);
+    let mut menu = popup(app, "add-track".to_owned(), trigger);
     for (name, _) in presets::KITS {
-        menu =
-            menu.item(MenuItem::new(*name).icon(&icons::DRUM).on_select(|studio: &mut Studio| {
-                studio.song_art.popup = None;
-                studio.change_song(|it| it.add_track(name, presets::kit(name)));
-            }));
+        menu = menu.item(MenuItem::new(*name).icon(&icons::DRUM).on_select(|app: &mut App| {
+            app.song_art.popup = None;
+            app.change_song(|it| it.add_track(name, presets::kit(name)));
+        }));
     }
     let mut group = "";
     for preset in presets::PRESETS {
@@ -211,9 +208,9 @@ fn adds(studio: &Studio, look: &Look, layer: &mut Vec<El>) -> El {
             menu = menu.separator();
         }
         group = preset.group;
-        menu = menu.item(MenuItem::new(preset.name).on_select(move |studio: &mut Studio| {
-            studio.song_art.popup = None;
-            studio.change_song(|it| {
+        menu = menu.item(MenuItem::new(preset.name).on_select(move |app: &mut App| {
+            app.song_art.popup = None;
+            app.change_song(|it| {
                 let patch = Box::new((preset.make)());
                 it.add_track(preset.name, lumen::synth::Instrument::Synth(patch));
             });
@@ -222,7 +219,7 @@ fn adds(studio: &Studio, look: &Look, layer: &mut Vec<El>) -> El {
     menu.build(&look.kit, layer)
 }
 
-fn ruler(editor: &SongEditor, look: &Look) -> El {
+fn ruler(app: &App, editor: &SongEditor, look: &Look) -> El {
     let song = editor.song();
     let (at, size) = (editor.lanes.at[0], editor.lanes.size[0]);
     let bar = BAR as f32;
@@ -262,9 +259,9 @@ fn ruler(editor: &SongEditor, look: &Look) -> El {
             let x = x_of(here);
             shape.fill(vec![[x - 5.0, h - 9.0], [x + 6.0, h - 9.0], [x + 0.5, h - 1.0]], ink)
         })
-        .on_drag(|studio: &mut Studio, drag: &mut Drag, tx: &mut Tx| {
+        .on_drag(|app: &mut App, drag: &mut Drag, tx: &mut Tx| {
             let is_part = tx.mods().shift;
-            studio.change_song(|editor| {
+            app.change_song(|editor| {
                 let tick = |x: f32| editor.lanes.at[0] + x / editor.lanes.size[0];
                 let bar = BAR as f32;
                 let (from, to) = (tick(drag.start_x), tick(drag.x));
@@ -283,7 +280,7 @@ fn ruler(editor: &SongEditor, look: &Look) -> El {
                 }
             });
         })
-        .on_wheel(wheel)
+        .on_wheel(on_page(app, wheel))
         .children(numbers)
 }
 
@@ -414,7 +411,7 @@ fn draw(it: &Picture, [w, h]: [f32; 2]) -> Shape {
         .shape
 }
 
-fn lanes(editor: &SongEditor, look: &Look) -> El {
+fn lanes(app: &App, editor: &SongEditor, look: &Look) -> El {
     let picture = picture(editor, look);
     el().key("lanes")
         .role("grid")
@@ -424,10 +421,10 @@ fn lanes(editor: &SongEditor, look: &Look) -> El {
         .clip_rounded(0.0)
         .shape_with(move |size, _| draw(&picture, size))
         .on_drag(drag)
-        .on_wheel(wheel)
-        .on_secondary_press_local(|studio: &mut Studio, at: PointerEvent, _: &mut Tx| {
+        .on_wheel(on_page(app, wheel))
+        .on_secondary_press_local(|app: &mut App, at: PointerEvent, _: &mut Tx| {
             // Another press takes out what is under it, as with an eraser.
-            studio.change_song(|editor| {
+            app.change_song(|editor| {
                 if let Some((track, Some(clip))) = editor.clip_at(at.x, at.y) {
                     editor.choose_track(track);
                     editor.clip = Some(clip);
@@ -448,8 +445,8 @@ impl SongEditor {
     }
 }
 
-fn wheel(studio: &mut Studio, wheel: WheelEvent, _: &mut Tx) -> bool {
-    let Some(editor) = studio.song_mut() else { return false };
+fn wheel(app: &mut App, wheel: WheelEvent, _: &mut Tx) -> bool {
+    let Some(editor) = app.song_mut() else { return false };
     let long = editor.song().length() as f32;
     let lanes = &mut editor.lanes;
     if wheel.mods.cmd || wheel.mods.ctrl {
@@ -466,10 +463,10 @@ fn wheel(studio: &mut Studio, wheel: WheelEvent, _: &mut Tx) -> bool {
     wheel.mods.shift || wheel.dx.abs() > wheel.dy.abs()
 }
 
-fn drag(studio: &mut Studio, drag: &mut Drag, tx: &mut Tx) {
+fn drag(app: &mut App, drag: &mut Drag, tx: &mut Tx) {
     let mods = tx.mods();
     let mut opens = false;
-    studio.change_song(|editor| {
+    app.change_song(|editor| {
         let tick = editor.lanes.at[0] + drag.x / editor.lanes.size[0];
         let bar = BAR;
         let step = if mods.alt { BEAT } else { bar } as i64;
@@ -522,6 +519,6 @@ fn drag(studio: &mut Studio, drag: &mut Drag, tx: &mut Tx) {
         }
     });
     if opens {
-        studio.song_art.lower = Lower::Notes;
+        app.song_art.lower = Lower::Notes;
     }
 }

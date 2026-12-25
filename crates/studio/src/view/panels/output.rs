@@ -8,40 +8,36 @@ use studio_core::End;
 use studio_core::print::{Item, Note, NoteKind, Said, place_in};
 
 use super::Inside;
+use crate::app::App;
 use crate::icons;
-use crate::studio::Studio;
 use crate::theme::*;
 use crate::view::report;
 
-pub fn output(studio: &Studio, look: &Look) -> Inside {
-    let (state, color) = match (&studio.end, studio.is_running()) {
+pub fn output(app: &App, look: &Look) -> Inside {
+    let (state, color) = match (&app.end, app.is_running()) {
         (_, true) => ("Running", look.green.ink),
         (Some(End::Well), _) => ("Ended", look.faint),
         (Some(End::Stopped), _) => ("Stopped", look.faint),
         (Some(End::Failed), _) => ("Ended with an error", look.red.ink),
         (None, _) => ("", look.faint),
     };
-    let has_lines = !studio.printed.is_empty();
-    let copy = look.icon_button("copy-output", &icons::COPY, "Copy all of it", |studio, tx| {
-        tx.copy(studio.printed.text());
+    let has_lines = !app.printed.is_empty();
+    let copy = look.icon_button("copy-output", &icons::COPY, "Copy all of it", |app, tx| {
+        tx.copy(app.printed.text());
     });
-    let clear = look.icon_button("clear-output", &icons::CLEAR, "Clear", |studio, _| {
-        studio.printed.clear();
+    let clear = look.icon_button("clear-output", &icons::CLEAR, "Clear", |app, _| {
+        app.printed.clear();
     });
     let state = text(state).font(SMALL).color(color).key("run-state").mr(6.0);
-    let body = col()
-        .key("output")
-        .w_full()
-        .h_full()
-        .child(lines(studio, look))
-        .children(typed(studio, look));
+    let body =
+        col().key("output").w_full().h_full().child(lines(app, look)).children(typed(app, look));
     let buttons = vec![state, copy.disabled(!has_lines), clear.disabled(!has_lines)];
     Inside { buttons, wide: 170.0, body }
 }
 
-fn lines(studio: &Studio, look: &Look) -> El {
-    if studio.printed.is_empty() {
-        let words = if studio.is_running() {
+fn lines(app: &App, look: &Look) -> El {
+    if app.printed.is_empty() {
+        let words = if app.is_running() {
             "It hasn't printed anything yet."
         } else {
             "What the game prints is shown here."
@@ -51,10 +47,10 @@ fn lines(studio: &Studio, look: &Look) -> El {
     }
     let look = Look::of(look.is_dark);
     let rows = col().key("printed").w_full().growth(GrowthSpec::default()).virtual_rows(
-        studio.printed.len(),
+        app.printed.len(),
         look.output.line_height,
-        |studio: &Studio, at| Cow::Owned(name(studio.printed.get(at).map_or(0, |it| it.0))),
-        move |studio: &Studio, at| match studio.printed.get(at) {
+        |app: &App, at| Cow::Owned(name(app.printed.get(at).map_or(0, |it| it.0))),
+        move |app: &App, at| match app.printed.get(at) {
             Some((_, Item::Line(said))) => line(said, &look),
             Some((at, Item::Report { report, .. })) => report::report(at, report, &look),
             Some((_, Item::Note(note))) => self::note(note, &look),
@@ -67,7 +63,7 @@ fn lines(studio: &Studio, look: &Look) -> El {
         .grow(1.0)
         .min_h(0.0)
         // A report is read from its start, so its end isn't followed.
-        .scroll(ScrollSpec { stick_bottom: !studio.printed.ends_with_report() })
+        .scroll(ScrollSpec { stick_bottom: !app.printed.ends_with_report() })
         .child(col().w_full().py(8.0).child(rows))
 }
 
@@ -75,25 +71,25 @@ fn lines(studio: &Studio, look: &Look) -> El {
 pub const LINES: &str = "output-lines";
 
 /// The line that is typed for the game to run, while it does.
-fn typed(studio: &Studio, look: &Look) -> Option<El> {
-    studio.live.as_ref().filter(|live| live.has_begun() && !live.has_ended())?;
-    let on_key = |studio: &mut Studio, key: &KeyEvent, tx: &mut Tx| {
+fn typed(app: &App, look: &Look) -> Option<El> {
+    app.live.as_ref().filter(|live| live.has_begun() && !live.has_ended())?;
+    let on_key = |app: &mut App, key: &KeyEvent, tx: &mut Tx| {
         match key.key {
-            Key::Enter => studio.run_line(tx),
-            Key::Up => studio.turn_line(true),
-            Key::Down => studio.turn_line(false),
+            Key::Enter => app.run_line(tx),
+            Key::Up => app.turn_line(true),
+            Key::Down => app.turn_line(false),
             _ => return false,
         }
         true
     };
-    let input = TextInput::new(&studio.line)
+    let input = TextInput::new(&app.line)
         .label("A line of Ghost for the game to run")
         .placeholder("Run a line of Ghost in the game")
         .plain()
         .width(None)
         .height(34.0)
         .text_style(look.output)
-        .on_edit(|studio: &mut Studio| &mut studio.line)
+        .on_edit(|app: &mut App| &mut app.line)
         .on_key_preview(on_key)
         .build(&look.kit)
         .key("line");
@@ -141,7 +137,7 @@ fn note(note: &Note, look: &Look) -> El {
         .label(format!("Go to {}", &note.words[place.words.clone()]))
         .cursor(Cursor::Pointer)
         .focusable(true)
-        .on_press(move |studio: &mut Studio, tx: &mut Tx| studio.go_to(&place, tx))
+        .on_press(move |app: &mut App, tx: &mut Tx| app.go_to(&place, tx))
 }
 
 /// The key of what was printed as the `at`th thing since the app began.
@@ -171,5 +167,5 @@ fn line(said: &Said, look: &Look) -> El {
         .label(format!("Go to {}", &words[place.words.clone()]))
         .cursor(Cursor::Pointer)
         .focusable(true)
-        .on_press(move |studio: &mut Studio, tx: &mut Tx| studio.go_to(&place, tx))
+        .on_press(move |app: &mut App, tx: &mut Tx| app.go_to(&place, tx))
 }

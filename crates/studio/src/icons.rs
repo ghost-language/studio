@@ -36,7 +36,9 @@ icons! {
     CLOSE = "x";
     CODE = "file-text";
     COLORS = "palette";
+    COLUMNS = "columns-2";
     COME_BACK = "corner-up-left";
+    COMMAND = "command";
     COMMENT = "message-square-code";
     CONTOUR = "signature";
     CONTRAST = "contrast";
@@ -57,6 +59,7 @@ icons! {
     EYE = "eye";
     EYE_OFF = "eye-off";
     FILE = "file";
+    FILE_SEARCH = "file-search";
     FIRST = "skip-back";
     FIT = "maximize";
     FLIP_ACROSS = "flip-vertical-2";
@@ -108,6 +111,12 @@ icons! {
     PASTE = "clipboard-paste";
     PATTERN = "regex";
     PAUSE = "pause";
+    FOLD_ALL = "chevrons-down-up";
+    LARGER = "zoom-in";
+    NEW_FILE = "file-plus";
+    ROWS = "rows-2";
+    SAVE_ALL = "save-all";
+    SMALLER = "zoom-out";
     PENCIL = "pencil";
     PICKER = "pipette";
     PICTURE = "image";

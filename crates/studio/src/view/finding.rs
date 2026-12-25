@@ -5,13 +5,12 @@ use rune::{El, Key, KeyEvent, TextEdit, Tx, col, el, row, text};
 use rune_kit::TextInput;
 
 use super::sprite::toggle;
+use crate::app::App;
 use crate::finding::Found;
 use crate::icons;
 use crate::parts::line as words;
-use crate::studio::Studio;
 use crate::text_act::TextAct;
 use crate::theme::*;
-use crate::view::code::CODE_FIELD;
 
 /// How wide a field is at most, and how tall.
 const WIDE: f32 = 420.0;
@@ -22,7 +21,7 @@ const BESIDE: f32 = 296.0;
 fn input(
     label: &'static str,
     it: &TextEdit,
-    edit: impl Fn(&mut Studio) -> &mut TextEdit + 'static,
+    edit: impl Fn(&mut App) -> &mut TextEdit + 'static,
 ) -> TextInput {
     TextInput::new(it)
         .label(label)
@@ -33,26 +32,26 @@ fn input(
         .on_edit(edit)
 }
 
-pub fn bar(studio: &Studio, found: &Found, look: &Look) -> El {
-    let finding = &studio.finding;
+pub fn bar(app: &App, found: &Found, look: &Look) -> El {
+    let finding = &app.finding;
     let act = |key, act: TextAct| {
-        look.icon_button(key, act.icon(), act.title(), move |studio, tx| act.run(studio, tx))
+        look.icon_button(key, act.icon(), act.title(), move |app, tx| act.run(app, tx))
             .help_keys(act.keys())
             .disabled(found.all.is_empty())
     };
     let is_replacing = finding.is_replacing;
     let more = if is_replacing { &icons::CHEVRON_DOWN } else { &icons::CHEVRON_RIGHT };
     let more = look
-        .icon_button("replace-too", more, "Replace too", |studio, _| {
-            studio.finding.is_replacing = !studio.finding.is_replacing;
+        .icon_button("replace-too", more, "Replace too", |app, _| {
+            app.finding.is_replacing = !app.finding.is_replacing;
         })
         .w(20.0);
-    let field = input("Find", &finding.words, |studio| &mut studio.finding.words)
-        .on_change(|studio: &mut Studio, tx: &mut Tx| studio.look_for_typed(tx))
-        .on_key_preview(|studio: &mut Studio, key: &KeyEvent, tx: &mut Tx| {
+    let field = input("Find", &finding.words, |app| &mut app.finding.words)
+        .on_change(|app: &mut App, tx: &mut Tx| app.look_for_typed(tx))
+        .on_key_preview(|app: &mut App, key: &KeyEvent, tx: &mut Tx| {
             match key.key {
-                Key::Enter => studio.step_found(!key.mods.shift, tx),
-                Key::Escape => studio.end_finding(tx),
+                Key::Enter => app.step_found(!key.mods.shift, tx),
+                Key::Escape => app.end_finding(tx),
                 _ => return false,
             }
             true
@@ -96,7 +95,7 @@ pub fn bar(studio: &Studio, found: &Found, look: &Look) -> El {
         .child(words(&said, SMALL, color))
         .help(found.why.clone().unwrap_or_default());
     let is_within = finding.within.is_some();
-    let can_within = is_within || studio.text().is_some_and(|it| it.edit.anchor != it.edit.focus);
+    let can_within = is_within || app.text().is_some_and(|it| it.edit.anchor != it.edit.focus);
     let first = row()
         .w_full()
         .gap(4.0)
@@ -126,23 +125,23 @@ pub fn bar(studio: &Studio, found: &Found, look: &Look) -> El {
                     )
                     .disabled(!can_within),
                 )
-                .child(look.icon_button("close-find", &icons::CLOSE, "Close", |studio, tx| {
-                    studio.end_finding(tx);
+                .child(look.icon_button("close-find", &icons::CLOSE, "Close", |app, tx| {
+                    app.end_finding(tx);
                 })),
         );
     let second = is_replacing.then(|| {
         let field = input("Replace with", &finding.with, |it| &mut it.finding.with)
-            .on_key_preview(|studio: &mut Studio, key: &KeyEvent, tx: &mut Tx| {
+            .on_key_preview(|app: &mut App, key: &KeyEvent, tx: &mut Tx| {
                 match key.key {
-                    Key::Enter => studio.replace_found(key.mods.alt, tx),
-                    Key::Escape => studio.end_finding(tx),
+                    Key::Enter => app.replace_found(key.mods.alt, tx),
+                    Key::Escape => app.end_finding(tx),
                     _ => return false,
                 }
                 true
             })
             .build(&look.kit);
         let button = |key, image, label: &str, is_all| {
-            look.icon_button(key, image, label, move |studio, tx| studio.replace_found(is_all, tx))
+            look.icon_button(key, image, label, move |app, tx| app.replace_found(is_all, tx))
                 .disabled(count == 0)
         };
         row()
@@ -176,23 +175,23 @@ pub fn bar(studio: &Studio, found: &Found, look: &Look) -> El {
 }
 
 /// The field for the number of a line.
-pub fn line(studio: &Studio, count: usize, look: &Look) -> Option<El> {
-    let typed = studio.finding.line.as_ref()?;
+pub fn line(app: &App, count: usize, look: &Look) -> Option<El> {
+    let typed = app.finding.line.as_ref()?;
     let field = TextInput::new(typed)
         .label("Line")
         .text_style(BODY)
         .height(TALL)
         .width(None)
-        .on_edit_opt(|studio: &mut Studio| studio.finding.line.as_mut())
-        .on_change(|studio: &mut Studio, tx: &mut Tx| studio.go_to_typed_line(tx))
-        .on_key_preview(|studio: &mut Studio, key: &KeyEvent, tx: &mut Tx| {
+        .on_edit_opt(|app: &mut App| app.finding.line.as_mut())
+        .on_change(|app: &mut App, tx: &mut Tx| app.go_to_typed_line(tx))
+        .on_key_preview(|app: &mut App, key: &KeyEvent, tx: &mut Tx| {
             match key.key {
-                Key::Enter => studio.go_to_typed_line(tx),
+                Key::Enter => app.go_to_typed_line(tx),
                 Key::Escape => {}
                 _ => return false,
             }
-            studio.finding.line = None;
-            tx.focus(CODE_FIELD, false);
+            app.finding.line = None;
+            app.write_here(tx);
             true
         })
         .build(&look.kit);

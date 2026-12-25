@@ -9,9 +9,9 @@ use rune::Tx;
 use rune_kit::syntax::Syntax;
 use studio_core::{File, Kind, Panel, headings};
 
+use crate::app::App;
 use crate::camera::Camera;
 use crate::files::{self, Content, Opened};
-use crate::studio::Studio;
 use crate::view::document::heading_key;
 
 /// What is under something that can be seen through.
@@ -85,7 +85,7 @@ fn is_seen(file: &File) -> bool {
     file.kind == Kind::Picture || file.is_map()
 }
 
-impl Studio {
+impl App {
     /// The files that the program names which is seen, in the order it does. A game writes their
     /// paths from its own folder.
     pub fn named(&self) -> Ref<'_, [Named]> {

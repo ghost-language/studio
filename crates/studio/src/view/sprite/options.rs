@@ -6,25 +6,25 @@ use studio_core::sprite::{Brush, Ink, Join, MOST_SIZE, Tip, Tool};
 
 use super::{FIELD, Number, act_button, act_item, divider, drop_down, number, popup_menu, toggle};
 use crate::act::{Act, tip_name};
+use crate::app::App;
 use crate::art::{Editor, Popup};
 use crate::commands::Command;
 use crate::icons;
-use crate::studio::Studio;
 use crate::theme::*;
 
 /// How tall the band is.
 const TALL: f32 = 38.0;
 
-pub fn options(studio: &Studio, editor: &Editor, look: &Look, layer: &mut Vec<El>) -> El {
-    let art = &studio.art;
+pub fn options(app: &App, editor: &Editor, look: &Look, layer: &mut Vec<El>) -> El {
+    let art = &app.art;
     let tools = &art.tools;
     let tool = tools.tool;
     let mut left = row().key("options-left").gap(5.0).items_center().grow(1.0).w(0.0).scroll_x();
     if tool.has_brush() && tool != Tool::Contour && tool != Tool::Polygon {
-        left = left.child(brush(studio, look, layer));
+        left = left.child(brush(app, look, layer));
     }
     if tool.has_ink() {
-        left = left.child(ink(studio, look, layer));
+        left = left.child(ink(app, look, layer));
     }
     if tool.has_ink() || tool == Tool::Eraser {
         let opacity = i32::from(tools.opacity) * 100 / 255;
@@ -36,8 +36,8 @@ pub fn options(studio: &Studio, editor: &Editor, look: &Look, layer: &mut Vec<El
             wide: 60.0,
             unit: "%",
         };
-        left = left.child(number(studio, look, it, |studio, value| {
-            studio.art.tools.opacity = (value * 255 / 100) as u8;
+        left = left.child(number(app, look, it, |app, value| {
+            app.art.tools.opacity = (value * 255 / 100) as u8;
         }));
     }
     let more = match tool {
@@ -49,20 +49,20 @@ pub fn options(studio: &Studio, editor: &Editor, look: &Look, layer: &mut Vec<El
                 &icons::CURVE,
                 "Pixel-perfect: a thin line has no corners",
                 tools.is_perfect,
-                |studio, _| studio.art.tools.is_perfect = !studio.art.tools.is_perfect,
+                |app, _| app.art.tools.is_perfect = !app.art.tools.is_perfect,
             ),
-            calm(studio, look),
+            calm(app, look),
         ],
-        Tool::Eraser => vec![calm(studio, look)],
+        Tool::Eraser => vec![calm(app, look)],
         Tool::Spray => vec![
             divider(look),
-            named(look, "Reach", spray(studio, look, 0)),
-            named(look, "Flow", spray(studio, look, 1)),
+            named(look, "Reach", spray(app, look, 0)),
+            named(look, "Flow", spray(app, look, 1)),
         ],
         Tool::Contour | Tool::Polygon => vec![
             divider(look),
-            toggle(look, "solid", &icons::BUCKET, "Fill the shape", tools.is_solid, |studio, _| {
-                studio.art.tools.is_solid = !studio.art.tools.is_solid;
+            toggle(look, "solid", &icons::BUCKET, "Fill the shape", tools.is_solid, |app, _| {
+                app.art.tools.is_solid = !app.art.tools.is_solid;
             }),
         ],
         Tool::Rectangle | Tool::Ellipse => {
@@ -72,7 +72,7 @@ pub fn options(studio: &Studio, editor: &Editor, look: &Look, layer: &mut Vec<El
                 &icons::BUCKET,
                 "Fill the shape",
                 tools.is_filled,
-                |studio, _| studio.art.tools.is_filled = !studio.art.tools.is_filled,
+                |app, _| app.art.tools.is_filled = !app.art.tools.is_filled,
             );
             let mut all = vec![divider(look), filled];
             if tool == Tool::Rectangle {
@@ -85,15 +85,15 @@ pub fn options(studio: &Studio, editor: &Editor, look: &Look, layer: &mut Vec<El
                     unit: "",
                 };
                 all.push(icon(&icons::ROUND, 13.0).color(look.muted).ml(4.0));
-                all.push(number(studio, look, it, |studio, value| studio.art.tools.round = value));
+                all.push(number(app, look, it, |app, value| app.art.tools.round = value));
             }
             all
         }
-        Tool::Fill => vec![divider(look), flood(studio, look)],
-        Tool::Gradient => vec![divider(look), gradient(studio, look)],
-        Tool::Wand => vec![joins(studio, look), divider(look), flood(studio, look)],
-        Tool::Select if editor.sheet.is_some() => vec![by_tile(studio, look), joins(studio, look)],
-        _ if tool.selects() => vec![joins(studio, look)],
+        Tool::Fill => vec![divider(look), flood(app, look)],
+        Tool::Gradient => vec![divider(look), gradient(app, look)],
+        Tool::Wand => vec![joins(app, look), divider(look), flood(app, look)],
+        Tool::Select if editor.sheet.is_some() => vec![by_tile(app, look), joins(app, look)],
+        _ if tool.selects() => vec![joins(app, look)],
         Tool::Move if editor.sheet.is_some() && tools.is_in_tile => {
             let words = "Drag to move what is in the tile.";
             vec![text(words).font(SMALL).color(look.muted).pl(4.0)]
@@ -105,16 +105,16 @@ pub fn options(studio: &Studio, editor: &Editor, look: &Look, layer: &mut Vec<El
                 &icons::SELECT_ONE,
                 "Move the layer that is clicked on",
                 tools.is_auto,
-                |studio, _| studio.art.tools.is_auto = !studio.art.tools.is_auto,
+                |app, _| app.art.tools.is_auto = !app.art.tools.is_auto,
             ),
-            smooth(studio, look),
+            smooth(app, look),
             divider(look),
-            turn(studio, look, "flip-across", Act::FlipAcross),
-            turn(studio, look, "flip-down", Act::FlipDown),
-            turn(studio, look, "turn-left", Act::TurnLeft),
-            turn(studio, look, "turn-right", Act::TurnRight),
+            turn(app, look, "flip-across", Act::FlipAcross),
+            turn(app, look, "flip-down", Act::FlipDown),
+            turn(app, look, "turn-left", Act::TurnLeft),
+            turn(app, look, "turn-right", Act::TurnRight),
         ],
-        Tool::Picker => vec![all_layers(studio, look)],
+        Tool::Picker => vec![all_layers(app, look)],
         _ => vec![],
     };
     left = left.children(more);
@@ -131,30 +131,30 @@ pub fn options(studio: &Studio, editor: &Editor, look: &Look, layer: &mut Vec<El
         .key("options-right")
         .items_center()
         .child(
-            look.icon_button("save", &icons::SAVE, "Save", |studio, _| studio.save_shown())
+            look.icon_button("save", &icons::SAVE, "Save", |app, _| app.save_shown())
                 .help_keys(Command::Save.keys())
-                .disabled(!studio.is_changed()),
+                .disabled(!app.is_changed()),
         )
-        .child(act_button(studio, look, "undo", Act::Undo, false))
-        .child(act_button(studio, look, "redo", Act::Redo, false))
+        .child(act_button(app, look, "undo", Act::Undo, false))
+        .child(act_button(app, look, "redo", Act::Redo, false))
         .child(divider(look))
-        .child(act_button(studio, look, "mirror", Act::Mirror, again.across.is_some()))
-        .child(act_button(studio, look, "mirror-y", Act::MirrorDown, again.down.is_some()))
+        .child(act_button(app, look, "mirror", Act::Mirror, again.across.is_some()))
+        .child(act_button(app, look, "mirror-y", Act::MirrorDown, again.down.is_some()))
         .children(
             editor
                 .sheet
                 .as_ref()
-                .map(|_| act_button(studio, look, "in-tile", Act::InTile, tools.is_in_tile)),
+                .map(|_| act_button(app, look, "in-tile", Act::InTile, tools.is_in_tile)),
         )
-        .child(act_button(studio, look, "tiles", Act::Tiles, again.tiles_across))
-        .child(act_button(studio, look, "grid", Act::Grid, art.has_grid))
+        .child(act_button(app, look, "tiles", Act::Tiles, again.tiles_across))
+        .child(act_button(app, look, "grid", Act::Grid, art.has_grid))
         .children(
             editor
                 .sheet
                 .as_ref()
-                .map(|_| act_button(studio, look, "mark-tiles", Act::MarkTiles, false)),
+                .map(|_| act_button(app, look, "mark-tiles", Act::MarkTiles, false)),
         )
-        .child(more_menu(studio, look, layer));
+        .child(more_menu(app, look, layer));
     row()
         .key("options")
         .w_full()
@@ -170,10 +170,10 @@ pub fn options(studio: &Studio, editor: &Editor, look: &Look, layer: &mut Vec<El
 }
 
 /// Whether whole tiles are chosen.
-fn by_tile(studio: &Studio, look: &Look) -> El {
-    let is_on = studio.art.tools.is_by_tile;
-    toggle(look, "by-tile", &icons::GRID, "Select and move whole tiles", is_on, |studio, _| {
-        studio.art.tools.is_by_tile = !studio.art.tools.is_by_tile;
+fn by_tile(app: &App, look: &Look) -> El {
+    let is_on = app.art.tools.is_by_tile;
+    toggle(look, "by-tile", &icons::GRID, "Select and move whole tiles", is_on, |app, _| {
+        app.art.tools.is_by_tile = !app.art.tools.is_by_tile;
     })
 }
 
@@ -207,8 +207,8 @@ pub fn tip(brush: &Brush, look: &Look, side: f32) -> El {
     el().size(side, side).shape(shape).a11y_hidden()
 }
 
-fn brush(studio: &Studio, look: &Look, layer: &mut Vec<El>) -> El {
-    let brush = studio.art.tools.held();
+fn brush(app: &App, look: &Look, layer: &mut Vec<El>) -> El {
+    let brush = app.art.tools.held();
     let it = row()
         .key("brush")
         .role("button")
@@ -223,9 +223,9 @@ fn brush(studio: &Studio, look: &Look, layer: &mut Vec<El>) -> El {
         .hover(look.hover)
         .child(tip(brush, look, 14.0))
         .child(icon(&icons::CHEVRON_DOWN, 11.0).color(look.faint))
-        .on_press(|studio: &mut Studio| {
-            let is_open = studio.art.popup == Some(Popup::Brush);
-            studio.art.popup = (!is_open).then_some(Popup::Brush);
+        .on_press(|app: &mut App| {
+            let is_open = app.art.popup == Some(Popup::Brush);
+            app.art.popup = (!is_open).then_some(Popup::Brush);
         });
     let is_picture = matches!(brush.tip, Tip::Picture(_));
     let size = Number {
@@ -237,10 +237,10 @@ fn brush(studio: &Studio, look: &Look, layer: &mut Vec<El>) -> El {
         unit: "px",
     };
     let mut both = row().gap(5.0).items_center();
-    if studio.art.popup != Some(Popup::Brush) {
+    if app.art.popup != Some(Popup::Brush) {
         both = both.child(it);
     } else {
-        let body = brush_page(studio, brush, look);
+        let body = brush_page(app, brush, look);
         both = both.child(
             Popover::new("brush-page")
                 .label("Brush")
@@ -248,7 +248,7 @@ fn brush(studio: &Studio, look: &Look, layer: &mut Vec<El>) -> El {
                 .placement(Placement::BottomStart)
                 .padding(12.0)
                 .open(true)
-                .on_close(|studio: &mut Studio| studio.art.popup = None)
+                .on_close(|app: &mut App| app.art.popup = None)
                 .child(body)
                 .build(&look.kit, layer),
         );
@@ -256,12 +256,12 @@ fn brush(studio: &Studio, look: &Look, layer: &mut Vec<El>) -> El {
     if is_picture {
         return both;
     }
-    both.child(number(studio, look, size, |studio, value| {
-        studio.art.tools.held_mut().size = value;
+    both.child(number(app, look, size, |app, value| {
+        app.art.tools.held_mut().size = value;
     }))
 }
 
-fn brush_page(studio: &Studio, brush: &Brush, look: &Look) -> El {
+fn brush_page(app: &App, brush: &Brush, look: &Look) -> El {
     let tips = [Tip::Round, Tip::Square, Tip::Line];
     let at = tips.iter().position(|it| *it == brush.tip);
     let choice = |tip: Tip| {
@@ -280,8 +280,8 @@ fn brush_page(studio: &Studio, brush: &Brush, look: &Look) -> El {
             .radius(CONTROL)
             .child(self::tip(&shown, look, 18.0))
             .child(text(name).font(KEY).color(if is_it { look.ink } else { look.muted }))
-            .on_press(move |studio: &mut Studio| {
-                studio.art.tools.held_mut().tip = tip.clone();
+            .on_press(move |app: &mut App| {
+                app.art.tools.held_mut().tip = tip.clone();
             });
         if is_it { look.raise(it, CONTROL) } else { it.hover(look.hover) }
     };
@@ -293,8 +293,8 @@ fn brush_page(studio: &Studio, brush: &Brush, look: &Look) -> El {
             .child(el().grow(1.0))
             .child(text(words).font(SMALL).color(look.muted));
         let slider = Slider::new(key, value).range(range[0]..=range[1]).step(1.0).label(name);
-        let slider = slider.hide_label().fill().on_change(move |studio: &mut Studio, value, _| {
-            let brush = studio.art.tools.held_mut();
+        let slider = slider.hide_label().fill().on_change(move |app: &mut App, value, _| {
+            let brush = app.art.tools.held_mut();
             if key == "brush-size" { brush.size = value as i32 } else { brush.angle = value as i32 }
         });
         col().w_full().gap(5.0).child(head).child(slider.build(&look.kit))
@@ -307,9 +307,9 @@ fn brush_page(studio: &Studio, brush: &Brush, look: &Look) -> El {
     if at != Some(0) {
         page = page.child(slide("brush-angle", "Angle", brush.angle as f32, [0.0, 180.0], "°"));
     }
-    let is_pressed = studio.art.tools.is_pressed;
-    let pen = look.switch(is_pressed, "A pen makes it larger", |studio: &mut Studio| {
-        studio.art.tools.is_pressed = !studio.art.tools.is_pressed;
+    let is_pressed = app.art.tools.is_pressed;
+    let pen = look.switch(is_pressed, "A pen makes it larger", |app: &mut App| {
+        app.art.tools.is_pressed = !app.art.tools.is_pressed;
     });
     page.child(look.rule())
         .child(
@@ -328,10 +328,10 @@ fn brush_page(studio: &Studio, brush: &Brush, look: &Look) -> El {
         )
 }
 
-fn ink(studio: &Studio, look: &Look, layer: &mut Vec<El>) -> El {
-    let now = studio.art.tools.ink;
+fn ink(app: &App, look: &Look, layer: &mut Vec<El>) -> El {
+    let now = app.art.tools.ink;
     let trigger = drop_down(look, now.title(), "What is done with the colour").key("ink");
-    let mut menu = popup_menu(studio, "ink-menu", Popup::Ink, trigger).min_width(220.0);
+    let mut menu = popup_menu(app, "ink-menu", Popup::Ink, trigger).min_width(220.0);
     for ink in Ink::ALL {
         let about = match ink {
             Ink::Paint => "Lays the colour over what is there",
@@ -344,17 +344,17 @@ fn ink(studio: &Studio, look: &Look, layer: &mut Vec<El>) -> El {
             MenuItem::new(ink.title())
                 .description(about)
                 .radio(ink == now)
-                .on_select(move |studio: &mut Studio| studio.art.tools.ink = ink),
+                .on_select(move |app: &mut App| app.art.tools.ink = ink),
         );
     }
     menu.build(&look.kit, layer)
 }
 
-fn calm(studio: &Studio, look: &Look) -> El {
+fn calm(app: &App, look: &Look) -> El {
     let it = Number {
         key: "calm",
         name: "Steady: how far the line stays behind the pointer",
-        value: studio.art.tools.calm as i32,
+        value: app.art.tools.calm as i32,
         range: [0, 32],
         wide: 46.0,
         unit: "",
@@ -362,37 +362,37 @@ fn calm(studio: &Studio, look: &Look) -> El {
     named(
         look,
         "Steady",
-        number(studio, look, it, |studio, value| {
-            studio.art.tools.calm = value as f32;
+        number(app, look, it, |app, value| {
+            app.art.tools.calm = value as f32;
         }),
     )
 }
 
-fn spray(studio: &Studio, look: &Look, part: usize) -> El {
+fn spray(app: &App, look: &Look, part: usize) -> El {
     let it = Number {
         key: if part == 0 { "spray-reach" } else { "spray-flow" },
         name: if part == 0 { "How far it sprays" } else { "How much comes out" },
-        value: studio.art.tools.spray[part],
+        value: app.art.tools.spray[part],
         range: [1, 64],
         wide: 48.0,
         unit: "",
     };
-    number(studio, look, it, move |studio, value| studio.art.tools.spray[part] = value)
+    number(app, look, it, move |app, value| app.art.tools.spray[part] = value)
 }
 
-fn all_layers(studio: &Studio, look: &Look) -> El {
+fn all_layers(app: &App, look: &Look) -> El {
     toggle(
         look,
         "all-layers",
         &icons::ALL_LAYERS,
         "Look at all the layers",
-        studio.art.tools.is_all_layers,
-        |studio, _| studio.art.tools.is_all_layers = !studio.art.tools.is_all_layers,
+        app.art.tools.is_all_layers,
+        |app, _| app.art.tools.is_all_layers = !app.art.tools.is_all_layers,
     )
 }
 
-fn flood(studio: &Studio, look: &Look) -> El {
-    let flood = studio.art.tools.flood;
+fn flood(app: &App, look: &Look) -> El {
+    let flood = app.art.tools.flood;
     let it = Number {
         key: "tolerance",
         name: "How different a colour can be",
@@ -407,7 +407,7 @@ fn flood(studio: &Studio, look: &Look) -> El {
         &icons::LINE,
         "Go through corners too",
         flood.is_slanted,
-        |studio, _| studio.art.tools.flood.is_slanted = !studio.art.tools.flood.is_slanted,
+        |app, _| app.art.tools.flood.is_slanted = !app.art.tools.flood.is_slanted,
     );
     row()
         .gap(3.0)
@@ -415,8 +415,8 @@ fn flood(studio: &Studio, look: &Look) -> El {
         .child(named(
             look,
             "Tolerance",
-            number(studio, look, it, |studio, value| {
-                studio.art.tools.flood.tolerance = value as u8;
+            number(app, look, it, |app, value| {
+                app.art.tools.flood.tolerance = value as u8;
             }),
         ))
         .child(toggle(
@@ -425,19 +425,19 @@ fn flood(studio: &Studio, look: &Look) -> El {
             &icons::JOIN,
             "Only what touches",
             flood.is_joined,
-            |studio, _| studio.art.tools.flood.is_joined = !studio.art.tools.flood.is_joined,
+            |app, _| app.art.tools.flood.is_joined = !app.art.tools.flood.is_joined,
         ))
         .child(slanted.disabled(!flood.is_joined))
-        .child(all_layers(studio, look))
+        .child(all_layers(app, look))
 }
 
-fn gradient(studio: &Studio, look: &Look) -> El {
-    let tools = &studio.art.tools;
+fn gradient(app: &App, look: &Look) -> El {
+    let tools = &app.art.tools;
     let kind = SegmentedControl::new(&["Line", "Circle"], Some(usize::from(tools.is_radial)))
         .key("gradient-kind")
         .label("How it goes")
         .fit()
-        .on_pick(|studio: &mut Studio, at, _| studio.art.tools.is_radial = at == 1)
+        .on_pick(|app: &mut App, at, _| app.art.tools.is_radial = at == 1)
         .build(&look.kit);
     let sizes = [0, 2, 4, 8];
     let at = sizes.iter().position(|it| *it == tools.pattern);
@@ -445,15 +445,15 @@ fn gradient(studio: &Studio, look: &Look) -> El {
         .key("gradient-pattern")
         .label("The pattern it is made of")
         .fit()
-        .on_pick(move |studio: &mut Studio, at, _| studio.art.tools.pattern = sizes[at])
+        .on_pick(move |app: &mut App, at, _| app.art.tools.pattern = sizes[at])
         .build(&look.kit);
     row().gap(8.0).items_center().child(kind).child(pattern)
 }
 
-fn joins(studio: &Studio, look: &Look) -> El {
+fn joins(app: &App, look: &Look) -> El {
     let button = |key, image: &'static Icon, name, join: Join| {
-        toggle(look, key, image, name, studio.art.tools.join == join, move |studio, _| {
-            studio.art.tools.join = join;
+        toggle(look, key, image, name, app.art.tools.join == join, move |app, _| {
+            app.art.tools.join = join;
         })
     };
     row()
@@ -465,25 +465,25 @@ fn joins(studio: &Studio, look: &Look) -> El {
         .child(button("join-both", &icons::BOTH, "Keep what is in both", Join::Both))
 }
 
-fn smooth(studio: &Studio, look: &Look) -> El {
+fn smooth(app: &App, look: &Look) -> El {
     toggle(
         look,
         "smooth",
         &icons::CURVE,
         "Keep slanted edges whole when it is turned",
-        studio.art.tools.is_smooth,
-        |studio, _| studio.art.tools.is_smooth = !studio.art.tools.is_smooth,
+        app.art.tools.is_smooth,
+        |app, _| app.art.tools.is_smooth = !app.art.tools.is_smooth,
     )
 }
 
-fn turn(studio: &Studio, look: &Look, key: &'static str, act: Act) -> El {
-    act_button(studio, look, key, act, false)
+fn turn(app: &App, look: &Look, key: &'static str, act: Act) -> El {
+    act_button(app, look, key, act, false)
 }
 
 /// Everything else that can be done to the sprite.
-fn more_menu(studio: &Studio, look: &Look, layer: &mut Vec<El>) -> El {
-    let trigger = look.icon_button("more", &icons::MORE, "More", |_: &mut Studio, _: &mut Tx| {});
-    let mut menu = popup_menu(studio, "more-menu", Popup::More, trigger)
+fn more_menu(app: &App, look: &Look, layer: &mut Vec<El>) -> El {
+    let trigger = look.icon_button("more", &icons::MORE, "More", |_: &mut App, _: &mut Tx| {});
+    let mut menu = popup_menu(app, "more-menu", Popup::More, trigger)
         .label("The sprite")
         .placement(Placement::BottomEnd)
         .min_width(250.0);
@@ -500,9 +500,9 @@ fn more_menu(studio: &Studio, look: &Look, layer: &mut Vec<El>) -> El {
             menu = menu.separator();
         }
         for act in group {
-            let mut item = act_item(studio, *act);
+            let mut item = act_item(app, *act);
             if *act == Act::Preview {
-                item = item.checked(studio.art.is_previewed);
+                item = item.checked(app.art.is_previewed);
             }
             menu = menu.item(item);
         }

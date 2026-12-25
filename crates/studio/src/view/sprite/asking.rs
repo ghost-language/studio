@@ -7,16 +7,16 @@ use studio_core::sprite::{Adjust, MOST_SIDE, Outline, Rgba};
 use super::colors::WIDE as WIDE_COLORS;
 use super::{Number, number, srgb};
 use crate::act;
+use crate::app::App;
 use crate::art::{Asking, Editor};
 use crate::parts::line;
-use crate::studio::Studio;
 use crate::theme::*;
 
 /// How wide the card is.
 const WIDE: f32 = 236.0;
 
-pub fn asking(studio: &Studio, editor: &Editor, look: &Look) -> Option<El> {
-    let asking = studio.art.asking?;
+pub fn asking(app: &App, editor: &Editor, look: &Look) -> Option<El> {
+    let asking = app.art.asking?;
     let (title, done) = match asking {
         Asking::Adjust(_) => ("Adjust the colours", "Change them"),
         Asking::Outline(_) => ("Outline", "Draw it"),
@@ -29,9 +29,9 @@ pub fn asking(studio: &Studio, editor: &Editor, look: &Look) -> Option<El> {
         Asking::Adjust(it) => adjust(it, look),
         Asking::Outline(it) => outline(it, look),
         Asking::Replace(colors, far) => replace(colors, far, look),
-        Asking::Size(size, at) => canvas_size(studio, editor, size, at, look),
-        Asking::Scale(size) => scale(studio, editor, size, look),
-        Asking::Split(size) => split(studio, editor, size, look),
+        Asking::Size(size, at) => canvas_size(app, editor, size, at, look),
+        Asking::Scale(size) => scale(app, editor, size, look),
+        Asking::Split(size) => split(app, editor, size, look),
     };
     // Some of it is only done to a part, and nobody has to guess to which.
     let document = &editor.document;
@@ -50,8 +50,8 @@ pub fn asking(studio: &Studio, editor: &Editor, look: &Look) -> Option<El> {
         .child(el().grow(1.0))
         .child(
             button("Cancel", ButtonVariant::Neutral)
-                .on_press(|studio: &mut Studio, _: &mut Tx| {
-                    studio.change_sprite(|editor, art| {
+                .on_press(|app: &mut App, _: &mut Tx| {
+                    app.change_sprite(|editor, art| {
                         art.asking = None;
                         editor.document.cancel();
                     });
@@ -61,8 +61,8 @@ pub fn asking(studio: &Studio, editor: &Editor, look: &Look) -> Option<El> {
         )
         .child(
             button(done, ButtonVariant::Contrast)
-                .on_press(|studio: &mut Studio, _: &mut Tx| {
-                    studio.change_sprite(act::answer);
+                .on_press(|app: &mut App, _: &mut Tx| {
+                    app.change_sprite(act::answer);
                 })
                 .build(&look.kit)
                 .key("asking-done"),
@@ -90,8 +90,8 @@ pub fn asking(studio: &Studio, editor: &Editor, look: &Look) -> Option<El> {
 }
 
 /// Changes what is asked, and shows it.
-fn set(studio: &mut Studio, asking: Asking) {
-    studio.change_sprite(|editor, art| {
+fn set(app: &mut App, asking: Asking) {
+    app.change_sprite(|editor, art| {
         art.asking = Some(asking);
         act::try_out(editor, art);
     });
@@ -103,7 +103,7 @@ fn slide(
     name: &str,
     value: f32,
     range: [f32; 2],
-    change: impl Fn(&mut Studio, f32) + 'static,
+    change: impl Fn(&mut App, f32) + 'static,
 ) -> El {
     let head = row()
         .w_full()
@@ -116,21 +116,21 @@ fn slide(
         .label(name)
         .hide_label()
         .fill()
-        .on_change(move |studio: &mut Studio, value, _| change(studio, value))
+        .on_change(move |app: &mut App, value, _| change(app, value))
         .build(&look.kit);
     col().w_full().gap(5.0).child(head).child(slider)
 }
 
 fn adjust(it: Adjust, look: &Look) -> El {
     let part = |key, name, value: f32, change: fn(&mut Adjust, f32)| {
-        slide(look, key, name, value * 100.0, [-100.0, 100.0], move |studio, value| {
+        slide(look, key, name, value * 100.0, [-100.0, 100.0], move |app, value| {
             let mut it = it;
             change(&mut it, value / 100.0);
-            set(studio, Asking::Adjust(it));
+            set(app, Asking::Adjust(it));
         })
     };
-    let hue = slide(look, "adjust-hue", "Hue", it.hue, [-180.0, 180.0], move |studio, hue| {
-        set(studio, Asking::Adjust(Adjust { hue, ..it }));
+    let hue = slide(look, "adjust-hue", "Hue", it.hue, [-180.0, 180.0], move |app, hue| {
+        set(app, Asking::Adjust(Adjust { hue, ..it }));
     });
     col()
         .w_full()
@@ -146,7 +146,7 @@ fn switch(
     key: &'static str,
     name: &'static str,
     is_on: bool,
-    act: impl Fn(&mut Studio) + 'static,
+    act: impl Fn(&mut App) + 'static,
 ) -> El {
     let it = look.switch(is_on, name, act).key(key);
     row()
@@ -171,11 +171,11 @@ fn outline(it: Outline, look: &Look) -> El {
         .w_full()
         .gap(10.0)
         .child(colored(look, "The colour that is drawn with", it.color))
-        .child(switch(look, "inside", "On the edge, not around it", it.is_inside, move |studio| {
-            set(studio, Asking::Outline(Outline { is_inside: !it.is_inside, ..it }));
+        .child(switch(look, "inside", "On the edge, not around it", it.is_inside, move |app| {
+            set(app, Asking::Outline(Outline { is_inside: !it.is_inside, ..it }));
         }))
-        .child(switch(look, "square", "Around corners too", it.is_square, move |studio| {
-            set(studio, Asking::Outline(Outline { is_square: !it.is_square, ..it }));
+        .child(switch(look, "square", "Around corners too", it.is_square, move |app| {
+            set(app, Asking::Outline(Outline { is_square: !it.is_square, ..it }));
         }))
 }
 
@@ -185,17 +185,17 @@ fn replace([from, to]: [Rgba; 2], far: u8, look: &Look) -> El {
         .gap(10.0)
         .child(colored(look, "This colour", from))
         .child(colored(look, "becomes", to))
-        .child(slide(look, "far", "Tolerance", far.into(), [0.0, 255.0], move |studio, value| {
-            set(studio, Asking::Replace([from, to], value as u8));
+        .child(slide(look, "far", "Tolerance", far.into(), [0.0, 255.0], move |app, value| {
+            set(app, Asking::Replace([from, to], value as u8));
         }))
 }
 
 /// Two numbers beside each other.
 fn sides(
-    studio: &Studio,
+    app: &App,
     look: &Look,
     size: [i32; 2],
-    change: impl Fn(&mut Studio, [i32; 2], usize) + Clone + 'static,
+    change: impl Fn(&mut App, [i32; 2], usize) + Clone + 'static,
 ) -> El {
     let side = |part: usize| {
         let it = Number {
@@ -207,10 +207,10 @@ fn sides(
             unit: "px",
         };
         let change = change.clone();
-        let field = number(studio, look, it, move |studio, value| {
+        let field = number(app, look, it, move |app, value| {
             let mut size = size;
             size[part] = value;
-            change(studio, size, part);
+            change(app, size, part);
         });
         row()
             .w_full()
@@ -222,7 +222,7 @@ fn sides(
     col().w_full().gap(8.0).child(side(0)).child(side(1))
 }
 
-fn canvas_size(studio: &Studio, editor: &Editor, size: [i32; 2], at: [i32; 2], look: &Look) -> El {
+fn canvas_size(app: &App, editor: &Editor, size: [i32; 2], at: [i32; 2], look: &Look) -> El {
     let area = editor.sprite().area();
     let spot = |x: i32, y: i32| {
         let is_it = at == [x, y];
@@ -241,7 +241,7 @@ fn canvas_size(studio: &Studio, editor: &Editor, size: [i32; 2], at: [i32; 2], l
             .radius(5.0)
             .hover(look.hover)
             .child(el().size(12.0, 12.0).radius(3.5).fill(fill))
-            .on_press(move |studio: &mut Studio| set(studio, Asking::Size(size, [x, y])))
+            .on_press(move |app: &mut App| set(app, Asking::Size(size, [x, y])))
     };
     let spots = (0..3).map(|y| row().children((0..3).map(|x| spot(x, y))));
     let [more, tall] = [size[0] - area.w, size[1] - area.h];
@@ -249,8 +249,8 @@ fn canvas_size(studio: &Studio, editor: &Editor, size: [i32; 2], at: [i32; 2], l
     col()
         .w_full()
         .gap(12.0)
-        .child(sides(studio, look, size, move |studio, size, _| {
-            set(studio, Asking::Size(size, at));
+        .child(sides(app, look, size, move |app, size, _| {
+            set(app, Asking::Size(size, at));
         }))
         .child(
             row()
@@ -268,11 +268,11 @@ fn canvas_size(studio: &Studio, editor: &Editor, size: [i32; 2], at: [i32; 2], l
         )
 }
 
-fn scale(studio: &Studio, editor: &Editor, size: [i32; 2], look: &Look) -> El {
+fn scale(app: &App, editor: &Editor, size: [i32; 2], look: &Look) -> El {
     let area = editor.sprite().area();
     let times = [1, 2, 3, 4].map(|by| {
         let size = [area.w * by, area.h * by].map(|it| it.min(MOST_SIDE));
-        let is_it = size == studio_size(studio);
+        let is_it = size == shown_size(app);
         let name = format!("{by}×");
         let it = row()
             .key(name.clone())
@@ -284,29 +284,29 @@ fn scale(studio: &Studio, editor: &Editor, size: [i32; 2], look: &Look) -> El {
             .center()
             .radius(6.0)
             .child(text(name).font(SMALL).color(look.soft))
-            .on_press(move |studio: &mut Studio| set(studio, Asking::Scale(size)));
+            .on_press(move |app: &mut App| set(app, Asking::Scale(size)));
         if is_it { look.raise(it, 6.0) } else { it.hover(look.hover) }
     });
     col()
         .w_full()
         .gap(12.0)
-        .child(sides(studio, look, size, move |studio, mut size, part| {
+        .child(sides(app, look, size, move |app, mut size, part| {
             // It keeps its shape.
             let (one, other) = ([area.w, area.h][part], [area.w, area.h][1 - part]);
             size[1 - part] = (size[part] * other + one / 2) / one;
-            set(studio, Asking::Scale(size.map(|it| it.clamp(1, MOST_SIDE))));
+            set(app, Asking::Scale(size.map(|it| it.clamp(1, MOST_SIDE))));
         }))
         .child(row().w_full().gap(4.0).children(times))
 }
 
-fn studio_size(studio: &Studio) -> [i32; 2] {
-    match studio.art.asking {
+fn shown_size(app: &App) -> [i32; 2] {
+    match app.art.asking {
         Some(Asking::Scale(size)) => size,
         _ => [0, 0],
     }
 }
 
-fn split(studio: &Studio, editor: &Editor, size: [i32; 2], look: &Look) -> El {
+fn split(app: &App, editor: &Editor, size: [i32; 2], look: &Look) -> El {
     let area = editor.sprite().area();
     let count = [area.w / size[0], area.h / size[1]];
     let words = match count {
@@ -318,6 +318,6 @@ fn split(studio: &Studio, editor: &Editor, size: [i32; 2], look: &Look) -> El {
     col()
         .w_full()
         .gap(10.0)
-        .child(sides(studio, look, size, |studio, size, _| set(studio, Asking::Split(size))))
+        .child(sides(app, look, size, |app, size, _| set(app, Asking::Split(size))))
         .child(text(words).font(SMALL).color(look.muted).wrap())
 }

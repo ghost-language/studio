@@ -10,8 +10,8 @@ use rune::Tx;
 use studio_core::Kind;
 use studio_core::code::{self, Problem};
 
+use crate::app::App;
 use crate::files::Content;
-use crate::studio::Studio;
 use crate::text::TextEditor;
 
 /// How long somebody has typed nothing.
@@ -26,7 +26,7 @@ pub struct Checking {
     running: Option<Receiver<Answer>>,
 }
 
-impl Studio {
+impl App {
     /// The text that is seen and can be written in.
     pub fn text(&self) -> Option<&TextEditor> {
         let shown = self.tabs.shown().filter(|it| !it.is_page())?;
@@ -76,6 +76,7 @@ impl Studio {
 
     fn check_after(&mut self, pause: Duration) {
         self.checking.due = Some(Instant::now() + pause);
+        self.search_after(pause);
     }
 
     /// Goes on with looking for problems. Answers whether some were found, or are gone.

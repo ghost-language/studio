@@ -27,7 +27,7 @@ fmt:
 lint:
 	cargo clippy --workspace --all-targets -- -D warnings
 
-# The engine on its own: its tests start `lumen`, and the editor's program may not take its place.
+# The engine on its own, so that it is tested with the features it is released with.
 test:
 	cargo test --release -p lumen
 	cargo test --release -p studio -p studio-core

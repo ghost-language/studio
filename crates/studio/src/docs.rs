@@ -9,8 +9,8 @@ use studio_core::code::Meaning;
 use studio_core::docs::{Doc, Docs, PLACE, Shelf, Spot};
 use studio_core::{File, Kind};
 
+use crate::app::{App, Over};
 use crate::files::{Content, Opened};
-use crate::studio::{Over, Studio};
 use crate::tabs::Shown;
 
 /// What is typed first to find something in the documentation.
@@ -69,6 +69,7 @@ pub fn docs() -> &'static Docs {
             (format!("lumen/{path}"), shelf, *text)
         });
         let own = [
+            ("files", include_str!("../../../docs/files.md")),
             ("code", include_str!("../../../docs/code.md")),
             ("sprites", include_str!("../../../docs/sprites.md")),
             ("maps", include_str!("../../../docs/maps.md")),
@@ -103,7 +104,7 @@ pub fn part_key(part: usize) -> String {
     format!("part {part}")
 }
 
-impl Studio {
+impl App {
     /// The page of the documentation that is seen.
     pub fn reading(&self) -> Option<Reading> {
         match self.opened()?.content {

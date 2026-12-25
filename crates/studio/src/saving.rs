@@ -10,9 +10,9 @@ use studio_core::map::{Map, MapDocument, TileDocument, TileSet};
 use studio_core::sprite::{ENDING, Sprite, SpriteFile, png};
 use studio_core::{File, Kind, write_file};
 
+use crate::app::App;
 use crate::art::Editor;
 use crate::files::{self, Content};
-use crate::studio::Studio;
 use crate::tabs::Shown;
 
 /// How long something is only in the window before it is put aside.
@@ -152,7 +152,7 @@ fn write(folder: &Path, path: &str, editor: &mut Editor) -> Result<String, Strin
     Ok(if inside.is_empty() { now } else { format!("{inside}/{now}") })
 }
 
-impl Studio {
+impl App {
     /// What is worked on now, whatever it is.
     pub fn work(&self) -> Option<&dyn Work> {
         self.opened()?.content.work()
@@ -167,6 +167,15 @@ impl Studio {
     pub fn save_shown(&mut self) {
         let path = self.shown_path().to_owned();
         self.save(&path);
+    }
+
+    /// Saves everything that is open and has changes.
+    pub fn save_all(&mut self) {
+        let changed = self.tabs.every().filter(|it| it.is_changed());
+        let changed: Vec<String> = changed.map(|it| it.path().to_owned()).collect();
+        for path in changed {
+            self.save(&path);
+        }
     }
 
     /// Saves something that is open. Answers whether it is saved now.
@@ -231,9 +240,8 @@ impl Studio {
                 }
                 self.catch_up();
                 // Tiles that are marked and not in the picture would be holes in a map.
-                let picture = makes_in.filter(|it| {
-                    self.tabs.all().iter().any(|tab| tab.path() == it && tab.is_changed())
-                });
+                let picture = makes_in
+                    .filter(|it| self.tabs.every().any(|tab| tab.path() == it && tab.is_changed()));
                 picture.is_none_or(|it| self.save(&it))
             }
             Err(why) => {
@@ -290,7 +298,7 @@ impl Studio {
 
     /// Those of the files that have changes.
     pub fn unsaved(&self, paths: &[String]) -> Vec<&File> {
-        let all = self.tabs.all().iter();
+        let all = self.tabs.every();
         all.filter(|it| it.is_changed() && paths.iter().any(|path| path == it.path()))
             .map(|it| &it.opened.file)
             .collect()
@@ -336,7 +344,7 @@ impl Studio {
         Some(folder.join(format!("{name}-{sum:016x}.{ending}")))
     }
 
-    fn forget_aside(&self, path: &str) {
+    pub fn forget_aside(&self, path: &str) {
         if let Some(aside) = self.aside_of(path) {
             // Mostly there is none.
             _ = fs::remove_file(aside);
@@ -369,7 +377,7 @@ impl Studio {
 
     /// Puts aside whatever isn't saved, in all the files that are open.
     pub fn put_all_aside(&mut self) {
-        let changed = self.tabs.all().iter().filter(|it| it.is_changed());
+        let changed = self.tabs.every().filter(|it| it.is_changed());
         let changed: Vec<String> = changed.map(|it| it.path().to_owned()).collect();
         changed.iter().for_each(|it| self.put_aside(it));
     }
@@ -417,6 +425,9 @@ impl Studio {
     /// The folder that a new sprite goes to: beside the picture that is seen, where the others
     /// are, or a folder that has the name of one for pictures.
     pub fn sprites_folder(&self) -> String {
+        if let Some(folder) = &self.explorer.new_in {
+            return folder.clone();
+        }
         let shown = self.opened().map(|it| &it.file).filter(|it| it.kind == Kind::Picture);
         let first = || {
             let files = self.project.iter().flat_map(|it| &it.files);

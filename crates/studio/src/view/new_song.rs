@@ -3,28 +3,28 @@
 use rune::{El, Key, KeyEvent, Tx, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, Dialog, TextInput};
 
+use crate::app::App;
 use crate::icons;
 use crate::parts::line;
 use crate::song::make::Sort;
-use crate::studio::Studio;
 use crate::theme::*;
 
-pub fn new_song(studio: &Studio, look: &Look, layer: &mut Vec<El>, is_sound: bool) {
+pub fn new_song(app: &App, look: &Look, layer: &mut Vec<El>, is_sound: bool) {
     let example = if is_sound { "coin" } else { "meadow" };
-    let input = TextInput::new(&studio.typed)
+    let input = TextInput::new(&app.typed)
         .label("Name")
         .placeholder(example)
-        .invalid(studio.no_game.is_some())
+        .invalid(app.no_game.is_some())
         .width(None)
-        .on_edit(|studio: &mut Studio| &mut studio.typed)
-        .on_change(move |studio: &mut Studio, _| {
-            let is_typed = !studio.typed.text.trim().is_empty();
-            studio.no_game = studio.why_no_song(is_sound).filter(|_| is_typed);
+        .on_edit(|app: &mut App| &mut app.typed)
+        .on_change(move |app: &mut App, _| {
+            let is_typed = !app.typed.text.trim().is_empty();
+            app.no_game = app.why_no_song(is_sound).filter(|_| is_typed);
         })
-        .on_key_preview(move |studio: &mut Studio, key: &KeyEvent, tx: &mut Tx| {
+        .on_key_preview(move |app: &mut App, key: &KeyEvent, tx: &mut Tx| {
             let is_enter = key.key == Key::Enter;
             if is_enter {
-                studio.make_song(is_sound, tx);
+                app.make_song(is_sound, tx);
             }
             is_enter
         })
@@ -39,7 +39,7 @@ pub fn new_song(studio: &Studio, look: &Look, layer: &mut Vec<El>, is_sound: boo
             .items_center()
             .child(row().w(72.0).child(text(name).font(BODY).color(look.ink)))
     };
-    let folder = studio.songs_folder();
+    let folder = app.songs_folder();
     let folder = if folder.is_empty() { "The game's folder" } else { &folder };
     let mut fields = vec![
         entry("Name").child(el().grow(1.0).w(0.0).child(input)),
@@ -47,7 +47,7 @@ pub fn new_song(studio: &Studio, look: &Look, layer: &mut Vec<El>, is_sound: boo
     ];
     if is_sound {
         let sort = |it: Sort| {
-            let is_it = studio.song_art.first == it;
+            let is_it = app.song_art.first == it;
             let chip = row()
                 .key(it.name())
                 .role("radio")
@@ -59,7 +59,7 @@ pub fn new_song(studio: &Studio, look: &Look, layer: &mut Vec<El>, is_sound: boo
                 .radius(13.0)
                 .border(1.0, if is_it { look.blue.ink } else { look.line })
                 .child(text(it.name()).font(SMALL).color(if is_it { look.ink } else { look.soft }))
-                .on_press(move |studio: &mut Studio| studio.song_art.first = it);
+                .on_press(move |app: &mut App| app.song_art.first = it);
             if is_it { chip.fill(look.blue.back) } else { chip.hover(look.hover) }
         };
         let rows = Sort::ALL
@@ -73,16 +73,16 @@ pub fn new_song(studio: &Studio, look: &Look, layer: &mut Vec<El>, is_sound: boo
         );
     }
     let ending = if is_sound { "sound" } else { "song" };
-    let (words, color) = match &studio.no_game {
+    let (words, color) = match &app.no_game {
         Some(why) => (why.clone(), look.red.ink),
         None => {
-            let name = studio.typed.text.trim();
+            let name = app.typed.text.trim();
             let name = if name.is_empty() { example } else { name };
             (format!("{name}.{ending}"), look.muted)
         }
     };
     let mut said = line(&words, SMALL, color).key("no-game");
-    if studio.no_game.is_some() {
+    if app.no_game.is_some() {
         said = said.role("alert");
     }
     let foot = row()
@@ -93,14 +93,14 @@ pub fn new_song(studio: &Studio, look: &Look, layer: &mut Vec<El>, is_sound: boo
         .child(
             Button::new("Cancel")
                 .variant(ButtonVariant::Neutral)
-                .on_press(|studio: &mut Studio, tx: &mut Tx| studio.show_over(None, tx))
+                .on_press(|app: &mut App, tx: &mut Tx| app.show_over(None, tx))
                 .build(&look.kit)
                 .key("Cancel"),
         )
         .child(
             Button::new("Make it")
                 .variant(ButtonVariant::Contrast)
-                .on_press(move |studio: &mut Studio, tx: &mut Tx| studio.make_song(is_sound, tx))
+                .on_press(move |app: &mut App, tx: &mut Tx| app.make_song(is_sound, tx))
                 .build(&look.kit)
                 .key("Make it"),
         );
@@ -119,7 +119,7 @@ pub fn new_song(studio: &Studio, look: &Look, layer: &mut Vec<El>, is_sound: boo
         .header(false)
         .fit()
         .width(480.0)
-        .on_close_tx(|studio: &mut Studio, tx| studio.show_over(None, tx))
+        .on_close_tx(|app: &mut App, tx| app.show_over(None, tx))
         .child(
             col()
                 .w_full()

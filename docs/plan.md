@@ -1,4 +1,4 @@
-# Lumen's editor: the plan
+# Lumen Studio: the plan
 
 A clean, minimal app for making games with Lumen, with tools for sprites, maps, sounds and
 code. This is the plan it is built by. §9 says what is built.
@@ -19,15 +19,15 @@ In December 2026:
 
 1. **Rust on Rune.**
 2. **One repository with the engine.** It was Studio's, and has the history of both. The Ghost
-   version of Studio is in there, and neither its code nor its design is carried over. Its name
-   went with number 6.
+   version of Studio is in there, and neither its code nor its design is carried over. The crates
+   `studio` and `studio-core` are the app, and `lumen` is the engine.
 3. **A format of our own for maps**, around what our games need. Tiled's JSON is an
    inspiration for it, not something to stay compatible with.
 4. **Lumen's logo**, shared.
 5. **Godot and Picotron are the inspiration for the tools**, Picotron most of all for
    sprites, sounds and maps. **Affect UI is the one for the shell and the look.**
-6. **There is no Studio, only Lumen.** One app and one install: it is the editor, and it is
-   the `lumen` command. How is in §5.
+6. **The app is Lumen Studio, and the engine is Lumen.** At first the app was to be only Lumen
+   too. One app and one install: it is the editor, and it is the `lumen` command. How is in §5.
 7. **Errors look as Ghost's own do** on a terminal, and **the settings are laid out as Apple's
    are**: the pages on the left with a coloured tile each, and rows in groups.
 
@@ -44,8 +44,8 @@ runs. These follow from that, and every feature is measured against them:
    Lumen has callbacks, and a map or a sprite is a file that they load.
 4. A file that was changed elsewhere, in VS Code or Aseprite, shows up at once. Nobody has
    to use all of its tools to use one.
-5. One thing is worked on at a time. A panel that has nothing to say about it isn't there. The other files that are open are tabs over
-   the page. What is used rarely is in the command palette and not on the screen.
+5. One page has the keys, and the panels are about it. One that has nothing to say about it isn't
+   there. The other files that are open are tabs over the page, or on pages beside it. What is used rarely is in the command palette and not on the screen.
 
 **Not in it:** 3D, visual scripting, an asset store, accounts, plug-ins, building for
 another platform than the one it runs on.
@@ -108,7 +108,7 @@ Rules that come with it:
 
 ```
 ┌──────────────┬────────────────────────────────────────┬───────────────┐
-│ ▯ ● Lumen    │         hero.png — my-game             │     ↗ ▭ ▯ ⟲ ▶ │
+│ ▯ ● Lumen St…│         hero.png — my-game             │     ↗ ▭ ▯ ⟲ ▶ │
 │ ⌕ Find    ⌘K │ ╭ hero.png × ╮ main.gs ── − 800% + ⛶ ─╮│╭ Colours ╮────│
 │              │ │                                    │ │ ■■■■■■■■      │
 │ ◇ main.gs    │ │                                    │ │ Animations    │
@@ -238,7 +238,7 @@ the app               windows, panels, the Kit, input           → Rune
   └ lumen             runs and draws the game, in a process of its own
 ```
 
-**One app called Lumen.** Somebody installs one thing. Opening it gives the editor, and
+**One app called Lumen Studio.** Somebody installs one thing. Opening it gives the editor, and
 `lumen` on a terminal does what it does today.
 
 - **Lumen is a part of the editor.** It is a crate that the app is built with.
@@ -257,7 +257,7 @@ the app               windows, panels, the Kit, input           → Rune
   strokes in, a file out.
 - **Undo keeps what changed**, such as a rectangle of pixels before and after.
 - **Everything is a `Command`** with a name, a shortcut and whether it can be used now. The
-  palette, the menus and the tooltips are made from that one list.
+  palette, the menus, the menu bar of a Mac and the tooltips are made from that one list.
 - **Saving can't lose work:** write beside the file, then rename, as Lumen's
   `filesystem.write` does. Unsaved work is also kept aside for after a crash.
 - What the editor keeps for itself, such as open tabs, goes in the system's folder for
@@ -369,7 +369,8 @@ Phases 0 and 1 are built. It opens a game, shows its files as a tree or by type,
 code, sets its Markdown as pages, zooms its pictures and plays its sounds. It makes a new game,
 runs one and shows what it prints, and a report leads to its line. One palette finds files,
 commands and games. What is set, and which games were open, is kept in the system's folder.
-The files that are open are tabs, which are there again next time.
+The files that are open are tabs, which are there again next time. Files are made, renamed, moved
+and thrown away in the list, and what names them follows ([files.md](files.md)).
 A game is changed while it runs, by saving a file or in the panel (§8).
 
 The editor for sprites is built as well. Phase 2 is done when the hero of a new example was drawn in

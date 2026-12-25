@@ -13,11 +13,11 @@ use rune::{Color, Cx, Drag, El, Icon, Phase, Shape, Tx, col, el, icon, row, text
 use rune_kit::{Menu, MenuItem};
 
 use super::sprite::{FIELD, Number, bar, divider, number};
+use crate::app::App;
 use crate::icons;
 use crate::parts::line;
 use crate::song::make::{self, Sort};
 use crate::song::{Lower, SongEditor, Turned};
-use crate::studio::Studio;
 use crate::theme::*;
 pub use arrange::HeldClip;
 use knob::knob;
@@ -35,19 +35,19 @@ pub fn color_of(color: u8) -> Color {
 const LEAST: f32 = 96.0;
 
 /// A menu that opens from something, until something else is pressed.
-fn popup(studio: &Studio, key: String, trigger: El) -> Menu {
-    let is_open = studio.song_art.popup.as_ref() == Some(&key);
+fn popup(app: &App, key: String, trigger: El) -> Menu {
+    let is_open = app.song_art.popup.as_ref() == Some(&key);
     let closing = key.clone();
     Menu::new(key.clone())
         .trigger(trigger)
         .open(is_open)
-        .on_toggle(move |studio: &mut Studio| {
-            let is_open = studio.song_art.popup.as_ref() == Some(&key);
-            studio.song_art.popup = (!is_open).then(|| key.clone());
+        .on_toggle(move |app: &mut App| {
+            let is_open = app.song_art.popup.as_ref() == Some(&key);
+            app.song_art.popup = (!is_open).then(|| key.clone());
         })
-        .on_close(move |studio: &mut Studio| {
-            if studio.song_art.popup.as_ref() == Some(&closing) {
-                studio.song_art.popup = None;
+        .on_close(move |app: &mut App| {
+            if app.song_art.popup.as_ref() == Some(&closing) {
+                app.song_art.popup = None;
             }
         })
 }
@@ -78,35 +78,29 @@ fn toggle(
     is_on: bool,
     act: impl Fn(&mut SongEditor) + 'static,
 ) -> El {
-    super::sprite::toggle(look, key, image, label, is_on, move |studio, _| studio.change_song(&act))
+    super::sprite::toggle(look, key, image, label, is_on, move |app, _| app.change_song(&act))
 }
 
-pub fn page(
-    studio: &Studio,
-    editor: &SongEditor,
-    look: &Look,
-    cx: &Cx<Studio>,
-    layer: &mut Vec<El>,
-) -> El {
-    let [_, room] = cx.layout_size("song").unwrap_or([900.0, 700.0]);
+pub fn page(app: &App, editor: &SongEditor, look: &Look, cx: &Cx<App>, layer: &mut Vec<El>) -> El {
+    let [_, room] = cx.layout_size_in(&app.tabs.scope(), "song").unwrap_or([900.0, 700.0]);
     let page = col()
         .key("song")
         .w_full()
         .h_full()
         .children(editor.upkeep.bar.as_ref().map(|it| bar(it, look)))
-        .child(transport(studio, editor, look, layer));
+        .child(transport(app, editor, look, layer));
     let page = if editor.is_sound {
         let accent = look.blue.ink;
         page.child(steps::steps(editor, look, accent))
             .child(whole(editor, look, accent))
-            .child(device::device(studio, editor, look, accent))
+            .child(device::device(app, editor, look, accent))
     } else {
         let most = (room - 40.0 - LEAST - FIELD).max(150.0);
-        let tall = studio.song_art.tall.unwrap_or(room * 0.5).clamp(150.0, most);
-        page.child(arrange::arrangement(studio, editor, look, layer))
-            .child(lower(studio, editor, look, layer).h(tall))
+        let tall = app.song_art.tall.unwrap_or(room * 0.5).clamp(150.0, most);
+        page.child(arrange::arrangement(app, editor, look, layer))
+            .child(lower(app, editor, look, layer).h(tall))
     };
-    page.child(status(studio, editor, look))
+    page.child(status(app, editor, look))
 }
 
 /// The whole of a sound, as it goes, and where it is played now. A press plays from there.
@@ -142,9 +136,9 @@ fn whole(editor: &SongEditor, look: &Look, accent: Color) -> El {
             }
             drawn
         })
-        .on_drag(move |studio: &mut Studio, drag: &mut Drag, _: &mut Tx| {
+        .on_drag(move |app: &mut App, drag: &mut Drag, _: &mut Tx| {
             let part = ((drag.x - 12.0) / (drag.w - 24.0).max(1.0)).clamp(0.0, 1.0);
-            studio.change_song(|it| {
+            app.change_song(|it| {
                 it.go_to(f64::from(part * ticks));
                 if drag.phase == Phase::Down {
                     it.desk.play();
@@ -154,8 +148,8 @@ fn whole(editor: &SongEditor, look: &Look, accent: Color) -> El {
 }
 
 /// What is under the arrangement, with its two tabs.
-fn lower(studio: &Studio, editor: &SongEditor, look: &Look, layer: &mut Vec<El>) -> El {
-    let art = &studio.song_art;
+fn lower(app: &App, editor: &SongEditor, look: &Look, layer: &mut Vec<El>) -> El {
+    let art = &app.song_art;
     let tab = |lower: Lower, name: &'static str, image: &'static Icon| {
         let is_it = art.lower == lower;
         let ink = if is_it { look.ink } else { look.muted };
@@ -172,7 +166,7 @@ fn lower(studio: &Studio, editor: &SongEditor, look: &Look, layer: &mut Vec<El>)
             .hover(look.hover)
             .child(icon(image, 13.0).color(ink))
             .child(text(name).font(SMALL).color(ink))
-            .on_press(move |studio: &mut Studio| studio.song_art.lower = lower);
+            .on_press(move |app: &mut App| app.song_art.lower = lower);
         if is_it { it.fill(look.select) } else { it }
     };
     let name = editor.track().map_or("", |it| &it.name);
@@ -190,8 +184,8 @@ fn lower(studio: &Studio, editor: &SongEditor, look: &Look, layer: &mut Vec<El>)
         .child(line(name, SMALL, look.soft))
         .child(el().grow(1.0));
     let head = match art.lower {
-        Lower::Notes => head.children(roll::tools(studio, editor, look, layer)),
-        Lower::Instrument => head.children(device::head(studio, editor, look, layer)),
+        Lower::Notes => head.children(roll::tools(app, editor, look, layer)),
+        Lower::Instrument => head.children(device::head(app, editor, look, layer)),
     };
     let grip = el()
         .key("lower-grip")
@@ -201,23 +195,23 @@ fn lower(studio: &Studio, editor: &SongEditor, look: &Look, layer: &mut Vec<El>)
         .h(5.0)
         .cursor(rune::Cursor::ResizeNs)
         .border_sides([1.0, 0.0, 0.0, 0.0], look.line)
-        .on_drag(|studio: &mut Studio, drag: &mut Drag, _: &mut Tx| {
-            let tall = studio.song_art.tall.unwrap_or(0.0);
+        .on_drag(|app: &mut App, drag: &mut Drag, _: &mut Tx| {
+            let tall = app.song_art.tall.unwrap_or(0.0);
             match drag.phase {
                 Phase::Down => {}
-                _ if tall > 0.0 => studio.song_art.tall = Some((tall - drag.dy).max(120.0)),
+                _ if tall > 0.0 => app.song_art.tall = Some((tall - drag.dy).max(120.0)),
                 _ => {}
             }
         });
     let inside = match art.lower {
-        Lower::Notes => roll::roll(studio, editor, look),
-        Lower::Instrument => device::device(studio, editor, look, color),
+        Lower::Notes => roll::roll(app, editor, look),
+        Lower::Instrument => device::device(app, editor, look, color),
     };
     col().key("lower").w_full().min_h(0.0).child(grip).child(head).child(inside)
 }
 
 /// The band over everything: what plays it, how fast, and in which key.
-fn transport(studio: &Studio, editor: &SongEditor, look: &Look, layer: &mut Vec<El>) -> El {
+fn transport(app: &App, editor: &SongEditor, look: &Look, layer: &mut Vec<El>) -> El {
     let song = editor.song();
     let is_playing = editor.desk.seen.is_playing;
     let (image, name) = if is_playing { (&icons::STOP, "Stop") } else { (&icons::PLAY, "Play it") };
@@ -233,15 +227,15 @@ fn transport(studio: &Studio, editor: &SongEditor, look: &Look, layer: &mut Vec<
         .fill(if is_playing { look.select } else { look.hover })
         .hover(look.select)
         .child(icon(image, 13.0).color(if is_playing { look.ink } else { look.green.ink }))
-        .on_press(|studio: &mut Studio| studio.change_song(SongEditor::play_or_stop));
+        .on_press(|app: &mut App| app.change_song(SongEditor::play_or_stop));
     let is_repeating = editor.is_repeating();
     let mut left = row()
         .gap(3.0)
         .items_center()
         .child(play)
         .children((!editor.is_sound).then(|| {
-            look.icon_button("song-start", &icons::FIRST, "Go to the start", |studio, _| {
-                studio.change_song(|it| it.go_to(0.0));
+            look.icon_button("song-start", &icons::FIRST, "Go to the start", |app, _| {
+                app.change_song(|it| it.go_to(0.0));
             })
         }))
         .child(toggle(
@@ -257,21 +251,21 @@ fn transport(studio: &Studio, editor: &SongEditor, look: &Look, layer: &mut Vec<
         .child(divider(look));
     if editor.is_sound {
         for sort in Sort::ALL {
-            left = left.child(chip(sort.name(), look).on_press(move |studio: &mut Studio| {
-                studio.make_sound(|_, seed| make::make(sort, seed), sort.name());
+            left = left.child(chip(sort.name(), look).on_press(move |app: &mut App| {
+                app.make_sound(|_, seed| make::make(sort, seed), sort.name());
             }));
         }
         left = left
             .child(divider(look))
-            .child(look.icon_button("any-sound", &icons::RANDOM, "Any sound", |studio, _| {
-                studio.make_sound(|_, seed| make::any(seed), "Any sound");
+            .child(look.icon_button("any-sound", &icons::RANDOM, "Any sound", |app, _| {
+                app.make_sound(|_, seed| make::any(seed), "Any sound");
             }))
             .child(look.icon_button(
                 "like-sound",
                 &icons::WAND,
                 "Nearly the same sound",
-                |studio, _| {
-                    studio.make_sound(make::like, "Nearly the same");
+                |app, _| {
+                    app.make_sound(make::like, "Nearly the same");
                 },
             ));
     } else {
@@ -285,10 +279,10 @@ fn transport(studio: &Studio, editor: &SongEditor, look: &Look, layer: &mut Vec<
         };
         let tempo = field("song-tempo", "Tempo", song.tempo, [20, 400], 74.0, " bpm");
         left = left
-            .child(number(studio, look, tempo, |studio, value| {
-                studio.change_song(|it| it.pull("Tempo", |song| song.tempo = value as f32));
+            .child(number(app, look, tempo, |app, value| {
+                app.change_song(|it| it.pull("Tempo", |song| song.tempo = value as f32));
             }))
-            .child(scales(studio, editor, look, layer))
+            .child(scales(app, editor, look, layer))
             .child(divider(look))
             .child(place(editor, look));
     }
@@ -299,7 +293,7 @@ fn transport(studio: &Studio, editor: &SongEditor, look: &Look, layer: &mut Vec<
             "export-wav",
             &icons::EXPORT,
             "Write it as a WAV",
-            |studio, _| studio.export_wav(),
+            |app, _| app.export_wav(),
         ));
     }
     row()
@@ -346,27 +340,27 @@ fn chip(name: &'static str, look: &Look) -> El {
 }
 
 /// The key a song is in, and its scale.
-fn scales(studio: &Studio, editor: &SongEditor, look: &Look, layer: &mut Vec<El>) -> El {
+fn scales(app: &App, editor: &SongEditor, look: &Look, layer: &mut Vec<El>) -> El {
     let song = editor.song();
     let keys = lumen::synth::file::KEYS;
     let root = small_button(keys[usize::from(song.root) % 12], "The key it is in", look);
-    let mut roots = popup(studio, "song-root".to_owned(), root);
+    let mut roots = popup(app, "song-root".to_owned(), root);
     for (at, key) in keys.iter().enumerate() {
         roots = roots.item(MenuItem::new(*key).checked(at == usize::from(song.root)).on_select(
-            move |studio: &mut Studio| {
-                studio.song_art.popup = None;
-                studio.change_song(|it| it.edit("Key", |song| song.root = at as u8));
+            move |app: &mut App| {
+                app.song_art.popup = None;
+                app.change_song(|it| it.edit("Key", |song| song.root = at as u8));
             },
         ));
     }
     let name = SCALES.get(usize::from(song.scale)).map_or("", |it| it.0);
-    let mut scales = popup(studio, "song-scale".to_owned(), small_button(name, "Its scale", look));
+    let mut scales = popup(app, "song-scale".to_owned(), small_button(name, "Its scale", look));
     for (at, (name, _)) in SCALES.iter().enumerate() {
         scales =
             scales.item(MenuItem::new(*name).checked(at == usize::from(song.scale)).on_select(
-                move |studio: &mut Studio| {
-                    studio.song_art.popup = None;
-                    studio.change_song(|it| it.edit("Scale", |song| song.scale = at as u8));
+                move |app: &mut App| {
+                    app.song_art.popup = None;
+                    app.change_song(|it| it.edit("Scale", |song| song.scale = at as u8));
                 },
             ));
     }
@@ -376,16 +370,16 @@ fn scales(studio: &Studio, editor: &SongEditor, look: &Look, layer: &mut Vec<El>
 }
 
 /// The line at the very bottom.
-fn status(studio: &Studio, editor: &SongEditor, look: &Look) -> El {
+fn status(app: &App, editor: &SongEditor, look: &Look) -> El {
     let word = |words: String| text(words).font(SMALL).color(look.muted);
     let mut left = row().grow(1.0).w(0.0).gap(12.0).items_center();
     let trouble = editor.desk.trouble.as_ref();
-    if let Some(note) = studio.art.note.as_ref().or(trouble) {
+    if let Some(note) = app.art.note.as_ref().or(trouble) {
         left = left.child(line(note, SMALL, look.red.ink).key("note").role("alert"));
-    } else if let Some(said) = &studio.art.said {
+    } else if let Some(said) = &app.art.said {
         left = left.child(line(said, SMALL, look.soft).key("said").role("status"));
     } else {
-        let octave = studio.song_art.octave;
+        let octave = app.song_art.octave;
         left = left.child(icon(&icons::KEYBOARD, 13.0).color(look.faint)).child(word(format!(
             "Play the rows from Z and Q. Octave {octave}, - and = change it."
         )));

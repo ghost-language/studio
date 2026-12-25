@@ -45,17 +45,17 @@ missing_docs = "warn"
 lto = "thin"
 strip = "symbols"
 
-# Decoding and drawing are too slow to work with otherwise.
+# Decoding and drawing are too slow to work with otherwise. Some of Rune's checks of itself are
+# wrong at this commit and stop the app: when a page changes beside a long list that doesn't ("clean
+# span own mismatch"), and when pages of the documentation are opened one after the other ("dead slot
+# has non-empty topo"). A release has none of them, and its crates only compile if they all agree.
+# One of the others is useful: it says when two parts of the window have the same key. To hear that,
+# build with `--config 'profile.dev.package."*".debug-assertions=true'`.
 [profile.dev.package."*"]
 opt-level = 2
+debug-assertions = false
 
 # That leaves out what is in this workspace, but the engine draws games and makes their sounds,
 # also while the editor is worked on.
 [profile.dev.package.lumen]
 opt-level = 2
-
-# One of its checks is wrong at this commit: it stops the app when a page changes beside a long
-# list that doesn't ("clean span own mismatch"). A release has no such checks.
-[profile.dev.package.rune-runtime-paint]
-opt-level = 2
-debug-assertions = false

@@ -9,11 +9,11 @@ use studio_core::sprite::{Area, Mask};
 
 use super::layers::of_object;
 use super::{act_button, popup_menu, swatch, tile_items};
+use crate::app::App;
 use crate::icons;
 use crate::map_act::MapAct;
 use crate::maps::{MapEditor, MapPopup};
 use crate::parts::line;
-use crate::studio::Studio;
 use crate::theme::*;
 use crate::view::marks::{Seen, blocker, grid, over};
 use crate::view::sprite::{divider, drop_down, srgb};
@@ -26,15 +26,9 @@ const PAD: f32 = 10.0;
 /// How large they can be drawn.
 const ZOOMS: [f32; 7] = [0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0];
 
-pub fn sheet(
-    studio: &Studio,
-    editor: &MapEditor,
-    look: &Look,
-    most: f32,
-    layer: &mut Vec<El>,
-) -> El {
+pub fn sheet(app: &App, editor: &MapEditor, look: &Look, most: f32, layer: &mut Vec<El>) -> El {
     let body = match editor.sheet() {
-        Some((path, Ok(sheet))) => tiles(studio, editor, path, sheet, look),
+        Some((path, Ok(sheet))) => tiles(app, editor, path, sheet, look),
         Some((_, Err(why))) => empty("The tileset can't be shown", why, look),
         None if editor.map().layers.is_empty() => empty(
             "No layer yet",
@@ -48,7 +42,7 @@ pub fn sheet(
     let objects = editor.document.at_layer().filter(|it| !it.has_tiles());
     let body = match (objects, editor.document.at_object()) {
         (None, _) => body,
-        (_, Some(it)) => of_object(studio, look, it),
+        (_, Some(it)) => of_object(app, look, it),
         (Some(_), None) => empty(
             "No object is chosen",
             "Click one on the map, or take the object tool and drag to make one.",
@@ -58,10 +52,10 @@ pub fn sheet(
     col()
         .key("tiles-dock")
         .w_full()
-        .h(studio.map_art.tall.clamp(LEAST, most.max(LEAST)))
+        .h(app.map_art.tall.clamp(LEAST, most.max(LEAST)))
         .fill(look.page)
         .border_sides([1.0, 0.0, 0.0, 0.0], look.line)
-        .child(head(studio, editor, look, layer))
+        .child(head(app, editor, look, layer))
         .child(body)
         .child(edge(most))
 }
@@ -84,8 +78,8 @@ fn edge(most: f32) -> El {
         .h(6.0)
         .cursor(Cursor::ResizeNs)
         .hit()
-        .on_drag(move |studio: &mut Studio, drag: &mut Drag, _: &mut Tx| {
-            let tall = &mut studio.map_art.tall;
+        .on_drag(move |app: &mut App, drag: &mut Drag, _: &mut Tx| {
+            let tall = &mut app.map_art.tall;
             if matches!(drag.phase, Phase::Down) {
                 drag.data = *tall;
             }
@@ -93,10 +87,10 @@ fn edge(most: f32) -> El {
         })
 }
 
-fn head(studio: &Studio, editor: &MapEditor, look: &Look, layer: &mut Vec<El>) -> El {
+fn head(app: &App, editor: &MapEditor, look: &Look, layer: &mut Vec<El>) -> El {
     let mut left = row().gap(6.0).items_center().grow(1.0).w(0.0).scroll_x();
-    let close = look.icon_button("tiles-close", &icons::CLOSE, "Hide this", |studio, tx| {
-        MapAct::Tiles.run(studio, tx);
+    let close = look.icon_button("tiles-close", &icons::CLOSE, "Hide this", |app, tx| {
+        MapAct::Tiles.run(app, tx);
     });
     let band = row()
         .w_full()
@@ -110,8 +104,8 @@ fn head(studio: &Studio, editor: &MapEditor, look: &Look, layer: &mut Vec<El>) -
         let name = text("Object").font(HEADING).color(look.muted).pl(4.0).grow(1.0);
         return band
             .child(name)
-            .child(act_button(studio, look, "copy-object", MapAct::CopyObject, false))
-            .child(act_button(studio, look, "delete-object", MapAct::Delete, false))
+            .child(act_button(app, look, "copy-object", MapAct::CopyObject, false))
+            .child(act_button(app, look, "delete-object", MapAct::Delete, false))
             .child(divider(look))
             .child(close);
     }
@@ -119,28 +113,28 @@ fn head(studio: &Studio, editor: &MapEditor, look: &Look, layer: &mut Vec<El>) -
     if let Some((path, sheet)) = editor.sheet() {
         let name = path.rsplit_once('/').map_or(path, |it| it.1);
         let trigger = drop_down(look, name, "The tileset of the layer").key("sheet");
-        let menu = popup_menu(studio, "sheet-menu", MapPopup::Sheet, trigger).min_width(200.0);
-        let menu = tile_items(studio, menu, Studio::change_sheet);
+        let menu = popup_menu(app, "sheet-menu", MapPopup::Sheet, trigger).min_width(200.0);
+        let menu = tile_items(app, menu, App::change_sheet);
         left = left.child(menu.build(&look.kit, layer));
         if let Ok(sheet) = sheet {
-            left = left.children(terrains(studio, editor, sheet, look));
+            left = left.children(terrains(app, editor, sheet, look));
         }
     }
-    let zoom = studio.map_art.zoom;
+    let zoom = app.map_art.zoom;
     let step = |is_in: bool| {
-        move |studio: &mut Studio, _: &mut Tx| {
-            let zoom = studio.map_art.zoom;
+        move |app: &mut App, _: &mut Tx| {
+            let zoom = app.map_art.zoom;
             let next = if is_in {
                 ZOOMS.iter().find(|it| **it > zoom + 0.01)
             } else {
                 ZOOMS.iter().rev().find(|it| **it < zoom - 0.01)
             };
-            studio.map_art.zoom = next.copied().unwrap_or(zoom);
+            app.map_art.zoom = next.copied().unwrap_or(zoom);
         }
     };
     let right = row()
         .items_center()
-        .child(act_button(studio, look, "open-tiles", MapAct::OpenTiles, false))
+        .child(act_button(app, look, "open-tiles", MapAct::OpenTiles, false))
         .child(divider(look))
         .child(
             look.icon_button("tiles-out", &icons::MINUS, "Smaller tiles", step(false))
@@ -162,10 +156,10 @@ fn head(studio: &Studio, editor: &MapEditor, look: &Look, layer: &mut Vec<El>) -
 }
 
 /// What finds its own edges, to be drawn with.
-fn terrains(studio: &Studio, editor: &MapEditor, sheet: &Sheet, look: &Look) -> Option<El> {
+fn terrains(app: &App, editor: &MapEditor, sheet: &Sheet, look: &Look) -> Option<El> {
     let all = &sheet.set.terrains;
     let chip = |(at, it): (usize, &studio_core::map::Terrain)| {
-        let is_taken = studio.map_art.tools.terrain == Some(at);
+        let is_taken = app.map_art.tools.terrain == Some(at);
         let shown = it.face().and_then(|it| swatch(editor, &Stamp::one(Cell::new(it)), look, 16.0));
         let spot = shown.unwrap_or_else(|| el().size(10.0, 10.0).radius(3.0).fill(srgb(it.color)));
         let chip = row()
@@ -185,11 +179,11 @@ fn terrains(studio: &Studio, editor: &MapEditor, sheet: &Sheet, look: &Look) -> 
             } else {
                 look.soft
             }))
-            .on_press(move |studio: &mut Studio| {
-                let tools = &mut studio.map_art.tools;
+            .on_press(move |app: &mut App| {
+                let tools = &mut app.map_art.tools;
                 tools.terrain = (tools.terrain != Some(at)).then_some(at);
                 if !tools.tool.draws() || tools.tool == MapTool::Eraser {
-                    studio.take_map_tool(MapTool::Stamp);
+                    app.take_map_tool(MapTool::Stamp);
                 }
             });
         if is_taken { look.raise(chip, 6.0) } else { chip.hover(look.hover) }
@@ -204,8 +198,8 @@ fn terrains(studio: &Studio, editor: &MapEditor, sheet: &Sheet, look: &Look) -> 
     })
 }
 
-fn tiles(studio: &Studio, editor: &MapEditor, path: &str, sheet: &Sheet, look: &Look) -> El {
-    let (art, set) = (&studio.map_art, &sheet.set);
+fn tiles(app: &App, editor: &MapEditor, path: &str, sheet: &Sheet, look: &Look) -> El {
+    let (art, set) = (&app.map_art, &sheet.set);
     let zoom = art.zoom;
     let [wide, tall] = [sheet.picture.width(), sheet.picture.height()].map(|it| it as f32 * zoom);
     let filter = if zoom >= 1.0 { ImageFilter::Nearest } else { ImageFilter::Linear };
@@ -265,7 +259,7 @@ fn tiles(studio: &Studio, editor: &MapEditor, path: &str, sheet: &Sheet, look: &
         };
         [part(x, 0), part(y, 1)]
     };
-    let picture = picture.on_drag(move |studio: &mut Studio, drag: &mut Drag, _: &mut Tx| {
+    let picture = picture.on_drag(move |app: &mut App, drag: &mut Drag, _: &mut Tx| {
         if columns[0] == 0 || columns[1] == 0 {
             return;
         }
@@ -273,7 +267,7 @@ fn tiles(studio: &Studio, editor: &MapEditor, path: &str, sheet: &Sheet, look: &
         let from = place([drag.x - drag.dx, drag.y - drag.dy]);
         let area = Area::between(from, to);
         let cells = area.pixels().map(|[x, y]| Cell::new((y * columns[0] + x) as u32)).collect();
-        let tools = &mut studio.map_art.tools;
+        let tools = &mut app.map_art.tools;
         (tools.stamp, tools.terrain) = (Stamp { w: area.w, h: area.h, cells }, None);
         if matches!(drag.phase, Phase::Down)
             && matches!(
@@ -286,7 +280,7 @@ fn tiles(studio: &Studio, editor: &MapEditor, path: &str, sheet: &Sheet, look: &
                     | MapTool::Object
             )
         {
-            studio.take_map_tool(MapTool::Stamp);
+            app.take_map_tool(MapTool::Stamp);
         }
     });
     let none = (columns[0] == 0 || columns[1] == 0).then(|| {
@@ -303,15 +297,15 @@ fn tiles(studio: &Studio, editor: &MapEditor, path: &str, sheet: &Sheet, look: &
         .grow(1.0)
         .min_h(0.0)
         .scroll_xy()
-        .on_magnify(|studio: &mut Studio, pinch: MagnifyEvent, _: &mut Tx| {
-            let zoom = &mut studio.map_art.zoom;
+        .on_magnify(|app: &mut App, pinch: MagnifyEvent, _: &mut Tx| {
+            let zoom = &mut app.map_art.zoom;
             *zoom = (*zoom * (1.0 + pinch.delta)).clamp(ZOOMS[0], ZOOMS[ZOOMS.len() - 1]);
             true
         })
         .child(col().padding(PAD).gap(8.0).children(none).child(picture))
 }
 
-impl Studio {
+impl App {
     /// Takes the tiles of the layer from another sheet, or from a picture.
     fn change_sheet(&mut self, path: &str) {
         self.map_art.popup = None;

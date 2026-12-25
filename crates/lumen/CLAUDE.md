@@ -40,7 +40,7 @@ a `main.gs` in it defining callbacks; Lumen drives them.
   as a color or an image. `describe` tells a `ghost_lang::Checker` what they have, so that
   an editor finds mistakes in a game without running it.
   `docs/reference` has a page for each module and class, and `docs/guides` what is read from
-  the start to the end. They are in `modules::PAGES`, and Lumen's editor shows them. A test
+  the start to the end. They are in `modules::PAGES`, and Lumen Studio shows them. A test
   fails when a function has no entry, when an entry is of something that isn't there, or when
   an example has a mistake, so a new function comes with its entry. The paragraph on
   `docs/reference` in Ghost's `CLAUDE.md` says how they are written.

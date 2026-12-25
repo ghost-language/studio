@@ -82,7 +82,7 @@ mod tests {
 
     #[test]
     fn makes_a_game_and_writes_over_nothing() {
-        let folder = std::env::temp_dir().join(format!("studio-new-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("lumen-new-{}", std::process::id()));
         for start in Start::ALL {
             let game = new_game(&folder, &format!(" {} game ", start.name()), start).unwrap();
             assert_eq!(Project::open(&game).unwrap().files[0].path, "main.gs");

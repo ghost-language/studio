@@ -1,4 +1,4 @@
-//! Maps that were made in Lumen's editor: layers of tiles, and objects over them.
+//! Maps that were made in Lumen Studio: layers of tiles, and objects over them.
 //!
 //! A `.map` is JSON, and so is the `.tiles` beside each of its pictures, which says what is known
 //! of the tiles in it.

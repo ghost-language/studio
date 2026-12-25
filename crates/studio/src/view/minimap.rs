@@ -5,8 +5,8 @@
 use rune::{Color, Cursor, Drag, El, Phase, Shape, Tx, el};
 
 use super::code::PAD;
+use crate::app::App;
 use crate::finding::Found;
-use crate::studio::Studio;
 use crate::tabs::Shown;
 use crate::text::{Known, TextEditor};
 use crate::theme::*;
@@ -82,7 +82,7 @@ pub fn minimap(
             el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).shape(shape).inert().a11y_hidden(),
         )
         .child(slab)
-        .on_drag(move |_: &mut Studio, drag: &mut Drag, tx: &mut Tx| {
+        .on_drag(move |_: &mut App, drag: &mut Drag, tx: &mut Tx| {
             match drag.phase {
                 Phase::Down if (window[0]..window[0] + window[1]).contains(&drag.y) => {
                     drag.data = drag.y - window[0];

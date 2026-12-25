@@ -62,6 +62,8 @@ pub enum Content {
     Song(Box<SongEditor>),
     /// A page of the documentation.
     Doc(Reading),
+    /// The page of a new tab.
+    New,
     /// Nothing, and why.
     Nothing(String),
 }
@@ -71,6 +73,7 @@ impl Opened {
     pub fn name(&self) -> &str {
         match &self.content {
             Content::Doc(reading) => reading.name(),
+            Content::New => "New tab",
             _ => self.file.name(),
         }
     }

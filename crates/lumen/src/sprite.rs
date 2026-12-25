@@ -1,4 +1,4 @@
-//! Sprites that were drawn in Lumen's editor: a file with every frame in it, how long each is
+//! Sprites that were drawn in Lumen Studio: a file with every frame in it, how long each is
 //! shown, and animations with names.
 //!
 //! A `.sprite` is a ZIP. Of what is in there, a game needs `sprite.json` and `sheet.png`. The

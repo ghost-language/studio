@@ -1,6 +1,6 @@
 # lumen:editor
 
-Panels in Lumen's editor, for changing a game while it runs.
+Panels in Lumen Studio, for changing a game while it runs.
 
 ```ghost
 import "lumen:editor";

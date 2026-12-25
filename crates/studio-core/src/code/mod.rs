@@ -6,6 +6,7 @@ mod around;
 mod asking;
 mod folds;
 mod lines;
+mod looking;
 mod problems;
 mod search;
 mod style;
@@ -17,6 +18,7 @@ pub use asking::{
 };
 pub use folds::folds;
 pub use lines::{Caret, LineAct, act, indent_of, line_at, starts};
+pub use looking::{Looked, Match, is_written, look_through, replaced, text_in};
 pub use problems::{Problem, check};
 pub use search::{Finder, Search};
 pub use style::{after_format, formatted};

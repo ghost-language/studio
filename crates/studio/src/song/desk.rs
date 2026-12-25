@@ -63,7 +63,7 @@ impl Desk {
             let player = Arc::clone(&self.player);
             let both = Mutex::new(Vec::new());
             AudioOutputSpec::new(SampleFormat::F32, RATE, 2)
-                .app_name("Lumen")
+                .app_name("Lumen Studio")
                 .stream_name("editor")
                 .target_latency(synth::AHEAD)
                 .on_render(move |out: &mut [f32], info| {

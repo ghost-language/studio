@@ -4,9 +4,9 @@ use rune::{El, TextStyle, Tx, col, icon, row, text};
 use studio_core::code::Entry;
 use studio_core::{Heading, headings};
 
+use crate::app::App;
 use crate::files::Content;
 use crate::parts::line;
-use crate::studio::Studio;
 use crate::text::TextEditor;
 use crate::theme::*;
 use crate::view::document::heading_key;
@@ -16,14 +16,14 @@ use crate::view::{docs, suggesting};
 const ROW: f32 = 25.0;
 const STEP: f32 = 13.0;
 
-pub fn outline(studio: &Studio, look: &Look) -> El {
-    if let Some(reading) = studio.reading() {
+pub fn outline(app: &App, look: &Look) -> El {
+    if let Some(reading) = app.reading() {
         return docs::contents(reading, look);
     }
-    let Some(Content::Text(editor)) = studio.opened().map(|it| &it.content) else {
+    let Some(Content::Text(editor)) = app.opened().map(|it| &it.content) else {
         return col();
     };
-    let is_page = studio.tabs.shown().is_some_and(|it| it.is_page());
+    let is_page = app.tabs.shown().is_some_and(|it| it.is_page());
     let line = editor.known().line_of(editor.edit.focus);
     let rows: Vec<El> = if editor.is_ghost() {
         let all = editor.outline();
@@ -84,8 +84,8 @@ fn declared(at: usize, it: &Entry, is_here: bool, look: &Look) -> El {
                 .child(text(meaning.name.clone()).font(CODE).color(ink))
                 .child(line(rest, small, look.faint)),
         )
-        .on_press(move |studio: &mut Studio, tx: &mut Tx| {
-            studio.go_and_remember(&path, range.clone(), tx);
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            app.go_and_remember(&path, range.clone(), tx);
         })
 }
 
@@ -100,13 +100,13 @@ fn headed(it: &Heading, is_page: bool, is_here: bool, look: &Look) -> El {
     let at = it.at;
     entry(format!("outline {at}"), &it.words, it.depth.saturating_sub(1), is_here, look)
         .child(line(&it.words, font, color))
-        .on_press(move |studio: &mut Studio, tx: &mut Tx| {
+        .on_press(move |app: &mut App, tx: &mut Tx| {
             if is_page {
                 return tx.scroll_key_to(heading_key(at), 24.0);
             }
-            let path = studio.text().map(|it: &TextEditor| it.path.clone());
+            let path = app.text().map(|it: &TextEditor| it.path.clone());
             if let Some(path) = path {
-                studio.go_and_remember(&path, at..at, tx);
+                app.go_and_remember(&path, at..at, tx);
             }
         })
 }

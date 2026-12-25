@@ -10,9 +10,10 @@ use rune_kit::MenuItem;
 use super::knob::TINY;
 use super::screen::{Pen, mixed};
 use super::{color_of, popup, small_button, toggle};
+use crate::app::App;
 use crate::icons;
+use crate::pages::on_page;
 use crate::song::{SongEditor, is_black};
-use crate::studio::Studio;
 use crate::theme::*;
 
 /// How wide the keys are at the left, and how tall what is over and under the notes is.
@@ -62,15 +63,15 @@ fn row_tall(editor: &SongEditor) -> f32 {
 }
 
 /// The buttons over the notes.
-pub fn tools(studio: &Studio, editor: &SongEditor, look: &Look, layer: &mut Vec<El>) -> Vec<El> {
-    let art = &studio.song_art;
+pub fn tools(app: &App, editor: &SongEditor, look: &Look, layer: &mut Vec<El>) -> Vec<El> {
+    let art = &app.song_art;
     let snap = SNAPS.iter().find(|it| it.1 == art.snap).map_or("", |it| it.0);
-    let mut snaps = popup(studio, "snap".to_owned(), small_button(snap, "Where notes go to", look));
+    let mut snaps = popup(app, "snap".to_owned(), small_button(snap, "Where notes go to", look));
     for (name, ticks) in SNAPS {
         snaps = snaps.item(MenuItem::new(*name).checked(*ticks == art.snap).on_select(
-            |studio: &mut Studio| {
-                studio.song_art.popup = None;
-                studio.song_art.snap = *ticks;
+            |app: &mut App| {
+                app.song_art.popup = None;
+                app.song_art.snap = *ticks;
             },
         ));
     }
@@ -79,13 +80,13 @@ pub fn tools(studio: &Studio, editor: &SongEditor, look: &Look, layer: &mut Vec<
     let bars = |count: u32| format!("{count} {}", if count == 1 { "bar" } else { "bars" });
     let written = bars(length.div_ceil(bar));
     let mut lengths =
-        popup(studio, "length".to_owned(), small_button(&written, "How long it is", look));
+        popup(app, "length".to_owned(), small_button(&written, "How long it is", look));
     for count in [1, 2, 4, 8, 16] {
         lengths =
             lengths.item(MenuItem::new(bars(count)).checked(length == count * bar).on_select(
-                move |studio: &mut Studio| {
-                    studio.song_art.popup = None;
-                    studio.change_song(|it| it.set_length(count * bar));
+                move |app: &mut App| {
+                    app.song_art.popup = None;
+                    app.change_song(|it| it.set_length(count * bar));
                 },
             ));
     }
@@ -96,22 +97,20 @@ pub fn tools(studio: &Studio, editor: &SongEditor, look: &Look, layer: &mut Vec<
             _ => format!("Pattern {}", at + 1),
         };
         let trigger = small_button(&name(editor.pattern), "Which pattern", look);
-        let mut menu = popup(studio, "pattern".to_owned(), trigger);
+        let mut menu = popup(app, "pattern".to_owned(), trigger);
         for at in 0..track.patterns.len() {
             menu = menu.item(MenuItem::new(name(at)).checked(at == editor.pattern).on_select(
-                move |studio: &mut Studio| {
-                    studio.song_art.popup = None;
-                    studio.change_song(|it| it.choose_pattern(at));
+                move |app: &mut App| {
+                    app.song_art.popup = None;
+                    app.change_song(|it| it.choose_pattern(at));
                 },
             ));
         }
         menu = menu.separator().item(
-            MenuItem::new("Another one like it").icon(&icons::COPY).on_select(
-                |studio: &mut Studio| {
-                    studio.song_art.popup = None;
-                    studio.change_song(SongEditor::copy_pattern);
-                },
-            ),
+            MenuItem::new("Another one like it").icon(&icons::COPY).on_select(|app: &mut App| {
+                app.song_art.popup = None;
+                app.change_song(SongEditor::copy_pattern);
+            }),
         );
         all.push(menu.build(&look.kit, layer));
     }
@@ -149,7 +148,7 @@ struct Row {
     is_in: bool,
 }
 
-pub fn roll(studio: &Studio, editor: &SongEditor, look: &Look) -> El {
+pub fn roll(app: &App, editor: &SongEditor, look: &Look) -> El {
     let song = editor.song();
     let rows = editor.rows();
     let is_drums = editor.pads().is_some();
@@ -198,7 +197,7 @@ pub fn roll(studio: &Studio, editor: &SongEditor, look: &Look) -> El {
         side,
         length: pattern.length,
         bar: BAR,
-        snap: studio.song_art.snap,
+        snap: app.song_art.snap,
         here: here.flatten(),
         sounding: seen.keys.get(editor.track).copied().unwrap_or(0),
         color,
@@ -238,7 +237,7 @@ pub fn roll(studio: &Studio, editor: &SongEditor, look: &Look) -> El {
         .cursor(rune::Cursor::Default)
         .shape_with(move |size, _| draw(&picture, size))
         .on_drag(drag)
-        .on_wheel(wheel)
+        .on_wheel(on_page(app, wheel))
         .child(names)
         .children(marks)
 }
@@ -393,9 +392,9 @@ pub fn outline(pen: Pen, [x, y, w, h]: [f32; 4], width: f32, color: Color) -> Pe
         .rect([x + w - width, y, width, h], color)
 }
 
-fn wheel(studio: &mut Studio, wheel: WheelEvent, _: &mut Tx) -> bool {
-    let rows = studio.song().map_or(0, |it| it.rows().len()) as f32;
-    let Some(editor) = studio.song_mut() else { return false };
+fn wheel(app: &mut App, wheel: WheelEvent, _: &mut Tx) -> bool {
+    let rows = app.song().map_or(0, |it| it.rows().len()) as f32;
+    let Some(editor) = app.song_mut() else { return false };
     let side = side(editor);
     let tall = row_tall(editor);
     let long = editor.pattern().map_or(0, |it| it.length) as f32;
@@ -423,12 +422,12 @@ fn snapped(tick: f32, snap: u32, is_round: bool) -> u32 {
     (if is_round { steps.round() } else { steps.floor() }) as u32 * snap
 }
 
-fn drag(studio: &mut Studio, drag: &mut Drag, tx: &mut Tx) {
+fn drag(app: &mut App, drag: &mut Drag, tx: &mut Tx) {
     let mods = tx.mods();
-    let art = &studio.song_art;
+    let art = &app.song_art;
     let snap = if mods.alt { 0 } else { art.snap };
     let length = art.length;
-    let Some(editor) = studio.song_mut() else { return };
+    let Some(editor) = app.song_mut() else { return };
     let (side, tall) = (side(editor), row_tall(editor));
     let rows: Vec<u8> = editor.rows().into_iter().map(|it| it.0).collect();
     let (at, size) = (editor.roll.at, editor.roll.size[0]);
@@ -581,6 +580,6 @@ fn drag(studio: &mut Studio, drag: &mut Drag, tx: &mut Tx) {
         editor.held_notes = held;
     }
     if let Some(length) = made {
-        studio.song_art.length = length;
+        app.song_art.length = length;
     }
 }

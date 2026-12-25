@@ -209,7 +209,7 @@ mod tests {
 
     impl Pretend {
         fn new(name: &str, script: &str) -> Pretend {
-            let folder = std::env::temp_dir().join(format!("studio-{name}-{}", std::process::id()));
+            let folder = std::env::temp_dir().join(format!("lumen-{name}-{}", std::process::id()));
             fs::create_dir_all(&folder).unwrap();
             // Another program writes it. If this one did, a program that another test starts at the
             // same time would have the file open for a moment, and then Linux doesn't start it.

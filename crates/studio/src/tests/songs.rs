@@ -6,13 +6,13 @@ use super::*;
 use crate::song::{Lower, Part, SongEditor};
 use crate::song_act::{self, SongAct};
 
-fn editor(window: &Runtime<Studio>) -> &SongEditor {
+fn editor(window: &Runtime<App>) -> &SongEditor {
     window.state.song().expect("a song is seen")
 }
 
 /// Whether the sound was played since the last time this was asked. It may still play: how long
 /// it takes is up to the clock, and not to how many frames went by.
-fn was_heard(window: &Runtime<Studio>) -> bool {
+fn was_heard(window: &Runtime<App>) -> bool {
     let mut player = editor(window).desk.player();
     let was_heard = player.is_playing() || player.tick() > 0.0;
     player.stop();
@@ -20,56 +20,51 @@ fn was_heard(window: &Runtime<Studio>) -> bool {
     was_heard
 }
 
-fn act(window: &mut Runtime<Studio>, act: SongAct) {
-    window.update(|studio, tx| act.run(studio, tx));
+fn act(window: &mut Runtime<App>, act: SongAct) {
+    window.update(|app, tx| act.run(app, tx));
     settle(window);
 }
 
-fn letters(window: &mut Runtime<Studio>, words: &str) {
+fn letters(window: &mut Runtime<App>, words: &str) {
     words.chars().for_each(|it| type_key(window, Key::Text(it.to_string())));
 }
 
-fn command(window: &mut Runtime<Studio>, key: char, shift: bool) {
+fn command(window: &mut Runtime<App>, key: char, shift: bool) {
     let mods = Mods { shift, cmd: true, ..Mods::default() };
     window.key(KeyEvent { key: Key::Command(key), mods });
     settle(window);
 }
 
 /// Makes a song or a sound through the dialog.
-fn made(game: &Game, what: Command, name: &str) -> Runtime<Studio> {
+fn made(game: &Game, what: Command, name: &str) -> Runtime<App> {
     let settings = game.0.join(".settings/settings");
     let mut window = window_with(Settings::default(), Some(settings), Some(game));
-    window.update(|studio, tx| what.run(studio, tx));
+    window.update(|app, tx| what.run(app, tx));
     settle(&mut window);
     letters(&mut window, name);
     press(&mut window, "Make it");
     window
 }
 
-fn notes(window: &Runtime<Studio>) -> Vec<(u32, u8)> {
+fn notes(window: &Runtime<App>) -> Vec<(u32, u8)> {
     let notes = &editor(window).pattern().unwrap().notes;
     notes.iter().map(|it| (it.at, it.key)).collect()
 }
 
 /// Whether what is in a file is the song that is seen.
-fn is_saved(window: &Runtime<Studio>, game: &Game, path: &str) -> bool {
+fn is_saved(window: &Runtime<App>, game: &Game, path: &str) -> bool {
     let text = lumen::synth::file::write(editor(window).song());
     lumen::synth::file::read(text.as_bytes()).is_ok()
         && fs::read(game.0.join(path)).unwrap() == text.as_bytes()
 }
 
-fn rect(window: &Runtime<Studio>, key: &str) -> [f32; 4] {
-    let all = window.elements();
-    all.iter().find(|it| it.key.as_deref() == Some(key) && !it.exiting).unwrap().rect
-}
-
 /// Where a part of something is in the window.
-fn within(window: &Runtime<Studio>, key: &str, [x, y]: [f32; 2]) -> (f32, f32) {
+fn within(window: &Runtime<App>, key: &str, [x, y]: [f32; 2]) -> (f32, f32) {
     let [left, top, wide, tall] = rect(window, key);
     (left + x * wide, top + y * tall)
 }
 
-fn pull(window: &mut Runtime<Studio>, from: (f32, f32), to: (f32, f32)) {
+fn pull(window: &mut Runtime<App>, from: (f32, f32), to: (f32, f32)) {
     window.pointer_down(from.0, from.1);
     window.frame(1.0 / 60.0);
     for step in 1..=4 {
@@ -99,8 +94,8 @@ fn a_sound_is_made_changed_and_saved() {
     assert!(was_heard(&window), "what a step back brings is heard");
 
     // It ends when it is over.
-    window.update(|studio, _| {
-        studio.change_song(|editor| {
+    window.update(|app, _| {
+        app.change_song(|editor| {
             editor.play_anew();
             assert!(editor.desk.player().is_playing());
             editor.desk.player().go_to(100_000.0);
@@ -141,7 +136,7 @@ fn a_sound_is_made_changed_and_saved() {
 fn a_knob_turns_on_what_it_belongs_to() {
     let game = Game::new("sound-knob");
     let mut window = made(&game, Command::NewSound, "zap");
-    window.update(|studio, _| studio.song_art.part = Part::Section(3));
+    window.update(|app, _| app.song_art.part = Part::Section(3));
     settle(&mut window);
     if editor(&window).is_on(Part::Section(3)) {
         press(&mut window, "lamp-Section(3)");
@@ -157,7 +152,7 @@ fn a_knob_turns_on_what_it_belongs_to() {
     assert!(!editor(&window).is_on(Part::Section(3)), "both were one step");
     // Every part has a screen and its four knobs.
     for part in Part::all() {
-        window.update(|studio, _| studio.song_art.part = part);
+        window.update(|app, _| app.song_art.part = part);
         settle(&mut window);
         let dials = part.dials().iter().enumerate().filter(|it| !it.1.is_word());
         let keys: Vec<_> = dials.map(|it| format!("knob-Dial({part:?}, {})", it.0)).collect();
@@ -213,7 +208,7 @@ fn a_song_is_written() {
     // The wheel goes to the lower keys, and back.
     window.pointer_move(at.0, at.1);
     let was = editor(&window).roll.at;
-    let turn = |window: &mut Runtime<Studio>, dy: f32| {
+    let turn = |window: &mut Runtime<App>, dy: f32| {
         let mut wheel = rune::WheelEvent::default();
         (wheel.x, wheel.y, wheel.dy) = (at.0, at.1, dy);
         window.wheel_event(wheel);
@@ -226,8 +221,8 @@ fn a_song_is_written() {
 
     // The tracks: one more, up to eight, and one less.
     for _ in 0..6 {
-        window.update(|studio, _| {
-            studio.change_song(|it| it.add_track("More", crate::song::presets::kit("")));
+        window.update(|app, _| {
+            app.change_song(|it| it.add_track("More", crate::song::presets::kit("")));
         });
     }
     assert_eq!(editor(&window).song().tracks.len(), 8);
@@ -235,8 +230,8 @@ fn a_song_is_written() {
     assert_eq!(editor(&window).song().tracks.len(), 7);
 
     // A pattern that is heard once is still heard once when it is longer.
-    window.update(|studio, _| {
-        studio.change_song(|it| {
+    window.update(|app, _| {
+        app.change_song(|it| {
             it.add_clip(BAR * 4);
             it.set_length(BAR * 2);
         });
@@ -253,10 +248,10 @@ fn the_keys_play_and_are_silent_elsewhere() {
     let game = Game::new("song-keys");
     let mut window = made(&game, Command::NewSong, "keys");
     press(&mut window, "track-1");
-    let held = |window: &Runtime<Studio>| -> Vec<u8> {
+    let held = |window: &Runtime<App>| -> Vec<u8> {
         editor(window).held.values().map(|it| it.1).collect()
     };
-    let down = |window: &mut Runtime<Studio>, it: &str| {
+    let down = |window: &mut Runtime<App>, it: &str| {
         window.key(KeyEvent { key: Key::Text(it.into()), mods: Mods::default() });
         window.frame(1.0 / 60.0);
     };
@@ -269,7 +264,7 @@ fn the_keys_play_and_are_silent_elsewhere() {
     down(&mut window, "c");
     assert_eq!(held(&window), [76]);
     // Drums have a letter each.
-    window.update(|studio, _| studio.change_song(SongEditor::lift_all));
+    window.update(|app, _| app.change_song(SongEditor::lift_all));
     press(&mut window, "track-0");
     down(&mut window, "x");
     assert_eq!((held(&window), editor(&window).pad), (vec![38], 1));
@@ -283,11 +278,11 @@ fn the_keys_play_and_are_silent_elsewhere() {
 
     // Another file is seen, and nothing goes on behind it.
     let main = window.state.project.as_ref().unwrap().files[0].clone();
-    window.update(|studio, _| studio.open_file(&main));
+    window.update(|app, _| app.open_file(&main));
     settle(&mut window);
     assert!(window.state.song().is_none());
     let song = window.state.project.as_ref().unwrap().files.iter().find(|it| it.is_song()).cloned();
-    window.update(|studio, _| studio.open_file(&song.unwrap()));
+    window.update(|app, _| app.open_file(&song.unwrap()));
     settle(&mut window);
     assert!(!editor(&window).desk.player().is_playing() && held(&window).is_empty());
 }
@@ -296,7 +291,7 @@ fn the_keys_play_and_are_silent_elsewhere() {
 fn clips_are_moved_and_come_again() {
     let game = Game::new("song-clips");
     let mut window = made(&game, Command::NewSong, "clips");
-    let clips = |window: &Runtime<Studio>| -> Vec<(u32, u32)> {
+    let clips = |window: &Runtime<App>| -> Vec<(u32, u32)> {
         let clips = &editor(window).track().unwrap().clips;
         clips.iter().map(|it| (it.at, it.length)).collect()
     };
@@ -318,16 +313,16 @@ fn everything_in_the_list_can_be_done_to_a_song() {
     let game = Game::new("song-list");
     let mut window = made(&game, Command::NewSong, "list");
     for (it, ..) in song_act::ALL {
-        window.update(|studio, _| studio.change_song(SongEditor::choose_all));
+        window.update(|app, _| app.change_song(SongEditor::choose_all));
         act(&mut window, *it);
         act(&mut window, SongAct::Throw);
     }
     // And to one that has nothing at all.
-    window.update(|studio, _| studio.change_song(|it| it.edit("", |it| it.tracks.clear())));
+    window.update(|app, _| app.change_song(|it| it.edit("", |it| it.tracks.clear())));
     settle(&mut window);
     for (it, ..) in song_act::ALL.iter().filter(|it| it.0 != SongAct::Undo) {
         act(&mut window, *it);
     }
-    window.update(|studio, _| studio.song_art.lower = Lower::Notes);
+    window.update(|app, _| app.song_art.lower = Lower::Notes);
     settle(&mut window);
 }

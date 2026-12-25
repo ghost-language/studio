@@ -4,8 +4,8 @@
 use rune::{Chord, Icon, Key, KeyEvent, TextEdit, Tx};
 use studio_core::code::{Ask, LineAct};
 
+use crate::app::{App, Over};
 use crate::icons;
-use crate::studio::{Over, Studio};
 
 /// Something that can be done to a text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -104,11 +104,15 @@ impl TextAct {
         self.row().2
     }
 
-    fn chord(self) -> Option<Chord> {
+    /// Its keys on this system, as they are in the list.
+    pub fn first_chord(self) -> Option<&'static str> {
         let (.., mac, other) = *self.row();
         let is_mac = cfg!(target_os = "macos") || other.is_empty();
-        let keys = Some(if is_mac { mac } else { other }).filter(|it| *it != "-")?;
-        Chord::parse(keys).ok()
+        Some(if is_mac { mac } else { other }).filter(|it| *it != "-")
+    }
+
+    fn chord(self) -> Option<Chord> {
+        Chord::parse(self.first_chord()?).ok()
     }
 
     /// Whether a key is the one that does it.
@@ -123,56 +127,56 @@ impl TextAct {
     }
 
     /// Whether it does anything now.
-    pub fn can(self, studio: &Studio) -> bool {
-        let Some(editor) = studio.text() else { return false };
+    pub fn can(self, app: &App) -> bool {
+        let Some(editor) = app.text() else { return false };
         match self {
             Undo | Redo => editor.edit.has_history(),
-            Next | Last => !studio.finding.search.words.is_empty(),
+            Next | Last => !app.finding.search.words.is_empty(),
             Line(LineAct::Comment) => editor.can_comment(),
             Fold | FoldAll => !editor.known().folds.is_empty(),
             Unfold | UnfoldAll => editor.has_folded(),
             Format | Suggest | ShowCall | Explain | ToMade | ToName | Read => editor.is_ghost(),
-            Back | Forth => studio.can_go(self == Back),
+            Back | Forth => app.can_go(self == Back),
             NextProblem | LastProblem => !editor.known().problems.is_empty(),
             _ => true,
         }
     }
 
     /// Does it, if it can be done now.
-    pub fn run(self, studio: &mut Studio, tx: &mut Tx) {
-        if !self.can(studio) {
+    pub fn run(self, app: &mut App, tx: &mut Tx) {
+        if !self.can(app) {
             return;
         }
         match self {
-            Find | Replace => return studio.begin_finding(self == Replace, tx),
-            Next | Last => return studio.step_found(self == Next, tx),
-            GoToLine => return studio.ask_for_line(tx),
-            Suggest => return studio.suggest(Ask::Names),
-            ShowCall => return studio.suggest(Ask::Call),
-            Explain => return studio.suggest(Ask::Name),
+            Find | Replace => return app.begin_finding(self == Replace, tx),
+            Next | Last => return app.step_found(self == Next, tx),
+            GoToLine => return app.ask_for_line(tx),
+            Suggest => return app.suggest(Ask::Names),
+            ShowCall => return app.suggest(Ask::Call),
+            Explain => return app.suggest(Ask::Name),
             ToMade => {
-                let at = studio.text().map_or(0, |it| it.caret()[1]);
-                return studio.go_to_made(at);
+                let at = app.text().map_or(0, |it| it.caret()[1]);
+                return app.go_to_made(at);
             }
             ToName => {
-                studio.show_over(Some(Over::Palette), tx);
-                studio.typed = TextEdit::new("@");
+                app.show_over(Some(Over::Palette), tx);
+                app.typed = TextEdit::new("@");
                 return;
             }
-            Read => return studio.read_about_caret(tx),
-            Back | Forth => return studio.go_back(self == Back, tx),
+            Read => return app.read_about_caret(tx),
+            Back | Forth => return app.go_back(self == Back, tx),
             Wrap => {
-                studio.settings.code.wraps = !studio.settings.code.wraps;
-                studio.keep_settings();
+                app.settings.code.wraps = !app.settings.code.wraps;
+                app.keep_settings();
                 return;
             }
             _ => {}
         }
-        let Some(before) = studio.text().map(|it| it.edit.content_revision()) else { return };
+        let Some(before) = app.text().map(|it| it.edit.content_revision()) else { return };
         if self == Format {
-            studio.format();
+            app.format();
         }
-        let Some(editor) = studio.text_mut() else { return };
+        let Some(editor) = app.text_mut() else { return };
         match self {
             Undo => editor.edit.undo(),
             Redo => editor.edit.redo(),
@@ -205,34 +209,34 @@ impl TextAct {
             editor.show(at);
         }
         if editor.edit.content_revision() != before {
-            studio.has_typed();
+            app.has_typed();
         }
-        studio.follow_spot(tx);
+        app.follow_spot(tx);
     }
 }
 
 /// What a key does to the text that is open, before it is typed.
-pub fn on_key(studio: &mut Studio, event: &KeyEvent, tx: &mut Tx) -> bool {
+pub fn on_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     if event.key == Key::Escape {
-        return escape(studio, tx);
+        return escape(app, tx);
     }
     let is_it = |it: &&Row| it.0.is_on(event, tx);
     let Some((act, ..)) = ALL.iter().find(is_it) else { return false };
     // One that has nothing to do is still not typed, except where the system has its own.
-    if matches!(act, Undo | Redo) && !act.can(studio) {
+    if matches!(act, Undo | Redo) && !act.can(app) {
         return false;
     }
-    act.run(studio, tx);
+    act.run(app, tx);
     true
 }
 
 /// Goes back by one: an open report closes, then the bar that finds, and then there is one caret.
-fn escape(studio: &mut Studio, tx: &mut Tx) -> bool {
-    if studio.finding.line.take().is_some() || std::mem::take(&mut studio.finding.is_open) {
-        tx.focus(crate::view::code::CODE_FIELD, false);
+fn escape(app: &mut App, tx: &mut Tx) -> bool {
+    if app.finding.line.take().is_some() || std::mem::take(&mut app.finding.is_open) {
+        app.write_here(tx);
         return true;
     }
-    let Some(editor) = studio.text_mut() else { return false };
+    let Some(editor) = app.text_mut() else { return false };
     if editor.open.take().is_some() {
         return true;
     }

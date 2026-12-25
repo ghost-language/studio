@@ -11,11 +11,11 @@ use rune::{
 use rune_kit::{Markdown, MarkdownStyle, ScrollBar};
 use studio_core::code::{self, Meaning, Sort};
 
+use crate::app::App;
 use crate::docs::docs;
 use crate::files;
 use crate::icons;
 use crate::parts::line;
-use crate::studio::Studio;
 use crate::suggesting::Names;
 use crate::text::{Known, TextEditor};
 use crate::text_act::TextAct;
@@ -152,7 +152,7 @@ fn spot(
 
 /// Everything there is to be seen now.
 pub fn all(
-    studio: &Studio,
+    app: &App,
     editor: &TextEditor,
     known: &Known,
     layout: &Layout,
@@ -160,18 +160,18 @@ pub fn all(
     look: &Look,
 ) -> Vec<El> {
     let mut found = Vec::new();
-    let names = studio.names();
+    let names = app.names();
     if let Some(it) = names {
         found.push(list(editor, it, layout, room, look));
     }
-    if let Some(it) = studio.call() {
+    if let Some(it) = app.call() {
         let spot = spot(editor, layout, it.at, room, [CARD_WIDE, 60.0], true, look);
         // They are never on each other: the list is under the line, unless there is no room.
         if names.is_none() || spot.is_over {
             found.push(call(&it.meaning, it.argument, &spot, look));
         }
     }
-    if let Some(it) = studio.card().filter(|_| names.is_none()) {
+    if let Some(it) = app.card().filter(|_| names.is_none()) {
         let from = code::word_before(editor.text(), it.at);
         let wrong = it.problem.and_then(|at| known.problems.get(at));
         // It is as wide as its longest line, up to a point.
@@ -209,8 +209,8 @@ pub fn all(
             .children(wrong)
             .children(is_both.then(|| look.rule()))
             .children(it.meaning.as_ref().map(|it| said(it, look)))
-            .children(it.meaning.as_ref().and_then(|it| reads_more(it, look)))
-            .on_hover_change(|studio: &mut Studio, is_on, tx| studio.point_at_card(is_on, tx));
+            .children(it.meaning.as_ref().and_then(|it| leads(it, look)))
+            .on_hover_change(|app: &mut App, is_on, tx| app.point_at_card(is_on, tx));
         found.push(spot.hold("card-spot", wide, floats(card, look)));
     }
     found
@@ -292,21 +292,44 @@ pub fn said(meaning: &Meaning, look: &Look) -> El {
         .children(place)
 }
 
-/// What leads from a card to the page about the same.
-fn reads_more(meaning: &Meaning, look: &Look) -> Option<El> {
-    let spot = docs().about(meaning)?;
-    let it = row()
-        .key("read-more")
-        .role("link")
-        .label("Read more")
-        .gap(6.0)
-        .items_center()
-        .cursor(Cursor::Pointer)
-        .child(icon(&icons::PAGE, 13.0).color(look.blue.ink))
-        .child(line("Read more", SMALL, look.blue.ink))
-        .children(TextAct::Read.keys().map(|it| look.keycap(&it)))
-        .on_press(move |studio: &mut Studio, tx: &mut Tx| studio.read_about(spot, tx));
-    Some(it)
+/// What leads from a card to more about the same: the page about it, or where the game makes it,
+/// and the page about what it holds.
+fn leads(meaning: &Meaning, look: &Look) -> Option<El> {
+    let link = |key: &'static str, image, words: String, act: Option<TextAct>| {
+        row()
+            .key(key)
+            .role("link")
+            .label(words.clone())
+            .h(22.0)
+            .px(7.0)
+            .gap(6.0)
+            .items_center()
+            .radius(6.0)
+            .focusable(true)
+            .hover(look.hover)
+            .cursor(Cursor::Pointer)
+            .child(icon(image, 13.0).color(look.blue.ink))
+            .child(line(&words, SMALL, look.blue.ink))
+            .children(act.and_then(TextAct::keys).map(|it| look.keycap(&it)))
+    };
+    let mut all = Vec::new();
+    if let Some(spot) = docs().about(meaning) {
+        let it = link("read-more", &icons::PAGE, "Documentation".to_owned(), Some(TextAct::Read));
+        all.push(it.on_press(move |app: &mut App, tx: &mut Tx| app.read_about(spot, tx)));
+    }
+    if let Some((path, range)) = meaning.at.clone() {
+        let words = "Go to where it is made".to_owned();
+        let it = link("made", &icons::CODE, words, Some(TextAct::ToMade));
+        all.push(it.on_press(move |app: &mut App, tx: &mut Tx| {
+            app.go_and_remember(&path, range.clone(), tx);
+        }));
+    }
+    if let Some((name, spot)) = docs().about_held(meaning) {
+        let it = link("held", &icons::PAGE, format!("About {name}"), None);
+        all.push(it.on_press(move |app: &mut App, tx: &mut Tx| app.read_about(spot, tx)));
+    }
+    let row = row().key("leads").w_full().ml(-7.0).gap(4.0).flex_wrap().items_center();
+    (!all.is_empty()).then(|| row.children(all))
 }
 
 fn style(look: &Look) -> MarkdownStyle {
@@ -337,10 +360,10 @@ fn list(editor: &TextEditor, names: &Names, layout: &Layout, room: &Room, look: 
         .virtual_rows(
             count,
             ROW,
-            |_: &Studio, at| Cow::Owned(Names::row_key(at)),
-            move |studio: &Studio, at| {
+            |_: &App, at| Cow::Owned(Names::row_key(at)),
+            move |app: &App, at| {
                 // The list may just have closed.
-                let names = studio.names().filter(|it| at < it.found.len());
+                let names = app.names().filter(|it| at < it.found.len());
                 names.map_or_else(el, |it| entry(it, at, &again))
             },
         );
@@ -361,7 +384,9 @@ fn list(editor: &TextEditor, names: &Names, layout: &Layout, room: &Room, look: 
             .max_h(TALLEST.max(tall))
             .scroll(ScrollSpec::default())
             .padding(INSIDE)
-            .child(said(it, look));
+            .gap(10.0)
+            .child(said(it, look))
+            .children(leads(it, look));
         // It is on the side that has the room.
         let left = if is_right { LIST + GAP } else { -(MORE + GAP) };
         let (top, bottom) = if spot.is_over { (None, Some(0.0)) } else { (Some(0.0), None) };
@@ -423,7 +448,7 @@ fn entry(names: &Names, at: usize, look: &Look) -> El {
         )
         .child(line(more, SMALL, if is_chosen { look.soft } else { look.muted }).max_w(140.0))
         .cursor(Cursor::Pointer)
-        .on_press(move |studio: &mut Studio, tx: &mut Tx| studio.accept_name(at, tx));
+        .on_press(move |app: &mut App, tx: &mut Tx| app.accept_name(at, tx));
     if is_chosen { it.fill(look.select) } else { it.hover(look.hover) }
 }
 

@@ -222,6 +222,15 @@ impl Docs {
         }
     }
 
+    /// The page about what a name holds, such as that of `Sprite` for a variable with one, and what
+    /// that is called.
+    pub fn about_held(&self, meaning: &Meaning) -> Option<(&str, Spot)> {
+        // It may be null as well, and a list is said with what is in it.
+        let holds = meaning.holds.split(['?', '<', '|', ' ', '(']).next().unwrap_or_default();
+        let doc = self.page_called(holds).filter(|_| holds != meaning.name)?;
+        Some((&self.all[doc].page.title, Spot { doc, part: None }))
+    }
+
     /// Where a name in the text of a page leads, such as `canvas.push()` or `Image`. In the page
     /// about something, its own members can stand alone.
     pub fn named(&self, from: &Doc, words: &str) -> Option<Spot> {

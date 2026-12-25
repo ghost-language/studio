@@ -5,8 +5,8 @@ use rune::{Color, Drag, El, Phase, Shape, Tx, el, text};
 
 use super::knob::TINY;
 use super::screen::Pen;
+use crate::app::App;
 use crate::song::{SongEditor, name_of};
-use crate::studio::Studio;
 use crate::theme::*;
 
 const TALL: f32 = 132.0;
@@ -27,9 +27,9 @@ fn at_step(pattern: &Pattern, step: usize) -> Option<usize> {
     pattern.notes.iter().position(|it| it.at <= tick && tick < it.end())
 }
 
-fn paint(studio: &mut Studio, drag: &mut Drag, tx: &mut Tx) {
+fn paint(app: &mut App, drag: &mut Drag, tx: &mut Tx) {
     let is_out = tx.mods().alt;
-    studio.change_song(|editor| {
+    app.change_song(|editor| {
         if drag.phase == Phase::Up {
             return editor.settle();
         }

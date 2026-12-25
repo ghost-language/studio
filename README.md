@@ -1,7 +1,7 @@
 # Lumen
 
-A lightweight 2D game engine for [Ghost](https://github.com/ghost-language/ghost), and an
-editor to make games with it.
+A lightweight 2D game engine for [Ghost](https://github.com/ghost-language/ghost), and Lumen
+Studio, an app to make games with it.
 
 Lumen gives Ghost a game loop, a renderer, input, audio, and file access, so a
 whole game can be written in Ghost and nothing else. It takes its shape from
@@ -26,7 +26,7 @@ function draw() {
 }
 ```
 
-## The editor
+## Lumen Studio
 
 An app with everything a game needs in one window: its code, sprites, maps, sounds and
 music, the documentation, and a button that plays it. A game that runs can be changed while it does.
@@ -35,7 +35,7 @@ music, the documentation, and a button that plays it. A game that runs can be ch
 cargo run -- examples/60_rpg
 ```
 
-A game is a folder with a `main.gs` in it, with or without the editor: it adds nothing that a game
+A game is a folder with a `main.gs` in it, with or without Lumen Studio: it adds nothing that a game
 has to have. [docs/editor.md](docs/editor.md) says what is in it, and its keys. It isn't part of a
 release yet, so for now it has to be built.
 
@@ -70,15 +70,15 @@ with. Cargo fetches Ghost and Rune, at the commits that `Cargo.toml` names.
 ```bash
 make build                  # builds target/release/lumen, which runs games
 make run EXAMPLE=60_rpg     # builds and runs an example
-make editor                 # builds and opens the editor
+make editor                 # builds and opens Lumen Studio
 make check                  # formatting, lints, tests and every example
 ```
 
 | Folder | |
 | --- | --- |
 | `crates/lumen` | the engine, and the `lumen` command |
-| `crates/studio` | the editor |
-| `crates/studio-core` | what the editor knows of games and their files, without an interface |
+| `crates/studio` | Lumen Studio |
+| `crates/studio-core` | what Lumen Studio knows of games and their files, without an interface |
 | `docs`, `examples` | what there is to read, and games to look at |
 | `go` | Lumen as it was in Go |
 
@@ -133,7 +133,7 @@ and a changed game never reads a stale mixture.
 
 ## Documentation
 
-The same pages are in Lumen's editor, where `F1` opens the one about whatever the caret is on.
+The same pages are in Lumen Studio, where `F1` opens the one about whatever the caret is on.
 
 | To begin with | |
 | --- | --- |
@@ -157,7 +157,7 @@ The same pages are in Lumen's editor, where `F1` opens the one about whatever th
 | [`lumen:timer`](docs/reference/modules/timer.md) | The time, in seconds. |
 | [`lumen:filesystem`](docs/reference/modules/filesystem.md) | What a game saves, in a folder that is all its own, and the files it comes with. |
 | [`lumen:system`](docs/reference/modules/system.md) | The computer that the game runs on. |
-| [`lumen:editor`](docs/reference/modules/editor.md) | Panels in Lumen's editor, for changing a game while it runs. |
+| [`lumen:editor`](docs/reference/modules/editor.md) | Panels in Lumen Studio, for changing a game while it runs. |
 | [`lumen:lumen`](docs/reference/modules/lumen.md) | The engine itself. |
 
 | Class | What it is |
