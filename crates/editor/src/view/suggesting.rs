@@ -209,7 +209,7 @@ pub fn all(
             .children(wrong)
             .children(is_both.then(|| look.rule()))
             .children(it.meaning.as_ref().map(|it| said(it, look)))
-            .children(it.meaning.as_ref().and_then(|it| reads_more(it, look)))
+            .children(it.meaning.as_ref().and_then(|it| leads(it, look)))
             .on_hover_change(|app: &mut App, is_on, tx| app.point_at_card(is_on, tx));
         found.push(spot.hold("card-spot", wide, floats(card, look)));
     }
@@ -292,21 +292,44 @@ pub fn said(meaning: &Meaning, look: &Look) -> El {
         .children(place)
 }
 
-/// What leads from a card to the page about the same.
-fn reads_more(meaning: &Meaning, look: &Look) -> Option<El> {
-    let spot = docs().about(meaning)?;
-    let it = row()
-        .key("read-more")
-        .role("link")
-        .label("Read more")
-        .gap(6.0)
-        .items_center()
-        .cursor(Cursor::Pointer)
-        .child(icon(&icons::PAGE, 13.0).color(look.blue.ink))
-        .child(line("Read more", SMALL, look.blue.ink))
-        .children(TextAct::Read.keys().map(|it| look.keycap(&it)))
-        .on_press(move |app: &mut App, tx: &mut Tx| app.read_about(spot, tx));
-    Some(it)
+/// What leads from a card to more about the same: the page about it, or where the game makes it,
+/// and the page about what it holds.
+fn leads(meaning: &Meaning, look: &Look) -> Option<El> {
+    let link = |key: &'static str, image, words: String, act: Option<TextAct>| {
+        row()
+            .key(key)
+            .role("link")
+            .label(words.clone())
+            .h(22.0)
+            .px(7.0)
+            .gap(6.0)
+            .items_center()
+            .radius(6.0)
+            .focusable(true)
+            .hover(look.hover)
+            .cursor(Cursor::Pointer)
+            .child(icon(image, 13.0).color(look.blue.ink))
+            .child(line(&words, SMALL, look.blue.ink))
+            .children(act.and_then(TextAct::keys).map(|it| look.keycap(&it)))
+    };
+    let mut all = Vec::new();
+    if let Some(spot) = docs().about(meaning) {
+        let it = link("read-more", &icons::PAGE, "Documentation".to_owned(), Some(TextAct::Read));
+        all.push(it.on_press(move |app: &mut App, tx: &mut Tx| app.read_about(spot, tx)));
+    }
+    if let Some((path, range)) = meaning.at.clone() {
+        let words = "Go to where it is made".to_owned();
+        let it = link("made", &icons::CODE, words, Some(TextAct::ToMade));
+        all.push(it.on_press(move |app: &mut App, tx: &mut Tx| {
+            app.go_and_remember(&path, range.clone(), tx);
+        }));
+    }
+    if let Some((name, spot)) = docs().about_held(meaning) {
+        let it = link("held", &icons::PAGE, format!("About {name}"), None);
+        all.push(it.on_press(move |app: &mut App, tx: &mut Tx| app.read_about(spot, tx)));
+    }
+    let row = row().key("leads").w_full().ml(-7.0).gap(4.0).flex_wrap().items_center();
+    (!all.is_empty()).then(|| row.children(all))
 }
 
 fn style(look: &Look) -> MarkdownStyle {
@@ -361,7 +384,9 @@ fn list(editor: &TextEditor, names: &Names, layout: &Layout, room: &Room, look: 
             .max_h(TALLEST.max(tall))
             .scroll(ScrollSpec::default())
             .padding(INSIDE)
-            .child(said(it, look));
+            .gap(10.0)
+            .child(said(it, look))
+            .children(leads(it, look));
         // It is on the side that has the room.
         let left = if is_right { LIST + GAP } else { -(MORE + GAP) };
         let (top, bottom) = if spot.is_over { (None, Some(0.0)) } else { (Some(0.0), None) };

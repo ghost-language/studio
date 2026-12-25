@@ -21,6 +21,7 @@ use crate::app::App;
 use crate::commands::Command;
 use crate::finding::{Found, MOST_SHOWN};
 use crate::icons;
+use crate::menus;
 use crate::parts::line;
 use crate::tabs::Shown;
 use crate::text::{Known, TextEditor};
@@ -169,7 +170,10 @@ fn field(
     let wrong = known.problems.iter().map(|it| {
         TextDecoration::underline(seen(it, editor.text())).wavy().color(red).thickness(1.0)
     });
-    CodeEditor::new(&editor.edit)
+    // A name looks like a link while it is one.
+    let leading = app.leading();
+    let link = leading.clone().map(|it| TextDecoration::underline(it).color(look.blue.ink));
+    let it = CodeEditor::new(&editor.edit)
         .plain()
         .key(CODE_FIELD)
         .label("The text of the file")
@@ -178,6 +182,7 @@ fn field(
         .on_key(|app: &mut App, key, tx| {
             app.suggest_on_key(key, tx) || text_act::on_key(app, key, tx)
         })
+        .field_menu(menus::of_text, menus::picked)
         .on_input_selection(|app: &mut App, _: &mut Tx| app.suggest_after_moving())
         .on_hover_offset(|app: &mut App, at, tx: &mut Tx| app.point_at(at, tx))
         .on_input_press(|app: &mut App, press, _: &mut Tx| {
@@ -210,9 +215,10 @@ fn field(
         .highlight_matching_brackets(false)
         .folds(&editor.fold_ranges())
         .text_highlights(lit(editor, known, found, look))
-        .text_decorations(wrong)
+        .text_decorations(wrong.chain(link))
         .layout_handle(&editor.layout)
-        .build(&look.kit)
+        .build(&look.kit);
+    if leading.is_some() { it.cursor(Cursor::Pointer) } else { it }
 }
 
 /// What is underlined of a problem. Some are at the end of a line, where nothing is.

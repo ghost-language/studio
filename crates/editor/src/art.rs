@@ -341,6 +341,11 @@ impl Editor {
         self
     }
 
+    pub fn goes_to(&mut self, place: &Path) {
+        self.place = Some(place.to_owned());
+        self.look_for_tiles();
+    }
+
     pub fn sprite(&self) -> &Sprite {
         self.document.sprite()
     }

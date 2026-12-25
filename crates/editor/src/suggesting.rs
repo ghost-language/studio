@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use editor_core::Kind;
 use editor_core::code::{self, Answer, Ask, Meaning, Question, Sort, accept, fit};
 use ghost_lang::Checker;
-use rune::{Key, KeyEvent, Tx, Waker};
+use rune::{Key, KeyEvent, Mods, Tx, Waker};
 
 use crate::app::App;
 use crate::docs::{self, docs};
@@ -18,8 +18,12 @@ use crate::files::Content;
 use crate::text::TextEditor;
 use crate::view::code::CODE_FIELD;
 
-/// How long the pointer rests on a name before it is said what that is.
-const REST: Duration = Duration::from_millis(350);
+/// How long the pointer rests on something before it is said what that is, unasked.
+const REST: Duration = Duration::from_millis(550);
+/// How long it is while the key is held that asks, and once that has just been pressed. It is
+/// longer then, as many another key begins with it, such as the one that copies.
+const HELD: Duration = Duration::from_millis(70);
+const PRESSED: Duration = Duration::from_millis(280);
 /// How long that stays once the pointer has left it, so that it can go to what is said.
 const LEAVE: Duration = Duration::from_millis(250);
 /// More than this isn't kept of where somebody has been.
@@ -135,6 +139,9 @@ pub struct Suggesting {
     call: Option<Call>,
     /// How long the text was before the last key.
     was: usize,
+    /// What the pointer is over, and whether the key is held that asks what it is.
+    over: Option<usize>,
+    is_held: bool,
     /// Where the pointer rests, and when that is long enough.
     rests: Option<(usize, Instant)>,
     /// When the card is to go, and whether the pointer is on it.
@@ -267,7 +274,11 @@ impl App {
         if let Some((at, due)) = self.suggesting.rests {
             if due <= now {
                 self.suggesting.rests = None;
-                self.ask(Ask::Name, Why::Say, at);
+                if self.is_asked() {
+                    self.ask(Ask::Name, Why::Say, at);
+                } else {
+                    is_new |= self.say_problem(at);
+                }
             } else {
                 tx.wake_after(due - now);
             }
@@ -412,8 +423,12 @@ impl App {
     pub fn suggest_on_key(&mut self, key: &KeyEvent, tx: &mut Tx) -> bool {
         self.suggesting.was = self.text().map_or(usize::MAX, |it| it.text().len());
         if key.mods.cmd || key.mods.alt || key.mods.ctrl {
-            // Whatever that does, it isn't typing.
+            // Whatever that does, it isn't typing, and it asks nothing of what the pointer is on.
             self.suggesting.was = usize::MAX;
+            if !matches!(key.key, Key::Modifier { .. }) {
+                self.suggesting.is_held = false;
+                self.suggesting.rests = None;
+            }
             return false;
         }
         let Some(names) = self.names() else {
@@ -474,33 +489,94 @@ impl App {
 
     // What the pointer is over.
 
+    /// Whether it is to be said what the name under the pointer is. Nobody wants to have that said
+    /// of each one that they go past, so a key is held for it.
+    fn is_asked(&self) -> bool {
+        self.suggesting.is_held || self.settings.code.explains
+    }
+
+    /// The word that leads somewhere when it is pressed, as the key for that is held.
+    pub fn leading(&self) -> Option<Range<usize>> {
+        let card = self.card().filter(|_| self.suggesting.is_held)?;
+        let meaning = card.meaning.as_ref()?;
+        let can = meaning.at.is_some() || docs().about(meaning).is_some();
+        let [from, to] = word_at(self.text()?.text(), card.at);
+        can.then_some(from..to)
+    }
+
+    /// As if the key were held, for a picture of the window.
+    pub fn sample_held(&mut self) {
+        self.suggesting.is_held = true;
+    }
+
+    /// The keys that are held have changed.
+    pub fn hold(&mut self, mods: Mods, tx: &mut Tx) {
+        let is_held = mods.primary() && !mods.shift && !mods.alt;
+        if std::mem::replace(&mut self.suggesting.is_held, is_held) == is_held {
+            return;
+        }
+        if !is_held {
+            // What is open stays as long as the pointer is there, so that it can be read.
+            self.suggesting.rests = None;
+        } else if let Some(at) = self.suggesting.over.filter(|_| self.card().is_none()) {
+            self.point(at, PRESSED, tx);
+        }
+    }
+
     pub fn point_at(&mut self, at: Option<usize>, tx: &mut Tx) {
-        let is_open = self.card().is_some();
-        let is_same = |a: usize, b: usize| {
-            let text = self.text().map_or("", TextEditor::text);
-            word_at(text, a) == word_at(text, b)
+        let is_wrong = |at: usize| {
+            self.text()
+                .is_some_and(|it| it.known().problems.iter().any(|it| it.range.contains(&at)))
         };
-        let at = at.filter(|_| self.settings.code.explains && self.names().is_none());
-        let now = Instant::now();
-        let is_card = at.zip(self.card()).is_some_and(|(at, card)| is_same(at, card.at));
-        match at {
-            Some(_) if is_card => {
-                self.suggesting.leaves = None;
-                self.suggesting.rests = None;
-            }
-            Some(at) => {
-                self.suggesting.rests = Some((at, now + REST));
-                self.suggesting.leaves = is_open.then_some(now + LEAVE);
-                tx.wake_after(if is_open { LEAVE } else { REST });
-            }
+        let at_problem = at.filter(|at| is_wrong(*at));
+        self.suggesting.over = at;
+        match at.filter(|_| self.names().is_none() && (self.is_asked() || at_problem.is_some())) {
+            Some(at) => self.point(at, if self.suggesting.is_held { HELD } else { REST }, tx),
             None => {
                 self.suggesting.rests = None;
-                if is_open && !self.suggesting.is_on_card {
-                    self.suggesting.leaves = Some(now + LEAVE);
+                // It stays while the pointer is on what it is about.
+                let is_there = at.zip(self.card()).is_some_and(|(at, it)| self.is_same(at, it.at));
+                if is_there {
+                    self.suggesting.leaves = None;
+                } else if self.card().is_some() && !self.suggesting.is_on_card {
+                    self.suggesting.leaves = Some(Instant::now() + LEAVE);
                     tx.wake_after(LEAVE);
                 }
             }
         }
+    }
+
+    /// Whether two places are in the same word.
+    fn is_same(&self, one: usize, other: usize) -> bool {
+        let text = self.text().map_or("", TextEditor::text);
+        word_at(text, one) == word_at(text, other)
+    }
+
+    /// Says what is at a place once the pointer has been there for some time.
+    fn point(&mut self, at: usize, rest: Duration, tx: &mut Tx) {
+        let is_card = self.card().is_some_and(|card| self.is_same(at, card.at));
+        let is_open = self.card().is_some();
+        if is_card {
+            self.suggesting.leaves = None;
+            self.suggesting.rests = None;
+            return;
+        }
+        let now = Instant::now();
+        self.suggesting.rests = Some((at, now + rest));
+        self.suggesting.leaves = is_open.then_some(now + LEAVE);
+        tx.wake_after(if is_open { LEAVE.min(rest) } else { rest });
+    }
+
+    /// Says what is wrong at a place, and nothing else.
+    fn say_problem(&mut self, at: usize) -> bool {
+        let Some(editor) = self.text() else { return false };
+        let problem = editor.known().problems.iter().position(|it| it.range.contains(&at));
+        let (path, revision) = (editor.path.clone(), editor.edit.content_revision());
+        if problem.is_some() {
+            self.suggesting.leaves = None;
+            self.suggesting.card = Some(Card { path, revision, at, meaning: None, problem });
+        }
+        problem.is_some()
     }
 
     /// The pointer comes onto the card, or leaves it.
@@ -616,7 +692,7 @@ fn is_number_before(text: &str, at: usize) -> bool {
 }
 
 /// The word that a place is in.
-fn word_at(text: &str, at: usize) -> [usize; 2] {
+pub fn word_at(text: &str, at: usize) -> [usize; 2] {
     let is_word = |it: char| it.is_alphanumeric() || it == '_';
     let from = code::word_before(text, at);
     [from, at + text[at..].find(|it| !is_word(it)).unwrap_or(text.len() - at)]

@@ -137,7 +137,7 @@ pub struct Part {
 pub struct MapEditor {
     pub document: MapDocument,
     /// The folder it is in, from which its sheets are found.
-    folder: PathBuf,
+    pub folder: PathBuf,
     pub sheets: Sheets,
     stamps: BTreeMap<String, Stamp>,
     /// The pictures of the sheets, to be shown whole.
@@ -517,6 +517,9 @@ impl App {
 
     /// The folder that a new map goes to: where the others are, or the tiles.
     pub fn maps_folder(&self) -> String {
+        if let Some(folder) = &self.explorer.new_in {
+            return folder.clone();
+        }
         let files = || self.project.iter().flat_map(|it| &it.files);
         let other = files().find(|it| it.is_map());
         let beside = self.map_art.new.tiles.as_deref();

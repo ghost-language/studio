@@ -14,7 +14,10 @@ use editor_core::{
     Start, folders_of, home, new_game, why_not,
 };
 use lumen::live::link::{self, ADDRESS, ToEditor};
-use rune::{ColorScheme, FileDialogOptions, Key, KeyEvent, PointerPress, TextEdit, Tx, Waker};
+use rune::{
+    ColorScheme, FileDialogOptions, Key, KeyEvent, PointerPress, PopupItem, PopupMenu, TextEdit,
+    Tx, Waker,
+};
 use rune_kit::shell::PaneState;
 use rune_kit::{CopyButton, CopyButtonState, Hsv, SelectState};
 
@@ -25,12 +28,15 @@ use crate::checking::Checking;
 use crate::commands::Command;
 use crate::docks::Moving;
 use crate::docs;
+use crate::explorer::{self, Explorer, Naming};
 use crate::files::{self, Content, Opened};
 use crate::finding::Finding;
-use crate::fonts::{self, Use};
+use crate::fonts::{self, SIZES, Use};
 use crate::live::{self, Live};
 use crate::map_act;
 use crate::maps::MapArt;
+use crate::menus;
+use crate::new_tab::{self, NewTab};
 use crate::pictures::Pictures;
 use crate::previewing::Previewing;
 use crate::saving::Bar;
@@ -76,11 +82,22 @@ pub struct App {
     pub problem: Option<String>,
     /// The files that are open.
     pub tabs: Tabs,
+    /// What is being done in the list of files.
+    pub explorer: Explorer,
+    /// What the menu bar says now.
+    pub menus: Vec<(&'static str, Vec<menus::Line>)>,
+    /// The menu of a field, where the system draws none.
+    pub field_menu: Option<(PointerPress, PopupMenu)>,
+    /// What is typed in the new tab.
+    pub new_tab: NewTab,
     /// The tab whose menu is open, and where that is.
     pub tab_menu: Option<(String, PointerPress)>,
     /// The pictures of the page of Markdown that is open.
     pub pictures: Pictures,
     pub is_order_open: bool,
+    pub is_new_open: bool,
+    /// The file that is to be seen in the list of files.
+    reveal: Option<String>,
     /// The folders that are open in the tree.
     pub folders: HashSet<String>,
     pub is_menu_open: bool,
@@ -196,9 +213,15 @@ impl App {
             project: None,
             problem: None,
             tabs: Tabs::default(),
+            explorer: Explorer::default(),
+            new_tab: NewTab::default(),
+            menus: Vec::new(),
+            field_menu: None,
             tab_menu: None,
             pictures: Pictures::new(),
             is_order_open: false,
+            is_new_open: false,
+            reveal: None,
             folders: HashSet::new(),
             is_menu_open: false,
             sidebar: pane(settings.sidebar, SIDEBAR, 180.0, 420.0),
@@ -278,6 +301,10 @@ impl App {
                 self.use_fonts(tx);
             }
         }
+        self.follow_menus();
+        if let Some(path) = self.reveal.take() {
+            tx.scroll_into_view_in("list", path);
+        }
         // The output has been drawn with the report in it by now. It is read from its start,
         // however long it is.
         let led = self.led_to.take();
@@ -333,7 +360,8 @@ impl App {
                 path: shown.path().to_owned(),
                 is_shown: at == self.tabs.at(),
             };
-            self.settings.tabs = self.tabs.all().iter().enumerate().map(tab).collect();
+            let all = self.tabs.all().iter().enumerate();
+            self.settings.tabs = all.filter(|it| !it.1.is_new()).map(tab).collect();
         }
         let Some(file) = self.settings_file.as_ref().filter(|_| self.settings != self.kept) else {
             return;
@@ -365,7 +393,7 @@ impl App {
                 let mut seen = None;
                 for tab in was.iter().filter(|_| is_last) {
                     let file = || files.iter().find(|file| file.path == tab.path);
-                    let read = || docs::open(&tab.path).or_else(|| self.read_file(file()?));
+                    let read = || new_tab::open_own(&tab.path).or_else(|| self.read_file(file()?));
                     let Some(shown) = read() else { continue };
                     self.tabs.open(shown);
                     self.tabs.keep(&tab.path);
@@ -650,6 +678,7 @@ impl App {
         self.typed = TextEdit::new("");
         self.chosen = 0;
         self.no_game = None;
+        self.explorer.new_in = None;
         self.pages_before.clear();
         self.pages_after.clear();
         match over {
@@ -791,6 +820,30 @@ impl App {
         }
     }
 
+    /// Shows a file of the game by its path. Nothing makes way for it any more.
+    pub fn open_and_keep(&mut self, path: &str) {
+        let files = self.project.iter().flat_map(|it| &it.files);
+        if let Some(file) = files.into_iter().find(|it| it.path == path).cloned() {
+            self.open_file(&file);
+            self.tabs.keep(path);
+        }
+    }
+
+    /// Lists what can be done.
+    pub fn find_command(&mut self, tx: &mut Tx) {
+        self.show_over(Some(Over::Palette), tx);
+        self.typed = TextEdit::new(">");
+    }
+
+    /// Makes the letters of code larger or smaller by so much, or as large as at first.
+    pub fn change_size(&mut self, by: i32, tx: &mut Tx) {
+        let now = Use::Code.style(&self.settings).size;
+        let change = |it: &mut Letters| {
+            it.size = (by != 0).then(|| (now + by as f32).clamp(SIZES[0], SIZES[1]));
+        };
+        self.change_letters(Use::Code, change, tx);
+    }
+
     /// Goes to the next file that is open, or the one before.
     pub fn step(&mut self, is_forward: bool) {
         self.change_tabs(|tabs| tabs.step(is_forward));
@@ -837,7 +890,7 @@ impl App {
     pub fn open_closed(&mut self) {
         while let Some((path, at)) = self.tabs.take_closed() {
             let is_open = self.tabs.all().iter().any(|shown| shown.path() == path);
-            if let Some(shown) = docs::open(&path).filter(|_| !is_open) {
+            if let Some(shown) = new_tab::open_own(&path).filter(|_| !is_open) {
                 return self.change_tabs(|tabs| tabs.open_again(shown, at));
             }
             let Some(project) = self.project.as_ref().filter(|_| !is_open) else { continue };
@@ -873,8 +926,9 @@ impl App {
     pub fn turn_to_shown(&mut self) {
         let file = self.opened().map(|opened| opened.file.clone());
         self.copied = None;
-        if let Some(file) = file.as_ref().filter(|it| !docs::is_doc(&it.path)) {
+        if let Some(file) = file.as_ref().filter(|it| !new_tab::is_own(&it.path)) {
             self.folders.extend(folders_of(&file.path).map(str::to_owned));
+            self.reveal = Some(file.path.clone());
         }
         self.pictures.turn_to(self.project.clone().zip(file));
         // What was found is of another text.
@@ -931,7 +985,7 @@ impl App {
         }
         let now = |path: &str| {
             let file = || project.files.iter().find(|file| file.path == path).cloned();
-            docs::file(path).or_else(file)
+            new_tab::own_file(path).or_else(file)
         };
         self.tabs.read_again(is_all, now, |file| files::open(&project, file));
         self.project = Some(project);
@@ -1019,14 +1073,15 @@ impl App {
 
     /// The keys that work everywhere.
     pub fn on_key(&mut self, key: &KeyEvent, tx: &mut Tx) -> bool {
-        let command = Command::of(key, self);
+        let command = Command::of(key, self, tx);
         if self.closing.is_some() {
             return false;
         }
         if self.over.is_some() {
             // The key that opened the palette closes it too, and the one that closes a file.
-            let is_done = command == Some(Command::Find) && self.over == Some(Over::Palette)
-                || command == Some(Command::CloseFile);
+            let finds = matches!(command, Some(Command::Find | Command::Commands));
+            let is_done =
+                finds && self.over == Some(Over::Palette) || command == Some(Command::CloseFile);
             if is_done {
                 self.show_over(None, tx);
             }
@@ -1038,6 +1093,19 @@ impl App {
                 return false;
             }
             command.run(self, tx);
+            return true;
+        }
+        // The tabs by their numbers, and the last one with a 9, as in a browser.
+        if let Key::Command(it @ '1'..='9') = key.key
+            && !key.mods.shift
+            && !key.mods.alt
+        {
+            let all = self.tabs.all();
+            let at =
+                if it == '9' { all.len().checked_sub(1) } else { Some(it as usize - '1' as usize) };
+            if let Some(path) = at.and_then(|at| all.get(at)).map(|it| it.path().to_owned()) {
+                self.go_to_tab(&path);
+            }
             return true;
         }
         if let Some(sound) = self.sound_mut() {
@@ -1177,6 +1245,27 @@ impl App {
         self.turn_to_shown();
     }
 
+    /// Has somebody type the name of a new file, for a picture of the window.
+    fn sample_naming(&mut self, name: &str) {
+        self.explorer.naming = Some(Naming::New { folder: String::new(), is_folder: false });
+        self.explorer.typed = TextEdit::new(name);
+        self.check_naming();
+    }
+
+    /// Shows the menu of a text, for a picture of the window.
+    fn sample_text_menu(&mut self) {
+        let point = PointerPress { x: 470.0, y: 330.0 };
+        let item = |id: &str, name: &str, keys: &str| {
+            let item = PopupItem::new(id, name);
+            keys.parse().map_or(item.clone(), |keys| item.key_equivalent(keys))
+        };
+        let own = PopupMenu::new()
+            .item(item("cut", "Cut", "mod+x"))
+            .item(item("copy", "Copy", "mod+c"))
+            .item(item("paste", "Paste", "mod+v"));
+        self.field_menu = Some((point, menus::with_own(self, &own)));
+    }
+
     /// Shows a page of the documentation beside a program, for a picture of the window.
     fn sample_doc(&mut self, path: &str) {
         self.show("main.gs");
@@ -1254,6 +1343,37 @@ pub const SCENES: &[Scene] = &[
             it.choose_track(1);
         });
     }),
+    ("new-tab", |app| {
+        app.sample_text(|_| {});
+        if let Some(shown) = new_tab::open_own(new_tab::PLACE) {
+            app.show_tab(shown);
+        }
+    }),
+    ("new-tab-found", |app| {
+        app.sample_text(|_| {});
+        if let Some(shown) = new_tab::open_own(new_tab::PLACE) {
+            app.show_tab(shown);
+        }
+        app.new_tab.typed = TextEdit::new("tile");
+    }),
+    ("files-menu", |app| {
+        app.sample_text(|_| {});
+        let first = app.project.as_ref().and_then(|it| it.files.last()).map(|it| it.path.clone());
+        let spot = explorer::Spot::file(&first.unwrap_or_default());
+        app.explorer.menu = Some((spot, PointerPress { x: 90.0, y: 150.0 }));
+    }),
+    ("files-new", |app| {
+        app.sample_text(|_| {});
+        app.sample_naming("enemies/slime");
+    }),
+    ("files-taken", |app| {
+        app.sample_text(|_| {});
+        app.sample_naming("main");
+    }),
+    ("text-menu", |app| {
+        app.sample_text(|_| {});
+        app.sample_text_menu();
+    }),
     ("panels", |app| {
         app.sample_text(|_| {});
         let files = Spot::Own { dock: Dock::Right, at: 1 };
@@ -1321,6 +1441,7 @@ pub const SCENES: &[Scene] = &[
             it.set_carets(&[[at, at]]);
         });
         app.suggest_now(Ask::Name);
+        app.sample_held();
     }),
     ("text-outline", |app| {
         app.sample_text(|_| {});

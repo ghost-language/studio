@@ -311,10 +311,20 @@ fn a_name_is_explained_and_gone_to() {
     type_words(&mut window, "\nimport { Town } from \"town\";");
     let at = text(&window).text().find("Town").unwrap() + 2;
 
+    // Going past a name says nothing.
     window.update(|app, tx| app.point_at(Some(at), tx));
-    wait_until(&mut window, "it is said", |app| app.card().is_some());
+    std::thread::sleep(std::time::Duration::from_millis(700));
     settle(&mut window);
-    assert!(window.find("card").is_some());
+    assert!(window.state.card().is_none());
+    // It is asked for with a key, and stays when that is let go.
+    let held = Mods { cmd: true, ..Mods::default() };
+    window.update(|app, tx| app.hold(held, tx));
+    wait_until(&mut window, "it is said", |app| app.card().is_some());
+    assert_eq!(window.state.leading(), Some(at - 2..at + 2));
+    window.update(|app, tx| app.hold(Mods::default(), tx));
+    settle(&mut window);
+    assert!(window.state.card().is_some() && window.state.leading().is_none());
+    assert!(window.find("made").is_some(), "it leads to where that is made");
     let meaning = window.state.card().unwrap().meaning.as_ref().unwrap();
     assert_eq!((meaning.about.as_str(), meaning.name.as_str()), ("Where they live.", "Town"));
     window.update(|app, tx| app.point_at(None, tx));
@@ -331,14 +341,44 @@ fn a_name_is_explained_and_gone_to() {
     assert_eq!(text(&window).path, "town.gs");
 }
 
+/// A key that begins like the one that asks isn't it.
+#[test]
+fn copying_asks_nothing_of_what_the_pointer_is_on() {
+    let (_game, mut window) = editing("held");
+    let at = text(&window).text().find("import").unwrap() + 2;
+    window.update(|app, tx| app.point_at(Some(at), tx));
+    window.update(|app, tx| app.hold(Mods { cmd: true, ..Mods::default() }, tx));
+    let copy = KeyEvent { key: Key::Command('c'), mods: Mods { cmd: true, ..Mods::default() } };
+    window.update(|app, tx| _ = app.suggest_on_key(&copy, tx));
+    std::thread::sleep(std::time::Duration::from_millis(400));
+    settle(&mut window);
+    assert!(window.state.card().is_none());
+}
+
+/// What is wrong is said without a key.
+#[test]
+fn a_problem_says_what_it_is_when_the_pointer_rests_on_it() {
+    let (_game, mut window) = editing("wrong");
+    put_caret(&mut window, "import \"lumen:canvas\";");
+    type_words(&mut window, "\nlet it = nowhere;");
+    wait_until(&mut window, "it is found", |app| {
+        app.text().is_some_and(|it| !it.known().problems.is_empty())
+    });
+    let at = text(&window).text().find("nowhere").unwrap() + 2;
+    window.update(|app, tx| app.point_at(Some(at), tx));
+    wait_until(&mut window, "it is said", |app| {
+        app.card().is_some_and(|it| it.problem.is_some() && it.meaning.is_none())
+    });
+}
+
 /// What a file declares is a list to go through.
 #[test]
 fn something_in_the_file_is_gone_to() {
     let (_game, mut window) = editing("listed");
     run(&mut window, TextAct::ToName);
-    assert_eq!(crate::view::palette::found(&window.state).len(), 4);
+    assert_eq!(crate::view::palette::found(&window.state, &window.state.typed.text).len(), 4);
     type_words(&mut window, "dr");
-    assert_eq!(crate::view::palette::found(&window.state).len(), 1);
+    assert_eq!(crate::view::palette::found(&window.state, &window.state.typed.text).len(), 1);
     type_key(&mut window, Key::Enter);
     settle(&mut window);
     let [from, to] = text(&window).caret();

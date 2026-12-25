@@ -69,6 +69,7 @@ pub fn docs() -> &'static Docs {
             (format!("lumen/{path}"), shelf, *text)
         });
         let own = [
+            ("files", include_str!("../../../docs/files.md")),
             ("code", include_str!("../../../docs/code.md")),
             ("sprites", include_str!("../../../docs/sprites.md")),
             ("maps", include_str!("../../../docs/maps.md")),

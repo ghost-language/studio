@@ -10,7 +10,7 @@ use std::rc::Rc;
 use editor_core::code::{
     self, Caret, Change, Entry, Finder, LineAct, Pair, Part, Problem, Search, difference, line_at,
 };
-use editor_core::{Kind, pictures_in_tables};
+use editor_core::{Edit, Kind, pictures_in_tables};
 use rune::{Caret as RuneCaret, TextEdit};
 use rune_kit::syntax::Syntax;
 use rune_kit::{CodeLayoutHandle, FoldRange, IndentStyle};
@@ -368,6 +368,16 @@ impl TextEditor {
     pub fn write(&mut self, changes: &[Change], at: usize) {
         self.change(changes, &[[at, at]]);
         self.show(at);
+    }
+
+    /// Writes something into it from elsewhere. The carets stay where they are in the words.
+    pub fn write_edits(&mut self, edits: &[Edit]) {
+        let change = |it: &Edit| Change { range: it.range.clone(), text: it.new.clone() };
+        let changes: Vec<Change> = edits.iter().map(change).collect();
+        if !changes.is_empty() {
+            let carets = self.caret().map(|at| code::moved(&changes, at));
+            self.change(&changes, &[carets]);
+        }
     }
 
     pub fn unit(&self) -> String {

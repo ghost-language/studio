@@ -12,6 +12,12 @@ repository.workspace = true
 name = "Lumen"
 path = "src/main.rs"
 
+# Takes pictures of the window without having one (`--snap`). What is given to somebody is built
+# with `--no-default-features`, which leaves that out.
+[features]
+default = ["tooling"]
+tooling = ["rune/tooling"]
+
 [dependencies]
 ghost-lang.workspace = true
 lumen.workspace = true

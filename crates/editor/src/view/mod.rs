@@ -13,6 +13,7 @@ mod new_game;
 mod new_map;
 mod new_song;
 mod new_sprite;
+mod new_tab;
 mod page;
 pub mod palette;
 pub mod panels;
@@ -35,6 +36,7 @@ use editor_core::Dock;
 
 use crate::app::{App, Over};
 use crate::fonts::Use;
+use crate::menus;
 use crate::theme::Look;
 
 /// How far a page is from the window's edge and from a panel.
@@ -104,7 +106,9 @@ pub fn window(app: &App, cx: &mut Cx<App>) -> El {
         .h_full()
         .child(motion(whole).build(&split))
         .children(toolbar::name(app, &look))
-        .child(toolbar::sidebar_button(app, &look, cx));
+        .child(toolbar::sidebar_button(app, &look, cx))
+        .children(menus::drawn(app, &look, &mut layer))
+        .on_drop_files(|app: &mut App, paths, _| app.open_dropped(paths));
     match app.over {
         Some(Over::Palette) => palette::palette(app, &look, &mut layer),
         Some(Over::NewGame) => new_game::new_game(app, &look, &mut layer),

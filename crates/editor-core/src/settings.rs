@@ -64,7 +64,7 @@ pub struct Coding {
     pub suggests: bool,
     /// Whether what a call takes is shown while it is written.
     pub shows_calls: bool,
-    /// Whether it is said what a name is that the pointer rests on.
+    /// Whether it is said what a name is that the pointer rests on, without a key that asks.
     pub explains: bool,
     /// Whether what is wrong is said at the end of its line.
     pub says_problems: bool,
@@ -81,7 +81,7 @@ impl Default for Coding {
             has_map: true,
             suggests: true,
             shows_calls: true,
-            explains: true,
+            explains: false,
             says_problems: true,
         }
     }
@@ -99,7 +99,7 @@ impl Coding {
             ("write-map", &mut self.has_map),
             ("write-suggest", &mut self.suggests),
             ("write-calls", &mut self.shows_calls),
-            ("write-explain", &mut self.explains),
+            ("write-explain-all", &mut self.explains),
             ("write-problems", &mut self.says_problems),
         ]
     }

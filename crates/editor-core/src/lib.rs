@@ -6,6 +6,7 @@ pub mod docs;
 mod edit;
 mod find;
 pub mod map;
+mod moves;
 mod new_game;
 mod page;
 mod panels;
@@ -21,6 +22,7 @@ pub mod zip;
 
 pub use edit::{Edit, write_edits, write_file};
 pub use find::rank;
+pub use moves::{Move, edits_of};
 pub use new_game::{Start, new_game, why_not};
 pub use page::{Heading, Pictured, headings, pictures_in_tables};
 pub use panels::{Dock, Group, Panel, Panels, Spot};

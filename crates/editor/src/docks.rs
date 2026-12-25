@@ -87,7 +87,9 @@ impl App {
                 self.reading().is_some()
                     || matches!(content, Some(Content::Text(editor)) if is_told(editor))
             }
-            Panel::Details => content.is_some_and(|it| !matches!(it, Content::Doc(_))),
+            Panel::Details => {
+                content.is_some_and(|it| !matches!(it, Content::Doc(_) | Content::New))
+            }
             Panel::Colors => matches!(content, Some(Content::Picture { .. })),
             Panel::Game => self.live.is_some(),
             Panel::Preview => match content {

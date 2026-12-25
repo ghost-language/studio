@@ -33,6 +33,7 @@ use crate::view::panels::output;
 use crate::view::settings::Page;
 
 mod docs;
+mod explorer;
 mod maps;
 mod panels;
 mod songs;
@@ -233,12 +234,21 @@ fn every_command_has_a_key_of_its_own() {
         let twice = keys.windows(2).find(|it| it[0] == it[1]);
         assert_eq!(twice, None);
     }
-    let key = |shift| KeyEvent { key: Key::Command('r'), mods: Mods { shift, ..Mods::default() } };
-    assert_eq!(Command::of(&key(false), &App::new(Settings::default(), None)), Some(Command::Play));
-    assert_eq!(
-        Command::of(&key(true), &App::new(Settings::default(), None)),
-        Some(Command::ReadAgain)
-    );
+    // Every one of them can be read, and does what it stands beside.
+    let mut window = window(None);
+    for (keys, command) in [
+        ("r", Command::Play),
+        ("R", Command::ReadAgain),
+        ("p", Command::Find),
+        ("P", Command::Commands),
+        ("t", Command::NewTab),
+        ("n", Command::NewFile),
+    ] {
+        let letter = keys.chars().next().unwrap();
+        let mods = Mods { cmd: true, shift: letter.is_uppercase(), ..Mods::default() };
+        let key = KeyEvent { key: Key::Command(letter.to_ascii_lowercase()), mods };
+        window.update(|app, tx| assert_eq!(Command::of(&key, app, tx), Some(command)));
+    }
 }
 
 #[test]
@@ -246,7 +256,8 @@ fn a_new_game_is_made_and_opened() {
     let game = Game::new("makes");
     let settings = Settings { games_folder: Some(game.0.join("games")), ..Settings::default() };
     let mut window = window_with(settings, None, Some(&game));
-    type_key(&mut window, Key::Command('n'));
+    window.update(|app, tx| Command::New.run(app, tx));
+    settle(&mut window);
     type_key(&mut window, Key::Text("a/b".to_owned()));
     assert_eq!(window.state.no_game.as_deref(), Some("a name can't have `/` in it"));
     type_key(&mut window, Key::Enter);
@@ -262,7 +273,8 @@ fn a_new_game_is_made_and_opened() {
     assert!(program.contains("function load()"));
 
     // A name that is taken is said while it is typed.
-    type_key(&mut window, Key::Command('n'));
+    window.update(|app, tx| Command::New.run(app, tx));
+    settle(&mut window);
     type_key(&mut window, Key::Text("a".to_owned()));
     assert_eq!(window.state.no_game.as_deref(), Some("there is a `a` in that folder already"));
 }
@@ -798,7 +810,7 @@ fn files_have_tabs() {
     assert_eq!(tabs(&window), "c.gs [a.gs]");
     press(&mut window, "tab c.gs/close");
     assert_eq!(tabs(&window), "[a.gs]");
-    let again = Mods { shift: true, ..Mods::default() };
+    let again = Mods { shift: true, cmd: true, ..Mods::default() };
     for _ in 0..2 {
         window.key(KeyEvent { key: Key::Command('t'), mods: again });
     }
@@ -821,7 +833,7 @@ fn files_have_tabs() {
 
     window.update(|app, _| app.close_all());
     settle(&mut window);
-    assert!(window.find("empty").is_some());
+    assert!(window.find("new-tab-page").is_some());
     assert!(!window.state.right().is_open());
 }
 
@@ -1055,7 +1067,9 @@ fn camera(window: &Runtime<App>) -> &Camera {
 }
 
 fn type_key(window: &mut Runtime<App>, key: Key) {
-    window.key(KeyEvent { key, mods: Mods::default() });
+    // Such a key is only ever heard with the one that is held for it.
+    let mods = Mods { cmd: matches!(key, Key::Command(_)), ..Mods::default() };
+    window.key(KeyEvent { key, mods });
     settle(window);
 }
 
@@ -1078,7 +1092,7 @@ fn a_preview_is_drawn_larger_and_smaller() {
     assert_eq!(camera(&window).zoom(), 24.0);
     type_key(&mut window, Key::Text("+".to_owned()));
     assert_eq!(camera(&window).zoom(), 32.0);
-    type_key(&mut window, Key::Command('1'));
+    type_key(&mut window, Key::Text("1".to_owned()));
     assert_eq!(camera(&window).zoom(), 1.0);
     type_key(&mut window, Key::Text("0".to_owned()));
     assert!(camera(&window).is_fitting());
@@ -1102,7 +1116,7 @@ fn a_preview_is_moved_and_follows_the_wheel() {
     assert_eq!([after[0] - before[0], after[1] - before[1]], [30.0, 12.0]);
 
     // With Shift, two fingers move it. Without, they zoom, and what is under them stays there.
-    let shift = Mods { shift: true, ..Mods::default() };
+    let shift = Mods { shift: true, cmd: true, ..Mods::default() };
     window.wheel_event(WheelEvent::new(-10.0, -20.0).at(x, y).precise(true).mods(shift));
     settle(&mut window);
     let moved = camera(&window).place();
@@ -1214,7 +1228,7 @@ fn a_picture_is_drawn_on_and_stays_a_picture() {
     type_key(&mut window, Key::Command('z'));
     assert_eq!(color_at(&window, [0, 0]), [255, 0, 0, 255]);
     assert!(window.find("unsaved").is_none(), "it is again as it was");
-    let shift = Mods { shift: true, ..Mods::default() };
+    let shift = Mods { shift: true, cmd: true, ..Mods::default() };
     window.key(KeyEvent { key: Key::Command('z'), mods: shift });
     settle(&mut window);
     assert_eq!(color_at(&window, [0, 0]), BLACK);

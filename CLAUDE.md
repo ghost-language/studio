@@ -21,7 +21,8 @@ that is seen. Do it in both themes:
 cargo run -- --snap window.png --settle --theme dark --size 1200x760 --scale 2 --scene picture ../lumen/examples/60_rpg
 ```
 
-`--list-scenes` says which scenes there are (`SCENES` in `app.rs`), and `--tree tree.json`
+That is Rune's `tooling`, a feature that is on unless the app is built to be given to somebody
+(`--no-default-features`). `--list-scenes` says which scenes there are (`SCENES` in `app.rs`), and `--tree tree.json`
 writes where everything is. Lumen's `docs/error-window.png` and `error-window-light.png` are
 what it has to look like.
 
@@ -50,6 +51,10 @@ what it has to look like.
   tests, with `^` for the letter that begins a colour.
 - `view/settings.rs` has a page for each thing. A new setting is a field of `Settings` in
   `editor_core`, a row there, and a word in `Page::words` so that it is found.
+- `explorer.rs` is what is done to files in the list of them: made, renamed, moved, copied, thrown
+  away. `editor_core::moves` finds what names a file, and writes it anew. Whatever keeps the path of an open file has to hear of it in `Shown::goes_to`.
+- `new_tab.rs` is the page of a new tab, which stands in `Tabs` under a path that no file can have (`is_own`).
+- `menus.rs` makes the menu bar of a Mac from the commands, and the menu of a text. A new command belongs in one of its menus.
 - `sound.rs` reads and plays the open sound, in a thread, and `editor_core::wave` measures it.
 - `song.rs` is a `.song` or a `.sound` that is open, a `SongEditor`: a sound is a song with one track and
   one pattern. What it is, what it sounds like and how it is written is Lumen's (`lumen::synth`), so a

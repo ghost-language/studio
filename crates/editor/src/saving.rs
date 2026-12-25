@@ -169,6 +169,15 @@ impl App {
         self.save(&path);
     }
 
+    /// Saves everything that is open and has changes.
+    pub fn save_all(&mut self) {
+        let changed = self.tabs.all().iter().filter(|it| it.is_changed());
+        let changed: Vec<String> = changed.map(|it| it.path().to_owned()).collect();
+        for path in changed {
+            self.save(&path);
+        }
+    }
+
     /// Saves something that is open. Answers whether it is saved now.
     pub fn save(&mut self, path: &str) -> bool {
         let Some(folder) = self.project.as_ref().map(|it| it.folder.clone()) else { return false };
@@ -336,7 +345,7 @@ impl App {
         Some(folder.join(format!("{name}-{sum:016x}.{ending}")))
     }
 
-    fn forget_aside(&self, path: &str) {
+    pub fn forget_aside(&self, path: &str) {
         if let Some(aside) = self.aside_of(path) {
             // Mostly there is none.
             _ = fs::remove_file(aside);
@@ -417,6 +426,9 @@ impl App {
     /// The folder that a new sprite goes to: beside the picture that is seen, where the others
     /// are, or a folder that has the name of one for pictures.
     pub fn sprites_folder(&self) -> String {
+        if let Some(folder) = &self.explorer.new_in {
+            return folder.clone();
+        }
         let shown = self.opened().map(|it| &it.file).filter(|it| it.kind == Kind::Picture);
         let first = || {
             let files = self.project.iter().flat_map(|it| &it.files);

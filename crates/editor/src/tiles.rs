@@ -123,7 +123,7 @@ pub enum Marking {
 pub struct TilesEditor {
     pub document: TileDocument,
     /// The folder it is in, from which its picture is found.
-    folder: PathBuf,
+    pub folder: PathBuf,
     /// The picture as large as it is, or why there is none.
     pub picture: Result<([i32; 2], Pixels), String>,
     /// The same to be read from.

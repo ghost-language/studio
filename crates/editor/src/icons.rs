@@ -37,6 +37,7 @@ icons! {
     CODE = "file-text";
     COLORS = "palette";
     COME_BACK = "corner-up-left";
+    COMMAND = "command";
     COMMENT = "message-square-code";
     CONTOUR = "signature";
     CONTRAST = "contrast";
@@ -108,6 +109,11 @@ icons! {
     PASTE = "clipboard-paste";
     PATTERN = "regex";
     PAUSE = "pause";
+    FOLD_ALL = "chevrons-down-up";
+    LARGER = "zoom-in";
+    NEW_FILE = "file-plus";
+    SAVE_ALL = "save-all";
+    SMALLER = "zoom-out";
     PENCIL = "pencil";
     PICKER = "pipette";
     PICTURE = "image";

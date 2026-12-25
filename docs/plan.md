@@ -258,7 +258,7 @@ the app               windows, panels, the Kit, input           → Rune
   strokes in, a file out.
 - **Undo keeps what changed**, such as a rectangle of pixels before and after.
 - **Everything is a `Command`** with a name, a shortcut and whether it can be used now. The
-  palette, the menus and the tooltips are made from that one list.
+  palette, the menus, the menu bar of a Mac and the tooltips are made from that one list.
 - **Saving can't lose work:** write beside the file, then rename, as Lumen's
   `filesystem.write` does. Unsaved work is also kept aside for after a crash.
 - What the editor keeps for itself, such as open tabs, goes in the system's folder for
@@ -371,7 +371,8 @@ Phases 0 and 1 are built. It opens a game, shows its files as a tree or by type,
 code, sets its Markdown as pages, zooms its pictures and plays its sounds. It makes a new game,
 runs one and shows what it prints, and a report leads to its line. One palette finds files,
 commands and games. What is set, and which games were open, is kept in the system's folder.
-The files that are open are tabs, which are there again next time.
+The files that are open are tabs, which are there again next time. Files are made, renamed, moved
+and thrown away in the list, and what names them follows ([files.md](files.md)).
 A game is changed while it runs, by saving a file or in the panel (§8).
 
 The editor for sprites is built as well. Phase 2 is done when the hero of a new example was drawn in

@@ -352,6 +352,13 @@ fn appearance(app: &App, look: &Look) -> Vec<El> {
     ]
 }
 
+/// What the settings say of the card about a name.
+const HOVER: &str = if cfg!(target_os = "macos") {
+    "Otherwise ⌘ is held over a name to see what it is."
+} else {
+    "Otherwise Ctrl is held over a name to see what it is."
+};
+
 /// How code is written in.
 fn writing(app: &App, look: &Look) -> Vec<El> {
     let it = &app.settings.code;
@@ -397,12 +404,7 @@ fn writing(app: &App, look: &Look) -> Vec<El> {
                     it.shows_calls,
                     |it| &mut it.shows_calls,
                 ),
-                one(
-                    "Explain what the pointer is over",
-                    "What a name is, and what is written about it.",
-                    it.explains,
-                    |it| &mut it.explains,
-                ),
+                one("Explain names without a key", HOVER, it.explains, |it| &mut it.explains),
             ]),
         ),
         part(

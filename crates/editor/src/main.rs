@@ -11,6 +11,7 @@ mod checking;
 mod commands;
 mod docks;
 mod docs;
+mod explorer;
 mod files;
 mod finding;
 mod fonts;
@@ -18,6 +19,8 @@ mod icons;
 mod live;
 mod map_act;
 mod maps;
+mod menus;
+mod new_tab;
 mod parts;
 mod pictures;
 mod previewing;
@@ -75,5 +78,14 @@ fn main() {
     if let Err(why) = rune::set_app_icon(ICON) {
         eprintln!("the icon can't be shown: {why}");
     }
-    rune::App::new(spec).chrome(chrome).on_close(|app, _| app.close()).run();
+    let app = rune::App::new(spec)
+        .chrome(chrome)
+        .on_modifiers(App::hold)
+        .on_field_menu(App::ask_field_menu)
+        .on_close(|app, _| app.close());
+    // Elsewhere there is no place for one that isn't in the window.
+    if cfg!(target_os = "macos") {
+        menus::use_bar(app.handle());
+    }
+    app.run();
 }

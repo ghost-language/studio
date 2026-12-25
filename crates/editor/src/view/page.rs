@@ -8,7 +8,7 @@ use rune_kit::{Button, ButtonVariant};
 
 use super::panels::files::{icon_of, name_of};
 use super::toolbar::TALL;
-use super::{EDGE, code, docs, document, map, preview, song, sound, sprite, tabs, tiles};
+use super::{EDGE, code, docs, document, map, new_tab, preview, song, sound, sprite, tabs, tiles};
 use crate::app::App;
 use crate::commands::Command;
 use crate::files::Content;
@@ -58,10 +58,11 @@ fn problem(why: &str, look: &Look) -> El {
 
 /// The page before there is a game.
 fn welcome(app: &App, look: &Look) -> El {
-    let page = col().key("welcome").w_full().grow(1.0).center().pb(TALL);
     if app.project.is_some() {
-        return page.child(look.empty(&icons::FILE, "No file is open", &tabs::hint()));
+        let page = col().key("no-file").w_full().grow(1.0).min_h(0.0);
+        return page.child(new_tab::page(app, look));
     }
+    let page = col().key("welcome").w_full().grow(1.0).center().pb(TALL);
     let button = |command: Command, name: &str, variant| {
         Button::new(name)
             .icon(command.icon())
@@ -173,6 +174,7 @@ fn body(app: &App, shown: &Shown, look: &Look, cx: &Cx<App>, layer: &mut Vec<El>
             .on_scroll_offset(shown.hears_scroll())
             .on_mount_any(shown.goes_back())
             .on_mount_any(docs::goes_to(*reading)),
+        Content::New => new_tab::page(app, look),
         Content::Nothing(why) => {
             let empty = look.empty(icon_of(&opened.file), "Nothing to show", why);
             col().key("nothing").w_full().h_full().center().pb(TALL).child(empty)

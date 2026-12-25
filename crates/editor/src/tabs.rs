@@ -4,9 +4,10 @@
 //! own until it is closed.
 
 use std::cell::Cell;
+use std::path::Path;
 use std::rc::Rc;
 
-use editor_core::File;
+use editor_core::{File, Move};
 
 use rune::{ScrollPos, Tx};
 
@@ -111,6 +112,11 @@ impl Shown {
         matches!(self.opened.content, Content::Doc(_))
     }
 
+    /// Whether it is the page of a new tab.
+    pub fn is_new(&self) -> bool {
+        matches!(self.opened.content, Content::New)
+    }
+
     /// Goes where it was left, once it is there.
     pub fn goes_back(&self) -> impl Fn(&mut Tx) + 'static {
         let (key, [x, y]) = (self.key(), self.scrolled());
@@ -134,6 +140,23 @@ impl Shown {
     /// Whether it has changes that aren't saved.
     pub fn is_changed(&self) -> bool {
         self.opened.content.work().is_some_and(Work::is_changed)
+    }
+
+    /// Its file has another path now, and is as it was otherwise.
+    pub fn goes_to(&mut self, folder: &Path, file: File) {
+        let place = folder.join(&file.path);
+        let beside = || place.parent().unwrap_or(&place).to_owned();
+        match &mut self.opened.content {
+            Content::Text(it) => it.path = file.path.clone(),
+            Content::Map(it) => it.folder = beside(),
+            Content::Tiles(it) => it.folder = beside(),
+            Content::Sprite(it) => it.goes_to(&place),
+            _ => {}
+        }
+        if let Some(work) = self.opened.content.work_mut() {
+            work.upkeep_mut().aside = Default::default();
+        }
+        self.opened.file = file;
     }
 
     /// Shows the same file as it is now, from where it was seen.
@@ -189,8 +212,15 @@ impl Tabs {
 
     /// Opens a file in place of the one that is only looked at, or after the one that is seen.
     pub fn open(&mut self, shown: Shown) {
-        if let Some(at) =
-            self.all.iter().position(|it| !it.is_kept && it.is_doc() == shown.is_doc())
+        // What is opened from a new tab is opened in it.
+        if self.shown().is_some_and(Shown::is_new) {
+            self.all[self.at] = Shown { is_kept: true, ..shown };
+            return;
+        }
+        if let Some(at) = self
+            .all
+            .iter()
+            .position(|it| !it.is_kept && !shown.is_new() && it.is_doc() == shown.is_doc())
         {
             self.all[at] = shown;
             self.at = at;
@@ -212,7 +242,9 @@ impl Tabs {
         let Some(at) = self.place(path) else { return };
         let gone = self.all.remove(at);
         self.closed.retain(|(it, _)| it != gone.path());
-        self.closed.push((gone.opened.file.path, at));
+        if !gone.is_new() {
+            self.closed.push((gone.opened.file.path, at));
+        }
         if self.closed.len() > MOST_CLOSED {
             self.closed.remove(0);
         }
@@ -226,6 +258,13 @@ impl Tabs {
         shown.is_kept = true;
         self.at = at.min(self.all.len());
         self.all.insert(self.at, shown);
+    }
+
+    /// Goes on knowing those that were closed when something has moved.
+    pub fn closed_moved(&mut self, it: &Move) {
+        for (path, _) in &mut self.closed {
+            *path = it.of(path).unwrap_or(std::mem::take(path));
+        }
     }
 
     /// The path of the file that was closed last, and where it was. It is forgotten.

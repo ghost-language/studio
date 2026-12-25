@@ -2,23 +2,21 @@
 //! the list of commands are all made from this one list.
 
 use editor_core::{Dock, Panel};
-use rune::{Icon, Key, KeyEvent, Tx};
+use rune::{Chord, Icon, KeyEvent, Shortcut, Tx};
 use rune_kit::MenuItem;
 
 use crate::act::{self, Act};
 use crate::app::{App, Over};
 use crate::docks;
-use crate::docs;
+use crate::explorer::FileAct;
 use crate::icons;
 use crate::live::Live;
 use crate::map_act::{self, MapAct};
+use crate::new_tab;
 use crate::song_act::{self, SongAct};
 use crate::tabs::Shown;
 use crate::text::TextEditor;
 use crate::text_act::{self, TextAct};
-
-/// The key for help, F1, as a letter among the others.
-const HELP: char = '\u{f704}';
 
 /// Something that can be done.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -29,12 +27,22 @@ pub enum Command {
     Keep,
     /// Saves the sprite or the map that is seen.
     Save,
+    /// Saves everything that is open.
+    SaveAll,
+    /// Makes a file, whatever is in it, or a folder.
+    NewFile,
+    NewFolder,
+    /// Opens a page that says what could be opened.
+    NewTab,
+    /// Makes a game.
     New,
     NewSprite,
     /// Makes a picture for tiles, and what is known of them.
     NewTiles,
     Open,
     Find,
+    /// The same, with only what can be done.
+    Commands,
     CloseFile,
     OpenClosed,
     NextFile,
@@ -47,6 +55,12 @@ pub enum Command {
     /// Puts every panel where it was at first.
     ResetPanels,
     ReadAgain,
+    /// Closes every folder in the list of files.
+    CloseFolders,
+    /// How large the letters of code are.
+    Larger,
+    Smaller,
+    UsualSize,
     ShowFolder,
     OpenOutside,
     Theme,
@@ -66,6 +80,8 @@ pub enum Command {
     MarkTiles,
     /// Shows a panel, or hides it.
     Panel(Panel),
+    /// Something that is done with the file that is seen, as a file.
+    File(FileAct),
     /// Something that is done to the sprite that is seen.
     Sprite(Act),
     /// Something that is done to the map that is seen, or to the tiles of a sheet.
@@ -78,13 +94,24 @@ pub enum Command {
 
 use Command::*;
 
+/// How keys are written: as signs on a Mac, and elsewhere as words with room between them.
+pub fn written(keys: &Chord) -> String {
+    // The arrow that means Tab isn't known to everybody.
+    let keys = keys.label().replace('⇥', "Tab");
+    if cfg!(target_os = "macos") { keys } else { keys.replace('+', " ") }
+}
+
 impl Command {
     /// Every one of the app itself, in the order they are listed.
-    const OWN: [Command; 30] = [
+    const OWN: [Command; 39] = [
         Play,
         Stop,
         Save,
+        SaveAll,
         Keep,
+        NewFile,
+        NewFolder,
+        NewTab,
         New,
         NewSprite,
         NewTiles,
@@ -95,6 +122,7 @@ impl Command {
         MarkTiles,
         Open,
         Find,
+        Commands,
         CloseFile,
         OpenClosed,
         NextFile,
@@ -105,6 +133,10 @@ impl Command {
         Bottom,
         ResetPanels,
         ReadAgain,
+        CloseFolders,
+        Larger,
+        Smaller,
+        UsualSize,
         ShowFolder,
         OpenOutside,
         Theme,
@@ -120,8 +152,11 @@ impl Command {
         let of_songs = song_act::ALL.iter().map(|it| Song(it.0));
         let of_sprites = act::ALL.iter().map(|it| Sprite(it.0));
         let panels = Panel::ALL.into_iter().map(Command::Panel);
+        // That one is among the app's own already.
+        let of_files = FileAct::ALL.into_iter().filter(|it| *it != FileAct::Outside);
         Command::OWN
             .into_iter()
+            .chain(of_files.map(Command::File))
             .chain(panels)
             .chain(of_sprites)
             .chain(of_maps)
@@ -143,6 +178,11 @@ impl Command {
             NewSound => "New sound…",
             NewSong => "New song…",
             FromTiled | MarkTiles | Docs | SearchDocs => self.title(),
+            SaveAll | NewTab | Commands | CloseFolders => self.title(),
+            Larger | Smaller | UsualSize => self.title(),
+            NewFile => "New file…",
+            NewFolder => "New folder…",
+            Command::File(act) => act.title(),
             Sprite(act) => act.title(),
             Map(act) => act.title(),
             Text(act) => act.title(),
@@ -192,6 +232,16 @@ impl Command {
             Stop => "Stop",
             Keep => "Keep the changes in the code",
             Save => "Save",
+            SaveAll => "Save everything",
+            NewFile => "New file",
+            NewFolder => "New folder",
+            NewTab => "New tab",
+            Commands => "Find a command",
+            CloseFolders => "Close all folders",
+            Larger => "Larger letters",
+            Smaller => "Smaller letters",
+            UsualSize => "The usual size of letters",
+            Command::File(act) => act.title(),
             NewSprite => "New sprite",
             NewTiles => "New tileset",
             NewMap => "New map",
@@ -217,6 +267,16 @@ impl Command {
             Play => &icons::PLAY,
             Stop => &icons::STOP,
             Save | Keep => &icons::SAVE,
+            SaveAll => &icons::SAVE_ALL,
+            NewFile => &icons::NEW_FILE,
+            NewFolder => &icons::ADD_FOLDER,
+            NewTab => &icons::PLUS,
+            Commands => &icons::COMMAND,
+            CloseFolders => &icons::FOLD_ALL,
+            Larger => &icons::LARGER,
+            Smaller => &icons::SMALLER,
+            UsualSize => &icons::FIT,
+            Command::File(act) => act.icon(),
             NewSprite => &icons::PENCIL,
             NewTiles => &icons::TILES,
             NewMap | FromTiled => &icons::MAP,
@@ -250,93 +310,79 @@ impl Command {
         }
     }
 
-    /// The key that does it with the system's command key, and whether Shift is held too. Tab is
-    /// held with Control on every system.
-    fn key(self) -> Option<(char, bool)> {
-        let key = match self {
-            Play => 'r',
-            Stop => '.',
-            New => 'n',
-            Open => 'o',
-            Find => 'k',
-            Source => 'e',
-            Left => 'b',
-            Right => 'i',
-            Bottom => 'j',
-            ReadAgain => return Some(('r', true)),
-            Settings => ',',
-            Docs => HELP,
-            SearchDocs => return Some((HELP, true)),
-            CloseFile => 'w',
-            OpenClosed => return Some(('t', true)),
-            NextFile => '\t',
-            LastFile => return Some(('\t', true)),
+    /// The keys that do it, the one that is written first. `mod` is ⌘ on a Mac and Ctrl elsewhere,
+    /// and Tab is held with Control on every system.
+    fn chords(self) -> &'static [&'static str] {
+        match self {
+            Play => &["mod+r"],
+            Stop => &["mod+."],
+            NewFile => &["mod+n"],
+            NewTab => &["mod+t"],
+            Open => &["mod+o"],
+            Find => &["mod+k", "mod+p"],
+            Commands => &["mod+shift+p"],
+            Source => &["mod+e"],
+            Left => &["mod+b"],
+            Right => &["mod+i"],
+            Bottom => &["mod+j"],
+            ReadAgain => &["mod+shift+r"],
+            Settings => &["mod+,"],
+            Docs => &["f1"],
+            SearchDocs => &["shift+f1"],
+            CloseFile => &["mod+w"],
+            OpenClosed => &["mod+shift+t"],
+            NextFile => &["ctrl+tab", "mod+shift+]"],
+            LastFile => &["ctrl+shift+tab", "mod+shift+["],
             // Only one of them has something to do, mostly.
-            Save | Keep => 's',
-            NewSprite => return Some(('n', true)),
-            NewMap => return Some(('m', true)),
+            Save | Keep => &["mod+s"],
+            SaveAll => &["mod+alt+s"],
+            NewSprite => &["mod+shift+n"],
+            NewMap => &["mod+shift+m"],
+            Larger => &["mod+=", "mod++"],
+            Smaller => &["mod+-"],
+            UsualSize => &["mod+0"],
             // Its keys are in the list of what can be done to one.
-            Sprite(_) | Map(_) | Text(_) | Song(_) | ShowFolder | OpenOutside | Theme => {
-                return None;
-            }
-            NewSound | NewSong => return None,
-            FromTiled | MarkTiles | NewTiles | ResetPanels | Command::Panel(_) => return None,
+            Sprite(_) | Map(_) | Text(_) | Song(_) => &[],
+            New | NewFolder | NewSound | NewSong | FromTiled | MarkTiles | NewTiles => &[],
+            ResetPanels | Command::Panel(_) | ShowFolder | OpenOutside | Theme => &[],
+            CloseFolders | Command::File(_) => &[],
+        }
+    }
+
+    /// The first of its keys, as the menu bar of a Mac takes it.
+    pub fn shortcut(self) -> Option<Shortcut> {
+        let keys = match self {
+            Text(act) => act.first_chord()?,
+            _ => self.chords().first()?,
         };
-        Some((key, false))
+        keys.parse().ok()
     }
 
     /// How its key is written.
     pub fn keys(self) -> Option<String> {
-        if let Sprite(act) = self {
-            return act.keys();
+        match self {
+            Sprite(act) => return act.keys(),
+            Map(act) => return act.keys(),
+            Text(act) => return act.keys(),
+            Song(act) => return act.keys(),
+            _ => {}
         }
-        if let Map(act) = self {
-            return act.keys();
-        }
-        if let Text(act) = self {
-            return act.keys();
-        }
-        if let Song(act) = self {
-            return act.keys();
-        }
-        let (key, is_shifted) = self.key()?;
-        if key == '\t' {
-            let (control, shift) =
-                if cfg!(target_os = "macos") { ("⌃", "⇧") } else { ("Ctrl ", "Shift ") };
-            return Some(format!("{control}{}Tab", if is_shifted { shift } else { "" }));
-        }
-        if key == HELP {
-            let shift = if cfg!(target_os = "macos") { "⇧" } else { "Shift " };
-            return Some(format!("{}F1", if is_shifted { shift } else { "" }));
-        }
-        let key = key.to_ascii_uppercase();
-        Some(match (cfg!(target_os = "macos"), is_shifted) {
-            (true, false) => format!("⌘{key}"),
-            (true, true) => format!("⇧⌘{key}"),
-            (false, false) => format!("Ctrl {key}"),
-            (false, true) => format!("Ctrl Shift {key}"),
-        })
+        Some(written(&Chord::parse(self.chords().first()?).ok()?))
     }
 
     /// The one that a key does. If there are two, it is the one that has something to do.
-    pub fn of(event: &KeyEvent, app: &App) -> Option<Command> {
-        let is_it = |command: &Command| {
-            command.key().is_some_and(|(key, is_shifted)| {
-                let is_it = match key {
-                    '\t' => event.key == Key::Tab && event.mods.ctrl,
-                    HELP => event.key == Key::Function(1),
-                    key => event.key == Key::Command(key),
-                };
-                is_it && event.mods.shift == is_shifted
-            })
-        };
+    pub fn of(event: &KeyEvent, app: &App, tx: &Tx) -> Option<Command> {
+        let is_one = |keys: &str| Chord::parse(keys).is_ok_and(|it| it.matches_tx(event, tx));
+        let is_it = |command: &Command| command.chords().iter().any(|it| is_one(it));
         let mut those = Command::OWN.into_iter().filter(is_it);
         let first = those.next()?;
         // In a program that key asks about what the caret is at.
         if first == Docs && app.text().is_some_and(TextEditor::is_ghost) {
             return None;
         }
-        Some(if first.can(app) { first } else { those.find(|it| it.can(app)).unwrap_or(first) })
+        let one = if first.can(app) { Some(first) } else { those.find(|it| it.can(app)) };
+        // Those keys do something else where there are no letters.
+        one.or(Some(first)).filter(|it| !matches!(it, Larger | Smaller | UsualSize) || it.can(app))
     }
 
     /// Whether it does anything now.
@@ -345,6 +391,10 @@ impl Command {
             Play | ReadAgain | ShowFolder | NewSprite | NewTiles | NewMap | NewSound | NewSong => {
                 app.project.is_some()
             }
+            NewFile | NewFolder | NewTab | CloseFolders => app.project.is_some(),
+            SaveAll => app.tabs.all().iter().any(Shown::is_changed),
+            Larger | Smaller | UsualSize => app.text().is_some(),
+            Command::File(act) => app.seen_file().is_some_and(|it| act.can(&it)),
             FromTiled => app.is_tiled(),
             MarkTiles => app.opened().is_some_and(|it| it.file.is_png()),
             Stop => app.is_running(),
@@ -357,13 +407,15 @@ impl Command {
             CloseFile => app.opened().is_some(),
             OpenClosed => app.tabs.has_closed(),
             NextFile | LastFile => app.tabs.all().len() > 1,
-            OpenOutside => app.opened().is_some_and(|it| !docs::is_doc(&it.file.path)),
+            OpenOutside => app.opened().is_some_and(|it| !new_tab::is_own(&it.file.path)),
             Left => app.can_open(Dock::Left),
             Right => app.can_open(Dock::Right),
             Bottom => app.can_open(Dock::Bottom),
             Command::Panel(panel) => app.has(panel),
             Source => app.tabs.shown().is_some_and(Shown::has_page),
-            New | Open | Find | Theme | Settings | Docs | SearchDocs | ResetPanels => true,
+            New | Open | Find | Commands | Theme | Settings | Docs | SearchDocs | ResetPanels => {
+                true
+            }
         }
     }
 
@@ -376,7 +428,21 @@ impl Command {
             Play => app.play(),
             Stop => app.stop(),
             Save => app.save_shown(),
+            SaveAll => app.save_all(),
             Keep => app.keep(None),
+            NewFile => app.begin_new(None, false, tx),
+            NewFolder => app.begin_new(None, true, tx),
+            NewTab => app.open_new_tab(tx),
+            Commands => app.find_command(tx),
+            CloseFolders => app.folders.clear(),
+            Larger => app.change_size(1, tx),
+            Smaller => app.change_size(-1, tx),
+            UsualSize => app.change_size(0, tx),
+            Command::File(act) => {
+                if let Some(spot) = app.seen_file() {
+                    act.run(app, &spot, tx);
+                }
+            }
             NewSprite => app.show_over(Some(Over::NewSprite), tx),
             NewTiles => app.show_over(Some(Over::NewTiles), tx),
             NewMap => app.show_over(Some(Over::NewMap), tx),

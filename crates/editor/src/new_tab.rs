@@ -1,0 +1,66 @@
+//! The page of a new tab, which says what could be opened or made and has a field to find it with.
+
+use editor_core::{File, Kind};
+use rune::{TextEdit, Tx};
+
+use crate::app::App;
+use crate::docs;
+use crate::files::{Content, Opened};
+use crate::tabs::Shown;
+
+/// What stands for a path in its tab. No file is called that, as files have no space at the end.
+pub const PLACE: &str = "new tab ";
+/// The field that something is found with.
+pub const FIND: &str = "find-in-new-tab";
+/// How many files are listed before somebody types.
+const LATELY: usize = 6;
+
+/// What is typed there.
+#[derive(Default)]
+pub struct NewTab {
+    pub typed: TextEdit,
+    /// The one that Enter opens, among those that were found.
+    pub chosen: usize,
+}
+
+/// Whether a path is that of a page of the app, and no file of a game.
+pub fn is_own(path: &str) -> bool {
+    path == PLACE || docs::is_doc(path)
+}
+
+/// What the tab of such a page has for a file.
+pub fn own_file(path: &str) -> Option<File> {
+    let file = || File { path: path.to_owned(), kind: Kind::Other, size: 0, changed: None };
+    if path == PLACE { Some(file()) } else { docs::file(path) }
+}
+
+/// Opens such a page.
+pub fn open_own(path: &str) -> Option<Shown> {
+    if path != PLACE {
+        return docs::open(path);
+    }
+    let mut shown = Shown::new(Opened { file: own_file(path)?, content: Content::New });
+    shown.is_kept = true;
+    Some(shown)
+}
+
+impl App {
+    /// Shows a new tab. There is only one, as nothing is in it.
+    pub fn open_new_tab(&mut self, tx: &mut Tx) {
+        self.new_tab = NewTab::default();
+        if let Some(shown) = open_own(PLACE) {
+            self.show_tab(shown);
+        }
+        tx.focus_when_shown(FIND, false);
+    }
+
+    /// The files that were changed last, the newest first, without those that have a tab.
+    pub fn lately(&self) -> Vec<&File> {
+        let is_open = |file: &File| self.tabs.all().iter().any(|it| it.path() == file.path);
+        let files = self.project.iter().flat_map(|it| &it.files);
+        let mut files: Vec<&File> = files.filter(|it| !is_open(it)).collect();
+        files.sort_by_key(|it| std::cmp::Reverse(it.changed));
+        files.truncate(LATELY);
+        files
+    }
+}

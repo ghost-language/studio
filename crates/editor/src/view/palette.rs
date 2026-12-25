@@ -16,7 +16,9 @@ use crate::app::App;
 use crate::commands::Command;
 use crate::docs::{SOUGHT, docs};
 use crate::icons;
+use crate::new_tab;
 use crate::parts::line;
+use crate::tabs::Shown;
 use crate::text::TextEditor;
 use crate::theme::*;
 
@@ -51,7 +53,7 @@ impl Found {
         }
     }
 
-    fn key(&self) -> String {
+    pub fn key(&self) -> String {
         match self {
             Found::Command(command) => format!("do {command:?}"),
             Found::File(file) => format!("open {}", file.path),
@@ -63,13 +65,15 @@ impl Found {
 }
 
 /// What fits what is typed, the best first.
-pub fn found(app: &App) -> Vec<Found> {
-    let typed = &app.typed.text;
+pub fn found(app: &App, typed: &str) -> Vec<Found> {
     if let Some(typed) = typed.strip_prefix('@') {
         return names(app, typed);
     }
     if let Some(typed) = typed.strip_prefix(SOUGHT) {
         return docs().search(typed).into_iter().take(MOST).map(Found::Doc).collect();
+    }
+    if let Some(typed) = typed.strip_prefix('>') {
+        return commands(app, typed);
     }
     let mut all = Vec::new();
     let mut add = |rank: Option<u8>, make: &dyn Fn() -> Found| {
@@ -78,7 +82,7 @@ pub fn found(app: &App) -> Vec<Found> {
         }
     };
     // The one that opened this does nothing in it.
-    let can = |it: &Command| *it != Command::Find && it.can(app);
+    let can = |it: &Command| !matches!(it, Command::Find | Command::Commands) && it.can(app);
     let (acts, commands): (Vec<_>, Vec<_>) = Command::all().filter(can).partition(|it| {
         matches!(it, Command::Sprite(_) | Command::Map(_) | Command::Text(_) | Command::Song(_))
     });
@@ -104,6 +108,16 @@ pub fn found(app: &App) -> Vec<Found> {
     all.chain(pages.into_iter().take(FEW_PAGES).map(Found::Doc)).collect()
 }
 
+/// What can be done now.
+fn commands(app: &App, typed: &str) -> Vec<Found> {
+    let can = |it: &Command| !matches!(it, Command::Commands) && it.can(app);
+    let all = Command::all().filter(can);
+    let mut found: Vec<(u8, Command)> =
+        all.filter_map(|it| Some((rank(typed.trim(), it.name(app), "")?, it))).collect();
+    found.sort_by_key(|it| it.0);
+    found.into_iter().map(|it| Found::Command(it.1)).collect()
+}
+
 /// What the program declares that is open.
 fn names(app: &App, typed: &str) -> Vec<Found> {
     let Some(all) = app.text().map(TextEditor::outline) else { return Vec::new() };
@@ -115,8 +129,9 @@ fn names(app: &App, typed: &str) -> Vec<Found> {
     found.into_iter().map(|it| Found::Name(it.1, Rc::clone(&all))).collect()
 }
 
-fn choose(app: &mut App, found: Option<Found>, tx: &mut Tx) {
+pub fn choose(app: &mut App, found: Option<Found>, tx: &mut Tx) {
     let Some(found) = found else { return };
+    let was_new = app.tabs.shown().is_some_and(Shown::is_new);
     app.show_over(None, tx);
     match found {
         Found::Command(command) => command.run(app, tx),
@@ -128,11 +143,15 @@ fn choose(app: &mut App, found: Option<Found>, tx: &mut Tx) {
             app.go_and_remember(&path, range, tx);
         }
     }
+    // The new tab was only there to choose something.
+    if was_new && !app.tabs.shown().is_some_and(Shown::is_new) {
+        app.tabs.close(new_tab::PLACE);
+    }
 }
 
 /// The keys that go through the list while something is typed.
 fn on_key(app: &mut App, key: &KeyEvent, tx: &mut Tx) -> bool {
-    let found = found(app);
+    let found = found(app, &app.typed.text);
     let last = found.len().saturating_sub(1);
     let at = app.chosen.min(last);
     app.chosen = match key.key {
@@ -172,7 +191,7 @@ pub fn palette(app: &App, look: &Look, layer: &mut Vec<El>) {
         .on_key_preview(on_key)
         .build(&look.kit)
         .key("typed");
-    let found = Rc::new(found(app));
+    let found = Rc::new(found(app, &app.typed.text));
     let list = if found.is_empty() {
         let nothing = if is_sought { "Nothing is said of that" } else { "Nothing is called that" };
         let nothing = text(nothing).font(BODY).color(look.faint);
@@ -195,7 +214,7 @@ pub fn palette(app: &App, look: &Look, layer: &mut Vec<El>) {
                     let entry = entry(app, it, at == app.chosen.min(rows.len() - 1), &look);
                     // What fits best is first once something is typed, whatever it is.
                     let is_first = at == 0 || rows[at - 1].kind() != it.kind();
-                    let is_told = is_first && ["", "@", "?"].contains(&&*app.typed.text);
+                    let is_told = is_first && ["", "@", "?", ">"].contains(&&*app.typed.text);
                     let kind = is_told.then(|| {
                         let kind = text(it.kind()).font(HEADING).color(look.muted).a11y_hidden();
                         kind.key("kind").px(10.0).pt(if at == 0 { 6.0 } else { 14.0 }).pb(6.0)
@@ -261,6 +280,7 @@ fn hints(look: &Look) -> El {
         .child(hint(&[&icons::UP, &icons::DOWN], "Choose"))
         .child(hint(&[&icons::ENTER], "Open"))
         .child(el().grow(1.0))
+        .child(first(">", "Commands"))
         .child(first("?", "Documentation"))
         .child(first("@", "In this file"))
         .child(look.key_in("Esc", look.soft))
@@ -337,7 +357,7 @@ fn said(spot: Spot, is_chosen: bool, look: &Look) -> El {
     it.on_press(move |app: &mut App, tx: &mut Tx| choose(app, Some(found.clone()), tx))
 }
 
-fn entry(app: &App, found: &Found, is_chosen: bool, look: &Look) -> El {
+pub fn entry(app: &App, found: &Found, is_chosen: bool, look: &Look) -> El {
     let (image, name, more, keys) = match found {
         Found::Command(it) => (it.icon(), it.name(app).to_owned(), String::new(), it.keys()),
         Found::File(it) => (icon_of(it), it.name().to_owned(), it.folder().to_owned(), None),

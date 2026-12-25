@@ -10,7 +10,9 @@ use super::panels::files::icon_of;
 use super::{docs, preview};
 use crate::app::App;
 use crate::commands::Command;
+use crate::explorer::{FileAct, Spot};
 use crate::icons;
+use crate::new_tab;
 use crate::parts::{at_once, line};
 use crate::tabs::Shown;
 use crate::theme::*;
@@ -63,7 +65,7 @@ fn tabs(app: &App, look: &Look, cx: &Cx<App>, layer: &mut Vec<El>) -> El {
         .key("tabs")
         .role("tablist")
         .label("Open files")
-        .w_full()
+        .shrink()
         .h_full()
         .scroll_x()
         .scroll_fade(ScrollFade::strength(FADE))
@@ -77,8 +79,18 @@ fn tabs(app: &App, look: &Look, cx: &Cx<App>, layer: &mut Vec<El>) -> El {
             true
         })
         .child(row().children(all.iter().enumerate().map(tab)));
+    let plus = look.command_button("new-tab", Command::NewTab, app).ml(4.0);
+    let plus = row().h_full().items_center().child(plus);
+    // Beside the last one is room for the next, as in a browser.
+    let rest = el().key("rest-of-tabs").grow(1.0).h_full().on_double_press(
+        |app: &mut App, tx: &mut Tx| {
+            app.open_new_tab(tx);
+        },
+    );
     let place = row().grow(1.0).w(0.0).h_full();
-    let Some((path, point)) = app.tab_menu.clone() else { return place.child(strip) };
+    let Some((path, point)) = app.tab_menu.clone() else {
+        return place.child(strip).child(plus).child(rest);
+    };
     let act = |name: &str, act: fn(&mut App, &str, &mut Tx)| {
         let path = path.clone();
         MenuItem::new(name).on_select_tx(move |app: &mut App, tx: &mut Tx| {
@@ -93,7 +105,7 @@ fn tabs(app: &App, look: &Look, cx: &Cx<App>, layer: &mut Vec<El>) -> El {
     if let Some(keys) = Command::CloseFile.keys().filter(|_| is_seen) {
         close = close.shortcut(keys);
     }
-    let is_doc = all.get(at).is_some_and(Shown::is_doc);
+    let is_own = all.get(at).is_some_and(|it| new_tab::is_own(it.path()));
     let mut menu = context_menu("tab-menu", strip, Some(point))
         .label("The file")
         .min_width(210.0)
@@ -109,13 +121,18 @@ fn tabs(app: &App, look: &Look, cx: &Cx<App>, layer: &mut Vec<El>) -> El {
         .item(act("Close all", |app, _, _| app.close_all()))
         .separator()
         .item(act("Keep open", |app, path, _| app.tabs.keep(path)).disabled(is_kept));
-    if !is_doc {
+    if !is_own {
+        let spot = Spot::file(&path);
         menu = menu
             .separator()
-            .item(act("Copy its path", |_, path, tx| tx.copy(path.to_owned())))
-            .item(act("Open in its own app", App::open_file_outside));
+            .item(FileAct::CopyPath.item(&spot))
+            .item(FileAct::CopyWholePath.item(&spot))
+            .separator()
+            .item(FileAct::Rename.item(&spot))
+            .item(FileAct::Reveal.item(&spot))
+            .item(FileAct::Outside.item(&spot));
     }
-    place.child(menu.build(&look.kit, layer))
+    place.child(menu.build(&look.kit, layer).shrink()).child(plus).child(rest)
 }
 
 fn tab(
@@ -139,7 +156,7 @@ fn tab(
     } else {
         format!("\nIt makes way for the next {next}. Double-click to keep it.")
     };
-    let path = if shown.is_doc() { title } else { &file.path };
+    let path = if new_tab::is_own(&file.path) { title } else { &file.path };
     let mut name = row().gap(6.0).items_center();
     name = name.child(col().max_w(NAME).child(line(title, font, color)));
     if is_told && !shown.is_doc() && !file.folder().is_empty() {
@@ -239,12 +256,6 @@ fn page_or_source(app: &App, look: &Look) -> El {
         .on_pick(|app: &mut App, at, _| app.show_source(at == 1))
         .build(&look.kit)
         .help_keys(Command::Source.keys())
-}
-
-/// What the page says when no file is open.
-pub fn hint() -> String {
-    let find = Command::Find.keys().unwrap_or_default();
-    format!("Choose one on the left, or press {find} to find it.")
 }
 
 #[cfg(test)]

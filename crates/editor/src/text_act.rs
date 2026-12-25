@@ -104,11 +104,15 @@ impl TextAct {
         self.row().2
     }
 
-    fn chord(self) -> Option<Chord> {
+    /// Its keys on this system, as they are in the list.
+    pub fn first_chord(self) -> Option<&'static str> {
         let (.., mac, other) = *self.row();
         let is_mac = cfg!(target_os = "macos") || other.is_empty();
-        let keys = Some(if is_mac { mac } else { other }).filter(|it| *it != "-")?;
-        Chord::parse(keys).ok()
+        Some(if is_mac { mac } else { other }).filter(|it| *it != "-")
+    }
+
+    fn chord(self) -> Option<Chord> {
+        Chord::parse(self.first_chord()?).ok()
     }
 
     /// Whether a key is the one that does it.

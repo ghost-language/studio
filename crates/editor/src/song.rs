@@ -963,6 +963,9 @@ impl App {
 
     /// The folder that a new sound or song goes to: where the others are, or the pictures.
     pub fn songs_folder(&self) -> String {
+        if let Some(folder) = &self.explorer.new_in {
+            return folder.clone();
+        }
         let mut files = self.project.iter().flat_map(|it| &it.files);
         let other = files.clone().find(|it| it.is_song());
         match other.or_else(|| files.find(|it| it.kind == editor_core::Kind::Sound)) {

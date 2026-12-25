@@ -72,12 +72,12 @@ fn something_is_found_in_the_documentation() {
 
     // It is found among everything else too, after what belongs to the game.
     window.state.typed = TextEdit::new("main");
-    let found = view::palette::found(&window.state);
+    let found = view::palette::found(&window.state, &window.state.typed.text);
     assert!(matches!(&found[0], view::palette::Found::File(it) if it.path == "main.gs"));
     window.state.typed = TextEdit::new("getMousePo");
-    assert!(view::palette::found(&window.state).is_empty());
+    assert!(view::palette::found(&window.state, &window.state.typed.text).is_empty());
     window.state.typed = TextEdit::new("getposition");
-    let found = view::palette::found(&window.state);
+    let found = view::palette::found(&window.state, &window.state.typed.text);
     assert!(found.iter().any(|it| matches!(it, view::palette::Found::Doc(_))));
 }
 
