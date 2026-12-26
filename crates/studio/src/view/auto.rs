@@ -12,7 +12,7 @@ use super::tiles::{Named, adds, named, part, tile_picture, words};
 use crate::app::App;
 use crate::parts::line;
 use crate::theme::*;
-use crate::tiles::{TRIAL, TilesEditor};
+use crate::tiles::{TRIAL, TilesEditor, trial_cell};
 
 /// How the tiles can be placed, with what that is called and what one does then.
 const LAYOUTS: [(Layout, &str, &str); 9] = [
@@ -158,8 +158,8 @@ fn shapes(editor: &TilesEditor, at: usize, terrain: &Terrain, look: &Look) -> El
     let how = match (missing, count) {
         (0, _) => "All 47 shapes are drawn.".to_owned(),
         (_, 0) => format!(
-            "{} of 47 shapes are drawn. The rest can be generated from these and added to the \
-             image.",
+            "{} of 47 shapes are drawn. The others use the closest one, or can be generated from \
+             these and added to the image.",
             47 - missing
         ),
         _ => {
@@ -194,8 +194,8 @@ pub const INNER: f32 = 216.0;
 pub fn tried(editor: &TilesEditor, wide: f32, look: &Look) -> El {
     let [columns, rows] = TRIAL;
     let one = (wide / columns as f32).floor();
-    let tile = editor.document.set().tile;
-    let tall = one * tile[1] as f32 / tile[0] as f32;
+    let cell = trial_cell(editor.document.set().tile);
+    let tall = one * cell[1] as f32 / cell[0] as f32;
     let size = [one * columns as f32, tall * rows as f32];
     let seen = editor.trial.seen.as_ref().map(|it| {
         el().absolute(0.0, 0.0).size(size[0], size[1]).pixels(it).image_filter(ImageFilter::Nearest)

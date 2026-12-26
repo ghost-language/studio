@@ -1,7 +1,7 @@
 //! What is asked before something is done to the whole sprite. The canvas shows it meanwhile.
 
 use rune::{El, Key, Tx, col, el, row, text};
-use rune_kit::{Button, ButtonVariant, MenuItem, Slider, TextInput};
+use rune_kit::{Button, ButtonVariant, Slider, TextInput};
 use studio_core::sprite::{Adjust, MOST_SIDE, Outline, Reference, Rgba};
 
 use super::colors::WIDE as WIDE_COLORS;
@@ -232,10 +232,10 @@ fn lettering(app: &App, it: Lettering, look: &Look, layer: &mut Vec<El>) -> El {
     let font = drop_down(look, font, "Font").key("font").w(120.0);
     let mut fonts = popup_menu(app, "font-menu", Popup::Font, font).min_width(150.0);
     for (at, font) in app.art.fonts.iter().enumerate() {
-        fonts =
-            fonts.item(MenuItem::new(&*font.name).radio(at == it.font).on_select(
-                move |app: &mut App| set(app, Asking::Text(Lettering { font: at, ..it })),
-            ));
+        let item = super::choice(&*font.name, move |app, _| {
+            set(app, Asking::Text(Lettering { font: at, ..it }));
+        });
+        fonts = fonts.item(item.radio(at == it.font));
     }
     let size = Number {
         key: "letters-size",

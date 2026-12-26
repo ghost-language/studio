@@ -145,6 +145,21 @@ function maps() {
     town.setTile("ground", 0, 0, null);
     is([town.getTile("ground", 1, 0), town.isSolid(8, 0), town.getTile("ground", 0, 0)], [0, false, null]);
     is(other.getTile("ground", 1, 0), 1);
+    is([other.getTile(0, 1, 0), other.getTile(2, 1, 1)], [1, 3]);
+
+    // An auto tile and those beside it get the tiles that fit, and nothing is past the edges.
+    let made = new Tilemap("town.map");
+    for (let row in 0..<3) {
+        for (let column in 0..<4) { made.setAutoTile("ground", column, row, null); }
+    }
+    made.setAutoTile("ground", 1, 1, "Path");
+    is([made.getAutoTile("ground", 1, 1), made.getTile("ground", 1, 1)], ["Path", 3]);
+    made.setAutoTile("ground", 2, 1, "Path");
+    is([made.getTile("ground", 1, 1), made.getTile("ground", 2, 1)], [0, 1]);
+    made.setAutoTile("ground", 2, 1, "Pond");
+    is([made.getTile("ground", 1, 1), made.getTile("ground", 2, 1)], [0, 4]);
+    made.setAutoTile("ground", 2, 1, null);
+    is([made.getTile("ground", 1, 1), made.getAutoTile("ground", 2, 1), made.getAutoTile("ground", 9, 9)], [3, null, null]);
     is([town.isVisible("bridge"), town.isVisible("ground")], [false, true]);
     town.setVisible("bridge", true);
     is([town.isVisible("bridge"), other.isVisible("bridge")], [true, false]);

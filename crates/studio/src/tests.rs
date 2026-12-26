@@ -1714,6 +1714,28 @@ fn a_change_from_elsewhere_is_shown_and_nothing_is_lost() {
 }
 
 #[test]
+fn the_menus_of_a_sprite_close_once_something_is_chosen() {
+    let game = Game::new("sprite-menus");
+    let mut window = sprite(&game);
+    let all = [
+        ("palette-menu-button", "menuitem", "Endesga 32"),
+        ("ink", "menuitemradio", "Replace"),
+        ("blend", "menuitemradio", "Multiply"),
+    ];
+    for (button, role, choice) in all {
+        press(&mut window, button);
+        assert!(window.state.art.popup.is_some(), "{button}");
+        let [x, y, w, h] = window.find_by_role(role, choice).unwrap().rect;
+        window.pointer_down(x + w / 2.0, y + h / 2.0);
+        window.pointer_up(x + w / 2.0, y + h / 2.0);
+        settle(&mut window);
+        assert!(window.state.art.popup.is_none(), "{button} is still open");
+    }
+    assert_eq!(window.state.art.tools.ink.title(), "Replace");
+    assert_eq!(window.state.sprite().unwrap().sprite().palette.len(), 32);
+}
+
+#[test]
 fn a_sprite_is_made_and_animated() {
     let game = Game::new("new-sprite");
     let mut window = sprite(&game);
@@ -1948,6 +1970,20 @@ fn the_first_sprite_goes_into_the_folder_for_pictures() {
     assert_eq!(window(Some(&game)).state.sprites_folder(), "");
     fs::create_dir(game.0.join("resources")).unwrap();
     assert_eq!(window(Some(&game)).state.sprites_folder(), "resources");
+}
+
+#[test]
+fn what_is_new_goes_where_the_pictures_are_and_not_deeper() {
+    let game = Game::new("deeper");
+    let picture = fs::read(game.0.join("resources/hero.png")).unwrap();
+    fs::create_dir(game.0.join("resources/blue")).unwrap();
+    fs::write(game.0.join("resources/blue/tank.png"), picture).unwrap();
+    let mut window = window(Some(&game));
+    assert_eq!(window.state.songs_folder(), "resources");
+    // One that is open says where the next one goes, but not where sounds do.
+    window.update(|app, _| app.open_and_keep("resources/blue/tank.png"));
+    let app = &window.state;
+    assert_eq!([app.sprites_folder(), app.songs_folder()], ["resources/blue", "resources"]);
 }
 
 /// Instead of `lumen`, a program that says how it was called, or that it can't.

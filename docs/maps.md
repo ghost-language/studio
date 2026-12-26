@@ -91,7 +91,8 @@ updated when that object is renamed.
 distant mountains, 130% for something in the foreground. The editor always shows layers without parallax.
 
 *Collision* sets which tiles of a layer block movement: those marked in the tileset, all, or none. *Walkable* clears a
-path over the layers below, such as a bridge over a river.
+path over the layers below, such as a bridge over a river. Its tiles that are marked in the tileset still block, such
+as the railing of the bridge.
 
 ## In a game
 

@@ -294,6 +294,8 @@ impl Canvas {
                 [bar.x, bar.y, bar.width, bar.height].map(|side| side as f32);
             self.fill_box([x, y], [width, height], Color::BLACK);
         }
+        // A game may draw into a target before its next frame begins.
+        self.blend = Blend::Alpha;
     }
 
     /// Finishes a frame, and shows it in a window with a number of pixels.
@@ -1092,6 +1094,19 @@ pub struct Stamp {
 mod tests {
     use super::*;
     use crate::paint::software::Software;
+
+    /// A game may draw into a target in `update()`, which is after one frame and before the
+    /// next has begun.
+    #[test]
+    fn what_is_drawn_between_two_frames_is_blended() {
+        let mut canvas = Canvas::new(Box::new(Software::new(8, 8)), 8, 8);
+        canvas.background = Color::WHITE;
+        canvas.begin();
+        canvas.draw_bars();
+        canvas.end([8, 8]);
+        canvas.fill_box([0.0, 0.0], [8.0, 8.0], Color([0, 0, 0, 51]));
+        assert_eq!(canvas.pixels().unwrap()[..4], [204, 204, 204, 255]);
+    }
 
     /// A tile of white between others that are black, drawn beside itself at sizes that no
     /// pixel fits.
