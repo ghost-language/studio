@@ -1,0 +1,373 @@
+//! What is chosen in the list of files, with the pointer or with the keys. It works as in VS Code:
+//! the arrows go through the list without opening anything, and Shift and ⌘ choose several.
+
+use std::path::PathBuf;
+
+use rune::{ClipboardContent, Key, KeyEvent, Tx};
+use studio_core::{Move, Panel, Row, folders_of};
+
+use crate::app::App;
+use crate::explorer::{FileAct, Spot};
+
+/// The part of the list that has the rows in it.
+pub const ROWS: &str = "files";
+
+/// How far Page Up and Page Down go.
+const PAGE: usize = 10;
+
+/// What is chosen in the list of files.
+#[derive(Default)]
+pub struct Choice {
+    /// All of them, in the order in which they were chosen.
+    pub all: Vec<Spot>,
+    /// Where a range begins that is chosen with Shift.
+    from: Option<Spot>,
+    /// The one that the arrows go on from.
+    pub at: Option<Spot>,
+    /// Whether the list has the keys.
+    pub has_keys: bool,
+    /// Whether what is opened leaves them there.
+    pub keeps_keys: bool,
+    /// The file that was seen when it was last looked, so that another one is chosen by itself.
+    seen: Option<String>,
+    /// What is to be moved when it is pasted.
+    pub cut: Vec<Spot>,
+}
+
+/// How something is chosen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum How {
+    /// Instead of what was.
+    Alone,
+    /// Besides what was, or no longer.
+    Too,
+    /// With everything between it and where the range begins.
+    Through,
+}
+
+impl Choice {
+    pub fn has(&self, spot: &Spot) -> bool {
+        self.all.contains(spot)
+    }
+
+    /// Whether it is the one the arrows go on from, and that has to be seen: several are chosen, or
+    /// it isn't.
+    pub fn is_marked(&self, spot: &Spot) -> bool {
+        self.has_keys && self.at.as_ref() == Some(spot) && (self.all.len() > 1 || !self.has(spot))
+    }
+
+    fn choose(&mut self, spot: &Spot, how: How, listed: &[Spot]) {
+        self.at = Some(spot.clone());
+        if how == How::Through {
+            let place = |it: &Spot| listed.iter().position(|other| other == it);
+            let from = self.from.as_ref().and_then(place);
+            if let Some((from, to)) = from.zip(place(spot)) {
+                self.all = listed[from.min(to)..=from.max(to)].to_vec();
+                return;
+            }
+        }
+        self.from = Some(spot.clone());
+        if how != How::Too {
+            self.all = vec![spot.clone()];
+        } else if let Some(at) = self.all.iter().position(|it| it == spot) {
+            self.all.remove(at);
+        } else {
+            self.all.push(spot.clone());
+        }
+    }
+
+    fn every(&mut self) -> impl Iterator<Item = &mut Spot> {
+        self.all.iter_mut().chain(&mut self.from).chain(&mut self.at).chain(&mut self.cut)
+    }
+
+    /// Something has another path now.
+    pub fn moved(&mut self, it: &Move) {
+        for spot in self.every() {
+            if let Some(now) = it.of(&spot.path) {
+                spot.path = now;
+            }
+        }
+        if let Some(now) = self.seen.as_deref().and_then(|path| it.of(path)) {
+            self.seen = Some(now);
+        }
+    }
+
+    /// Forgets what isn't there any more.
+    pub fn keep(&mut self, is_there: impl Fn(&Spot) -> bool) {
+        self.all.retain(&is_there);
+        self.cut.retain(&is_there);
+        self.from.take_if(|it| !is_there(it));
+        self.at.take_if(|it| !is_there(it));
+    }
+}
+
+impl App {
+    /// Everything that is in the list now, from its top to its bottom.
+    pub fn listed(&self) -> Vec<Spot> {
+        let Some(project) = &self.project else { return Vec::new() };
+        if self.settings.is_by_type {
+            return project.files.iter().map(|it| Spot::file(&it.path)).collect();
+        }
+        let spot = |row: &Row| match row {
+            Row::Folder { path, .. } => Spot::folder(path),
+            Row::File { file, .. } => Spot::file(&file.path),
+        };
+        project.tree(&self.folders).iter().map(spot).collect()
+    }
+
+    pub fn choose_file(&mut self, spot: &Spot, how: How) {
+        let listed = if how == How::Through { self.listed() } else { Vec::new() };
+        self.explorer.choice.choose(spot, how, &listed);
+    }
+
+    /// Everything that is meant with something in the list: all that is chosen, if it is too.
+    pub fn meant_with(&self, spot: &Spot) -> Vec<Spot> {
+        if self.explorer.choice.has(spot) { self.all_chosen() } else { vec![spot.clone()] }
+    }
+
+    /// What is chosen, in the order of the list. What is in a folder that is chosen comes with that.
+    pub fn all_chosen(&self) -> Vec<Spot> {
+        let choice = &self.explorer.choice;
+        let is_folder = |path: &str| choice.all.iter().any(|it| it.is_folder && it.path == path);
+        let is_alone = |it: &Spot| choice.has(it) && !folders_of(&it.path).any(is_folder);
+        self.listed().into_iter().filter(is_alone).collect()
+    }
+
+    /// The files that a command from a menu is about: those that are chosen while the list has the
+    /// keys, and otherwise the one that is seen.
+    pub fn meant_files(&self) -> Vec<Spot> {
+        let chosen = if self.explorer.choice.has_keys { self.all_chosen() } else { Vec::new() };
+        if chosen.is_empty() { self.seen_file().into_iter().collect() } else { chosen }
+    }
+
+    /// Gives the list the keys, with the one that they go on from.
+    pub fn go_to_files(&mut self, tx: &mut Tx) {
+        if !self.is_in_sight(Panel::Files) {
+            self.show_or_hide(Panel::Files);
+        }
+        if self.explorer.choice.at.is_none()
+            && let Some(first) = self.listed().first()
+        {
+            self.choose_file(first, How::Alone);
+        }
+        if let Some(at) = &self.explorer.choice.at {
+            let key = at.key();
+            tx.scroll_into_view_in("list", key.clone());
+            tx.focus_when_shown_in(ROWS, key, false);
+        }
+    }
+
+    /// Shows a file that was pressed in the list, or goes there with Space, and stays in the list.
+    pub fn look_at(&mut self, path: &str) {
+        self.explorer.choice.keeps_keys = true;
+        let files = self.project.iter().flat_map(|it| &it.files);
+        if let Some(file) = files.into_iter().find(|it| it.path == path).cloned() {
+            self.open_file(&file);
+        }
+    }
+
+    /// Opens files from the list to work on them.
+    pub fn open_chosen(&mut self, spots: &[Spot], tx: &mut Tx) {
+        self.explorer.choice.keeps_keys = false;
+        let mut has_opened = false;
+        for spot in spots.iter().filter(|it| !it.is_folder) {
+            self.open_and_keep(&spot.path);
+            has_opened = true;
+        }
+        if !has_opened {
+            return;
+        }
+        if self.text().is_some() { self.write_when_shown(tx) } else { tx.blur() }
+    }
+
+    /// Goes to another one, so many further down.
+    fn go_through_files(&mut self, by: isize, extends: bool, tx: &mut Tx) {
+        let listed = self.listed();
+        let place = |it: &Spot| listed.iter().position(|other| other == it);
+        let last = listed.len().saturating_sub(1);
+        let to = match self.explorer.choice.at.as_ref().and_then(place) {
+            Some(at) => at.saturating_add_signed(by).min(last),
+            None => 0,
+        };
+        if let Some(spot) = listed.get(to) {
+            self.go_to_row(&spot.clone(), extends, tx);
+        }
+    }
+
+    fn go_to_row(&mut self, spot: &Spot, extends: bool, tx: &mut Tx) {
+        self.choose_file(spot, if extends { How::Through } else { How::Alone });
+        tx.scroll_into_view_in("list", spot.key());
+        tx.focus_when_shown_in(ROWS, spot.key(), false);
+    }
+
+    /// Left closes a folder, or goes to the one that something is in. Right opens one, or goes to
+    /// the first thing in it.
+    fn go_in_or_out(&mut self, spot: &Spot, is_in: bool, tx: &mut Tx) {
+        if spot.is_folder && self.turn_folder(&spot.path, is_in) || self.settings.is_by_type {
+            return;
+        }
+        if is_in {
+            let listed = self.listed();
+            let next = listed.iter().position(|it| it == spot).and_then(|at| listed.get(at + 1));
+            let inside = next.filter(|it| spot.is_folder && it.parent() == spot.path);
+            if let Some(inside) = inside {
+                self.go_to_row(inside, false, tx);
+            }
+        } else if !spot.parent().is_empty() {
+            self.go_to_row(&Spot::folder(spot.parent()), false, tx);
+        }
+    }
+
+    /// The keys of a row in the list.
+    pub fn on_files_key(&mut self, spot: &Spot, key: &KeyEvent, tx: &mut Tx) -> bool {
+        let is_mac = cfg!(target_os = "macos");
+        let (shift, held) = (key.mods.shift, key.mods.primary());
+        // What was pressed to see it goes on hearing its own keys: Space plays the sound.
+        let is_seen = self.seen_file().as_ref() == Some(spot) && self.text().is_none();
+        let act = match &key.key {
+            Key::Down if held && is_mac => {
+                self.open_row(spot, tx);
+                return true;
+            }
+            Key::Up if !held => return self.step_in_files(-1, shift, tx),
+            Key::Down if !held => return self.step_in_files(1, shift, tx),
+            Key::PageUp => return self.step_in_files(-(PAGE as isize), shift, tx),
+            Key::PageDown => return self.step_in_files(PAGE as isize, shift, tx),
+            Key::Home => return self.step_in_files(isize::MIN, shift, tx),
+            Key::End => return self.step_in_files(isize::MAX, shift, tx),
+            Key::Left | Key::Right if is_seen && self.sound().is_some() => {
+                return self.on_key(key, tx);
+            }
+            Key::Left | Key::Right if !held && !key.mods.alt => {
+                self.go_in_or_out(spot, key.key == Key::Right, tx);
+                return true;
+            }
+            // As in the Finder, and in VS Code on a Mac.
+            Key::Enter if is_mac => FileAct::Rename,
+            Key::Enter => {
+                self.open_row(spot, tx);
+                return true;
+            }
+            Key::Text(it) if it == " " => {
+                if is_seen {
+                    return self.on_key(key, tx);
+                }
+                if spot.is_folder {
+                    self.toggle_folder(&spot.path)
+                } else {
+                    self.look_at(&spot.path)
+                }
+                return true;
+            }
+            Key::Text(_) => {
+                // A letter that takes a tool goes on to the page with every key after it. Any other
+                // goes to the name that begins with it.
+                let is_heard = is_seen && self.on_key(key, tx);
+                if is_heard {
+                    tx.blur();
+                }
+                return is_heard;
+            }
+            Key::Escape if !self.explorer.choice.cut.is_empty() => {
+                self.explorer.choice.cut.clear();
+                return true;
+            }
+            Key::Escape if self.explorer.choice.all.len() > 1 => {
+                self.choose_file(spot, How::Alone);
+                return true;
+            }
+            Key::Command('a') => {
+                self.explorer.choice.all = self.listed();
+                return true;
+            }
+            Key::Command('x') => FileAct::Cut,
+            Key::Command('c') if key.mods.alt => {
+                if shift {
+                    FileAct::CopyPath
+                } else {
+                    FileAct::CopyWholePath
+                }
+            }
+            Key::Command('c') => FileAct::Copy,
+            Key::Command('v') => {
+                self.paste_files(spot, tx);
+                return true;
+            }
+            Key::Function(2) => FileAct::Rename,
+            Key::Delete if !is_mac => FileAct::Trash,
+            Key::Backspace if held => FileAct::Trash,
+            _ => return false,
+        };
+        act.run(self, &self.meant_with(spot), tx);
+        true
+    }
+
+    fn step_in_files(&mut self, by: isize, extends: bool, tx: &mut Tx) -> bool {
+        self.go_through_files(by, extends, tx);
+        true
+    }
+
+    fn open_row(&mut self, spot: &Spot, tx: &mut Tx) {
+        match self.meant_with(spot) {
+            _ if spot.is_folder => self.toggle_folder(&spot.path),
+            all => self.open_chosen(&all, tx),
+        }
+    }
+
+    /// Chooses the file that is seen, once it is another one that wasn't opened from the list.
+    pub fn choose_seen(&mut self, path: &str) {
+        let choice = &mut self.explorer.choice;
+        let is_new = choice.seen.as_deref() != Some(path);
+        choice.seen = Some(path.to_owned());
+        if is_new && !choice.keeps_keys {
+            self.choose_file(&Spot::file(path), How::Alone);
+        }
+    }
+
+    // Copying.
+
+    /// Puts files on the clipboard, for here or for anywhere else.
+    pub fn copy_files(&mut self, spots: &[Spot], is_cut: bool, tx: &mut Tx) {
+        let Some(folder) = self.project.as_ref().map(|it| it.folder.clone()) else { return };
+        let names: Vec<&str> = spots.iter().map(|it| &*it.path).collect();
+        let files = spots.iter().map(|it| folder.join(&it.path));
+        tx.copy_rich(ClipboardContent::new(names.join("\n")).with_files(files));
+        self.explorer.choice.cut = if is_cut { spots.to_vec() } else { Vec::new() };
+    }
+
+    /// Puts what is on the clipboard into a folder, or beside a file: files that were copied here or
+    /// anywhere else.
+    pub fn paste_files(&mut self, spot: &Spot, tx: &mut Tx) {
+        let spot = spot.clone();
+        tx.read_clipboard(move |app: &mut App, content, _: &mut Tx| {
+            app.take_pasted(content.files(), &spot);
+        });
+    }
+
+    pub fn take_pasted(&mut self, files: &[PathBuf], spot: &Spot) {
+        let Some(root) = self.project.as_ref().map(|it| it.folder.clone()) else { return };
+        // A folder that was just copied and is still chosen gets its copy beside itself.
+        let is_own = spot.is_folder && files.contains(&root.join(&spot.path));
+        let folder = if is_own { spot.parent() } else { spot.inside() };
+        let cut = std::mem::take(&mut self.explorer.choice.cut);
+        let is_cut = !cut.is_empty()
+            && files.len() == cut.len()
+            && cut.iter().all(|it| files.contains(&root.join(&it.path)));
+        if is_cut {
+            self.put_all_into(&cut, folder);
+        } else if !files.is_empty() {
+            self.take_in(files, folder);
+        }
+    }
+
+    /// Chooses what has just come into the list, by its paths.
+    pub fn choose_all(&mut self, paths: &[String]) {
+        let Some(root) = self.project.as_ref().map(|it| it.folder.clone()) else { return };
+        let spot = |path: &String| Spot { is_folder: root.join(path).is_dir(), path: path.clone() };
+        let all: Vec<Spot> = paths.iter().map(spot).collect();
+        if let Some(last) = all.last().cloned() {
+            self.choose_file(&last, How::Alone);
+            self.explorer.choice.all = all;
+        }
+    }
+}

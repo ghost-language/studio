@@ -1005,6 +1005,7 @@ impl App {
         if let Some(file) = file.as_ref().filter(|it| !new_tab::is_own(&it.path)) {
             self.folders.extend(folders_of(&file.path).map(str::to_owned));
             self.reveal = Some(file.path.clone());
+            self.choose_seen(&file.path);
         }
         self.pictures.turn_to(self.project.clone());
         // What was found is of another text.
@@ -1066,6 +1067,8 @@ impl App {
             new_tab::own_file(&self.docs, path).or_else(file)
         };
         self.tabs.read_again(is_all, now, |file| files::open(&project, file));
+        let has = |spot: &explorer::Spot| project.has(&spot.path);
+        self.explorer.choice.keep(has);
         self.project = Some(project);
         self.used = None;
         self.turn_to_shown();
@@ -1152,7 +1155,7 @@ impl App {
     /// The keys that work everywhere.
     pub fn on_key(&mut self, key: &KeyEvent, tx: &mut Tx) -> bool {
         let command = Command::of(key, self, tx);
-        if self.closing.is_some() || self.export.is_some() {
+        if self.closing.is_some() || self.export.is_some() || !self.explorer.throwing.is_empty() {
             return false;
         }
         if self.over.is_some() {
@@ -1166,6 +1169,7 @@ impl App {
             return is_done;
         }
         if let Some(command) = command {
+            self.explorer.choice.keeps_keys = false;
             // With no file left to close, a Mac closes the window.
             if command == Command::CloseFile && !command.can(self) {
                 return false;
@@ -1182,6 +1186,7 @@ impl App {
             let at =
                 if it == '9' { all.len().checked_sub(1) } else { Some(it as usize - '1' as usize) };
             if let Some(path) = at.and_then(|at| all.get(at)).map(|it| it.path().to_owned()) {
+                self.explorer.choice.keeps_keys = false;
                 self.go_to_tab(&path);
             }
             return true;
@@ -1363,6 +1368,18 @@ impl App {
     }
 
     /// Has somebody type the name of a new file, for a picture of the window.
+    /// Several files that are chosen, with the menu that is about them.
+    fn sample_chosen(&mut self) {
+        let all = self.listed();
+        let all: Vec<_> = all.into_iter().filter(|it| it.can_move() && !it.is_folder).collect();
+        self.explorer.choice.all = all.iter().take(3).cloned().collect();
+        self.explorer.choice.at = all.get(2).cloned();
+        self.explorer.choice.has_keys = true;
+        if let Some(spot) = all.into_iter().nth(1) {
+            self.explorer.menu = Some((spot, PointerPress { x: 120.0, y: 210.0 }));
+        }
+    }
+
     fn sample_naming(&mut self, name: &str) {
         self.explorer.naming = Some(Naming::New { folder: String::new(), is_folder: false });
         self.explorer.typed = TextEdit::new(name);
@@ -1565,6 +1582,15 @@ pub const SCENES: &[Scene] = &[
         let first = app.project.as_ref().and_then(|it| it.files.last()).map(|it| it.path.clone());
         let spot = explorer::Spot::file(&first.unwrap_or_default());
         app.explorer.menu = Some((spot, PointerPress { x: 90.0, y: 150.0 }));
+    }),
+    ("files-chosen", |app| {
+        app.sample_text(|_| {});
+        app.sample_chosen();
+    }),
+    ("files-throwing", |app| {
+        app.sample_text(|_| {});
+        app.sample_chosen();
+        app.explorer.throwing = app.all_chosen();
     }),
     ("files-new", |app| {
         app.sample_text(|_| {});

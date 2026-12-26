@@ -5,11 +5,11 @@ use rune::{
 };
 use studio_core::{Edge, Gap};
 
+use super::panels::files::Carried;
 use super::panels::marked;
 use super::tabs::{Held, key};
 use super::{EDGE, page};
 use crate::app::App;
-use crate::explorer::Spot;
 use crate::pages::LEAST;
 use crate::tabs::{Shown, To};
 use crate::theme::*;
@@ -99,11 +99,13 @@ fn between(at: usize, gap: &Gap, room: [f32; 2]) -> El {
     line.child(grip)
 }
 
-/// The path of the file that is held: that of a tab, or one from the list of files.
-fn path_of(payload: &DragPayload) -> Option<&str> {
-    let file = || payload.downcast_ref::<Spot>().filter(|it| !it.is_folder);
-    let tab = payload.downcast_ref::<Held>().map(|it| &*it.0);
-    tab.or_else(|| file().map(|it| &*it.path))
+/// The paths of the files that are held: that of a tab, or those from the list of files.
+fn paths_of(payload: &DragPayload) -> Vec<&str> {
+    if let Some(tab) = payload.downcast_ref::<Held>() {
+        return vec![&*tab.0];
+    }
+    let held = payload.downcast_ref::<Carried>().into_iter().flat_map(|it| &it.0);
+    held.filter(|it| !it.is_folder).map(|it| &*it.path).collect()
 }
 
 /// Has a page take the tabs and the files that are let go over it.
@@ -122,17 +124,20 @@ fn takes(app: &App, pane: u32, key_of_page: &str, page: El, look: &Look, cx: &Cx
         .h_full()
         .child(page)
         .children(mark.into_iter().flatten())
-        .accepts_payload(|_: &App, it: &DragPayload| path_of(it).is_some())
+        .accepts_payload(|_: &App, it: &DragPayload| !paths_of(it).is_empty())
         .on_payload_hover(move |app: &mut App, hover: &PayloadHover, _: &mut Tx| {
             let at = hover.point().filter(|_| hover.phase() != PayloadHoverPhase::Leave);
             let to = at.map(|it| place(pane, &ends, size, [it.x, it.y]));
-            let path = path_of(hover.payload());
+            let path = paths_of(hover.payload()).first().copied();
             app.moving.page = to.zip(path).filter(|it| app.can_put(it.1, it.0)).map(|it| it.0);
         })
         .on_payload_drop(move |app: &mut App, payload, _, _: &mut Tx| {
             let to = app.moving.page.take();
-            if let Some((path, to)) = path_of(payload).zip(to) {
+            let paths = paths_of(payload);
+            if let Some((path, to)) = paths.first().zip(to) {
                 app.put_at(path, to);
+                // The others are beside it.
+                paths[1..].iter().for_each(|it| app.open_and_keep(it));
             }
         })
 }

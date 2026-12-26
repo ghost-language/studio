@@ -91,7 +91,7 @@ impl Page {
     /// What can be found on it, besides its name.
     fn words(self) -> &'static str {
         match self {
-            Page::General => "start last game open folder new games",
+            Page::General => "start last game open folder new games confirm delete files trash",
             Page::Appearance => "theme system light dark files tree type",
             Page::Fonts | Page::Font(_) => {
                 "letters size weight line height typography interface code editor output terminal"
@@ -321,7 +321,15 @@ fn general(app: &App, look: &Look) -> Vec<El> {
     });
     let choose = button("Choose…", ButtonVariant::Neutral, look, App::ask_for_games_folder);
     let folder = place("Location for new games", Some(&app.games_folder()), look, vec![choose]);
-    vec![look.group([setting(starts, "", look, last)]), look.group([folder])]
+    let asks = "Confirm before deleting files";
+    let asking = switch(asks, !app.settings.is_trashing_unasked, look, |app| {
+        app.settings.is_trashing_unasked = !app.settings.is_trashing_unasked;
+    });
+    vec![
+        look.group([setting(starts, "", look, last)]),
+        look.group([folder]),
+        look.group([setting(asks, "", look, asking)]),
+    ]
 }
 
 fn appearance(app: &App, look: &Look) -> Vec<El> {
@@ -785,8 +793,8 @@ fn keyboard(look: &Look) -> Vec<El> {
         (
             "Window",
             &[
-                Find, Commands, Search, Docs, SearchDocs, Left, Right, Bottom, Larger, Smaller,
-                UsualSize, Settings,
+                Find, Commands, Search, GoToFiles, Docs, SearchDocs, Left, Right, Bottom, Larger,
+                Smaller, UsualSize, Settings,
             ],
         ),
     ];

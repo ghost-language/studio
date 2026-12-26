@@ -168,9 +168,141 @@ fn a_file_is_let_go_over_a_folder() {
     assert!(game.0.join("resources/hero.gs").is_file());
     assert_eq!(window.state.explorer.over, None);
     // The game starts with that one, wherever anybody puts it.
-    assert!(!FileAct::Rename.can(&Spot::file("main.gs")));
+    assert!(!FileAct::Rename.can(&[Spot::file("main.gs")]));
     assert!(!window.state.can_go_into(&Spot::file("main.gs"), "resources"));
     assert!(!window.state.can_go_into(&Spot::folder("resources"), "resources"));
+}
+
+/// The names of what is chosen in the list, in its order.
+fn chosen(window: &Runtime<App>) -> String {
+    let all = window.state.all_chosen();
+    all.iter().map(|it| it.path.clone()).collect::<Vec<_>>().join(" ")
+}
+
+fn press_with(window: &mut Runtime<App>, row: &str, mods: Mods) {
+    let (x, y) = window.find(row).unwrap_or_else(|| panic!("there is no `{row}`"));
+    window.physical_input(rune::PhysicalInput::Modifiers(mods));
+    window.pointer_down(x, y);
+    window.pointer_up(x, y);
+    window.physical_input(rune::PhysicalInput::Modifiers(Mods::default()));
+    settle(window);
+}
+
+fn type_with(window: &mut Runtime<App>, key: Key, mods: Mods) {
+    window.key(KeyEvent { key, mods });
+    settle(window);
+}
+
+const SHIFT: Mods = Mods { shift: true, ..Mods::NONE };
+const CMD: Mods = Mods { cmd: true, ctrl: !cfg!(target_os = "macos"), ..Mods::NONE };
+
+/// A game with `resources/`, `a.gs`, `b.gs`, `c.gs` and `main.gs`.
+fn several(name: &str) -> (Game, Runtime<App>) {
+    let game = Game::new(name);
+    for name in ["a.gs", "b.gs", "c.gs"] {
+        fs::write(game.0.join(name), format!("let {} = 1;\n", &name[..1])).unwrap();
+    }
+    let window = window(Some(&game));
+    (game, window)
+}
+
+#[test]
+fn the_arrows_go_through_the_list_of_files() {
+    let (_game, mut window) = several("arrows");
+    press(&mut window, "a.gs");
+    assert_eq!((opened(&window), &*chosen(&window)), ("a.gs", "a.gs"));
+    // Nothing is opened on the way, and Space looks at it.
+    type_key(&mut window, Key::Down);
+    type_key(&mut window, Key::Down);
+    assert_eq!((opened(&window), &*chosen(&window)), ("a.gs", "c.gs"));
+    type_key(&mut window, Key::Text(" ".to_owned()));
+    assert_eq!(opened(&window), "c.gs");
+    type_key(&mut window, Key::Up);
+    assert_eq!((opened(&window), &*chosen(&window)), ("c.gs", "b.gs"));
+
+    // Folders open and close, and are gone out of.
+    type_key(&mut window, Key::Home);
+    assert_eq!(chosen(&window), "resources");
+    type_key(&mut window, Key::Right);
+    assert!(window.state.folders.contains("resources"));
+    type_key(&mut window, Key::Right);
+    assert_eq!(chosen(&window), "resources/hero.png");
+    type_key(&mut window, Key::Left);
+    assert_eq!(chosen(&window), "resources");
+    type_key(&mut window, Key::Left);
+    assert!(!window.state.folders.contains("resources"));
+
+    // The start of a name goes to it.
+    type_key(&mut window, Key::Text("m".to_owned()));
+    assert_eq!(chosen(&window), "main.gs");
+
+    // One that is opened to be worked on has the keys, and the list doesn't.
+    let (key, mods) =
+        if cfg!(target_os = "macos") { (Key::Down, CMD) } else { (Key::Enter, Mods::NONE) };
+    type_with(&mut window, key, mods);
+    assert_eq!(opened(&window), "main.gs");
+    letters(&mut window, "// hi");
+    assert!(window.state.text().unwrap().text().starts_with("// hi"));
+    assert!(!window.state.explorer.choice.has_keys);
+}
+
+#[test]
+fn several_files_are_chosen_and_moved_together() {
+    let (game, mut window) = several("several");
+    press(&mut window, "a.gs");
+    press_with(&mut window, "c.gs", CMD);
+    assert_eq!((opened(&window), &*chosen(&window)), ("a.gs", "a.gs c.gs"));
+    press_with(&mut window, "c.gs", CMD);
+    assert_eq!(chosen(&window), "a.gs");
+    press(&mut window, "a.gs");
+    press_with(&mut window, "c.gs", SHIFT);
+    assert_eq!(chosen(&window), "a.gs b.gs c.gs");
+    type_with(&mut window, Key::Up, SHIFT);
+    assert_eq!(chosen(&window), "a.gs b.gs");
+
+    // What is cut goes where it is pasted, and is chosen there.
+    let files: Vec<PathBuf> =
+        ["a.gs", "b.gs"].map(|it| window.state.project.as_ref().unwrap().folder.join(it)).to_vec();
+    type_key(&mut window, Key::Command('x'));
+    assert_eq!(window.state.explorer.choice.cut.len(), 2);
+    window.update(|app, _| app.take_pasted(&files, &Spot::folder("resources")));
+    settle(&mut window);
+    assert_eq!(window.state.problem, None);
+    assert_eq!(chosen(&window), "resources/a.gs resources/b.gs");
+    assert!(game.0.join("resources/b.gs").is_file() && !game.0.join("b.gs").exists());
+
+    // What is copied is there twice then.
+    let files = files.iter().map(|it| game.0.join("resources").join(it.file_name().unwrap()));
+    let files: Vec<PathBuf> = files.collect();
+    window.update(|app, _| app.take_pasted(&files, &Spot::file("resources/a.gs")));
+    settle(&mut window);
+    assert_eq!(chosen(&window), "resources/a-2.gs resources/b-2.gs");
+
+    // The menu of one of them is about all.
+    let (x, y) = window.find("resources/a-2.gs").unwrap();
+    window.secondary_down(x, y);
+    window.secondary_up(x, y);
+    settle(&mut window);
+    choose(&mut window, FileAct::Trash.title());
+    assert_eq!(window.state.explorer.throwing.len(), 2);
+    press(&mut window, "Cancel");
+    assert!(window.state.explorer.throwing.is_empty());
+    assert!(game.0.join("resources/a-2.gs").is_file());
+}
+
+#[test]
+fn a_sprite_that_is_copied_has_a_picture_of_its_own() {
+    let game = Game::new("own-picture");
+    let mut window = window(Some(&game));
+    window.update(|app, tx| app.begin_made(Over::NewSprite, "", "coin", tx));
+    settle(&mut window);
+    press(&mut window, "Create");
+    let place = window.state.project.as_ref().unwrap().folder.join("coin.sprite");
+    window.update(|app, _| app.take_pasted(&[place], &Spot::folder("")));
+    settle(&mut window);
+    let copy =
+        studio_core::sprite::SpriteFile::read(&fs::read(game.0.join("coin-2.sprite")).unwrap());
+    assert_eq!(copy.unwrap().exports.as_deref(), Some("coin-2.png"));
 }
 
 #[test]
@@ -195,7 +327,7 @@ fn what_is_thrown_away_has_no_tab() {
     press_twice(&mut window, "hero.gs");
     // The trash belongs to the system, so only what comes after it is tried.
     fs::remove_file(game.0.join("hero.gs")).unwrap();
-    window.update(|app, _| app.is_thrown_away("hero.gs", Ok(())));
+    window.update(|app, _| app.is_thrown_away(&["hero.gs".to_owned()], Ok(())));
     settle(&mut window);
     assert_eq!(tabs(&window), "[main.gs]");
     assert!(window.find("hero.gs").is_none());

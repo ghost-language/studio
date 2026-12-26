@@ -31,7 +31,8 @@ On Windows and Linux, use Ctrl instead of ⌘, and Alt instead of ⌥.
 | ⇧⌘N | New sprite |
 | ⇧⌘M | New map |
 | ⌘O | Open a game |
-| ⇧⌘E | Export the game |
+| ⇧⌘B | Export the game |
+| ⇧⌘E | Move the focus to the files |
 | ⇧⌘R | Refresh files |
 | ⌘, | Settings |
 | ⌘W | Close the tab |

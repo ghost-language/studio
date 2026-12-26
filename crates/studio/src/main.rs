@@ -8,6 +8,7 @@ mod app;
 mod art;
 mod camera;
 mod checking;
+mod choosing;
 mod commands;
 mod comparing;
 mod docks;

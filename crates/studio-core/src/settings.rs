@@ -127,6 +127,8 @@ pub struct Settings {
     pub output_letters: Letters,
     /// How code is written in.
     pub code: Coding,
+    /// Whether files are moved to the trash without asking.
+    pub is_trashing_unasked: bool,
     /// Whether it starts without the last game.
     pub is_starting_empty: bool,
     /// Whether a game is played in a tab instead of a window of its own.
@@ -198,6 +200,7 @@ impl Settings {
             match name {
                 "theme" => settings.is_dark = Some(value == "dark"),
                 "group-files" => settings.is_by_type = value == "type",
+                "confirm-delete" => settings.is_trashing_unasked = value == "off",
                 "start" => settings.is_starting_empty = value == "empty",
                 "run" => settings.plays_in_tab = value == "tab",
                 "left-side" => settings.sidebar = side(value),
@@ -284,6 +287,9 @@ impl Settings {
                 add(name, if *is_on { "on" } else { "off" });
             }
         }
+        if self.is_trashing_unasked {
+            add("confirm-delete", "off");
+        }
         if self.is_starting_empty {
             add("start", "empty");
         }
@@ -353,6 +359,7 @@ mod tests {
             output_letters: Letters { size: Some(11.0), ..Letters::default() },
             code: Coding { wraps: true, has_guides: false, ..Coding::default() },
             is_starting_empty: true,
+            is_trashing_unasked: true,
             plays_in_tab: true,
             sidebar: Some(Side { is_open: false, size: 256.5 }),
             lumen: Some("/a folder/lumen".into()),

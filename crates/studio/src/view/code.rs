@@ -118,8 +118,10 @@ pub fn page(app: &App, shown: &Shown, editor: &TextEditor, look: &Look, cx: &Cx<
         },
     );
     let goes_back = shown.goes_back();
-    // Whoever types goes on where they are, whatever is opened beside that.
-    let writes = app.tabs.is_here().then(|| app.tabs.scope());
+    // Whoever types goes on where they are, whatever is opened beside that. What is only looked at
+    // from the list of files leaves the keys there.
+    let writes = app.tabs.is_here() && !app.explorer.choice.keeps_keys;
+    let writes = writes.then(|| app.tabs.scope());
     let hears = shown.hears_scroll();
     let tall = look.code.line_height;
     let scroller = col()

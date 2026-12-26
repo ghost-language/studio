@@ -5,14 +5,15 @@ use std::path::Path;
 use std::rc::Rc;
 
 use rune::{
-    Color, Cx, El, GrowthSpec, Icon, Key, KeyEvent, PayloadHover, PayloadHoverPhase, PointerPress,
-    ScrollFade, ScrollSpec, Tx, col, el, icon, row, text,
+    Color, Cx, El, FocusGroupMove, GrowthSpec, Icon, Key, KeyEvent, Mods, PayloadHover,
+    PayloadHoverPhase, PointerPress, ScrollFade, ScrollSpec, Tx, col, el, icon, row, text,
 };
 use rune_kit::{Menu, MenuEntry, MenuItem, Placement, TextInput, context_menu};
 use studio_core::{Changed, File, Kind, Project, Row};
 
 use super::Inside;
 use crate::app::{App, Over};
+use crate::choosing::{How, ROWS};
 use crate::commands::Command;
 use crate::docs;
 use crate::explorer::{FileAct, NAMING, Naming, Spot, as_file};
@@ -22,6 +23,9 @@ use crate::parts::line;
 use crate::playing;
 use crate::theme::*;
 use crate::view::toolbar::{TALL, after_button};
+
+/// What is dragged from the list.
+pub struct Carried(pub Vec<Spot>);
 
 /// How tall a row is, and how far one is in for each folder.
 const ROW: f32 = 26.0;
@@ -146,23 +150,31 @@ fn head_button(key: &'static str, image: &'static Icon, help: &str, look: &Look)
         .child(icon(image, 16.0).color(look.muted))
 }
 
-/// The menu of what was pressed with the other button, over the list.
+/// The menu of what was pressed with the other button, over the list. If that is one of those that
+/// are chosen, it is about all of them.
 fn with_menu(app: &App, list: El, look: &Look, layer: &mut Vec<El>) -> El {
     let Some((spot, point)) = app.explorer.menu.clone() else { return list };
+    let all = app.meant_with(&spot);
+    let is_root = spot.path.is_empty();
     let mut menu = context_menu("file-menu", list, Some(point))
-        .label(if spot.path.is_empty() { "Game folder" } else { "Selected file" })
-        .min_width(220.0)
+        .label(match &*all {
+            _ if is_root => "Game folder",
+            [_] => "Selected file",
+            _ => "Selected files",
+        })
+        .min_width(250.0)
         .on_close(|app: &mut App| app.explorer.menu = None);
-    if !spot.is_folder {
-        let path = spot.path.clone();
-        menu =
-            menu.item(MenuItem::new("Open").icon(&icons::FILE).on_select(move |app: &mut App| {
-                app.explorer.menu = None;
-                app.open_and_keep(&path);
-            }));
+    if all.iter().any(|it| !it.is_folder) {
+        let files = all.clone();
+        let open = MenuItem::new("Open").icon(&icons::FILE);
+        menu = menu.item(open.on_select_tx(move |app: &mut App, tx: &mut Tx| {
+            app.explorer.menu = None;
+            app.open_chosen(&files, tx);
+        }));
     }
+    let item = |it: FileAct| it.item(&all);
     if !spot.is_folder {
-        menu = menu.item(FileAct::Beside.item(&spot));
+        menu = menu.item(item(FileAct::Beside));
     }
     let new = made(app, Some(spot.inside())).into_iter();
     let new = new.map(|it| it.map_or(MenuEntry::Separator, MenuEntry::item)).collect();
@@ -171,17 +183,21 @@ fn with_menu(app: &App, list: El, look: &Look, layer: &mut Vec<El>) -> El {
         .submenu(new, app.explorer.is_new_open)
         .on_submenu(|app: &mut App, is_open| app.explorer.is_new_open = is_open);
     menu = menu.item(new).separator();
-    if spot.path.is_empty() {
+    // It is put into the folder that was pressed, whatever else is chosen.
+    let paste = FileAct::Paste.item(std::slice::from_ref(&spot));
+    if is_root {
+        menu = menu.item(paste).separator();
         menu = menu.item(Command::CloseFolders.item(app)).item(Command::ReadAgain.item(app));
-        return menu.separator().item(FileAct::Reveal.item(&spot)).build(&look.kit, layer);
+        return menu.separator().item(item(FileAct::Reveal)).build(&look.kit, layer);
     }
-    menu = menu.item(FileAct::Rename.item(&spot)).item(FileAct::Duplicate.item(&spot)).separator();
-    menu = menu.item(FileAct::CopyPath.item(&spot)).item(FileAct::CopyWholePath.item(&spot));
-    menu = menu.separator().item(FileAct::Reveal.item(&spot));
+    menu = menu.item(item(FileAct::Cut)).item(item(FileAct::Copy)).item(paste).separator();
+    menu = menu.item(item(FileAct::CopyPath)).item(item(FileAct::CopyWholePath)).separator();
+    menu = menu.item(FileAct::Reveal.item(std::slice::from_ref(&spot)));
     if !spot.is_folder {
-        menu = menu.item(FileAct::Outside.item(&spot));
+        menu = menu.item(item(FileAct::Outside));
     }
-    menu.separator().item(FileAct::Trash.item(&spot)).build(&look.kit, layer)
+    menu = menu.separator().item(item(FileAct::Rename)).item(item(FileAct::Duplicate));
+    menu.item(item(FileAct::Trash)).build(&look.kit, layer)
 }
 
 /// The menu that says how the files are listed.
@@ -239,13 +255,20 @@ enum Entry {
 }
 
 impl Entry {
+    fn spot(&self) -> Option<Spot> {
+        match self {
+            Entry::Row(Row::Folder { path, .. }) => Some(Spot::folder(path)),
+            Entry::Row(Row::File { file, .. }) | Entry::File(file) => Some(Spot::file(&file.path)),
+            _ => None,
+        }
+    }
+
     fn key(&self) -> Cow<'static, str> {
         match self {
             Entry::Title(kind) => Cow::Borrowed(kind.title()),
             Entry::New(..) => Cow::Borrowed("what is new"),
             Entry::Why(_) => Cow::Borrowed("why not"),
-            // A file and a folder can't have the same path, but a title and a folder can.
-            Entry::Row(Row::Folder { path, .. }) => Cow::Owned(format!("{path}/")),
+            Entry::Row(Row::Folder { path, .. }) => Cow::Owned(Spot::folder(path).key()),
             Entry::Row(Row::File { file, .. }) | Entry::File(file) => Cow::Owned(file.path.clone()),
         }
     }
@@ -308,17 +331,46 @@ fn named_entries(app: &App, project: &Project) -> Vec<Entry> {
     entries
 }
 
+/// Rows that are chosen one after another are one shape.
+fn joined(app: &App, it: El, entries: &[Entry], at: usize) -> El {
+    let is_chosen = |at: usize| {
+        let spot = entries.get(at).and_then(Entry::spot);
+        spot.is_some_and(|it| app.explorer.choice.has(&it))
+    };
+    let round = |is_joined: bool| if is_joined { 0.0 } else { CONTROL };
+    let is_here = is_chosen(at);
+    let above = round(is_here && at.checked_sub(1).is_some_and(is_chosen));
+    let below = round(is_here && is_chosen(at + 1));
+    it.corners([above, above, below, below])
+}
+
 fn list(app: &App, look: &Look, layer: &mut Vec<El>) -> El {
     let Some(project) = &app.project else { return el().grow(1.0) };
     let entries = Rc::new(entries(app, project));
     let (keys, count) = (Rc::clone(&entries), entries.len());
+    let names = Rc::clone(&entries);
     let is_tree = !app.settings.is_by_type;
     let rows_look = Look::of(look.is_dark);
     let rows = col()
-        .key("files")
+        .key(ROWS)
         .role(if is_tree { "tree" } else { "list" })
         .label("Files")
+        .multiselectable(true)
         .focus_group()
+        // Tab goes to where the arrows were.
+        .focus_group_active(app.explorer.choice.at.as_ref().map(Spot::key).unwrap_or_default())
+        // Typing the start of a name goes to it.
+        .on_focus_group_move(|app: &mut App, to: FocusGroupMove, _: &mut Tx| {
+            let key = to.key.unwrap_or_default();
+            let spot = app.listed().into_iter().find(|it| it.key() == key);
+            if let Some(spot) = spot {
+                app.choose_file(&spot, How::Alone);
+            }
+        })
+        .on_focus_within_change(|app: &mut App, is_in, _: &mut Tx| {
+            app.explorer.choice.has_keys = is_in;
+            app.explorer.choice.keeps_keys &= is_in;
+        })
         .w_full()
         .px(6.0)
         .pb(6.0)
@@ -330,12 +382,15 @@ fn list(app: &App, look: &Look, layer: &mut Vec<El>) -> El {
             move |app: &App, at| match &entries[at] {
                 Entry::Title(kind) => title(*kind, at == 0, &rows_look),
                 Entry::Row(Row::Folder { path, depth, is_open }) => {
-                    folder_row(app, path, *depth, *is_open, &rows_look)
+                    let it = folder_row(app, path, *depth, *is_open, &rows_look);
+                    joined(app, it, &entries, at)
                 }
                 Entry::Row(Row::File { file, depth }) => {
-                    file_row(app, file, Some(*depth), &rows_look)
+                    joined(app, file_row(app, file, Some(*depth), &rows_look), &entries, at)
                 }
-                Entry::File(file) => file_row(app, file, None, &rows_look),
+                Entry::File(file) => {
+                    joined(app, file_row(app, file, None, &rows_look), &entries, at)
+                }
                 Entry::Why(depth) => {
                     let why = app.explorer.why.as_deref().unwrap_or_default();
                     let it =
@@ -353,12 +408,19 @@ fn list(app: &App, look: &Look, layer: &mut Vec<El>) -> El {
                 }
             },
         );
+    let rows = rows.virtual_row_labels(move |_: &App, at| {
+        Cow::Owned(names[at].spot().map_or_else(String::new, |it| it.name().to_owned()))
+    });
     // What is under the last row is the game's own folder.
-    let rest = el().key("rest").w_full().grow(1.0).min_h(24.0).on_secondary_press(
-        |app: &mut App, point: PointerPress, _: &mut Tx| {
+    let rest = el()
+        .key("rest")
+        .w_full()
+        .grow(1.0)
+        .min_h(24.0)
+        .on_background_press(|app: &mut App| app.explorer.choice.all.clear())
+        .on_secondary_press(|app: &mut App, point: PointerPress, _: &mut Tx| {
             app.explorer.ask(Spot::folder(""), point);
-        },
-    );
+        });
     let scroller = col()
         .key("list")
         .w_full()
@@ -386,18 +448,16 @@ fn takes(it: El, folder: &str) -> El {
             app.explorer.over = None;
         }
     };
-    it.accepts_payload(|_: &App, it| it.is::<Spot>())
+    it.accepts_payload(|_: &App, it| it.is::<Carried>())
         .on_payload_hover(move |app: &mut App, hover: &PayloadHover, _: &mut Tx| {
             let is_here = hover.phase() != PayloadHoverPhase::Leave;
-            let spot = hover.payload().downcast_ref::<Spot>();
-            let can = spot.is_some_and(|it| app.can_go_into(it, &over));
+            let held = hover.payload().downcast_ref::<Carried>();
+            let can = held.is_some_and(|it| it.0.iter().any(|it| app.can_go_into(it, &over)));
             mark(app, &over, is_here && can);
         })
-        .on_payload_drop_as(move |app: &mut App, spot: &Spot, _, _: &mut Tx| {
+        .on_payload_drop_as(move |app: &mut App, held: &Carried, _, _: &mut Tx| {
             app.explorer.over = None;
-            if app.can_go_into(spot, &let_go) {
-                app.put_into(spot, &let_go);
-            }
+            app.put_all_into(&held.0, &let_go);
         })
         .on_drop_hover(move |app: &mut App, is_over, _| mark(app, &outside, is_over))
         .on_drop_files(move |app: &mut App, paths, _: &mut Tx| {
@@ -426,7 +486,7 @@ fn naming_row(
         .on_key_preview(|app: &mut App, key: &KeyEvent, tx: &mut Tx| {
             match key.key {
                 Key::Enter => app.finish_naming(false, tx),
-                Key::Escape => app.stop_naming(),
+                Key::Escape => app.leave_naming(tx),
                 _ => return false,
             }
             true
@@ -448,44 +508,70 @@ fn naming_row(
         })
 }
 
-/// The keys that do something with a row, and what can be done with it by the pointer.
-fn handled(app: &App, it: El, spot: &Spot, look: &Look) -> El {
-    let [menu, keys, held] = std::array::from_fn(|_| spot.clone());
+/// How a row looks that is chosen or meant, the keys that do something with it, and what can be done
+/// with it by the pointer. `opens` is what a press does besides choosing it.
+fn handled(
+    app: &App,
+    it: El,
+    spot: &Spot,
+    look: &Look,
+    opens: impl Fn(&mut App, &Spot) + 'static,
+) -> El {
+    let [menu, keys, pressed, too, through] = std::array::from_fn(|_| spot.clone());
     let ghost = Look::of(look.is_dark);
+    let choice = &app.explorer.choice;
     let is_asked = app.explorer.menu.as_ref().is_some_and(|it| it.0 == *spot);
     let into = app.explorer.over.as_deref().filter(|it| !it.is_empty());
     let is_into = into.is_some_and(|it| {
         spot.path == it || spot.path.strip_prefix(it).is_some_and(|it| it.starts_with('/'))
     });
-    let it = if is_into {
-        it.fill(look.blue.back)
-    } else if is_asked {
+    let is_chosen = choice.has(spot);
+    let it = match (is_chosen, choice.has_keys) {
+        _ if is_into => it.fill(look.blue.back),
+        // As in the Finder, it is only blue while the keys go there.
+        (true, true) => it.fill(look.blue.back),
+        (true, false) => it.fill(look.select),
+        (false, _) => it.hover(look.hover),
+    };
+    let it = if choice.is_marked(spot) {
+        it.border(1.0, look.blue.ink)
+    } else if is_asked && !is_chosen {
         it.border(1.0, look.edge)
     } else {
         it
     };
+    let choose = |spot: Spot, how: How| {
+        move |app: &mut App, tx: &mut Tx| {
+            app.choose_file(&spot, how);
+            tx.focus_in(ROWS, spot.key(), false);
+        }
+    };
     let it = it
+        .focusable(true)
+        .focus_on_press()
+        .no_focus_ring()
+        .focus_selected(is_chosen)
+        .opacity(if choice.cut.contains(spot) { 0.5 } else { 1.0 })
+        .on_press(move |app: &mut App| {
+            app.choose_file(&pressed, How::Alone);
+            opens(app, &pressed);
+        })
+        .on_press_with(Mods::CMD, choose(too, How::Too))
+        .on_press_with(Mods::SHIFT, choose(through, How::Through))
         .on_secondary_press(move |app: &mut App, point: PointerPress, _: &mut Tx| {
             app.explorer.ask(menu.clone(), point);
         })
-        .on_key(move |app: &mut App, key: &KeyEvent, tx: &mut Tx| {
-            let act = match key.key {
-                Key::Function(2) => FileAct::Rename,
-                Key::Delete if !cfg!(target_os = "macos") => FileAct::Trash,
-                Key::Backspace if key.mods.primary() => FileAct::Trash,
-                Key::Right if keys.is_folder => return app.turn_folder(&keys.path, true),
-                Key::Left if keys.is_folder => return app.turn_folder(&keys.path, false),
-                _ => return false,
-            };
-            act.run(app, &keys, tx);
-            true
-        });
+        .on_key(move |app: &mut App, key: &KeyEvent, tx: &mut Tx| app.on_files_key(&keys, key, tx));
+    let held: Vec<Spot> = app.meant_with(spot).into_iter().filter(Spot::can_move).collect();
     if !spot.can_move() {
         return it;
     }
-    let name = spot.name().to_owned();
-    let image = if spot.is_folder { &icons::FOLDER } else { icon_of(&as_file(&name)) };
-    it.drag_payload(held)
+    let name = match held.len() {
+        0 | 1 => spot.name().to_owned(),
+        many => format!("{many} items"),
+    };
+    let image = if spot.is_folder { &icons::FOLDER } else { icon_of(&as_file(spot.name())) };
+    it.drag_payload(Carried(held))
         .drag_preview(move |_: &App| {
             let it = row().h(ROW).px(9.0).gap(7.0).items_center();
             let it = it.child(icon(image, 15.0).color(ghost.soft));
@@ -522,7 +608,6 @@ fn folder_row(app: &App, path: &str, depth: usize, is_open: bool, look: &Look) -
     let arrow = if is_open { &icons::CHEVRON_DOWN } else { &icons::CHEVRON_RIGHT };
     let image = if is_open { &icons::FOLDER_OPEN } else { &icons::FOLDER };
     let changed = app.comparing.within(path).map(|it| mark(it, look));
-    let (folder, path) = (path, path.to_owned());
     let it = row()
         .role("treeitem")
         .label(name.to_owned())
@@ -533,14 +618,11 @@ fn folder_row(app: &App, path: &str, depth: usize, is_open: bool, look: &Look) -
         .px(4.0)
         .radius(CONTROL)
         .items_center()
-        .focusable(true)
-        .hover(look.hover)
         .child(branch(depth, look))
         .child(row().w(STEP).center().child(icon(arrow, 13.0).color(look.muted)))
         .child(icon(image, 15.0).color(look.soft).ml(3.0).mr(7.0).a11y_hidden())
-        .child(line(name, BODY, changed.map_or(look.soft, |it| it.0)))
-        .on_press(move |app: &mut App| app.toggle_folder(&path));
-    takes(handled(app, it, &spot, look), folder)
+        .child(line(name, BODY, changed.map_or(look.soft, |it| it.0)));
+    takes(handled(app, it, &spot, look, |app, it| app.toggle_folder(&it.path)), path)
 }
 
 /// How something is written that was changed since the last commit, and what it is called.
@@ -558,8 +640,8 @@ fn file_row(app: &App, file: &File, depth: Option<usize>, look: &Look) -> El {
     if app.explorer.naming.as_ref() == Some(&Naming::Of(spot.clone())) {
         return naming_row(app, icon_of(file), depth, "New name", look);
     }
-    let is_chosen = app.opened().is_some_and(|opened| opened.file.path == file.path);
-    let (style, color) = if is_chosen { (TITLE, look.ink) } else { (BODY, look.soft) };
+    let is_seen = app.opened().is_some_and(|opened| opened.file.path == file.path);
+    let (style, color) = if is_seen { (TITLE, look.ink) } else { (BODY, look.soft) };
     let image = icon(icon_of(file), 15.0).color(color).a11y_hidden();
     let changed = app.comparing.of(&file.path).map(|it| mark(it, look));
     let color = changed.map_or(color, |it| it.0);
@@ -571,8 +653,7 @@ fn file_row(app: &App, file: &File, depth: Option<usize>, look: &Look) -> El {
         .px(4.0)
         .radius(CONTROL)
         .items_center()
-        .focusable(true)
-        .checked(is_chosen);
+        .checked(is_seen);
     it = match depth {
         // Its icon is under those of the folders beside it.
         Some(depth) => it
@@ -590,12 +671,12 @@ fn file_row(app: &App, file: &File, depth: Option<usize>, look: &Look) -> El {
         let letter = text(letter).font(SMALL).color(color).a11y_hidden();
         it = it.help(name).child(row().w(16.0).center().child(letter));
     }
-    it = if is_chosen { it.fill(look.select) } else { it.hover(look.hover) };
-    let (file, path) = (file.clone(), file.path.clone());
-    let it = it
-        .on_press(move |app: &mut App| app.open_file(&file))
-        .on_double_press(move |app: &mut App| app.tabs.keep(&path));
-    takes(handled(app, it, &spot, look), spot.inside())
+    let twice = spot.clone();
+    let it = handled(app, it, &spot, look, |app, it| app.look_at(&it.path));
+    let it = it.on_double_press(move |app: &mut App, tx: &mut Tx| {
+        app.open_chosen(std::slice::from_ref(&twice), tx);
+    });
+    takes(it, spot.inside())
 }
 
 /// The menu of the game that is open, and the button that changes the theme.
