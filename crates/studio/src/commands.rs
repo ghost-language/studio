@@ -47,6 +47,8 @@ pub enum Command {
     Commands,
     /// Looks through all files of the game.
     Search,
+    /// Gives the list of files the keys.
+    GoToFiles,
     CloseFile,
     OpenClosed,
     NextFile,
@@ -112,6 +114,15 @@ pub enum Command {
 
 use Command::*;
 
+/// It is called what the system calls it, as in VS Code.
+const REVEAL_GAME: &str = if cfg!(target_os = "macos") {
+    "Reveal Game in Finder"
+} else if cfg!(windows) {
+    "Reveal Game in File Explorer"
+} else {
+    "Reveal Game in File Manager"
+};
+
 /// How keys are written: as signs on a Mac, and elsewhere as words with room between them.
 pub fn written(keys: &Chord) -> String {
     // The arrow that means Tab isn't known to everybody.
@@ -121,7 +132,7 @@ pub fn written(keys: &Chord) -> String {
 
 impl Command {
     /// Every one of the app itself, in the order they are listed.
-    const OWN: [Command; 47] = [
+    const OWN: [Command; 48] = [
         Play,
         Stop,
         Save,
@@ -143,6 +154,7 @@ impl Command {
         Find,
         Commands,
         Search,
+        GoToFiles,
         CloseFile,
         OpenClosed,
         NextFile,
@@ -181,7 +193,9 @@ impl Command {
         let panels = Panel::ALL.into_iter().map(Command::Panel);
         // These are among the app's own already.
         let is_own = |it: &FileAct| matches!(it, FileAct::Outside | FileAct::Beside);
-        let of_files = FileAct::ALL.into_iter().filter(move |it| !is_own(it));
+        // These are about the list of files, where they have a menu and keys.
+        let is_of_list = |it: &FileAct| matches!(it, FileAct::Cut | FileAct::Copy | FileAct::Paste);
+        let of_files = FileAct::ALL.into_iter().filter(move |it| !is_own(it) && !is_of_list(it));
         Command::OWN
             .into_iter()
             .chain(of_files.map(Command::File))
@@ -207,7 +221,7 @@ impl Command {
             NewSound => "New Sound…",
             NewSong => "New Song…",
             NewParticles => "New Particles…",
-            FromTiled | MarkTiles | Docs | SearchDocs => self.title(),
+            FromTiled | MarkTiles | Docs | SearchDocs | GoToFiles => self.title(),
             SaveAll | NewTab | Commands | CloseFolders | Search => self.title(),
             SplitRight | SplitDown | NextPage | LastPage | JoinPages => self.title(),
             Larger | Smaller | UsualSize => self.title(),
@@ -233,7 +247,7 @@ impl Command {
             ResetPanels => self.title(),
             ReadAgain => "Refresh Files",
             Export => "Export Game…",
-            ShowFolder => "Open Game Folder",
+            ShowFolder => REVEAL_GAME,
             OpenOutside => "Open in Default App",
             Theme => either(app.was_dark.get(), "Use Light Theme", "Use Dark Theme"),
             Settings => "Settings…",
@@ -297,10 +311,11 @@ impl Command {
             Find => "Go to File",
             ReadAgain => "Refresh Files",
             Export => "Export Game…",
-            ShowFolder => "Open Game Folder",
+            ShowFolder => REVEAL_GAME,
             OpenOutside => "Open in Default App",
             Docs => "Documentation",
             SearchDocs => "Search Documentation",
+            GoToFiles => "Focus on Files",
         }
     }
 
@@ -354,6 +369,7 @@ impl Command {
             Settings => &icons::SETTINGS,
             Docs => &icons::PAGE,
             SearchDocs => &icons::TEXT_SEARCH,
+            GoToFiles => &icons::LIST,
             CloseFile => &icons::CLOSE,
             OpenClosed => &icons::BACK,
             NextFile => &icons::RIGHT,
@@ -378,7 +394,8 @@ impl Command {
             Right => &["mod+i"],
             Bottom => &["mod+j"],
             ReadAgain => &["mod+shift+r"],
-            Export => &["mod+shift+e"],
+            Export => &["mod+shift+b"],
+            GoToFiles => &["mod+shift+e"],
             Settings => &["mod+,"],
             Docs => &["f1"],
             SearchDocs => &["shift+f1"],
@@ -452,12 +469,14 @@ impl Command {
             }
             Play | ReadAgain | ShowFolder | NewSprite | NewTiles | NewMap | NewSound | NewSong
             | NewParticles => app.project.is_some(),
-            NewFile | NewFolder | NewTab | CloseFolders | Search => app.project.is_some(),
+            NewFile | NewFolder | NewTab | CloseFolders | Search | GoToFiles => {
+                app.project.is_some()
+            }
             SaveAll => app.tabs.every().any(Shown::is_changed),
             SplitRight | SplitDown => app.opened().is_some(),
             NextPage | LastPage | JoinPages => app.tabs.is_split(),
             Larger | Smaller | UsualSize => app.text().is_some(),
-            Command::File(act) => app.seen_file().is_some_and(|it| act.can(&it)),
+            Command::File(act) => act.can(&app.meant_files()),
             FromTiled => app.is_tiled(),
             MarkTiles => app.opened().is_some_and(|it| it.file.is_png()),
             Stop => app.is_running(),
@@ -508,11 +527,7 @@ impl Command {
             Larger => app.change_size(1, tx),
             Smaller => app.change_size(-1, tx),
             UsualSize => app.change_size(0, tx),
-            Command::File(act) => {
-                if let Some(spot) = app.seen_file() {
-                    act.run(app, &spot, tx);
-                }
-            }
+            Command::File(act) => act.run(app, &app.meant_files(), tx),
             NewSprite => app.show_over(Some(Over::NewSprite), tx),
             NewTiles => app.show_over(Some(Over::NewTiles), tx),
             NewMap => app.show_over(Some(Over::NewMap), tx),
@@ -542,8 +557,9 @@ impl Command {
             ReadAgain => app.read_again(),
             Export => app.ask_for_export(tx),
             ShowFolder => {
-                if let Some(folder) = app.project.as_ref().map(|it| it.folder.clone()) {
-                    app.open_outside(&folder, tx);
+                let folder = app.project.as_ref().map(|it| it.folder.clone()).unwrap_or_default();
+                if let Err(why) = tx.reveal_path(&folder) {
+                    app.problem = Some(format!("can't show `{}`: {why}", folder.display()));
                 }
             }
             OpenOutside => {
@@ -555,6 +571,7 @@ impl Command {
             Settings => app.show_over(Some(Over::Settings), tx),
             Docs => app.show_docs(tx),
             SearchDocs => app.search_docs("", tx),
+            GoToFiles => app.go_to_files(tx),
         }
     }
 
