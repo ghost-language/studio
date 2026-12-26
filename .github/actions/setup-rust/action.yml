@@ -3,6 +3,11 @@ description: >-
   Installs the toolchain that rust-toolchain.toml names, and the library for
   gamepads on Linux. Cargo fetches Ghost and Rune itself.
 
+inputs:
+  cache:
+    description: What is built, such as `check`. Each has a cache of its own.
+    required: true
+
 runs:
   using: composite
   steps:
@@ -38,5 +43,5 @@ runs:
           ~/.cargo/registry
           ~/.cargo/git
           target
-        key: rust-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
-        restore-keys: rust-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-
+        key: rust-${{ runner.os }}-${{ runner.arch }}-${{ inputs.cache }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+        restore-keys: rust-${{ runner.os }}-${{ runner.arch }}-${{ inputs.cache }}-

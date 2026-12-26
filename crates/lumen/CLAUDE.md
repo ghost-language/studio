@@ -14,7 +14,7 @@ the Rust version. `go/` is the Go version.
 ```bash
 make build              # target/release/lumen
 make run EXAMPLE=60_rpg # build and run an example
-cargo test --release -p lumen   # unit tests, small games, and every example played at random
+cargo test -p lumen     # unit tests, small games, and every example played at random
 make examples           # run every example for a few seconds, without a window
 make check              # fmt, clippy, test, examples: what CI runs, for the editor too
 ```
@@ -110,8 +110,8 @@ look at them after changing it.
 
 ### Releases
 
-`.github/workflows/build.yml` builds, tests and packs the `lumen` command and the app for every
-platform, for CI and for a release. `package.sh` puts the app together, with `lumen` in it as a second
+`.github/workflows/build.yml` builds and packs the `lumen` command and the app for every platform,
+for each change of `main` and for a release. `test.yml` runs the tests, for those and for pull requests. `package.sh` puts the app together, with `lumen` in it as a second
 program, and `package_test.sh` tries what came of it. People install with `install.sh`, which
 `install_test.sh` tests, and which depends on the names of the archives: `lumen_<version>_<platform>`
 and `lumen-studio_<version>_<platform>`. It takes the latest release, or the newest beta while there
