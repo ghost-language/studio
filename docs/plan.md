@@ -283,8 +283,7 @@ Nothing is added to the engine that is only for the editor.
 | Taking a changed file into the game that runs, as `lumen --watch`, and a way for the editor and the game to talk (§8). | Hot reload. Useful with any editor. | **Built** |
 | `lumen:editor`, for panels that a game makes (§8). | Values that are changed while it runs | **Built** |
 | A game that sends its pictures to the editor and hears of the keys and the mouse from there. | The game inside the editor | **Built** |
-- **Particles** (done): `Particles` in `lumen:canvas`. Lumen moves them and draws them in one batch. An editor for
-  effects, with a file format of its own, could come later.
+| `Particles`, which Lumen moves itself and draws in one batch. An editor for effects could come later. | Fire, smoke, sparks. Useful without an editor. | **Built** |
 
 ## 7. What is taken from Defold
 
