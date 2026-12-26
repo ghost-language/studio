@@ -42,6 +42,16 @@ pub enum Blend {
     None,
 }
 
+impl Blend {
+    /// What a game calls each of them.
+    pub const NAMES: [(&str, Blend); 4] = [
+        ("alpha", Blend::Alpha),
+        ("add", Blend::Add),
+        ("multiply", Blend::Multiply),
+        ("none", Blend::None),
+    ];
+}
+
 /// A rectangle of whole pixels.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Area {

@@ -23,6 +23,12 @@ const SMALL: u32 = 512;
 /// How many corners are gathered before they are drawn, whatever comes next.
 const MOST_CORNERS: usize = 1 << 20;
 
+/// The side of the picture of a shape.
+const SHAPE: u32 = 64;
+
+/// How many bits are put together at a time.
+const MOST_BITS: usize = 1 << 14;
+
 /// How far from the edges of a part the texture is read, in its pixels.
 const INSET: f32 = 1.0 / 128.0;
 
@@ -97,6 +103,31 @@ impl Place {
     }
 }
 
+/// What a small thing looks like that has no picture.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Shape {
+    /// A square.
+    #[default]
+    Square,
+    /// A circle.
+    Circle,
+    /// A circle that fades out from its middle on.
+    Glow,
+}
+
+/// One of many small things that are drawn together, such as a spark.
+#[derive(Clone, Copy, Debug)]
+pub struct Bit {
+    /// Where its middle is.
+    pub at: [f32; 2],
+    /// How far it is turned, in radians.
+    pub turn: f32,
+    /// How wide and how tall it is.
+    pub size: [f32; 2],
+    /// What it is drawn in.
+    pub color: Color,
+}
+
 /// What `push("all")` puts aside.
 struct Saved {
     color: Color,
@@ -114,6 +145,8 @@ pub struct Canvas {
     bin: Bin,
     page: Option<(TextureId, Shelves)>,
     pictures: HashMap<PathBuf, Rc<Picture>>,
+    /// Those that Lumen made itself.
+    shapes: HashMap<Shape, Rc<Picture>>,
     /// How the game fits into its window.
     pub view: View,
     /// What everything is drawn in.
@@ -149,6 +182,7 @@ impl Canvas {
             bin: Bin::default(),
             page: None,
             pictures: HashMap::new(),
+            shapes: HashMap::new(),
             view: View::new(width, height),
             color: Color::WHITE,
             background: Color::BLACK,
@@ -171,7 +205,8 @@ impl Canvas {
     pub fn reset(&mut self, [width, height]: [i32; 2]) {
         self.begin();
         self.flush();
-        for picture in self.pictures.drain().map(|(_, picture)| picture) {
+        let loaded = self.pictures.drain().map(|(_, picture)| picture);
+        for picture in loaded.chain(self.shapes.drain().map(|(_, picture)| picture)) {
             if let Some(texture) = picture.own.take() {
                 self.painter.drop_texture(texture);
             }
@@ -785,9 +820,18 @@ impl Canvas {
 
     /// Draws a part of a picture, or all of it.
     pub fn draw_picture(&mut self, picture: &Picture, part: Option<Area>, place: Place) {
+        let [width, height] = picture.size().map(|side| side as i32);
+        let part = part.unwrap_or(Area { x: 0, y: 0, width, height });
+        if let Some((texture, size, part)) = self.find_part(picture, part) {
+            self.draw_part(texture, size, part, place);
+        }
+    }
+
+    /// The texture that a part of a picture is drawn from, how large that is, and where the
+    /// part is in it.
+    fn find_part(&mut self, picture: &Picture, part: Area) -> Option<(TextureId, [u32; 2], Area)> {
         let size = picture.size();
         let all = Area { x: 0, y: 0, width: size[0] as i32, height: size[1] as i32 };
-        let part = part.unwrap_or(all);
         // Next to others, a picture has to look the same as on its own. It would not
         // to a shader, to a filter that mixes pixels, or outside its edges.
         let is_inside = part.x >= 0
@@ -797,10 +841,80 @@ impl Canvas {
         let is_plain = self.shader.is_none() && picture.filter.get() == Filter::Nearest;
         if let Some((texture, at)) = picture.shared.get().filter(|_| is_inside && is_plain) {
             let moved = Area { x: part.x + at[0] as i32, y: part.y + at[1] as i32, ..part };
-            self.draw_part(texture, [PAGE, PAGE], moved, place);
-        } else if let Some(texture) = self.own_texture(picture) {
-            self.draw_part(texture, size, part, place);
+            Some((texture, [PAGE, PAGE], moved))
+        } else {
+            self.own_texture(picture).map(|texture| (texture, size, part))
         }
+    }
+
+    /// A picture of a shape, or `None` for a square, which needs none.
+    pub fn shape(&mut self, shape: Shape) -> Option<Rc<Picture>> {
+        if shape == Shape::Square {
+            return None;
+        }
+        if let Some(picture) = self.shapes.get(&shape) {
+            return Some(picture.clone());
+        }
+        let middle = SHAPE as f32 / 2.0;
+        let pixels = (0..SHAPE * SHAPE).flat_map(|at| {
+            let [x, y] = [at % SHAPE, at / SHAPE].map(|side| side as f32 + 0.5 - middle);
+            let away = x.hypot(y);
+            let seen = match shape {
+                Shape::Glow => (1.0 - away / middle).max(0.0).powi(2),
+                _ => (middle - away).clamp(0.0, 1.0),
+            };
+            [255, 255, 255, (seen * 255.0).round() as u8]
+        });
+        let picture = Rc::new(self.keep(SHAPE, SHAPE, pixels.collect()).ok()?);
+        self.set_filter(&picture, Filter::Linear);
+        self.shapes.insert(shape, picture.clone());
+        Some(picture)
+    }
+
+    /// Draws many small things in one go: parts of a picture, or squares without one. They
+    /// are multiplied by the colour that everything is drawn in.
+    pub fn draw_bits(
+        &mut self,
+        picture: Option<(&Picture, Area)>,
+        blend: Blend,
+        bits: impl IntoIterator<Item = Bit>,
+    ) {
+        let found = picture.map(|(picture, part)| self.find_part(picture, part));
+        let (texture, [from, to]) = match found {
+            Some(Some((texture, size, part))) => (Some(texture), corners_of(part, size)),
+            // The GPU has no room for it.
+            Some(None) => return,
+            None => (None, [[0.5; 2]; 2]),
+        };
+        let transform = self.transform();
+        let tint = self.color.0.map(u32::from);
+        let mut corners = Vec::with_capacity(MOST_BITS * 4);
+        let mut bits = bits.into_iter().peekable();
+        let before = std::mem::replace(&mut self.blend, blend);
+        while bits.peek().is_some() {
+            corners.clear();
+            for bit in bits.by_ref().take(MOST_BITS) {
+                let (sin, cos) = if bit.turn == 0.0 { (0.0, 1.0) } else { bit.turn.sin_cos() };
+                let [across, down] = bit.size.map(|side| side / 2.0);
+                let color = [0, 1, 2, 3]
+                    .map(|channel| (u32::from(bit.color.0[channel]) * tint[channel] / 255) as u8);
+                let corner = |x: f32, y: f32, uv: [f32; 2]| {
+                    let [x, y] = [bit.at[0] + x * cos - y * sin, bit.at[1] + x * sin + y * cos];
+                    let (x, y) = transform.apply(f64::from(x), f64::from(y));
+                    Vertex { position: [x as f32, y as f32], uv, color }
+                };
+                corners.extend([
+                    corner(-across, -down, from),
+                    corner(across, -down, [to[0], from[1]]),
+                    corner(across, down, to),
+                    corner(-across, down, [from[0], to[1]]),
+                ]);
+            }
+            let squares = (0..corners.len() as u32).step_by(4);
+            let triangles = squares.flat_map(|first| [0, 1, 2, 0, 2, 3].map(|at| first + at));
+            self.add(texture, &corners, triangles);
+        }
+        self.blend = before;
     }
 
     /// Draws a part of a texture of a size.
@@ -826,13 +940,7 @@ impl Canvas {
         if right < 0.0 || bottom < 0.0 || left > seen_across || top > seen_down {
             return;
         }
-        let [across, down] = size.map(|side| side as f32);
-        // Between two tiles, rounding must not reach what is beside them in the texture.
-        let span = |from: i32, long: i32, all: f32| {
-            ((from as f32 + INSET) / all, ((from + long) as f32 - INSET) / all)
-        };
-        let (u0, u1) = span(part.x, part.width, across);
-        let (v0, v1) = span(part.y, part.height, down);
+        let [[u0, v0], [u1, v1]] = corners_of(part, size);
         let color = self.color.0;
         let corner = |x: f64, y: f64, uv: [f32; 2]| {
             let (x, y) = transform.apply(x, y);
@@ -860,6 +968,16 @@ impl Canvas {
     pub fn bin(&self) -> &Bin {
         &self.bin
     }
+}
+
+/// Where a part of a texture of a size begins and ends in it, from 0 to 1.
+fn corners_of(part: Area, size: [u32; 2]) -> [[f32; 2]; 2] {
+    let [across, down] = size.map(|side| side as f32);
+    // Between two tiles, rounding must not reach what is beside them in the texture.
+    let from = [(part.x as f32 + INSET) / across, (part.y as f32 + INSET) / down];
+    let right = (part.x + part.width) as f32 - INSET;
+    let bottom = (part.y + part.height) as f32 - INSET;
+    [from, [right / across, bottom / down]]
 }
 
 /// A glyph in a line of text.

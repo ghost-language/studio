@@ -1,0 +1,98 @@
+# Particles
+
+A particle system: many small shapes or images that move and fade, for effects such as fire, smoke, rain, sparks and explosions.
+
+```ghost
+import canvas, { Particles } from "lumen:canvas";
+import "lumen:color";
+
+let fire = new Particles({
+    rate: 200,
+    lifetime: [0.4, 0.9],
+    spread: 0.6,
+    speed: [60, 120],
+    shape: "glow",
+    sizes: [24, 0],
+    colors: [color.yellow, color.red, color.red.withAlpha(0)],
+    blendMode: "add",
+});
+
+function update(dt) {
+    fire.setPosition(400, 300);
+    fire.update(dt);
+}
+
+function draw() {
+    fire.draw();
+}
+```
+
+Import it from `lumen:canvas`. Lumen moves the particles and draws them in one batch, which is much faster than an instance
+of your own class for each of them.
+
+A setting that differs between particles is either a number, or a list of the lowest and the highest value, such as
+`[60, 120]`. `sizes` and `colors` change over the lifetime of each particle: `[24, 0]` shrinks it to nothing.
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `shape` | `"square"` | `"square"`, `"circle"`, or `"glow"` for a circle with a soft edge |
+| `image` | `null` | An `Image` to draw instead of the shape |
+| `rate` | `50` | The number of new particles per second |
+| `max` | `10000` | The most particles at a time |
+| `lifetime` | `[0.5, 1]` | How long a particle lives, in seconds |
+| `area` | `[0, 0]` | The width and height of the area where particles appear, centered on the position |
+| `direction` | up | The direction that particles move in, in radians: 0 is right, and `math.pi / 2` is down |
+| `spread` | a full circle | The angle that particles spread over, centered on the direction |
+| `speed` | `[50, 100]` | The speed at the start, in pixels per second |
+| `gravity` | `[0, 0]` | The acceleration to the right and down, in pixels per second squared |
+| `drag` | `0` | How quickly particles slow down |
+| `rotation` | `0` | The rotation at the start, in radians |
+| `spin` | `0` | The rotation speed, in radians per second |
+| `sizes` | the image's width, or `4` | The width in pixels, over the lifetime |
+| `sizeVariation` | `0` | How much smaller a particle can be, from 0 to 1 |
+| `colors` | white, then transparent | The colors over the lifetime |
+| `blendMode` | `"alpha"` | The blend mode, as in `canvas.setBlendMode()`. `"add"` makes fire and light glow |
+
+### `new Particles(settings: map = {})`
+
+Creates a particle system that starts to emit with the next `update()`.
+
+### `set(settings: map)`
+
+Changes some of the settings, and keeps the others.
+
+### `setPosition(x: number, y: number)`
+
+Moves the point that new particles come from. Particles that exist already stay where they are, so a moving point leaves a trail.
+
+### `emit(count: number)`
+
+Creates a number of particles at once, such as for an explosion. This also works after `stop()`.
+
+### `update(seconds?: number)`
+
+Moves the particles and creates new ones. Without an argument, it uses the duration of the last frame.
+
+### `draw()`
+
+Draws the particles. The current transform applies to them, and the drawing color tints them.
+
+### `start()`
+
+Starts to emit new particles.
+
+### `stop()`
+
+Stops emitting. Particles that exist already live on until their time is up.
+
+### `clear()`
+
+Removes all particles.
+
+### `isEmitting(): boolean`
+
+Returns whether new particles are created over time.
+
+### `getCount(): number`
+
+Returns the number of particles that exist now.
