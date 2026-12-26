@@ -161,9 +161,9 @@ function mousepressed(x, y, button) {
 }
 ```
 
-### `getValues(layer: string | number, column: number, row: number): map`
+### `getValues(layer: string | number, column: number, row: number): map?`
 
-Returns the values that were added to the tile in the editor.
+Returns the values that were added to the tile in the editor, or `null` if there is no tile.
 
 ## Layers and size
 

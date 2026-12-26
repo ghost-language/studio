@@ -1641,6 +1641,28 @@ fn a_change_from_elsewhere_is_shown_and_nothing_is_lost() {
 }
 
 #[test]
+fn the_menus_of_a_sprite_close_once_something_is_chosen() {
+    let game = Game::new("sprite-menus");
+    let mut window = sprite(&game);
+    let all = [
+        ("palette-menu-button", "menuitem", "Endesga 32"),
+        ("ink", "menuitemradio", "Replace"),
+        ("blend", "menuitemradio", "Multiply"),
+    ];
+    for (button, role, choice) in all {
+        press(&mut window, button);
+        assert!(window.state.art.popup.is_some(), "{button}");
+        let [x, y, w, h] = window.find_by_role(role, choice).unwrap().rect;
+        window.pointer_down(x + w / 2.0, y + h / 2.0);
+        window.pointer_up(x + w / 2.0, y + h / 2.0);
+        settle(&mut window);
+        assert!(window.state.art.popup.is_none(), "{button} is still open");
+    }
+    assert_eq!(window.state.art.tools.ink.title(), "Replace");
+    assert_eq!(window.state.sprite().unwrap().sprite().palette.len(), 32);
+}
+
+#[test]
 fn a_sprite_is_made_and_animated() {
     let game = Game::new("new-sprite");
     let mut window = sprite(&game);

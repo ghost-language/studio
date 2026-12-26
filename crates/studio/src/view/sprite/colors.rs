@@ -1,7 +1,7 @@
 //! The colours, to the left of the canvas: the palette, and what is drawn with.
 
 use rune::{El, ImageFilter, PointerButton, ScrollSpec, Tx, col, el, row, text};
-use rune_kit::{ColorPicker, Hsv, MenuItem, Slider, TextInput};
+use rune_kit::{ColorPicker, Hsv, Slider, TextInput};
 use studio_core::sprite::palette::{self, Order};
 use studio_core::sprite::{Rgba, color, hex};
 
@@ -112,20 +112,20 @@ fn menu(app: &App, look: &Look, layer: &mut Vec<El>) -> El {
         look.icon_button("palette-menu-button", &icons::MORE, "Palette Options", |_, _| {});
     let mut menu = popup_menu(app, "palette-menu", Popup::Palette, trigger).min_width(210.0);
     for (at, (name, author, _)) in palette::PRESETS.iter().enumerate() {
-        let item = MenuItem::new(*name).on_select(move |app: &mut App| {
+        let item = super::choice(*name, move |app, _| {
             app.set_palette(palette::preset(at));
         });
         menu = menu.item(if author.is_empty() { item } else { item.badge(*author) });
     }
     let sort = |name: &str, order: Order| {
-        MenuItem::new(name).on_select(move |app: &mut App| {
+        super::choice(name, move |app, _| {
             app.change_sprite(|editor, art| {
                 art.marked.clear();
                 editor.document.edit("Palette", |sprite| palette::sort(&mut sprite.palette, order));
             });
         })
     };
-    let act = |name: &str, act: fn(&mut App, &mut Tx)| MenuItem::new(name).on_select_tx(act);
+    let act = |name: &str, act: fn(&mut App, &mut Tx)| super::choice(name, act);
     menu.separator()
         .item(sort("Sort by Hue", Order::Hue))
         .item(sort("Sort by Brightness", Order::Light))
