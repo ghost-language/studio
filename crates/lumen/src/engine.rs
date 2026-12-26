@@ -12,7 +12,7 @@ use crate::shader::Program;
 use crate::sound::Sound;
 use crate::sprite::Loaded;
 use crate::text::{Font, Letters, SILVER_SIZE};
-use crate::tilemap;
+use crate::{particles, tilemap};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -125,6 +125,8 @@ pub struct Engine {
     pub sprites: RefCell<HashMap<PathBuf, Rc<Loaded>>>,
     /// The maps, in the same way.
     pub maps: RefCell<HashMap<PathBuf, Rc<tilemap::Loaded>>>,
+    /// The files of particles, in the same way.
+    pub particles: RefCell<HashMap<PathBuf, Rc<particles::Loaded>>>,
     /// The shaders that are in use, by the paths of their files.
     pub shaders: RefCell<Vec<(PathBuf, Weak<RefCell<Program>>)>>,
     /// The fonts from files that are in use.
@@ -173,6 +175,7 @@ impl Engine {
             canvas: RefCell::new(canvas),
             sprites: RefCell::default(),
             maps: RefCell::default(),
+            particles: RefCell::default(),
             shaders: RefCell::default(),
             fonts: RefCell::default(),
             font: RefCell::new(first_font.clone()),
@@ -206,6 +209,7 @@ impl Engine {
             canvas,
             sprites,
             maps,
+            particles,
             shaders,
             fonts,
             font,
@@ -223,6 +227,7 @@ impl Engine {
         canvas.borrow_mut().reset(SIZE);
         sprites.borrow_mut().clear();
         maps.borrow_mut().clear();
+        particles.borrow_mut().clear();
         shaders.borrow_mut().clear();
         fonts.borrow_mut().clear();
         *font.borrow_mut() = first_font.clone();

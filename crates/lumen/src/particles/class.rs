@@ -1,0 +1,519 @@
+//! What a game says of its particles, by itself or with a file of the editor.
+
+use super::file;
+use super::settings::{ALL, MOST, Playback, SHAPES, Settings, Stop, evenly, in_order};
+use super::system::{Frames, Look, System};
+use crate::assets;
+use crate::bind::{self, Bound};
+use crate::color::Color;
+use crate::engine::Engine;
+use crate::image::Image;
+use crate::paint::{Area, Blend};
+use crate::sprite::{self, Sprite};
+use ghost_lang::fault::Kind;
+use ghost_lang::host::{Answer, Call, Class, Value, nearest};
+use std::cell::{Cell, RefCell};
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+
+/// What a `.particles` says, and the sprite that it names.
+struct Filed {
+    settings: Settings,
+    source: Option<Source>,
+}
+
+/// A file that was loaded, which all particles that are made from it share.
+pub struct Loaded(RefCell<Rc<Filed>>);
+
+/// Where the picture of particles is from. Both can change while a game is being made.
+#[derive(Clone)]
+enum Source {
+    Image(Rc<Image>),
+    Sprite(Rc<sprite::Loaded>),
+}
+
+/// What the frames were made of.
+#[derive(Clone, PartialEq)]
+struct Made {
+    /// The part of an image, or where the frames of a sprite are.
+    area: Area,
+    animation: Option<String>,
+    is_once: bool,
+    about: usize,
+}
+
+/// The particles of a game.
+pub struct Particles {
+    system: RefCell<System>,
+    source: RefCell<Option<Source>>,
+    made: RefCell<Option<Made>>,
+    /// The file they are from, and what it said when they were last seen.
+    file: Option<(String, Rc<Loaded>)>,
+    filed: RefCell<Option<Rc<Filed>>>,
+    /// Which of the settings the game changed itself, as bits. The file has no say in those.
+    own: Cell<u32>,
+}
+
+impl Filed {
+    fn read(engine: &Engine, path: &Path) -> Result<Filed, String> {
+        let bytes = std::fs::read(path).map_err(|why| assets::reason(&why))?;
+        let settings = file::read(&bytes)?;
+        let source = match &settings.image {
+            Some(name) => {
+                let place = path.parent().unwrap_or(Path::new("")).join(name);
+                let loaded = sprite::Loaded::open(engine, name, &tidy(&place));
+                let wrong = |why| format!("its image `{name}` can't be read: {why}");
+                Some(Source::Sprite(loaded.map_err(wrong)?))
+            }
+            None => None,
+        };
+        Ok(Filed { settings, source })
+    }
+}
+
+/// A path without the steps back in it, so that a file is the same one for everything that
+/// names it.
+fn tidy(path: &Path) -> PathBuf {
+    let mut tidy = PathBuf::new();
+    for part in path.components() {
+        let is_named = tidy.file_name().is_some();
+        if part == std::path::Component::ParentDir && is_named {
+            tidy.pop();
+        } else {
+            tidy.push(part);
+        }
+    }
+    tidy
+}
+
+/// Reads particles again whose file has changed, and answers whether a game uses it.
+pub fn reread(engine: &Engine, path: &Path) -> Result<bool, String> {
+    let known = engine.particles.borrow();
+    let mut is_known = false;
+    for (_, loaded) in known.iter().filter(|(known, _)| assets::is_same(known, path)) {
+        is_known = true;
+        let filed = Rc::new(Filed::read(engine, path)?);
+        *loaded.0.borrow_mut() = filed;
+    }
+    Ok(is_known)
+}
+
+impl Source {
+    /// The frames that are in there, if they aren't what was made before.
+    fn look(&self, settings: &Settings, before: Option<&Made>) -> Option<(Made, Look)> {
+        let is_once = settings.playback != Playback::Loop;
+        let mut made = Made {
+            area: Area::default(),
+            animation: settings.animation.clone(),
+            is_once,
+            about: 0,
+        };
+        match self {
+            Source::Image(image) => {
+                made.area = image.area();
+                let is_new = before != Some(&made);
+                is_new.then(|| {
+                    let frames = Rc::new(Frames::still(made.area));
+                    (made, Look { picture: image.picture.clone(), frames })
+                })
+            }
+            Source::Sprite(loaded) => {
+                let (picture, about) = (loaded.picture(), loaded.about());
+                let [width, height] = picture.size().map(|side| side as i32);
+                made.area = Area { x: 0, y: 0, width, height };
+                made.about = Rc::as_ptr(&about) as usize;
+                let is_new = before != Some(&made);
+                is_new.then(|| {
+                    let name = settings.animation.as_deref();
+                    let frames = Rc::new(about.frames(width as u32, name, is_once));
+                    (made, Look { picture, frames })
+                })
+            }
+        }
+    }
+}
+
+impl Particles {
+    fn new(engine: &Engine, call: &Call) -> Answer<Particles> {
+        let is_file = call.count() > 0 && matches!(call.value(0)?, Value::String(_));
+        let (mut file, mut filed) = (None, None);
+        if is_file {
+            let path = assets::path(engine, call, 0)?;
+            let known = engine.particles.borrow().get(&path).cloned();
+            let loaded = match known {
+                Some(loaded) => loaded,
+                None => {
+                    let read = Filed::read(engine, &path);
+                    let read = read.map_err(|why| assets::failure(call, 0, &path, &why))?;
+                    let loaded = Rc::new(Loaded(RefCell::new(Rc::new(read))));
+                    engine.particles.borrow_mut().insert(path, loaded.clone());
+                    loaded
+                }
+            };
+            filed = Some(loaded.0.borrow().clone());
+            file = Some((call.string(0)?.to_owned(), loaded));
+        } else if call.count() > 1 {
+            return Err(call.refuse(0, "the path of a `.particles` file"));
+        }
+        let settings = filed.as_ref().map(|it| it.settings.clone()).unwrap_or_default();
+        let source = filed.as_ref().and_then(|it| it.source.clone());
+        let particles = Particles {
+            system: RefCell::new(System::new(settings, None)),
+            source: RefCell::new(source),
+            made: RefCell::default(),
+            file,
+            filed: RefCell::new(filed),
+            own: Cell::new(0),
+        };
+        let given = usize::from(is_file);
+        if call.count() > given {
+            particles.change(call, given)?;
+        }
+        particles.look_again();
+        Ok(particles)
+    }
+
+    /// Changes what a map says, or nothing if there is a mistake in it.
+    fn change(&self, call: &Call, index: usize) -> Answer<()> {
+        let mut change = Change {
+            call,
+            index,
+            settings: self.system.borrow().settings.clone(),
+            source: self.source.borrow().clone(),
+            own: self.own.get(),
+        };
+        change.take_all()?;
+        let Change { settings, source, own, .. } = change;
+        self.system.borrow_mut().settings = settings;
+        *self.source.borrow_mut() = source;
+        self.own.set(own);
+        self.look_again();
+        Ok(())
+    }
+
+    /// Takes what the file says now, except for what the game has set itself.
+    fn follow_file(&self) {
+        let Some((_, loaded)) = &self.file else { return };
+        let now = loaded.0.borrow().clone();
+        if self.filed.borrow().as_ref().is_some_and(|it| Rc::ptr_eq(it, &now)) {
+            return;
+        }
+        let mut settings = now.settings.clone();
+        let mut system = self.system.borrow_mut();
+        for (at, (name, take)) in ALL.iter().enumerate() {
+            if self.own.get() & (1 << at) != 0 {
+                take(&mut settings, &system.settings);
+            } else if *name == "image" {
+                self.source.borrow_mut().clone_from(&now.source);
+            }
+        }
+        system.settings = settings;
+        *self.filed.borrow_mut() = Some(now);
+    }
+
+    /// Finds the frames that are shown, if they aren't the same as before.
+    fn look_again(&self) {
+        self.follow_file();
+        let mut system = self.system.borrow_mut();
+        let mut made = self.made.borrow_mut();
+        match &*self.source.borrow() {
+            Some(source) => {
+                if let Some((now, look)) = source.look(&system.settings, made.as_ref()) {
+                    (*made, system.look) = (Some(now), Some(look));
+                }
+            }
+            None => (*made, system.look) = (None, None),
+        }
+    }
+}
+
+// What a game says
+
+/// Settings that a game changes.
+struct Change<'a, 'b> {
+    call: &'a Call<'b>,
+    /// Which argument has them.
+    index: usize,
+    settings: Settings,
+    source: Option<Source>,
+    own: u32,
+}
+
+fn number(value: &Value) -> Option<f32> {
+    let number = match value {
+        Value::Integer(number) => *number as f32,
+        Value::Decimal(number) => *number as f32,
+        _ => return None,
+    };
+    number.is_finite().then_some(number)
+}
+
+fn numbers(value: &Value) -> Option<Vec<f32>> {
+    match value {
+        Value::List(list) => list.iter().map(number).collect(),
+        one => Some(vec![number(one)?]),
+    }
+}
+
+/// Values that follow each other evenly, or each with its moment before it.
+fn stops<T>(value: &Value, read: impl Fn(&Value) -> Option<T>) -> Option<Vec<Stop<T>>> {
+    let Value::List(list) = value else { return Some(evenly([read(value)?])) };
+    if !list.iter().any(|it| matches!(it, Value::List(_))) {
+        return Some(evenly(list.iter().map(read).collect::<Option<Vec<_>>>()?));
+    }
+    let stop = |it: &Value| match it {
+        Value::List(pair) => match &pair[..] {
+            [at, value] => Some(Stop { at: number(at)?, value: read(value)? }),
+            _ => None,
+        },
+        _ => None,
+    };
+    Some(in_order(list.iter().map(stop).collect::<Option<Vec<_>>>()?))
+}
+
+/// What several words are in a sentence.
+fn either(words: &[&str]) -> String {
+    let words: Vec<_> = words.iter().map(|word| format!("\"{word}\"")).collect();
+    match words.split_last() {
+        Some((last, others)) if !others.is_empty() => format!("{} or {last}", others.join(", ")),
+        _ => words.concat(),
+    }
+}
+
+impl Change<'_, '_> {
+    /// Something that a setting can't be, and what it takes.
+    fn wrong<T>(&self, name: &str, takes: &str) -> Answer<T> {
+        let message = format!("can't use this for `{name}`");
+        bind::wrong(self.call, self.index, message, format!("it takes {takes}"))
+    }
+
+    fn choice<T: Copy>(&self, name: &str, value: &Value, names: &[(&str, T)]) -> Answer<T> {
+        let word = if let Value::String(word) = value { word.as_str() } else { "" };
+        match names.iter().find(|(known, _)| *known == word) {
+            Some((_, it)) => Ok(*it),
+            None => self.wrong(name, &either(&names.iter().map(|it| it.0).collect::<Vec<_>>())),
+        }
+    }
+
+    /// Takes over what the map says, and leaves the rest as it is.
+    fn take_all(&mut self) -> Answer<()> {
+        let given = match self.call.value(self.index)? {
+            Value::Map(pairs) => pairs,
+            _ => return Err(self.call.refuse(self.index, "a map of settings")),
+        };
+        // Which animations there are depends on the image.
+        let is_image = |name: &Value| matches!(name, Value::String(name) if name == "image");
+        let (first, rest): (Vec<_>, Vec<_>) = given.iter().partition(|(name, _)| is_image(name));
+        for (name, value) in first.into_iter().chain(rest) {
+            let Value::String(name) = name else {
+                let message = "can't use a setting without a name";
+                return bind::wrong(self.call, self.index, message, SETTINGS);
+            };
+            self.take(name, value)?;
+            self.note(name);
+        }
+        Ok(())
+    }
+
+    /// Remembers that the game says this, whatever is in the file.
+    fn note(&mut self, name: &str) {
+        self.own |= ALL.iter().position(|(known, _)| *known == name).map_or(0, |at| 1 << at);
+    }
+
+    fn take_image(&mut self, value: &Value) -> Answer<()> {
+        const TAKES: &str = "an `Image` or a `Sprite`";
+        let (source, animation) = match value {
+            Value::Null => (None, None),
+            Value::Object(object) => {
+                if let Some(image) = object.get::<Image>() {
+                    (Some(Source::Image(image)), None)
+                } else if let Some(sprite) = object.get::<Sprite>() {
+                    (Some(Source::Sprite(sprite.loaded().clone())), sprite.playing())
+                } else {
+                    return self.wrong("image", TAKES);
+                }
+            }
+            _ => return self.wrong("image", TAKES),
+        };
+        self.source = source;
+        // The animation is one of the sprite that they had.
+        self.settings.animation = animation;
+        self.settings.image = None;
+        self.note("animation");
+        Ok(())
+    }
+
+    fn take_animation(&mut self, value: &Value) -> Answer<()> {
+        let name = match value {
+            Value::Null => None,
+            Value::String(name) => Some(name.clone()),
+            _ => return self.wrong("animation", "the name of an animation, or `null`"),
+        };
+        if let Some(name) = &name {
+            let about = match &self.source {
+                Some(Source::Sprite(loaded)) => loaded.about(),
+                _ => {
+                    let message =
+                        format!("can't show `{name}`, because the particles have no sprite");
+                    let help = "set `image` to a `Sprite` as well";
+                    return bind::wrong(self.call, self.index, message, help);
+                }
+            };
+            if !about.animations().any(|known| known == name) {
+                let message =
+                    format!("can't show `{name}`, because the sprite has no such animation");
+                let names: Vec<_> = about.animations().collect();
+                let help = match nearest(name, names.iter().copied()) {
+                    Some(meant) => format!("did you mean \"{meant}\"?"),
+                    None if names.is_empty() => "it has no animations".to_owned(),
+                    None => format!("it has {}", names.join(", ")),
+                };
+                return bind::wrong(self.call, self.index, message, help);
+            }
+        }
+        self.settings.animation = name;
+        Ok(())
+    }
+
+    fn take(&mut self, name: &str, value: &Value) -> Answer<()> {
+        let one = |least: f32, takes: &str| match number(value) {
+            Some(number) if number >= least => Ok(number),
+            _ => self.wrong(name, takes),
+        };
+        let range = |least: f32| match numbers(value).as_deref() {
+            Some([one]) if *one >= least => Ok([*one; 2]),
+            Some([from, to]) if from.min(*to) >= least => Ok([from.min(*to), from.max(*to)]),
+            _ => {
+                let above = if least == 0.0 { " from 0 up" } else { "" };
+                let takes = format!(
+                    "a number{above}, or a list of the lowest and the highest, such as `[10, 20]`"
+                );
+                self.wrong(name, &takes)
+            }
+        };
+        let pair = || match numbers(value).as_deref() {
+            Some([x, y]) => Ok([*x, *y]),
+            _ => self.wrong(name, "a list of two numbers, such as `[0, 100]`"),
+        };
+        const FROM_ZERO: &str = "a number from 0 up";
+        // Whatever is refused leaves everything as it was.
+        let mut settings = self.settings.clone();
+        match name {
+            "image" => return self.take_image(value),
+            "animation" => return self.take_animation(value),
+            "rate" => settings.rate = one(0.0, FROM_ZERO)?,
+            "burst" => settings.burst = (one(0.0, FROM_ZERO)? as usize).min(MOST),
+            "max" => settings.max = (one(0.0, FROM_ZERO)? as usize).min(MOST),
+            "lifetime" => settings.lifetime = range(0.0)?,
+            "area" => settings.area = pair()?,
+            "direction" => settings.direction = one(f32::MIN, "an angle in radians")?,
+            "spread" => settings.spread = one(f32::MIN, "an angle in radians")?,
+            "speed" => settings.speed = range(f32::MIN)?,
+            "gravity" => settings.gravity = pair()?,
+            "drag" => settings.drag = one(0.0, FROM_ZERO)?,
+            "rotation" => settings.rotation = range(f32::MIN)?,
+            "spin" => settings.spin = range(f32::MIN)?,
+            "sizes" => {
+                let size = |value: &Value| number(value).filter(|size| *size >= 0.0);
+                settings.sizes = match stops(value, size) {
+                    Some(sizes) => sizes,
+                    None => {
+                        let takes = "a list of numbers from 0 up, such as `[8, 0]`, or of when each \
+                                     is reached as well, such as `[[0, 8], [0.2, 20], [1, 0]]`";
+                        return self.wrong(name, takes);
+                    }
+                }
+            }
+            "sizeVariation" => match number(value) {
+                Some(share @ 0.0..=1.0) => settings.size_variation = share,
+                _ => return self.wrong(name, "a number from 0 to 1"),
+            },
+            "colors" => {
+                let color = |value: &Value| match value {
+                    Value::Object(object) => object.get::<Color>().map(|color| *color),
+                    _ => None,
+                };
+                match stops(value, color) {
+                    Some(colors) if !colors.is_empty() => settings.colors = colors,
+                    _ => {
+                        let takes = "a list of colors, such as `[color.yellow, color.red]`";
+                        return self.wrong(name, takes);
+                    }
+                }
+            }
+            "blendMode" => settings.blend = self.choice(name, value, &Blend::NAMES)?,
+            "playback" => settings.playback = self.choice(name, value, &Playback::NAMES)?,
+            "shape" => settings.shape = self.choice(name, value, &SHAPES)?,
+            _ => {
+                let help = match nearest(name, ALL.iter().map(|it| it.0)) {
+                    Some(meant) => format!("did you mean `{meant}`?"),
+                    None => SETTINGS.to_owned(),
+                };
+                let message = format!("particles have no setting `{name}`");
+                let fault = self.call.fault_about(self.index, Kind::Name, message);
+                return Err(Box::new(fault.with_help(help)));
+            }
+        }
+        self.settings = settings;
+        Ok(())
+    }
+}
+
+const SETTINGS: &str = "write settings as in `{ rate: 100, speed: [50, 100] }`";
+
+/// The class of particles.
+pub fn class(engine: &Rc<Engine>) -> Class<Particles> {
+    let class = Class::<Particles>::new("Particles", "a particle system")
+        .text(|particles| {
+            let count = particles.system.borrow().count();
+            match &particles.file {
+                Some((path, _)) => format!("Particles: {path}, {count}"),
+                None => format!("Particles: {count}"),
+            }
+        })
+        .weight(|particles| particles.system.borrow().weight());
+    Bound::new(engine, class)
+        .made_by(0..=2, |engine, call| Particles::new(engine, call))
+        .method("set", 1, |_, particles, call| particles.change(call, 0))
+        .method("setPosition", 2, |_, particles, call| {
+            let [x, y] = call.numbers()?;
+            particles.system.borrow_mut().set_place([x as f32, y as f32]);
+            Ok(())
+        })
+        .method("emit", 0..=1, |_, particles, call| {
+            particles.look_again();
+            let mut system = particles.system.borrow_mut();
+            let count = match call.count() {
+                0 => system.settings.burst,
+                _ => call.number(0)?.max(0.0) as usize,
+            };
+            system.emit(count);
+            Ok(())
+        })
+        .method("update", 0..=1, |engine, particles, call| {
+            let seconds = call.number_or(0, engine.clock.delta.get())?;
+            particles.look_again();
+            particles.system.borrow_mut().update(seconds.max(0.0) as f32);
+            Ok(())
+        })
+        .method("draw", 0, |engine, particles, _| {
+            particles.look_again();
+            particles.system.borrow().draw(&mut engine.canvas.borrow_mut());
+            Ok(())
+        })
+        .method("start", 0, |_, particles, _| {
+            particles.system.borrow_mut().start();
+            Ok(())
+        })
+        .method("stop", 0, |_, particles, _| {
+            particles.system.borrow_mut().is_emitting = false;
+            Ok(())
+        })
+        .method("clear", 0, |_, particles, _| {
+            particles.system.borrow_mut().clear();
+            Ok(())
+        })
+        .getter("isEmitting", |particles| particles.system.borrow().is_emitting)
+        .getter("getCount", |particles| particles.system.borrow().count() as i64)
+        .done()
+}

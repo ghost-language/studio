@@ -1,0 +1,129 @@
+//! What draws particles for a picture in the window. It is what draws them in a game as well.
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::rc::Rc;
+
+use lumen::canvas::{Canvas, Picture};
+use lumen::color::Color;
+use lumen::paint::Painter;
+use lumen::paint::gpu::Gpu;
+use lumen::paint::software::Software;
+use lumen::particles::{Frames, Look, Playback};
+use lumen::transform::Transform;
+use rune::Pixels;
+
+use super::{Image, ParticleEditor};
+use crate::camera::Camera;
+use crate::previewing::Ground;
+
+/// How large the squares are that say that nothing is there.
+const CHECK: i32 = 8;
+
+/// What a picture was made from. If nothing of it is another way, it is still right.
+#[derive(Clone, PartialEq)]
+pub struct Seen {
+    steps: u64,
+    revision: u64,
+    size: [i32; 2],
+    at: [f32; 4],
+    ground: (Ground, bool),
+}
+
+pub struct Stage {
+    canvas: Canvas,
+    /// The images that were lent to it, and which reading of them.
+    known: HashMap<PathBuf, (Rc<Image>, Rc<Picture>)>,
+}
+
+/// Paints with the GPU if there is one. A picture of the window is to be the same everywhere.
+fn painter() -> Box<dyn Painter> {
+    let is_plain = cfg!(test)
+        || std::env::args().any(|it| it == "--snap")
+        || std::env::var_os("LUMEN_HEADLESS").is_some();
+    match (!is_plain).then(|| Gpu::new(None, 1, 1)) {
+        Some(Ok(gpu)) => Box::new(gpu),
+        _ => Box::new(Software::new(1, 1)),
+    }
+}
+
+/// The color that is behind them, and that of every other square.
+fn colors((ground, is_dark): (Ground, bool)) -> [Color; 2] {
+    match (ground, is_dark) {
+        (Ground::Dark, _) => [Color::rgb(16, 16, 20); 2],
+        (Ground::Light, _) => [Color::rgb(236, 238, 242); 2],
+        (Ground::Checks, true) => [Color::rgb(24, 24, 28), Color::rgb(30, 30, 35)],
+        (Ground::Checks, false) => [Color::rgb(250, 250, 250), Color::rgb(238, 238, 240)],
+    }
+}
+
+impl Stage {
+    pub fn new() -> Stage {
+        Stage { canvas: Canvas::new(painter(), 1, 1), known: HashMap::new() }
+    }
+
+    /// The image in what draws it.
+    fn picture(&mut self, image: &Rc<Image>) -> Result<Rc<Picture>, String> {
+        let pixels = || (image.size[0], image.size[1], image.pixels.clone());
+        if let Some((of, picture)) = self.known.get_mut(&image.place) {
+            if !Rc::ptr_eq(of, image) {
+                self.canvas.repaint(picture, pixels())?;
+                *of = Rc::clone(image);
+            }
+            return Ok(Rc::clone(picture));
+        }
+        let picture = self.canvas.picture(image.place.clone(), |_| Ok(pixels()))?;
+        self.known.insert(image.place.clone(), (Rc::clone(image), Rc::clone(&picture)));
+        Ok(picture)
+    }
+
+    fn look(&mut self, editor: &ParticleEditor) -> Option<Look> {
+        let image = editor.shown()?;
+        let picture = self.picture(image).ok()?;
+        let settings = editor.settings();
+        let is_once = settings.playback != Playback::Loop;
+        let name = settings.animation.as_deref();
+        let frames: Frames = image.about.frames(image.size[0], name, is_once);
+        Some(Look { picture, frames: Rc::new(frames) })
+    }
+
+    /// Draws the particles as large as their opening, as the camera sees them.
+    pub fn draw(&mut self, editor: &mut ParticleEditor, camera: &Camera, ground: (Ground, bool)) {
+        let [left, top, ..] = camera.place();
+        let (zoom, sight) = (camera.zoom(), camera.sight());
+        let size = [sight[2], sight[3]].map(|side| (side * zoom).round() as i32);
+        if size.iter().any(|side| *side < 1) {
+            return;
+        }
+        let at = [left, top, zoom, 0.0];
+        let (steps, revision) = (editor.steps, editor.document.revision());
+        let seen = Seen { steps, revision, size, at, ground };
+        if editor.seen.as_ref() == Some(&seen) {
+            return;
+        }
+        if editor.system.look.is_none() {
+            editor.system.look = self.look(editor);
+        }
+        let canvas = &mut self.canvas;
+        let [back, other] = colors(ground);
+        canvas.resize(size[0], size[1]);
+        canvas.begin_plain(size, back);
+        if other != back {
+            for row in 0..=size[1] / CHECK {
+                for column in (row % 2..=size[0] / CHECK).step_by(2) {
+                    let corner = [column * CHECK, row * CHECK].map(|it| it as f32);
+                    canvas.fill_box(corner, [CHECK as f32; 2], other);
+                }
+            }
+        }
+        let place = Transform::IDENTITY.translate(f64::from(left), f64::from(top));
+        canvas.change_transform(|_| place.scale(f64::from(zoom), f64::from(zoom)));
+        editor.system.draw(canvas);
+        canvas.flush();
+        if let Ok(pixels) = canvas.pixels() {
+            let pixels = Pixels::from_rgba(size[0] as u32, size[1] as u32, pixels);
+            editor.drawn = Some((pixels, size.map(|side| side as f32)));
+            editor.seen = Some(seen);
+        }
+    }
+}

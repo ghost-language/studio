@@ -108,6 +108,9 @@ fn made(app: &App, folder: Option<&str>) -> Vec<Option<MenuItem>> {
         item("Map…", &icons::MAP, |app, it, tx| begin(app, Over::NewMap, it, tx)),
         item("Sound…", &icons::SOUND, |app, it, tx| begin(app, Over::NewSound, it, tx)),
         item("Song…", &icons::MUSIC, |app, it, tx| begin(app, Over::NewSong, it, tx)),
+        item("Particles…", &icons::PARTICLES, |app, it, tx| {
+            begin(app, Over::NewParticles, it, tx);
+        }),
     ]
 }
 
@@ -215,6 +218,7 @@ pub fn icon_of(file: &File) -> &'static Icon {
         Kind::Sound => &icons::SOUND,
         Kind::Data if file.is_map() => &icons::MAP,
         Kind::Data if file.is_tiles() => &icons::EDIT_TILES,
+        Kind::Data if file.is_particles() => &icons::PARTICLES,
         Kind::Data => &icons::DATA,
         Kind::Other if file.is_page() => &icons::PAGE,
         Kind::Other => &icons::FILE,

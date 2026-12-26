@@ -33,6 +33,12 @@ impl Color {
         Color([red, green, blue, (f32::from(alpha) * by.clamp(0.0, 1.0)) as u8])
     }
 
+    /// It as it is written, such as `#ff8800ff`.
+    pub fn hex(self) -> String {
+        let [red, green, blue, alpha] = self.0;
+        format!("#{red:02x}{green:02x}{blue:02x}{alpha:02x}")
+    }
+
     /// It as a value for a game.
     pub fn value(self) -> Value {
         Value::object(Rc::new(self))
@@ -122,16 +128,12 @@ pub fn class() -> Class<Color> {
     let read = |index: usize| {
         move |color: &Rc<Color>, _: &mut Call| Ok(Value::from(i64::from(color.0[index])))
     };
-    let hex = |color: &Color| {
-        let [red, green, blue, alpha] = color.0;
-        format!("#{red:02x}{green:02x}{blue:02x}{alpha:02x}")
-    };
     Class::<Color>::new("Color", "a color")
         .method("getRed", 0, read(0))
         .method("getGreen", 0, read(1))
         .method("getBlue", 0, read(2))
         .method("getAlpha", 0, read(3))
-        .method("toHex", 0, move |color, _| Ok(hex(color).into()))
+        .method("toHex", 0, |color, _| Ok(color.hex().into()))
         .method("withAlpha", 1, |color, call| {
             let [red, green, blue, _] = color.0;
             Ok(Color([red, green, blue, opacity(call.number(0)?)]).value())

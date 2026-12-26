@@ -12,6 +12,7 @@ mod marks;
 mod minimap;
 mod new_game;
 mod new_map;
+mod new_particles;
 mod new_song;
 mod new_sprite;
 mod new_tab;
@@ -19,8 +20,9 @@ mod page;
 mod pages;
 pub mod palette;
 pub mod panels;
+pub mod particles;
 mod picking;
-pub mod playing;
+mod playing;
 pub mod preview;
 mod renaming;
 mod report;
@@ -124,6 +126,7 @@ pub fn window(app: &App, cx: &mut Cx<App>) -> El {
         Some(Over::NewMap) => new_map::new_map(app, &look, &mut layer),
         Some(Over::NewSound) => new_song::new_song(app, &look, &mut layer, true),
         Some(Over::NewSong) => new_song::new_song(app, &look, &mut layer, false),
+        Some(Over::NewParticles) => new_particles::new_particles(app, &look, &mut layer),
         Some(Over::NewSprite) => new_sprite::new_sprite(app, &look, &mut layer, false),
         Some(Over::NewTiles) => new_sprite::new_sprite(app, &look, &mut layer, true),
         Some(Over::Settings) => settings::settings(app, &look, &mut layer),

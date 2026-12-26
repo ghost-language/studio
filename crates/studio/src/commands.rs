@@ -14,6 +14,7 @@ use crate::icons;
 use crate::live::Live;
 use crate::map_act::{self, MapAct};
 use crate::new_tab;
+use crate::particle_act::{self, ParticleAct};
 use crate::song_act::{self, SongAct};
 use crate::tabs::Shown;
 use crate::text::TextEditor;
@@ -87,6 +88,8 @@ pub enum Command {
     /// Makes a sound, or a song.
     NewSound,
     NewSong,
+    /// Makes particles.
+    NewParticles,
     /// Makes one of ours of the map of Tiled that is seen.
     FromTiled,
     /// Says of the tiles in the picture that is seen which are in the way, and more.
@@ -103,6 +106,8 @@ pub enum Command {
     Text(TextAct),
     /// Something that is done to the song that is seen, or to the sound.
     Song(SongAct),
+    /// Something that is done to the particles that are seen.
+    Particles(ParticleAct),
 }
 
 use Command::*;
@@ -116,7 +121,7 @@ pub fn written(keys: &Chord) -> String {
 
 impl Command {
     /// Every one of the app itself, in the order they are listed.
-    const OWN: [Command; 46] = [
+    const OWN: [Command; 47] = [
         Play,
         Stop,
         Save,
@@ -131,6 +136,7 @@ impl Command {
         NewMap,
         NewSound,
         NewSong,
+        NewParticles,
         FromTiled,
         MarkTiles,
         Open,
@@ -170,6 +176,7 @@ impl Command {
         let of_maps = map_act::ALL.iter().map(|it| Map(it.0));
         let of_texts = text_act::ALL.iter().map(|it| Text(it.0));
         let of_songs = song_act::ALL.iter().map(|it| Song(it.0));
+        let of_particles = particle_act::ALL.iter().map(|it| Particles(it.0));
         let of_sprites = act::ALL.iter().map(|it| Sprite(it.0));
         let panels = Panel::ALL.into_iter().map(Command::Panel);
         // These are among the app's own already.
@@ -183,6 +190,7 @@ impl Command {
             .chain(of_maps)
             .chain(of_texts)
             .chain(of_songs)
+            .chain(of_particles)
     }
 
     /// What it is called. Some do the opposite when they are used again.
@@ -198,6 +206,7 @@ impl Command {
             NewMap => "New Map…",
             NewSound => "New Sound…",
             NewSong => "New Song…",
+            NewParticles => "New Particles…",
             FromTiled | MarkTiles | Docs | SearchDocs => self.title(),
             SaveAll | NewTab | Commands | CloseFolders | Search => self.title(),
             SplitRight | SplitDown | NextPage | LastPage | JoinPages => self.title(),
@@ -209,6 +218,7 @@ impl Command {
             Map(act) => act.title(),
             Text(act) => act.title(),
             Song(act) => act.title(),
+            Particles(act) => act.title(),
             New => "New Game…",
             Open => "Open Game…",
             Find => "Go to File",
@@ -276,12 +286,14 @@ impl Command {
             NewMap => "New Map",
             NewSound => "New Sound",
             NewSong => "New Song",
+            NewParticles => "New Particles",
             FromTiled => "Convert to Lumen Map",
             MarkTiles => "New Tileset from Image",
             Sprite(act) => act.title(),
             Map(act) => act.title(),
             Text(act) => act.title(),
             Song(act) => act.title(),
+            Particles(act) => act.title(),
             Find => "Go to File",
             ReadAgain => "Refresh Files",
             Export => "Export Game…",
@@ -318,11 +330,13 @@ impl Command {
             NewMap | FromTiled => &icons::MAP,
             NewSound => &icons::SOUND,
             NewSong => &icons::MUSIC,
+            NewParticles => &icons::PARTICLES,
             MarkTiles => &icons::EDIT_TILES,
             Sprite(act) => act.icon(),
             Map(act) => act.icon(),
             Text(act) => act.icon(),
             Song(act) => act.icon(),
+            Particles(act) => act.icon(),
             New => &icons::NEW,
             Open => &icons::FOLDER_OPEN,
             Find => &icons::SEARCH,
@@ -385,10 +399,9 @@ impl Command {
             Smaller => &["mod+-"],
             UsualSize => &["mod+0"],
             // Its keys are in the list of what can be done to one.
-            Sprite(_) | Map(_) | Text(_) | Song(_) => &[],
-            New | NewFolder | NewSound | NewSong | FromTiled | MarkTiles | NewTiles | JoinPages => {
-                &[]
-            }
+            Sprite(_) | Map(_) | Text(_) | Song(_) | Particles(_) => &[],
+            New | NewFolder | NewSound | NewSong | NewParticles | FromTiled | MarkTiles
+            | NewTiles | JoinPages => &[],
             ResetPanels | Command::Panel(_) | ShowFolder | OpenOutside | Theme => &[],
             CloseFolders | Command::File(_) => &[],
         }
@@ -410,6 +423,7 @@ impl Command {
             Map(act) => return act.keys(),
             Text(act) => return act.keys(),
             Song(act) => return act.keys(),
+            Particles(act) => return act.keys(),
             _ => {}
         }
         Some(written(&Chord::parse(self.chords().first()?).ok()?))
@@ -436,9 +450,8 @@ impl Command {
             Export => {
                 app.project.is_some() && !matches!(app.export, Some(Exported::Running { .. }))
             }
-            Play | ReadAgain | ShowFolder | NewSprite | NewTiles | NewMap | NewSound | NewSong => {
-                app.project.is_some()
-            }
+            Play | ReadAgain | ShowFolder | NewSprite | NewTiles | NewMap | NewSound | NewSong
+            | NewParticles => app.project.is_some(),
             NewFile | NewFolder | NewTab | CloseFolders | Search => app.project.is_some(),
             SaveAll => app.tabs.every().any(Shown::is_changed),
             SplitRight | SplitDown => app.opened().is_some(),
@@ -454,6 +467,7 @@ impl Command {
             Map(act) => act.can(app),
             Text(act) => act.can(app),
             Song(act) => act.can(app),
+            Particles(act) => act.can(app),
             CloseFile => app.opened().is_some(),
             OpenClosed => app.tabs.has_closed(),
             NextFile | LastFile => app.tabs.all().len() > 1,
@@ -504,12 +518,14 @@ impl Command {
             NewMap => app.show_over(Some(Over::NewMap), tx),
             NewSound => app.show_over(Some(Over::NewSound), tx),
             NewSong => app.show_over(Some(Over::NewSong), tx),
+            NewParticles => app.show_over(Some(Over::NewParticles), tx),
             FromTiled => app.take_from_tiled(),
             MarkTiles => app.mark_picture(),
             Sprite(act) => act.run(app, tx),
             Map(act) => act.run(app, tx),
             Text(act) => act.run(app, tx),
             Song(act) => act.run(app, tx),
+            Particles(act) => act.run(app, tx),
             New => app.show_over(Some(Over::NewGame), tx),
             Open => app.ask_for_project(tx),
             Find => app.show_over(Some(Over::Palette), tx),

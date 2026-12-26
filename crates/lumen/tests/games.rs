@@ -79,6 +79,8 @@ fn fails(name: &str, program: &str, wanted: &str) {
         folder.file(name, &include_str!("everything/town.map").replace(old, new));
     }
     folder.file("town.tiles", include_str!("everything/town.tiles"));
+    let lost = "{ \"format\": \"lumen-particles\", \"version\": 1, \"image\": \"hera.sprite\" }";
+    folder.file("fire.particles", lost).file("smoke.particles", "{}");
     let output = folder.run(lumen(), &["."]);
     let said = said(&output);
     assert!(said.contains(wanted), "{name} should say\n{wanted}\nbut says\n{said}");
@@ -122,6 +124,46 @@ fn failures_are_reported_where_they_are() {
             "shape",
             "new canvas.Particles({ shape: \"round\" });",
             "\"square\", \"circle\" or \"glow\"",
+        ),
+        (
+            "playback",
+            "new canvas.Particles({ playback: \"onec\" });",
+            "\"loop\", \"lifetime\" or \"random\"",
+        ),
+        (
+            "no-sprite",
+            "new canvas.Particles({ animation: \"walk\" });",
+            "can't show `walk`, because the particles have no sprite",
+        ),
+        (
+            "no-animation",
+            "new canvas.Particles({ animation: \"wakl\", image: new Sprite(\"hero.sprite\") });",
+            "did you mean \"walk\"?",
+        ),
+        (
+            "no-image",
+            "new canvas.Particles({ image: \"a.png\" });",
+            "it takes an `Image` or a `Sprite`",
+        ),
+        (
+            "particles",
+            "new canvas.Particles(\"fire.partciles\");",
+            "did you mean `fire.particles`?",
+        ),
+        (
+            "particles-image",
+            "new canvas.Particles(\"fire.particles\");",
+            "its image `hera.sprite` can't be read: there is no such file",
+        ),
+        (
+            "no-particles",
+            "new canvas.Particles(\"smoke.particles\");",
+            "can't load `smoke.particles`: it has no particles of Lumen in it",
+        ),
+        (
+            "particles-setting",
+            "new canvas.Particles({}, { rate: 3 });",
+            "expects argument 1 to be the path of a `.particles` file, got a map",
         ),
         (
             "undo",

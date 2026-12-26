@@ -208,6 +208,11 @@ impl Spritesheet {
         self.frame.set(frame);
     }
 
+    /// The picture that the frames are in.
+    pub fn picture(&self) -> Rc<Picture> {
+        self.image.picture.clone()
+    }
+
     /// How many frames there are next to each other, and below each other.
     fn grid(&self) -> [i32; 2] {
         let (all, [width, height]) = (self.image.area(), self.frame.get());

@@ -72,6 +72,7 @@ impl Content {
             Content::Tiles(it) => Some(&**it),
             Content::Text(it) => Some(&**it),
             Content::Song(it) => Some(&**it),
+            Content::Particles(it) => Some(&**it),
             _ => None,
         }
     }
@@ -83,6 +84,7 @@ impl Content {
             Content::Tiles(it) => Some(&mut **it),
             Content::Text(it) => Some(&mut **it),
             Content::Song(it) => Some(&mut **it),
+            Content::Particles(it) => Some(&mut **it),
             _ => None,
         }
     }
@@ -221,6 +223,11 @@ impl App {
                 .and_then(put)
                 .map(|()| editor.document.set_saved())
                 .map(|()| path.to_owned()),
+            Content::Particles(editor) => {
+                editor.settle();
+                let written = put(lumen::particles::file::write(editor.settings()));
+                written.map(|()| editor.document.set_saved()).map(|()| path.to_owned())
+            }
             _ => return false,
         };
         match written {
@@ -528,6 +535,10 @@ fn go_on_with(content: &mut Content, kept: &[u8]) -> bool {
         Content::Song(editor) => {
             let Ok(song) = lumen::synth::file::read(kept) else { return false };
             editor.go_on_with(song);
+        }
+        Content::Particles(editor) => {
+            let Ok(settings) = lumen::particles::file::read(kept) else { return false };
+            editor.go_on_with(settings);
         }
         Content::Text(editor) => {
             let Some(text) = text() else { return false };

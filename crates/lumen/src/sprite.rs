@@ -5,9 +5,12 @@
 //! rest is for the editor.
 
 use crate::bind::{self, Bound, PLACE};
+use crate::canvas::Picture;
 use crate::engine::Engine;
 use crate::image::{Image, Spritesheet};
 use crate::json::{self, Value as Json};
+use crate::paint::Area;
+use crate::particles::Frames;
 use crate::picture::{self, Pixels};
 use crate::{archive, assets};
 use ghost_lang::fault::Kind;
@@ -132,6 +135,41 @@ impl About {
         Ok(About { size: [side("width")?, side("height")?], times, animations, slices })
     }
 
+    /// How large a frame is.
+    pub fn size(&self) -> [i32; 2] {
+        self.size
+    }
+
+    /// How many frames there are.
+    pub fn count(&self) -> usize {
+        self.times.len()
+    }
+
+    /// The names of the animations.
+    pub fn animations(&self) -> impl Iterator<Item = &str> {
+        self.animations.iter().map(|it| it.name.as_str())
+    }
+
+    /// The frames of an animation in a sheet that is `wide`, as particles show them: again and
+    /// again, or once. Without a name it is the one that a sprite begins with.
+    pub fn frames(&self, wide: u32, name: Option<&str>, is_once: bool) -> Frames {
+        let named = name.and_then(|name| self.named(name)).or(self.animations.first());
+        let [width, height] = self.size;
+        let columns = (wide as i32 / width).max(1);
+        let frame = |at: usize| {
+            let (column, row) = (at as i32 % columns, at as i32 / columns);
+            (Area { x: column * width, y: row * height, width, height }, self.times[at])
+        };
+        match named {
+            Some(named) => {
+                // Over and over again, the first is what comes after the last.
+                let count = named.frames.len() - usize::from(named.returns && !is_once);
+                Frames::new(named.frames[..count].iter().map(|at| frame(*at)))
+            }
+            None => Frames::new((0..self.times.len()).map(frame)),
+        }
+    }
+
     fn named(&self, name: &str) -> Option<&Named> {
         self.animations.iter().find(|it| it.name == name)
     }
@@ -174,6 +212,27 @@ impl Named {
 }
 
 impl Loaded {
+    /// The sprite of a file, which is read once.
+    pub fn open(engine: &Engine, name: &str, path: &Path) -> Result<Rc<Loaded>, String> {
+        let known = engine.sprites.borrow().get(path).cloned();
+        if let Some(loaded) = known {
+            return Ok(loaded);
+        }
+        let loaded = Rc::new(open(engine, name, path)?);
+        engine.sprites.borrow_mut().insert(path.to_owned(), loaded.clone());
+        Ok(loaded)
+    }
+
+    /// The picture with all of its frames.
+    pub fn picture(&self) -> Rc<Picture> {
+        self.sheet.picture()
+    }
+
+    /// What is known of its frames now.
+    pub fn about(&self) -> Rc<About> {
+        self.about.borrow().clone()
+    }
+
     /// Takes what the file has now, for everything that shows it.
     pub fn renew(&self, about: Rc<About>) {
         self.sheet.resize(about.size);
@@ -184,19 +243,20 @@ impl Loaded {
 // Playing
 
 impl Sprite {
+    /// The file it is from.
+    pub fn loaded(&self) -> &Rc<Loaded> {
+        &self.loaded
+    }
+
+    /// The animation that plays.
+    pub fn playing(&self) -> Option<String> {
+        self.playing.borrow().clone()
+    }
+
     fn load(engine: &Engine, call: &Call) -> Answer<Sprite> {
         let path = assets::path(engine, call, 0)?;
-        let known = engine.sprites.borrow().get(&path).cloned();
-        let loaded = match known {
-            Some(loaded) => loaded,
-            None => {
-                let fail = |why: String| assets::failure(call, 0, &path, &why);
-                let loaded = open(engine, call.string(0)?, &path).map_err(fail)?;
-                let loaded = Rc::new(loaded);
-                engine.sprites.borrow_mut().insert(path, loaded.clone());
-                loaded
-            }
-        };
+        let loaded = Loaded::open(engine, call.string(0)?, &path)
+            .map_err(|why| assets::failure(call, 0, &path, &why))?;
         let first = loaded.about.borrow().animations.first().map(|it| it.name.clone());
         Ok(Sprite {
             path: call.string(0)?.to_owned(),

@@ -13,6 +13,9 @@ const MOST_FILES: usize = 20_000;
 /// Folders that hold what a tool made, not what somebody did.
 const NOT_OURS: [&str; 3] = ["target", "node_modules", "dist"];
 
+/// How the name of a file ends that says how particles look and move.
+const PARTICLES: &str = "particles";
+
 /// What a file is to a game, which decides how it is shown.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Kind {
@@ -39,7 +42,7 @@ impl Kind {
             Some("gs") => Kind::Code,
             Some("png" | "jpg" | "jpeg" | "gif" | "sprite") => Kind::Picture,
             Some("wav" | "ogg" | "mp3" | "sound" | "song") => Kind::Sound,
-            Some("json" | "tmj" | MAP_ENDING | TILES_ENDING) => Kind::Data,
+            Some("json" | "tmj" | MAP_ENDING | TILES_ENDING | PARTICLES) => Kind::Data,
             _ => Kind::Other,
         }
     }
@@ -92,6 +95,7 @@ impl File {
             (Kind::Sound, _) => "Sound",
             (Kind::Data, Some(MAP_ENDING)) => "Map",
             (Kind::Data, Some(TILES_ENDING)) => "Tileset",
+            (Kind::Data, Some(PARTICLES)) => "Particles",
             (Kind::Data, _) => "Data",
             (Kind::Other, Some("md" | "markdown")) => "Markdown",
             (Kind::Other, Some("wgsl" | "glsl")) => "Shader",
@@ -117,6 +121,11 @@ impl File {
     /// Whether it says what is known of the tiles in a picture.
     pub fn is_tiles(&self) -> bool {
         self.what() == "Tileset"
+    }
+
+    /// Whether it says how particles look and move.
+    pub fn is_particles(&self) -> bool {
+        self.what() == "Particles"
     }
 
     /// Whether it is a PNG, which can be drawn on as well.

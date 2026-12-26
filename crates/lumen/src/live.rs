@@ -14,7 +14,7 @@ mod watch;
 use crate::game::Game;
 use crate::panel::{Control, ControlKind, Filling};
 use crate::terminal::{note, warn};
-use crate::{assets, picture, shader, sprite, text, tilemap};
+use crate::{assets, particles, picture, shader, sprite, text, tilemap};
 use ghost_lang::fault::{Fault, Frame};
 use ghost_lang::host::{Kept, Value};
 use link::{Link, Place, Row, Spot, ToEditor, ToGame};
@@ -225,6 +225,7 @@ impl Game {
     /// font, and answers whether it has.
     fn reread(&mut self, path: &Path) -> Result<bool, String> {
         if tilemap::reread(&self.engine, path)?
+            || particles::reread(&self.engine, path)?
             || shader::reread(&self.engine, path)?
             || text::reread(&self.engine, path)?
         {

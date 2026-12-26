@@ -353,6 +353,46 @@ function draw() { town.draw(); window.setTitle(`${town.isSolid(1, 1)}`); }
 }
 
 #[test]
+fn particles_go_on_as_their_file_says_now() {
+    let folder = Folder::new("particles");
+    folder.paint("red.png", [8, 8], RED);
+    folder.paint("green.png", [8, 8], GREEN);
+    let file = |image: &str, size: u32| {
+        format!(
+            r##"{{ "format": "lumen-particles", "version": 1, "image": "{image}", "sizes": [{size}],
+                "lifetime": 100, "speed": 0, "rate": 0, "burst": 1, "colors": ["#ffffff"] }}"##
+        )
+    };
+    folder.save("spark.particles", &file("red.png", 8));
+    folder.save(
+        "main.gs",
+        r#"
+import { Particles } from "lumen:canvas";
+let sparks = new Particles("spark.particles");
+let large = new Particles("spark.particles", { sizes: 40 });
+function load() {
+    sparks.setPosition(20, 20); sparks.emit();
+    large.setPosition(100, 100); large.emit();
+}
+function draw() { sparks.draw(); large.draw(); }
+"#,
+    );
+    let mut played = Played::new(folder);
+    let places = [[20, 20], [28, 20], [100, 100], [115, 100]];
+    let look = |played: &mut Played| places.map(|[x, y]| played.pixel(x, y));
+    let [none, red, green] = [[0, 0, 0], [255, 0, 0], [0, 255, 0]];
+    assert_eq!(look(&mut played), [red, none, red, red]);
+    let done = played.change("spark.particles", &file("green.png", 20));
+    assert_eq!(done, went_on(&["spark.particles"]));
+    assert_eq!(look(&mut played), [green; 4], "the game has said itself how large the other is");
+    played.folder.paint("green.png", [8, 8], RED);
+    assert_eq!(played.follow(&["green.png"]), went_on(&["green.png"]));
+    assert_eq!(look(&mut played), [red; 4]);
+    assert_eq!(played.change("spark.particles", "{}").refused, ["spark.particles"]);
+    assert_eq!(look(&mut played), [red; 4]);
+}
+
+#[test]
 fn a_shader_is_read_again_and_keeps_its_numbers() {
     let folder = Folder::new("shader");
     let old = "struct Numbers { much: f32, tint: vec4f }
