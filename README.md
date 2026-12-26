@@ -152,6 +152,7 @@ The same pages are built into Lumen Studio, where `F1` opens the page for the sy
 | [The game loop](docs/guides/game-loop.md) | The functions that Lumen calls in a game |
 | [Cameras and large worlds](docs/guides/cameras.md) | Transforms, cameras and performance |
 | [Hot reload](docs/guides/changing.md) | What happens when you save a file while the game runs |
+| [Make a real-time strategy game](docs/tutorials/rts.md) | A long tutorial: bases, harvesters, armies and an opponent |
 
 | Module | Description |
 | --- | --- |
@@ -320,6 +321,7 @@ switches: `NO_COLOR`, `CLICOLOR=0`, `FORCE_COLOR`, `CLICOLOR_FORCE`.
 | `52_tiled_maps` | loading a map exported from Tiled |
 | `53_top_down` | a tiled world with a following camera |
 | `60_rpg` | **a complete top-down RPG with turn-based battles** |
+| `70_rts` | **a complete real-time strategy game**, made step by step in [its tutorial](docs/tutorials/rts.md) |
 
 `60_rpg` is the one to read first if you are building something. It has a
 map with per-layer collision, a smoothed camera with bounds and
