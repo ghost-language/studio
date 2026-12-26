@@ -7,6 +7,7 @@ pub mod document;
 mod exporting;
 mod field;
 mod finding;
+mod fixing;
 mod map;
 mod marks;
 mod minimap;

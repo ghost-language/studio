@@ -141,7 +141,7 @@ fn body(app: &App, shown: &Shown, look: &Look, cx: &Cx<App>, layer: &mut Vec<El>
             None => el(),
         },
         Content::Text(editor) => {
-            let code = code::page(app, shown, editor, look, cx);
+            let code = code::page(app, shown, editor, look, cx, layer);
             if editor.is_tiled {
                 col()
                     .w_full()

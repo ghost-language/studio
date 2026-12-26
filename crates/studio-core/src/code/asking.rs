@@ -8,10 +8,10 @@ use std::path::PathBuf;
 use ghost_lang::Checker;
 pub use ghost_lang::{Entry, Meaning, Sort};
 
-use super::{Change, Part, starts};
+use super::{Change, Fix, Part, fixes, starts};
 
 /// What is asked.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Ask {
     /// What could be written there.
     Names,
@@ -21,6 +21,11 @@ pub enum Ask {
     Call,
     /// What the file declares.
     Whole,
+    /// Which import the name is missing that was just written, if it is certain.
+    Import,
+    /// What can be done about what is wrong there. This has every place in the file where
+    /// something is.
+    Fixes(Vec<usize>),
 }
 
 /// The answer to each.
@@ -32,6 +37,8 @@ pub enum Answer {
     /// The function, and which of its arguments is there.
     Call(Option<Box<(Meaning, usize)>>),
     Whole(Vec<Entry>),
+    Import(Option<String>),
+    Fixes(Vec<Fix>),
 }
 
 /// The programs of a game, and a place in one of them.
@@ -51,18 +58,31 @@ pub struct Question {
     pub ask: Ask,
 }
 
+/// Adds the programs that a question is about, which is needed for each answer.
+fn add(checker: &mut Checker, question: &Question) {
+    question.texts.iter().for_each(|(file, text)| checker.lend_text(file, text));
+    for file in question.files.iter().filter(|it| **it != question.path) {
+        // One that is gone since has nothing to say.
+        _ = checker.add_file(file);
+    }
+}
+
+/// What could be written at a place in the text that a question is about.
+pub(super) fn names_at(
+    checker: &mut Checker,
+    question: &Question,
+    text: &str,
+    at: usize,
+) -> Vec<Meaning> {
+    add(checker, question);
+    checker.suggest(&question.path, text, at)
+}
+
 /// Answers a question. The checker is one for editing, and can be used again.
 pub fn answer(checker: &mut Checker, question: &Question) -> Answer {
-    let Question { folder, files, texts, path, at, ask } = question;
+    let Question { folder, texts, path, at, ask, .. } = question;
     checker.set_directory(folder);
-    let add = |checker: &mut Checker| {
-        texts.iter().for_each(|(file, text)| checker.lend_text(file, text));
-        for file in files.iter().filter(|it| *it != path) {
-            // One that is gone since has nothing to say.
-            _ = checker.add_file(file);
-        }
-    };
-    add(checker);
+    add(checker, question);
     let text = texts.get(path).map_or("", String::as_str);
     match ask {
         Ask::Names => Answer::Names(checker.suggest(path, text, *at)),
@@ -72,12 +92,14 @@ pub fn answer(checker: &mut Checker, question: &Question) -> Answer {
             if found.is_none() {
                 // While it isn't closed yet, what follows is taken for more of it.
                 let closed = format!("{});{}", &text[..*at], &text[*at..]);
-                add(checker);
+                add(checker, question);
                 found = checker.call_at(path, &closed, *at);
             }
             Answer::Call(found.map(Box::new))
         }
         Ask::Whole => Answer::Whole(checker.outline(path, text)),
+        Ask::Import => Answer::Import(fixes::import_before(checker, question, text)),
+        Ask::Fixes(wrong) => Answer::Fixes(fixes::fixes(checker, question, text, wrong)),
     }
 }
 
@@ -190,14 +212,17 @@ pub fn accept(text: &str, typed: Range<usize>, meaning: &Meaning) -> (Vec<Change
 }
 
 /// Where an import goes: into the braces of one that is there for the same file, and else
-/// under the last one.
-fn to_import(text: &str, import: &str) -> Change {
+/// under the last one. It has the same quotes as that.
+pub fn to_import(text: &str, import: &str) -> Change {
     let lines = starts(text).into_iter().map(|at| (at, text[at..].lines().next().unwrap_or("")));
     let imports: Vec<(usize, &str)> = lines.filter(|it| it.1.starts_with("import ")).collect();
-    let (names, path) = import.split_once(" from ").unwrap_or(("", ""));
+    let has_single = imports.last().is_some_and(|it| it.1.contains('\''));
+    let import = &if has_single { import.replace('"', "'") } else { import.to_owned() };
+    let names = import.split_once(" from ").map_or("", |it| it.0);
+    let path = |import: &str| import.split(['"', '\'']).nth(1).unwrap_or_default().to_owned();
     let name = names.trim_start_matches("import").trim_matches([' ', '{', '}']);
-    let same = imports.iter().find(|it| !path.is_empty() && it.1.contains(path));
-    if let Some((at, line)) = same
+    let same = imports.iter().find(|it| path(it.1) == path(import) && it.1.contains('{'));
+    if let Some((at, line)) = same.filter(|_| !names.is_empty())
         && let Some(end) = line.find('}')
     {
         let end = line[..end].trim_end().trim_end_matches(',').len();
@@ -317,6 +342,14 @@ mod tests {
         assert_eq!(
             done("import { SPEED } from \"player\";\nPl|", &player),
             "import { SPEED, Player } from \"player\";\nPlayer|"
+        );
+        assert_eq!(
+            done("import { SPEED } from 'player';\nPl|", &player),
+            "import { SPEED, Player } from 'player';\nPlayer|"
+        );
+        assert_eq!(
+            done("import 'a';\nPl|", &player),
+            "import 'a';\nimport { Player } from 'player';\nPlayer|"
         );
     }
 

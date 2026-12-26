@@ -4,10 +4,17 @@ use ghost_lang::color::Profile;
 use ghost_lang::format::format;
 use ghost_lang::render::{Layout, Look};
 
-/// A program in Ghost's style, or nothing if it can't be read as a program.
-pub fn formatted(name: &str, text: &str) -> Option<String> {
+use super::{Indent, changed, parts};
+
+/// A program in Ghost's style with an indentation of its own, or nothing if it can't be read as
+/// a program.
+pub fn formatted(name: &str, text: &str, indent: Indent) -> Option<String> {
     let look = Look { layout: Layout::Plain, profile: Profile::Plain, width: 80 };
-    format(name, text, look).ok()
+    let new = format(name, text, look).ok()?;
+    if indent == Indent::GHOST {
+        return Some(new);
+    }
+    Some(changed(&new, &Indent::GHOST.changes_to(indent, &new, &parts(&new))))
 }
 
 /// Where a place in a text is once it was formatted: at the same word as before. That changes
@@ -54,7 +61,7 @@ mod tests {
     #[test]
     fn a_caret_stays_with_its_word() {
         let text = "let   a=1;\n\nif(a){b( )}\n";
-        let new = formatted("a.gs", text).unwrap();
+        let new = formatted("a.gs", text, Indent::default()).unwrap();
         assert_eq!(new, "let a = 1;\n\nif (a) { b(); }\n");
         let at = |words: &str| {
             let at = after_format(text, &new, text.find(words).unwrap());
@@ -64,6 +71,23 @@ mod tests {
         assert_eq!(at("}"), "}\n", "after a `;` that was added");
         assert_eq!(after_format(text, &new, 11), 11, "the empty line");
         assert_eq!(after_format(text, &new, text.len()), new.len());
-        assert_eq!(formatted("a.gs", "let a = ;"), None);
+        assert_eq!(formatted("a.gs", "let a = ;", Indent::default()), None);
+    }
+
+    #[test]
+    fn it_is_indented_as_it_is_wanted() {
+        let text = "class A{b(){\nlet a=1; // one\nif(a){\nc(); // two\n}\n}}";
+        let two = "class A {\n  b() {\n    let a = 1; // one\n    if (a) {\n      c(); // two\n    }\n  }\n}\n";
+        let new = formatted("a.gs", text, Indent::default()).unwrap();
+        assert_eq!(new, two);
+        let four = formatted("a.gs", text, Indent::spaces(4)).unwrap();
+        for indent in [Indent::spaces(2), Indent::spaces(3), Indent::TABS] {
+            let once = formatted("a.gs", &four, indent).unwrap();
+            assert_eq!(formatted("a.gs", &once, indent).unwrap(), once, "{indent:?}");
+            assert_eq!(formatted("a.gs", &once, Indent::spaces(4)).unwrap(), four);
+        }
+        let below = "a() // one\n.bcd() // two\n.c(); // three\n";
+        let new = formatted("a.gs", below, Indent::default()).unwrap();
+        assert_eq!(new, "a() // one\n  .bcd() // two\n  .c();  // three\n");
     }
 }

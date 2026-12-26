@@ -20,7 +20,7 @@ On Windows and Linux, use Ctrl instead of ⌘, and Alt instead of ⌥.
 | Shortcut | |
 |---|---|
 | ⌘R | Play or restart the game |
-| ⌘. | Stop the game |
+| ⇧F5 | Stop the game |
 | ⌘K, or ⌘P | Go to file |
 | ⇧⌘P | Command palette |
 | ⇧⌘F | Find in files |

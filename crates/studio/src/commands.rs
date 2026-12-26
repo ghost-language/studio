@@ -381,8 +381,8 @@ impl Command {
     /// and Tab is held with Control on every system.
     fn chords(self) -> &'static [&'static str] {
         match self {
-            Play => &["mod+r"],
-            Stop => &["mod+."],
+            Play => &["mod+r", "f5"],
+            Stop => &["shift+f5"],
             NewFile => &["mod+n"],
             NewTab => &["mod+t"],
             Search => &["mod+shift+f"],

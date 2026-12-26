@@ -36,6 +36,7 @@ use crate::explorer::{self, Explorer, Naming};
 use crate::exporting::Exported;
 use crate::files::{self, Content, Opened};
 use crate::finding::Finding;
+use crate::fixing::Fixing;
 use crate::fonts::{self, SIZES, Use};
 use crate::lettering::{self, Lettering};
 use crate::live::{self, Live};
@@ -166,6 +167,9 @@ pub struct App {
     /// What is wrong in every program of the game, by their paths.
     pub problems: BTreeMap<String, Vec<Problem>>,
     pub suggesting: Suggesting,
+    pub fixing: Fixing,
+    /// Whether the menu is open that says how a text is indented.
+    pub has_indents: bool,
     /// The drawings that were lent to maps last, by how far each of them was.
     pub lent: Vec<(String, u64)>,
     /// The tiles that were copied last.
@@ -282,6 +286,8 @@ impl App {
             renaming: Renaming::default(),
             picking: None,
             suggesting: Suggesting::default(),
+            fixing: Fixing::default(),
+            has_indents: false,
             checking: Checking::default(),
             comparing: Comparing::default(),
             problems: BTreeMap::new(),
@@ -365,6 +371,7 @@ impl App {
             | self.follow_searching(tx)
             | self.follow_renaming(tx)
             | self.follow_suggesting(tx);
+        self.save_alone(tx);
         self.follow_page(tx);
         let has_lent = self.lend_again();
         let is_moving = self.on_any(|app| {
@@ -1367,7 +1374,6 @@ impl App {
         self.turn_to_shown();
     }
 
-    /// Has somebody type the name of a new file, for a picture of the window.
     /// Several files that are chosen, with the menu that is about them.
     fn sample_chosen(&mut self) {
         let all = self.listed();
@@ -1380,6 +1386,7 @@ impl App {
         }
     }
 
+    /// Has somebody type the name of a new file, for a picture of the window.
     fn sample_naming(&mut self, name: &str) {
         self.explorer.naming = Some(Naming::New { folder: String::new(), is_folder: false });
         self.explorer.typed = TextEdit::new(name);
@@ -1453,6 +1460,29 @@ impl App {
             it.edit.focused = true;
         });
         self.suggest_now(ask);
+    }
+
+    /// Writes something wrong over a line of the example, and says what can be done about it: in
+    /// the menu, or in the report.
+    fn sample_fixing(&mut self, words: &str, name: &str, is_menu: bool) {
+        self.sample_suggesting("let step = ", words, Ask::Call);
+        self.end_suggesting();
+        let Some(editor) = self.text_mut() else { return };
+        let texts = [(editor.path.clone(), editor.text().to_owned())].into();
+        let folder = std::path::Path::new("");
+        let mut found = studio_core::code::check(folder, &[], &texts, lumen::modules::describe);
+        let (path, text) = (editor.path.clone(), editor.text().to_owned());
+        editor.set_problems(&text, found.remove(&path).unwrap_or_default());
+        let at = editor.text().find(name).unwrap_or_default();
+        editor.set_carets(&[[at, at]]);
+        let problem = editor.known().problems.iter().position(|it| it.range.contains(&at));
+        editor.open = problem.filter(|_| !is_menu);
+        if is_menu {
+            self.begin_fixing();
+        } else {
+            self.look_for_fixes();
+        }
+        self.wait_for_answer();
     }
 
     /// Has a game print something, for a picture of the window. A `^` begins a colour.
@@ -1685,6 +1715,16 @@ pub const SCENES: &[Scene] = &[
     ("text-module", |app| app.sample_suggesting("let step = ", "    canvas.", Ask::Names)),
     ("text-import", |app| {
         app.sample_suggesting("let step = ", "    let town = new Ma", Ask::Names);
+    }),
+    ("text-fix", |app| {
+        app.sample_fixing("    let label = new Font(\"small.ttf\");", "Font(", true);
+    }),
+    ("text-fix-report", |app| {
+        app.sample_fixing("    let step = this.sped * delta;", "sped", false);
+    }),
+    ("text-indentation", |app| {
+        app.sample_text(|_| {});
+        app.has_indents = true;
     }),
     ("text-call", |app| {
         app.sample_suggesting("let step = ", "    this.walk(village, 1, ", Ask::Call);
@@ -2000,6 +2040,10 @@ pub const SCENES: &[Scene] = &[
     ("fonts", |app| {
         app.over = Some(Over::Settings);
         app.turn_to(Page::Fonts);
+    }),
+    ("settings-code", |app| {
+        app.over = Some(Over::Settings);
+        app.turn_to(Page::Code);
     }),
     ("font", |app| {
         app.over = Some(Over::Settings);

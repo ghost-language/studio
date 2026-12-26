@@ -18,6 +18,7 @@ mod explorer;
 mod exporting;
 mod files;
 mod finding;
+mod fixing;
 mod fonts;
 mod icons;
 mod lettering;

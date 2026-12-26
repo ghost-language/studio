@@ -9,12 +9,12 @@ use std::rc::Rc;
 
 use rune::{Caret as RuneCaret, TextEdit};
 use rune_kit::syntax::Syntax;
-use rune_kit::{CodeLayoutHandle, FoldRange, IndentStyle};
+use rune_kit::{CodeLayoutHandle, FoldRange};
 use studio_core::code::{
-    self, Caret, Change, Colored, Entry, Finder, LineAct, Pair, Part, Problem, Search, difference,
-    line_at,
+    self, Caret, Change, Colored, Entry, Finder, Indent, LineAct, Pair, Part, Problem, Search,
+    difference, line_at,
 };
-use studio_core::{Edit, Kind, pictures_in_tables};
+use studio_core::{Coding, Edit, Kind, pictures_in_tables};
 
 use crate::files::{self, Page};
 use crate::saving::{Upkeep, Work};
@@ -92,7 +92,9 @@ pub struct TextEditor {
     pub upkeep: Upkeep,
     pub layout: CodeLayoutHandle,
     /// How far a line is in that is inside another.
-    pub indent: IndentStyle,
+    pub indent: Indent,
+    /// Whether somebody chose that for this file.
+    is_indent_chosen: bool,
     /// How many rows are over the first one that is seen.
     pub top: Cell<usize>,
     /// What is to be seen, once.
@@ -101,32 +103,6 @@ pub struct TextEditor {
     pub open: Option<usize>,
     /// Where the caret was before more and more was selected.
     grown_from: Option<usize>,
-}
-
-/// How far a text's lines are in: with tabs, or by so many spaces.
-fn indent_in(text: &str) -> IndentStyle {
-    let (mut tabs, mut spaces) = (0_usize, 0_usize);
-    let mut steps = [0_usize; 9];
-    let mut last = 0_usize;
-    for line in text.lines().take(5_000).filter(|it| !it.trim().is_empty()) {
-        let indent = code::indent_of(line);
-        if indent.starts_with('\t') {
-            tabs += 1;
-            continue;
-        }
-        spaces += usize::from(!indent.is_empty());
-        // What a line is in by more than the one before says how far it is each time.
-        let step = indent.len().saturating_sub(last);
-        if (2..=8).contains(&step) {
-            steps[step] += 1;
-        }
-        last = indent.len();
-    }
-    if tabs > spaces {
-        return IndentStyle::Tabs;
-    }
-    let most = (2..=8).rev().max_by_key(|it| steps[*it]).filter(|it| steps[*it] > 0);
-    IndentStyle::Spaces(most.unwrap_or(4))
 }
 
 impl TextEditor {
@@ -149,7 +125,8 @@ impl TextEditor {
             outline: RefCell::new(None),
             upkeep: Upkeep::default(),
             layout: CodeLayoutHandle::new(),
-            indent: indent_in(&text),
+            indent: Indent::of(&text).unwrap_or_default(),
+            is_indent_chosen: false,
             top: Cell::new(0),
             spot: None,
             open: None,
@@ -217,7 +194,9 @@ impl TextEditor {
         if !self.is_ghost() {
             return true;
         }
-        let Some(new) = code::formatted(&self.path, &self.edit.text) else { return false };
+        let Some(new) = code::formatted(&self.path, &self.edit.text, self.indent) else {
+            return false;
+        };
         let Some(change) = difference(&self.edit.text, &new) else { return true };
         let old = self.edit.text.clone();
         let after = |at: usize| code::after_format(&old, &new, at);
@@ -229,6 +208,63 @@ impl TextEditor {
         let known = self.known.get_mut();
         known.folded = folded.iter().map(|it| known.starts[known.line_of(*it)]).collect();
         true
+    }
+
+    /// How far a level is in: as the settings say, unless its lines or somebody say otherwise.
+    pub fn indent_like(&mut self, settings: &Coding) {
+        if !self.is_indent_chosen {
+            let found = settings.finds_indent.then(|| Indent::of(&self.edit.text)).flatten();
+            self.indent = found.unwrap_or(settings.indent());
+        }
+    }
+
+    /// Goes on with another indentation from here.
+    pub fn choose_indent(&mut self, indent: Indent) {
+        (self.indent, self.is_indent_chosen) = (indent, true);
+    }
+
+    /// Indents every line in another way.
+    pub fn convert_indent(&mut self, indent: Indent) {
+        let changes = self.indent.changes_to(indent, self.text(), &self.known().parts);
+        self.apply(&changes);
+        self.choose_indent(indent);
+    }
+
+    /// Makes some changes. The carets stay where they are in the words.
+    pub fn apply(&mut self, changes: &[Change]) {
+        if !changes.is_empty() {
+            let carets = self.carets();
+            let moved = |it: &Caret| it.map(|at| code::moved(changes, at));
+            let carets: Vec<Caret> = carets.iter().map(moved).collect();
+            self.change(changes, &carets);
+        }
+    }
+
+    /// Takes out what is left over at the ends of lines, and ends the last one.
+    pub fn tidy(&mut self, trims: bool, ends_lines: bool) {
+        let text = self.text();
+        let mut changes = Vec::new();
+        let mut start = 0;
+        for line in text.split('\n') {
+            let kept = line.trim_end_matches([' ', '\t']).len();
+            // What is in a string is a part of the program.
+            let is_text = |at: usize| {
+                self.known().parts.iter().any(|it| it.1 == Part::Text && it.0.contains(&at))
+            };
+            if trims && kept < line.len() && !is_text(start + kept) {
+                let range = start + kept..start + line.len();
+                changes.push(Change { range, text: String::new() });
+            }
+            start += line.len() + 1;
+        }
+        if ends_lines && !text.is_empty() && !text.ends_with('\n') {
+            let end = text.len();
+            match changes.last_mut().filter(|it| it.range.end == end) {
+                Some(last) => last.text = "\n".to_owned(),
+                None => changes.push(Change { range: end..end, text: "\n".to_owned() }),
+            }
+        }
+        self.apply(&changes);
     }
 
     /// Whether it can be shown as a page.
@@ -401,10 +437,7 @@ impl TextEditor {
     }
 
     pub fn unit(&self) -> String {
-        match self.indent {
-            IndentStyle::Tabs => "\t".to_owned(),
-            IndentStyle::Spaces(count) => " ".repeat(count),
-        }
+        self.indent.unit()
     }
 
     /// What begins a comment.
@@ -678,11 +711,39 @@ mod tests {
     }
 
     #[test]
-    fn how_far_lines_are_in_is_taken_from_the_file() {
-        assert_eq!(TextEditor::new(GAME, "a.gs").indent, IndentStyle::Spaces(2));
-        assert_eq!(TextEditor::new("{\n\ta\n}", "a").indent, IndentStyle::Tabs);
-        assert_eq!(TextEditor::new("a", "a").indent, IndentStyle::Spaces(4));
-        assert_eq!(TextEditor::new("{\n    a {\n        b", "a").indent, IndentStyle::Spaces(4));
+    fn how_far_lines_are_in_is_taken_from_the_file_or_the_settings() {
+        let four = Coding { indent_size: 4, ..Coding::default() };
+        let indent = |text: &str, settings: &Coding| {
+            let mut editor = TextEditor::new(text, "a.gs");
+            editor.indent_like(settings);
+            editor.indent
+        };
+        assert_eq!(indent("a();", &Coding::default()), Indent::spaces(2));
+        assert_eq!(indent("a();", &four), Indent::spaces(4));
+        assert_eq!(indent("{\n  a();\n}", &four), Indent::spaces(2));
+        let settings = Coding { finds_indent: false, ..four };
+        assert_eq!(indent("{\n  a();\n}", &settings), Indent::spaces(4));
+
+        let mut editor = TextEditor::new("if (b) {\n    a();\n}\n", "a.gs");
+        editor.set_carets(&[[14, 14]]);
+        editor.convert_indent(Indent::spaces(2));
+        assert_eq!((editor.text(), editor.caret()), ("if (b) {\n  a();\n}\n", [12, 12]));
+        editor.indent_like(&four);
+        assert_eq!(editor.indent, Indent::spaces(2), "it was chosen for this file");
+        assert!(editor.format());
+        assert_eq!(editor.text(), "if (b) {\n  a();\n}\n");
+    }
+
+    #[test]
+    fn what_is_left_over_is_taken_out() {
+        let mut editor = TextEditor::new("a();  \n\t\nlet b = `c  \n`;  ", "a.gs");
+        editor.set_carets(&[[5, 5]]);
+        editor.tidy(true, true);
+        assert_eq!(editor.text(), "a();\n\nlet b = `c  \n`;\n");
+        assert_eq!(editor.caret(), [4, 4]);
+        let mut editor = TextEditor::new("a();  ", "a.gs");
+        editor.tidy(false, true);
+        assert_eq!(editor.text(), "a();  \n");
     }
 
     #[test]
