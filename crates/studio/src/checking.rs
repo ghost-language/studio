@@ -63,6 +63,15 @@ impl App {
         }
     }
 
+    /// Has every text indented as the settings say, unless it says so itself.
+    pub fn indent_all(&mut self) {
+        for shown in self.tabs.every_mut() {
+            if let Content::Text(editor) = &mut shown.opened.content {
+                editor.indent_like(&self.settings.code);
+            }
+        }
+    }
+
     /// Puts the program that is seen in Ghost's style.
     pub fn format(&mut self) {
         let is_done = self.text_mut().is_none_or(TextEditor::format);

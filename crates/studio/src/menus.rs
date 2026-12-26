@@ -21,7 +21,9 @@ use crate::commands::{
 use crate::docks;
 use crate::explorer::FileAct;
 use crate::files::Content;
+use crate::font_act::{self, FontAct};
 use crate::map_act::{self, MapAct};
+use crate::particle_act::{self, ParticleAct};
 use crate::song_act::{self, SongAct};
 use crate::text_act::TextAct;
 use crate::theme::Look;
@@ -58,7 +60,7 @@ pub fn all(app: &App) -> Vec<(&'static str, Vec<Line>)> {
         let command = Command::Panel(it);
         Line::Do(command, docks::name(it), command.can(app), Some(app.is_in_sight(it)))
     };
-    let new = [NewFolder, NewSprite, NewTiles, NewMap, NewSound, NewSong];
+    let new = [NewFolder, NewSprite, NewTiles, NewMap, NewSound, NewSong, NewParticles, NewFont];
     let games: Vec<Line> = app.settings.games.iter().take(GAMES).cloned().map(Line::Game).collect();
     let mut file = acts(&[NewFile, NewTab]);
     file.push(More("New", acts(&new)));
@@ -83,7 +85,7 @@ pub fn all(app: &App) -> Vec<(&'static str, Vec<Line>)> {
     view.extend([Gap, act(SplitRight), act(SplitDown), act(JoinPages), Gap]);
     view.extend([act(ResetPanels), Gap, act(Larger), act(Smaller), act(UsualSize), Gap]);
     view.extend([act(Source), text(TextAct::Wrap), act(Theme)]);
-    let mut go = acts(&[Find, Commands]);
+    let mut go = acts(&[Find, Commands, GoToFiles]);
     go.push(Gap);
     go.extend(
         [TextAct::ToName, TextAct::ToMade, TextAct::Uses, TextAct::GoToLine, TextAct::NextProblem]
@@ -119,6 +121,24 @@ pub fn all(app: &App) -> Vec<(&'static str, Vec<Line>)> {
             let gaps = [SongAct::Export, SongAct::CopyPattern, SongAct::Again].map(place);
             gaps.into_iter().flatten().for_each(|at| lines.insert(at, Gap));
             all.push(("Song", lines));
+        }
+        Some(Content::PixelFont(_)) => {
+            let own = font_act::ALL.iter().map(|it| it.0).filter(|it| !is_in_edit(it.title()));
+            let mut lines: Vec<Line> = own.map(|it| act(Font(it))).collect();
+            let place = |act: FontAct| lines.iter().position(|it| is(it, Font(act)));
+            let gaps = [FontAct::Export, FontAct::Fit, FontAct::FlipAcross, FontAct::Pencil];
+            gaps.map(place).into_iter().flatten().for_each(|at| lines.insert(at, Gap));
+            all.push(("Font", lines));
+        }
+        Some(Content::Particles(_)) => {
+            let own = particle_act::ALL.iter().map(|it| it.0);
+            let own = own.filter(|it| !is_in_edit(it.title()));
+            let mut lines: Vec<Line> = own.map(|it| act(Particles(it))).collect();
+            let delete = Particles(ParticleAct::Delete);
+            if let Some(at) = lines.iter().position(|it| is(it, delete)) {
+                lines.insert(at, Gap);
+            }
+            all.push(("Particles", lines));
         }
         _ => {}
     }
@@ -215,7 +235,8 @@ pub fn items(all: &[(&'static str, Vec<Line>)]) -> Vec<MenuItem<App>> {
 }
 
 /// What can be done from the menu of a program, before and after what every field has.
-const BEFORE: [TextAct; 4] = [TextAct::ToMade, TextAct::Uses, TextAct::Rename, TextAct::Read];
+const BEFORE: [TextAct; 5] =
+    [TextAct::Fix, TextAct::ToMade, TextAct::Uses, TextAct::Rename, TextAct::Read];
 const AFTER: [TextAct; 4] =
     [TextAct::Find, TextAct::Line(LineAct::Comment), TextAct::Format, TextAct::Suggest];
 

@@ -19,6 +19,7 @@ use crate::camera::Camera;
 use crate::commands::Command;
 use crate::icons;
 use crate::parts::line;
+use crate::pixel_fonts::FontEditor;
 use crate::saving::Bar;
 use crate::theme::*;
 
@@ -340,12 +341,16 @@ pub fn number(
             let new = || NumberFieldState::new(shown);
             Some(app.art.numbers.entry(key.to_owned()).or_insert_with(new))
         })
-        .on_scrub(move |app: &mut App, value, _: ScrubPhase, _: &mut Tx| {
+        .on_scrub(move |app: &mut App, value, phase: ScrubPhase, _: &mut Tx| {
             scrub(app, within(value));
+            if matches!(phase, ScrubPhase::Ended | ScrubPhase::Cancelled) {
+                app.change_font(FontEditor::let_go);
+            }
         })
         .on_commit(move |app: &mut App, value| {
             if let Some(value) = value {
                 commit(app, within(value));
+                app.change_font(FontEditor::let_go);
             }
         });
     if !unit.is_empty() {

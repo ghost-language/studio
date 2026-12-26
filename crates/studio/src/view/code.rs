@@ -13,10 +13,13 @@ use rune::{
     TextDecoration, TextHighlight, Tx, col, el, icon, row, text,
 };
 use rune_kit::code_editor::gutter_width_for_lines;
-use rune_kit::{CodeEditor, GutterEvent, GutterLineFill, IndentStyle, LineNumberGutter, ScrollBar};
-use studio_core::code::{self, Problem, indent_of};
+use rune_kit::{
+    CodeEditor, GutterEvent, GutterLineFill, IndentStyle, LineNumberGutter, Menu, MenuItem,
+    ScrollBar,
+};
+use studio_core::code::{self, Indent, Problem, indent_of};
 
-use super::{finding, minimap, report, sprite, suggesting};
+use super::{finding, fixing, minimap, report, sprite, suggesting};
 use crate::app::App;
 use crate::commands::Command;
 use crate::finding::{Found, MOST_SHOWN};
@@ -50,7 +53,14 @@ const REPORT: f32 = 680.0;
 
 pub type Layout = rune_kit::CodeLayoutSnapshot;
 
-pub fn page(app: &App, shown: &Shown, editor: &TextEditor, look: &Look, cx: &Cx<App>) -> El {
+pub fn page(
+    app: &App,
+    shown: &Shown,
+    editor: &TextEditor,
+    look: &Look,
+    cx: &Cx<App>,
+    layer: &mut Vec<El>,
+) -> El {
     let room = cx.layout_size_in(&app.tabs.scope(), "code-room").unwrap_or_default();
     let wraps = app.settings.code.wraps;
     let known = editor.known();
@@ -90,7 +100,7 @@ pub fn page(app: &App, shown: &Shown, editor: &TextEditor, look: &Look, cx: &Cx<
     let [x, y] = layout.position_for_byte(spot);
     let near = suggesting::Room { wide: room[0] - side - BAR - PAD[0], tall: room[1] };
     let helps = suggesting::all(app, editor, &known, &layout, &near, look);
-    sheet = sheet.children(open_report(editor, &known, &layout, room[0] - side, look)).child(
+    sheet = sheet.children(open_report(app, editor, &known, &layout, room[0] - side, look)).child(
         el().key(SPOT)
             .pin(Some(PAD[0] + x), Some(PAD[1] + y), None, None)
             .size(1.0, look.code.line_height)
@@ -118,8 +128,10 @@ pub fn page(app: &App, shown: &Shown, editor: &TextEditor, look: &Look, cx: &Cx<
         },
     );
     let goes_back = shown.goes_back();
-    // Whoever types goes on where they are, whatever is opened beside that.
-    let writes = app.tabs.is_here().then(|| app.tabs.scope());
+    // Whoever types goes on where they are, whatever is opened beside that. What is only looked at
+    // from the list of files leaves the keys there.
+    let writes = app.tabs.is_here() && !app.explorer.choice.keeps_keys;
+    let writes = writes.then(|| app.tabs.scope());
     let hears = shown.hears_scroll();
     let tall = look.code.line_height;
     let scroller = col()
@@ -166,7 +178,7 @@ pub fn page(app: &App, shown: &Shown, editor: &TextEditor, look: &Look, cx: &Cx<
         .children(editor.upkeep.bar.as_ref().map(|it| sprite::bar(it, look)))
         .children(is_finding.then(|| finding::bar(app, &found, look)))
         .child(inside)
-        .child(status(app, editor, &known, look))
+        .child(status(app, editor, &known, look, layer))
 }
 
 /// The text itself.
@@ -196,7 +208,8 @@ fn field(
         .style(look.code)
         .on_edit_opt(|app: &mut App| app.text_mut().map(|it| &mut it.edit))
         .on_key(|app: &mut App, key, tx| {
-            app.suggest_on_key(key, tx)
+            app.fix_on_key(key, tx)
+                || app.suggest_on_key(key, tx)
                 || text_act::on_key(app, key, tx)
                 || app.next_page_on_key(key, tx)
         })
@@ -228,7 +241,7 @@ fn field(
         .auto_indent(true)
         // As in VS Code, which leaves the other one for going to where something is made.
         .multi_caret_click(MultiCaretClick::Alt)
-        .indent(editor.indent)
+        .indent(style_of(editor.indent))
         .highlight_active_line(true)
         .highlight_matching_brackets(false)
         .folds(&editor.fold_ranges())
@@ -355,10 +368,6 @@ fn guides(
     let text = editor.text();
     let caret = known.line_of(editor.edit.focus);
     let around = known.folds.iter().rposition(|it| it[0] <= caret && caret <= it[1] + 1);
-    let tab = match editor.indent {
-        IndentStyle::Spaces(count) => count,
-        IndentStyle::Tabs => 4,
-    };
     let mut shape = Shape::new();
     for (at, [first, last]) in known.folds.iter().enumerate() {
         if known.is_folded(*first) || layout.visible_line_for_source(*last).is_none() {
@@ -370,7 +379,8 @@ fn guides(
         if start[indent.len()..].starts_with("//") {
             continue;
         }
-        let wide: usize = indent.chars().map(|it| if it == '\t' { tab } else { 1 }).sum();
+        let wide: usize =
+            indent.chars().map(|it| if it == '\t' { Indent::TABS.size() } else { 1 }).sum();
         let x = PAD[0] + wide as f32 * letter + 0.5;
         let top = PAD[1] + layout.y_for_byte(known.starts[first + 1]);
         let end = known.starts.get(last + 1).map_or(text.len(), |it| it - 1);
@@ -533,6 +543,7 @@ fn said(app: &App, editor: &TextEditor, known: &Known, layout: &Layout, look: &L
 
 /// The report of a problem, under its line.
 fn open_report(
+    app: &App,
     editor: &TextEditor,
     known: &Known,
     layout: &Layout,
@@ -559,6 +570,9 @@ fn open_report(
         move |_| Some(words.clone()),
         Some(close),
     );
+    let fixes = fixing::lines(app, problem.range.start, look)
+        .map(|it| col().w_full().px(14.0).pb(8.0).child(it));
+    let card = col().w_full().child(card).children(fixes);
     let shadows = look.float();
     let card = look.raise(card, BLOCK);
     Some(
@@ -683,7 +697,7 @@ fn marks(
 }
 
 /// The line under the text: where the caret is, what is wrong and how the file is written.
-fn status(app: &App, editor: &TextEditor, known: &Known, look: &Look) -> El {
+fn status(app: &App, editor: &TextEditor, known: &Known, look: &Look, layer: &mut Vec<El>) -> El {
     let to = editor.caret()[1];
     let at = known.line_of(to);
     let column = editor.text()[known.starts[at]..to].chars().count() + 1;
@@ -716,10 +730,9 @@ fn status(app: &App, editor: &TextEditor, known: &Known, look: &Look) -> El {
         .sum();
     let said = match (carets.len(), chosen) {
         (1, 0) => None,
-        (1, 1) => Some("1 letter".to_owned()),
-        (1, _) => Some(format!("{chosen} letters")),
-        (count, 0) => Some(format!("{count} carets")),
-        (count, _) => Some(format!("{count} selected")),
+        (1, _) => Some(format!("{chosen} selected")),
+        (count, 0) => Some(format!("{count} cursors")),
+        (count, _) => Some(format!("{count} selections ({chosen} characters)")),
     };
     left = left.children(said.map(|it| text(it).font(SMALL).color(look.soft).px(6.0)));
     if !known.problems.is_empty() {
@@ -744,14 +757,12 @@ fn status(app: &App, editor: &TextEditor, known: &Known, look: &Look) -> El {
                 .on_press(move |app: &mut App, tx: &mut Tx| act.run(app, tx)),
         );
     }
-    let note = app.art.note.as_ref().map(|it| line(it, SMALL, look.red.ink));
-    let indent = match editor.indent {
-        IndentStyle::Tabs => "Tabs".to_owned(),
-        IndentStyle::Spaces(count) => format!("{count} spaces"),
-    };
-    let mut right = row().gap(14.0).items_center().px(6.0);
-    let facts =
-        [Some(indent), editor.is_crlf.then(|| "CRLF".to_owned()), Some(language(&editor.path))];
+    let note = app.art.note.as_ref().map(|it| line(it, SMALL, look.red.ink).role("alert"));
+    let said = || app.art.said.as_ref().map(|it| line(it, SMALL, look.soft).role("status"));
+    let note = note.or_else(said);
+    let indent = app.tabs.is_here().then(|| indentation(app, editor, look, layer));
+    let mut right = row().gap(8.0).items_center().px(6.0).children(indent);
+    let facts = [editor.is_crlf.then(|| "CRLF".to_owned()), Some(language(&editor.path))];
     for fact in facts.into_iter().flatten() {
         right = right.child(text(fact).font(SMALL).color(look.muted));
     }
@@ -767,6 +778,77 @@ fn status(app: &App, editor: &TextEditor, known: &Known, look: &Look) -> El {
         .child(left)
         .child(row().grow(1.0).w(0.0).children(note))
         .child(right)
+}
+
+/// How the text is indented as Rune wants it.
+fn style_of(indent: Indent) -> IndentStyle {
+    if indent.is_tabs() { IndentStyle::Tabs } else { IndentStyle::Spaces(indent.size()) }
+}
+
+/// The same in words.
+fn called(indent: Indent) -> String {
+    match indent.size() {
+        _ if indent.is_tabs() => "Tabs".to_owned(),
+        1 => "1 space".to_owned(),
+        size => format!("{size} spaces"),
+    }
+}
+
+/// How the text is indented, with a menu to change it.
+fn indentation(app: &App, editor: &TextEditor, look: &Look, layer: &mut Vec<El>) -> El {
+    let words = called(editor.indent);
+    let trigger = row()
+        .key("indentation")
+        .role("button")
+        .label("Select Indentation")
+        .help("Select Indentation")
+        .h(20.0)
+        .px(6.0)
+        .items_center()
+        .radius(5.0)
+        .hover(look.hover)
+        .child(text(words).font(SMALL).color(look.muted));
+    // The usual ones, and those that it is and would be.
+    let mut all = vec![Indent::spaces(2), Indent::spaces(4), Indent::TABS];
+    for it in [editor.indent, app.settings.code.indent()] {
+        if !all.contains(&it) {
+            all.push(it);
+        }
+    }
+    all.sort_by_key(|it| (it.is_tabs(), it.size()));
+    let mut menu = Menu::new("indentation")
+        .trigger(trigger)
+        .open(app.has_indents)
+        .min_width(230.0)
+        .on_toggle(|app: &mut App| app.has_indents = !app.has_indents)
+        .on_close(|app: &mut App| app.has_indents = false);
+    let change = |indent: Indent, act: fn(&mut TextEditor, Indent)| {
+        move |app: &mut App, tx: &mut Tx| {
+            app.has_indents = false;
+            if let Some(editor) = app.text_mut() {
+                act(editor, indent);
+            }
+            app.suggest_nothing();
+            app.has_typed();
+            app.write_here(tx);
+        }
+    };
+    for indent in &all {
+        let name = format!("Indent Using {}", titled(*indent));
+        let item = MenuItem::new(name).checked(*indent == editor.indent);
+        menu = menu.item(item.on_select_tx(change(*indent, TextEditor::choose_indent)));
+    }
+    menu = menu.separator();
+    for indent in all.iter().filter(|it| **it != editor.indent) {
+        let item = MenuItem::new(format!("Convert to {}", titled(*indent)));
+        menu = menu.item(item.on_select_tx(change(*indent, TextEditor::convert_indent)));
+    }
+    menu.build(&look.kit, layer)
+}
+
+/// As it is written in a menu.
+fn titled(indent: Indent) -> String {
+    called(indent).replace("space", "Space")
 }
 
 /// What a file is written in, by its name.

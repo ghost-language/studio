@@ -13,24 +13,48 @@ Press ⌘N or click **+** above the list, then type a name:
 
 Press Enter to create it or Esc to cancel. To create a file in a specific folder, right-click the folder.
 
+## Navigate with the keyboard
+
+Click a file or press ⇧⌘E to move the focus to the list.
+
+| | macOS | Windows and Linux |
+|---|---|---|
+| Move the selection | ↑ ↓ | ↑ ↓ |
+| Expand or collapse a folder | → ← | → ← |
+| First or last item | Home, End | Home, End |
+| Find an item by name | Start typing its name | Start typing its name |
+| Preview, and stay in the list | Space | Space |
+| Open | ⌘↓, or double-click | Enter, or double-click |
+
+If a sound is open, Space plays it and the arrow keys → and ← seek.
+
+## Select several files
+
+⌘-click a file to add it to the selection. ⇧-click selects everything in between, and so does ⇧ with an
+arrow key. ⌘A selects all, and Esc returns to one. The actions below then apply to all selected files.
+
 ## File actions
 
 Right-click a file, a folder or the empty space below them:
 
-| | Shortcut | |
-|---|---|---|
-| Open to the Side | | Opens the file in a split |
-| Rename… | F2 | Keeps the extension unless you type another |
-| Duplicate | | Copies it to the same folder and asks for a name |
-| Copy Relative Path, Copy Path | | The path inside the game, or on your computer |
-| Reveal in Finder | | Shows it in its folder |
-| Open in Default App | | The same as double-clicking it there |
-| Move to Trash | ⌘⌫, or Delete | |
+| | macOS | Windows and Linux | |
+|---|---|---|---|
+| Open to the Side | | | Opens the file in a split |
+| Cut, Copy, Paste | ⌘X ⌘C ⌘V | Ctrl X, Ctrl C, Ctrl V | Also to and from Finder or File Explorer |
+| Copy Path | ⌥⌘C | Ctrl Alt C | The path on your computer |
+| Copy Relative Path | ⌥⇧⌘C | Ctrl Alt Shift C | The path inside the game |
+| Reveal in Finder | | | Shows it in its folder |
+| Open in Default App | | | The same as double-clicking it there |
+| Rename… | ↩ or F2 | F2 | Keeps the extension unless you type another |
+| Duplicate | | | Copies it to the same folder and asks for a name |
+| Move to Trash | ⌘⌫ | Delete | Asks first, unless you turn off *Confirm before deleting files* under *Settings → General* |
 
-Press → and ← to expand and collapse folders. *Collapse All Folders* is in the menu above the list.
+*Collapse All Folders* is in the menu above the list.
 
-Drag a file or folder onto another folder to move it. Drop files from elsewhere to copy them into the
+Drag files or folders onto another folder to move them. Drop files from elsewhere to copy them into the
 game. Drop a folder with a `main.gs` on the window to open it.
+
+A copy of a sprite exports an image of its own, named after the copy.
 
 ## References update automatically
 
@@ -43,8 +67,8 @@ starts there.
 
 ## Tabs
 
-Clicking a file opens it as a preview, with its name in italics. The next file you open replaces it.
-Double-click the file or edit it to keep it open.
+Clicking a file opens it as a preview, with its name in italics, and leaves the focus in the list. The next
+file you open replaces it. Double-click the file to keep it open and start typing.
 
 | Shortcut | |
 |---|---|

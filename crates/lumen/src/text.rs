@@ -19,6 +19,9 @@ pub const SILVER: &[u8] = include_bytes!("../resources/silver.ttf");
 /// The size that font looks right in.
 pub const SILVER_SIZE: u32 = 19;
 
+/// How large a font is if the game doesn't say so, and the font doesn't either.
+const USUAL_SIZE: u32 = 16;
+
 /// The largest font. A bigger letter would not fit into a texture.
 const MOST_SIZE: i64 = 1000;
 
@@ -34,6 +37,8 @@ pub struct Font {
 /// What comes from the file of a font, which can change while a game runs.
 pub struct Letters {
     size: u32,
+    /// Whether the game said that. The size of a font of pixels can change with its file.
+    is_sized: bool,
     face: Face,
     glyphs: RefCell<HashMap<(char, bool), Rc<Glyph>>>,
     kerning: RefCell<HashMap<(char, char), i32>>,
@@ -74,10 +79,15 @@ pub enum Align {
 }
 
 impl Letters {
-    fn new(data: Cow<'static, [u8]>, size: u32, bin: &Bin) -> Result<Letters, String> {
+    fn new(data: Cow<'static, [u8]>, size: Option<u32>, bin: &Bin) -> Result<Letters, String> {
+        let is_sized = size.is_some();
+        let mut face = Face::new(data, size.unwrap_or(USUAL_SIZE) as f32)?;
+        let size = size.or_else(|| face.pixel_size()).unwrap_or(USUAL_SIZE);
+        face.resize(size as f32);
         Ok(Letters {
             size,
-            face: Face::new(data, size as f32)?,
+            is_sized,
+            face,
             glyphs: RefCell::default(),
             kerning: RefCell::default(),
             atlas: RefCell::new(Atlas::new(size, bin)),
@@ -111,7 +121,7 @@ pub fn reread(engine: &Engine, path: &Path) -> Result<bool, String> {
     let bytes = std::fs::read(path).map_err(|why| crate::assets::reason(&why))?;
     let bin = engine.canvas.borrow().bin().clone();
     for letters in fonts {
-        let size = letters.borrow().size;
+        let size = Some(letters.borrow()).filter(|it| it.is_sized).map(|it| it.size);
         let new = Letters::new(bytes.clone().into(), size, &bin)?;
         *letters.borrow_mut() = new;
     }
@@ -119,11 +129,11 @@ pub fn reread(engine: &Engine, path: &Path) -> Result<bool, String> {
 }
 
 impl Font {
-    /// Reads a font.
+    /// Reads a font. One of pixels is as large as it was drawn if no size is given.
     pub fn new(
         name: String,
         data: Cow<'static, [u8]>,
-        size: u32,
+        size: Option<u32>,
         is_smooth: bool,
         bin: &Bin,
     ) -> Result<Font, String> {
@@ -138,7 +148,7 @@ impl Font {
     /// The font inside Lumen. Its letters are made of pixels, so they have hard
     /// edges.
     pub fn silver(size: u32, bin: &Bin) -> Font {
-        Font::new("lumen:silver.ttf".to_owned(), Cow::Borrowed(SILVER), size, false, bin)
+        Font::new("lumen:silver.ttf".to_owned(), Cow::Borrowed(SILVER), Some(size), false, bin)
             .expect("the font inside Lumen can be read")
     }
 
@@ -363,16 +373,16 @@ pub fn class(engine: &Rc<Engine>) -> Class<Font> {
     let class = Class::<Font>::new("Font", "a font").text(|font| format!("Font: {}", font.name));
     Bound::new(engine, class)
         .made_by(1..=2, |engine, call| {
-            let last = call.count() - 1;
-            let size = size(call, last)?;
             let bin = engine.canvas.borrow().bin().clone();
-            if last == 0 {
-                return Ok(Font::silver(size, &bin));
+            if call.count() == 1 && call.string(0).is_err() {
+                return Ok(Font::silver(size(call, 0)?, &bin));
             }
+            let size = if call.count() > 1 { Some(size(call, 1)?) } else { None };
             let data = crate::assets::read(engine, call, 0)?;
             let name = call.string(0)?.to_owned();
             let path = engine.folder.join(&name);
-            let font = Font::new(name, data.into(), size, true, &bin)
+            let is_smooth = !crate::pixel_font::file::is_one(&data);
+            let font = Font::new(name, data.into(), size, is_smooth, &bin)
                 .map_err(|why| crate::assets::failure(call, 0, &path, &why))?;
             crate::assets::remember(&engine.fonts, path, &font.letters);
             Ok(font)

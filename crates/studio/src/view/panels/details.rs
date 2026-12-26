@@ -1,5 +1,6 @@
 //! What is known about the file that is open, and the colours of a picture.
 
+use lumen::particles::SHAPES;
 use rune::{Color, El, Tx, col, el, icon, row, text};
 use studio_core::print::Place;
 use studio_core::{File, Kind, wave};
@@ -8,7 +9,7 @@ use super::ROW;
 use super::files::icon_of;
 use crate::app::App;
 use crate::files::{Content, Opened};
-use crate::parts::line;
+use crate::parts::{line, sentence};
 use crate::theme::*;
 
 /// A picture with more colours than this was not drawn with a palette.
@@ -30,6 +31,25 @@ pub fn details(app: &App, look: &Look) -> El {
                 facts.push(("Length", wave::time(sound.length())));
                 facts.push(("Channels", channels(heard.channels())));
                 facts.push(("Rate", format!("{} Hz", heard.rate())));
+            }
+        }
+        Content::Font(font) => {
+            let about = &font.about;
+            let names = [
+                ("Family", &about.family),
+                ("Style", &about.style),
+                ("Version", &about.version),
+                ("Designer", &about.designer),
+                ("License", &about.license),
+                ("Copyright", &about.copyright),
+            ];
+            let told = names.into_iter().filter(|it| !it.1.is_empty());
+            // Most of them begin with the word that stands beside it.
+            let words = |it: &str| it.strip_prefix("Version ").unwrap_or(it).to_owned();
+            facts.extend(told.map(|(name, it)| (name, words(it))));
+            facts.push(("Characters", font.characters.len().to_string()));
+            if let Some(size) = font.pixel {
+                facts.push(("Pixel size", format!("{size} px")));
             }
         }
         Content::Map(editor) => {
@@ -64,6 +84,30 @@ pub fn details(app: &App, look: &Look) -> El {
                 facts.push(("Length", wave::time(seconds)));
             }
             facts.push(("Format", "Notes".to_owned()));
+        }
+        Content::PixelFont(editor) => {
+            let font = editor.font();
+            let words = [("Name", &font.name), ("Author", &font.author)];
+            facts.extend(
+                words.into_iter().filter(|it| !it.1.is_empty()).map(|(a, b)| (a, b.clone())),
+            );
+            facts.push(("Pixel size", format!("{} px", font.height())));
+            facts.push(("Characters", font.glyphs.len().to_string()));
+        }
+        Content::Particles(editor) => {
+            let settings = editor.settings();
+            let shape = SHAPES.iter().find(|it| it.1 == settings.shape);
+            let shape = shape.map_or_else(String::new, |it| sentence(it.0));
+            let image = settings.image.clone();
+            facts.push(match image {
+                Some(image) => ("Image", image),
+                None => ("Shape", shape),
+            });
+            // As many as there are once those that begin make up for those that end.
+            let [least, most] = settings.lifetime;
+            let usual = (settings.rate * (least + most) / 2.0).round() as usize;
+            let usual = if editor.is_burst() { settings.burst } else { usual };
+            facts.push(("Particles", format!("about {}", usual.min(settings.max))));
         }
         Content::Doc(_) | Content::New | Content::Game | Content::Nothing(_) => {}
     }

@@ -1,0 +1,15 @@
+{
+  "format": "lumen-particles",
+  "version": 1,
+  "shape": "glow",
+  "rate": 220,
+  "lifetime": [0.5, 1.2],
+  "area": [40, 6],
+  "spread": 0.6,
+  "speed": [50, 130],
+  "gravity": [0, -60],
+  "sizes": [[0, 44], [0.3, 54], [1, 8]],
+  "sizeVariation": 0.6,
+  "colors": [[0, "#ffc85a80"], [0.3, "#ff7a1a70"], [0.7, "#c0201050"], [1, "#40101000"]],
+  "blendMode": "add"
+}

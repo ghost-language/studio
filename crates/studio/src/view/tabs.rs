@@ -140,7 +140,7 @@ fn tabs(app: &App, look: &Look, layer: &mut Vec<El>) -> El {
         menu = menu.item(Command::JoinPages.item(app));
     }
     if !is_own {
-        let spot = Spot::file(&path);
+        let spot = [Spot::file(&path)];
         menu = menu
             .separator()
             .item(FileAct::CopyPath.item(&spot))

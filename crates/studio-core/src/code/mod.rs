@@ -5,7 +5,9 @@
 mod around;
 mod asking;
 mod colors;
+mod fixes;
 mod folds;
+mod indent;
 mod lines;
 mod looking;
 mod problems;
@@ -16,10 +18,12 @@ mod uses;
 pub use around::{Pair, larger, pairs, smaller, words_like};
 pub use asking::{
     Answer, Ask, Entry, Meaning, Question, Sort, accept, answer, fit, is_code, outline, parameters,
-    path_before, word_before,
+    path_before, to_import, word_before,
 };
 pub use colors::{Colored, colors};
+pub use fixes::Fix;
 pub use folds::folds;
+pub use indent::Indent;
 pub use lines::{Caret, LineAct, act, indent_of, line_at, starts};
 pub use looking::{Looked, Match, is_written, look_through, replaced, text_in};
 pub use problems::{Problem, check};

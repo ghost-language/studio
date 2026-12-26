@@ -12,6 +12,9 @@ Ghost checks your code as you type, without saving or running it.
 - Press F8 to go to the next problem and see the full report, with a suggested fix. Click a message to do
   the same. Press Esc to close it.
 - The status bar shows the number of problems, and the scroll bar marks where they are.
+- Press ⌘. for the quick fixes of a problem: add a missing import, correct a misspelled name or declare a
+  variable. *Add all missing imports* does the whole file at once. The fixes are also in the report and on
+  the hover card.
 
 When a running game stops with an error, the line that failed is highlighted until you edit it.
 
@@ -23,11 +26,30 @@ Enter to accept it and Esc to dismiss the list. You can skip letters: `gob` find
 
 - Suggestions include the fields and methods of your classes, symbols from other files, and everything in
   `lumen:` and `ghost:`.
-- A symbol from another file or module is imported when you accept it.
 - `///` comments above a function or class appear next to its suggestion.
 - Where a type isn't known for certain, suggestions are based on the first value assigned.
 
 When you type a call, its parameters are shown above it with the current one highlighted.
+
+## Auto import
+
+Symbols that need an import get one automatically:
+
+- When you accept a suggestion from another file or module.
+- When you type a name and a `.`, such as `keyboard.`, or `new` and a class name. This only happens if one
+  file or module has that name, and nothing in your file does.
+
+One undo removes the import. To add imports yourself, turn off *Auto import* in *Settings → Code*. Suggestions
+that need an import are hidden then.
+
+## Indentation
+
+New files are indented with two spaces. Change that in *Settings → Code*: *Tab size* sets the number of
+spaces per level, and *Indent using* switches to tabs. Files that are already indented keep their own style,
+unless you turn off *Detect indentation*.
+
+The status bar shows how the current file is indented. Click it to use another style from here on, or to
+convert the whole file. Formatting keeps the file's indentation.
 
 ## Documentation on hover
 
@@ -108,6 +130,7 @@ All of these are also in the command palette and in *Settings → Keyboard*.
 | Fold or Unfold | ⌥⌘[ ⌥⌘] | Ctrl Shift [ ] |
 | Go to Line | ⌃G | Ctrl G |
 | Next or Previous Problem | F8 ⇧F8 | F8, Shift F8 |
+| Quick Fix | ⌘. | Ctrl . |
 | Trigger Suggest | ⌃Space | Ctrl Space |
 | Trigger Parameter Hints | ⇧⌘Space | Ctrl Shift Space |
 | Show Hover | ⇧⌘I | Ctrl Shift I |
@@ -138,11 +161,16 @@ Sticky scroll keeps the current class and method at the top of the editor. Click
 
 ## Settings
 
-*Settings → Code* has switches for auto closing brackets, format on save, word wrap, indent guides, sticky scroll,
-the minimap, color swatches, suggestions, parameter hints, hover and inline problems. Fonts and sizes are in
-*Settings → Fonts*.
+*Settings → Code* has the options for indentation, auto closing brackets, suggestions, auto import, parameter
+hints, hover, word wrap, indent guides, sticky scroll, the minimap, inline problems and color swatches. It also
+sets what happens on save: formatting, trimming trailing whitespace and inserting a final newline. Fonts and
+sizes are in *Settings → Fonts*.
 
 ## Saving
+
+Press ⌘S to save, or turn on *Auto save* in *Settings → General* to save a second after your last change.
+Auto save doesn't format files. Images with layers still wait for ⌘S, because they are saved as a new sprite
+file.
 
 Files keep their line endings. If a file changes in another app while you have unsaved changes, you
 choose which version to keep. Unsaved changes are restored if the app closes unexpectedly.

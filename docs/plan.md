@@ -283,7 +283,8 @@ Nothing is added to the engine that is only for the editor.
 | Taking a changed file into the game that runs, as `lumen --watch`, and a way for the editor and the game to talk (§8). | Hot reload. Useful with any editor. | **Built** |
 | `lumen:editor`, for panels that a game makes (§8). | Values that are changed while it runs | **Built** |
 | A game that sends its pictures to the editor and hears of the keys and the mouse from there. | The game inside the editor | **Built** |
-| `Particles`, which Lumen moves itself and draws in one batch. An editor for effects could come later. | Fire, smoke, sparks. Useful without an editor. | **Built** |
+| `Particles`, which Lumen moves itself and draws in one batch. Its editor shows them live, with a curve for size and a gradient for color over their life, and stores them in a `.particles` file. Turbulence, trails, and other particles where one ends. | Fire, smoke, sparks, fireworks, and sprites as particles. | **Built** |
+| Reading a `.font`, which is JSON with a picture of each character. Lumen makes a TrueType of it and reads that as any other, so a text looks the same in every program. | Fonts that are drawn in the editor | **Built** |
 
 ## 7. What is taken from Defold
 
@@ -377,7 +378,8 @@ code, sets its Markdown as pages, zooms its pictures and plays its sounds. It ma
 runs one and shows what it prints, and a report leads to its line. One palette finds files,
 commands and games. What is set, and which games were open, is kept in the system's folder.
 The files that are open are tabs, which are there again next time. Files are made, renamed, moved
-and thrown away in the list, and what names them follows ([files.md](files.md)).
+and thrown away in the list, several at once and with the keyboard as in VS Code, and what names them
+follows ([files.md](files.md)).
 A game is changed while it runs, by saving a file or in the panel (§8).
 
 What the editor says follows what other editors say: names of commands, tools and panels are those of
@@ -388,8 +390,11 @@ modules: a tileset has `autoTiles`, and a filter a `resonance`.
 The editor for sprites is built as well. Phase 2 is done when the hero of a new example was drawn in
 it, which nobody has done yet: of `examples/70_rts`, only the flag was. The editor for maps is built too, the ones for
 sounds and music, the one for code and the documentation. The island of that example, its tilesets, its sounds and its
-march were made in them, and its [tutorial](tutorials/rts.md) goes through all of the editors, from an empty folder to
-the finished game.
+march were made in them, and its [tutorial](tutorials/rts.md) goes through these editors, from an empty folder to
+the finished game. Fonts are shown as a game draws them ([fonts.md](fonts.md)),
+and fonts of pixels are drawn in an editor of their own ([pixel-fonts.md](pixel-fonts.md)). The one for code indents as the file does or as the settings say, writes the
+imports that a name needs, and has quick fixes for names ([code.md](code.md)). Stop has the keys of
+VS Code, ⇧F5, as ⌘. opens the quick fixes there too.
 
 Sprites come before maps because a map needs tiles, and code comes late because everybody
 has an editor for it already.

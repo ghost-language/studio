@@ -24,6 +24,7 @@ icons! {
     BRACKETS = "brackets";
     BRUSH = "paintbrush";
     BUCKET = "paint-bucket";
+    BURST = "zap";
     CARET = "text-cursor";
     CASE = "case-sensitive";
     CEL_LINK = "link";
@@ -50,6 +51,7 @@ icons! {
     CUT = "scissors";
     DATA = "file-braces";
     DELETE = "trash-2";
+    ERASER = "eraser";
     DIAMOND = "diamond";
     DOWN = "arrow-down";
     DRUM = "drum";
@@ -63,6 +65,7 @@ icons! {
     FILE_SEARCH = "file-search";
     FIRST = "skip-back";
     FIT = "maximize";
+    FIT_WIDTH = "fold-horizontal";
     FLIP_ACROSS = "flip-vertical-2";
     FLIP_DOWN = "flip-horizontal-2";
     FOLDER = "folder";
@@ -109,10 +112,13 @@ icons! {
     OUTPUT = "terminal";
     PACKAGE = "package";
     PAGE = "book-open";
+    PARTICLES = "sparkles";
     PASTE = "clipboard-paste";
     PATTERN = "regex";
     PAUSE = "pause";
+    FIX = "lightbulb";
     FOLD_ALL = "chevrons-down-up";
+    INDENT = "indent-increase";
     LARGER = "zoom-in";
     NEW_FILE = "file-plus";
     ROWS = "rows-2";

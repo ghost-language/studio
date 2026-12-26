@@ -5,7 +5,7 @@ game in the manner of *Command & Conquer* in Lumen Studio, from *New Game…* to
 
 ![The finished game](rts/finished.png)
 
-You will use every editor that Lumen Studio has, each at the moment when the game needs it:
+You will use most of the editors that Lumen Studio has, each at the moment when the game needs it:
 
 - **the sprite editor**, for a flag of your own, with a palette, frames, onion skin, an animation and a slice
 - **the tileset editor**, for ground that finds its own corners, with collision, flags, depth and values
@@ -5294,7 +5294,7 @@ What you change here is forgotten when the game ends. When a number feels right,
 
 ## 16. Hand it to somebody
 
-Choose *Export Game…* (⇧⌘E) and a place for it. What comes out is a single file with the whole game in it: an app on a
+Choose *Export Game…* (⇧⌘B) and a place for it. What comes out is a single file with the whole game in it: an app on a
 Mac, an `.exe` on Windows, a program on Linux. It is for the system that you export it on, and whoever plays it needs
 neither Lumen nor Studio.
 

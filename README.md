@@ -184,7 +184,7 @@ The same pages are built into Lumen Studio, where `F1` opens the page for the sy
 | [`Quad`](docs/reference/classes/quad.md) | A rectangular part of an image, for use with `Image.drawQuad()`. |
 | [`Target`](docs/reference/classes/target.md) | An off-screen image that you can draw to. |
 | [`Shader`](docs/reference/classes/shader.md) | A GPU program that computes the color of each pixel, for effects such as lighting, water, outlines or hit flashes. |
-| [`Particles`](docs/reference/classes/particles.md) | A particle system: many small shapes or images that move and fade, for effects such as fire, smoke, rain, sparks and explosions. |
+| [`Particles`](docs/reference/classes/particles.md) | A particle system: many small shapes, images or sprites that move and fade, for effects such as fire, smoke, rain, sparks and explosions. |
 | [`Panel`](docs/reference/classes/panel.md) | Adds controls to a panel in the editor. The function you pass to `editor.panel()` receives one. |
 
 What the language itself has is in [Ghost's documentation](https://github.com/ghost-language/ghost/tree/HEAD/docs).
@@ -317,6 +317,7 @@ switches: `NO_COLOR`, `CLICOLOR=0`, `FORCE_COLOR`, `CLICOLOR_FORCE`.
 | `13_mouse_select` | click-and-drag selection |
 | `14_shaders` | water and an outline, drawn by shaders |
 | `15_particles` | fire, smoke, snow and sparks |
+| `16_particle_files` | leaves, a campfire and fireworks from the particle editor |
 | `50_conway` | Conway's Game of Life, simulated on the GPU by a shader |
 | `51_player_animations` | directional walk cycles |
 | `52_tiled_maps` | loading a map exported from Tiled |
@@ -345,8 +346,6 @@ Windows executable from a Mac.
 **Text input polish.** The pieces are there — `keyboard.startTextInput()` and the
 `textinput` callback — but every game that wants a name entry field has to build
 caret movement, selection, and clipboard handling itself.
-
-**Particles.** They can be written in Ghost, and will be fine for most games.
 
 **Physics.** Axis-aligned collision is a few lines of Ghost, which covers a
 top-down RPG and most puzzle games, and covers nothing that needs slopes, joints,

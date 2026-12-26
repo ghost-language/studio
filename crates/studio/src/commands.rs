@@ -10,10 +10,12 @@ use crate::app::{App, Over};
 use crate::docks;
 use crate::explorer::FileAct;
 use crate::exporting::Exported;
+use crate::font_act::{self, FontAct};
 use crate::icons;
 use crate::live::Live;
 use crate::map_act::{self, MapAct};
 use crate::new_tab;
+use crate::particle_act::{self, ParticleAct};
 use crate::song_act::{self, SongAct};
 use crate::tabs::Shown;
 use crate::text::TextEditor;
@@ -46,6 +48,8 @@ pub enum Command {
     Commands,
     /// Looks through all files of the game.
     Search,
+    /// Gives the list of files the keys.
+    GoToFiles,
     CloseFile,
     OpenClosed,
     NextFile,
@@ -87,6 +91,10 @@ pub enum Command {
     /// Makes a sound, or a song.
     NewSound,
     NewSong,
+    /// Makes particles.
+    NewParticles,
+    /// Makes a font of pixels.
+    NewFont,
     /// Makes one of ours of the map of Tiled that is seen.
     FromTiled,
     /// Says of the tiles in the picture that is seen which are in the way, and more.
@@ -103,9 +111,22 @@ pub enum Command {
     Text(TextAct),
     /// Something that is done to the song that is seen, or to the sound.
     Song(SongAct),
+    /// Something that is done to the particles that are seen.
+    Particles(ParticleAct),
+    /// Something that is done to the font of pixels that is seen.
+    Font(FontAct),
 }
 
 use Command::*;
+
+/// It is called what the system calls it, as in VS Code.
+const REVEAL_GAME: &str = if cfg!(target_os = "macos") {
+    "Reveal Game in Finder"
+} else if cfg!(windows) {
+    "Reveal Game in File Explorer"
+} else {
+    "Reveal Game in File Manager"
+};
 
 /// How keys are written: as signs on a Mac, and elsewhere as words with room between them.
 pub fn written(keys: &Chord) -> String {
@@ -116,7 +137,7 @@ pub fn written(keys: &Chord) -> String {
 
 impl Command {
     /// Every one of the app itself, in the order they are listed.
-    const OWN: [Command; 46] = [
+    const OWN: [Command; 49] = [
         Play,
         Stop,
         Save,
@@ -131,12 +152,15 @@ impl Command {
         NewMap,
         NewSound,
         NewSong,
+        NewParticles,
+        NewFont,
         FromTiled,
         MarkTiles,
         Open,
         Find,
         Commands,
         Search,
+        GoToFiles,
         CloseFile,
         OpenClosed,
         NextFile,
@@ -170,11 +194,15 @@ impl Command {
         let of_maps = map_act::ALL.iter().map(|it| Map(it.0));
         let of_texts = text_act::ALL.iter().map(|it| Text(it.0));
         let of_songs = song_act::ALL.iter().map(|it| Song(it.0));
+        let of_particles = particle_act::ALL.iter().map(|it| Particles(it.0));
+        let of_fonts = font_act::ALL.iter().map(|it| Font(it.0));
         let of_sprites = act::ALL.iter().map(|it| Sprite(it.0));
         let panels = Panel::ALL.into_iter().map(Command::Panel);
         // These are among the app's own already.
         let is_own = |it: &FileAct| matches!(it, FileAct::Outside | FileAct::Beside);
-        let of_files = FileAct::ALL.into_iter().filter(move |it| !is_own(it));
+        // These are about the list of files, where they have a menu and keys.
+        let is_of_list = |it: &FileAct| matches!(it, FileAct::Cut | FileAct::Copy | FileAct::Paste);
+        let of_files = FileAct::ALL.into_iter().filter(move |it| !is_own(it) && !is_of_list(it));
         Command::OWN
             .into_iter()
             .chain(of_files.map(Command::File))
@@ -183,6 +211,8 @@ impl Command {
             .chain(of_maps)
             .chain(of_texts)
             .chain(of_songs)
+            .chain(of_particles)
+            .chain(of_fonts)
     }
 
     /// What it is called. Some do the opposite when they are used again.
@@ -198,7 +228,9 @@ impl Command {
             NewMap => "New Map…",
             NewSound => "New Sound…",
             NewSong => "New Song…",
-            FromTiled | MarkTiles | Docs | SearchDocs => self.title(),
+            NewParticles => "New Particles…",
+            NewFont => "New Font…",
+            FromTiled | MarkTiles | Docs | SearchDocs | GoToFiles => self.title(),
             SaveAll | NewTab | Commands | CloseFolders | Search => self.title(),
             SplitRight | SplitDown | NextPage | LastPage | JoinPages => self.title(),
             Larger | Smaller | UsualSize => self.title(),
@@ -209,6 +241,8 @@ impl Command {
             Map(act) => act.title(),
             Text(act) => act.title(),
             Song(act) => act.title(),
+            Particles(act) => act.title(),
+            Font(act) => act.title(),
             New => "New Game…",
             Open => "Open Game…",
             Find => "Go to File",
@@ -223,7 +257,7 @@ impl Command {
             ResetPanels => self.title(),
             ReadAgain => "Refresh Files",
             Export => "Export Game…",
-            ShowFolder => "Open Game Folder",
+            ShowFolder => REVEAL_GAME,
             OpenOutside => "Open in Default App",
             Theme => either(app.was_dark.get(), "Use Light Theme", "Use Dark Theme"),
             Settings => "Settings…",
@@ -276,19 +310,24 @@ impl Command {
             NewMap => "New Map",
             NewSound => "New Sound",
             NewSong => "New Song",
+            NewParticles => "New Particles",
+            NewFont => "New Font",
             FromTiled => "Convert to Lumen Map",
             MarkTiles => "New Tileset from Image",
             Sprite(act) => act.title(),
             Map(act) => act.title(),
             Text(act) => act.title(),
             Song(act) => act.title(),
+            Particles(act) => act.title(),
+            Font(act) => act.title(),
             Find => "Go to File",
             ReadAgain => "Refresh Files",
             Export => "Export Game…",
-            ShowFolder => "Open Game Folder",
+            ShowFolder => REVEAL_GAME,
             OpenOutside => "Open in Default App",
             Docs => "Documentation",
             SearchDocs => "Search Documentation",
+            GoToFiles => "Focus on Files",
         }
     }
 
@@ -318,11 +357,15 @@ impl Command {
             NewMap | FromTiled => &icons::MAP,
             NewSound => &icons::SOUND,
             NewSong => &icons::MUSIC,
+            NewParticles => &icons::PARTICLES,
+            NewFont => &icons::FONT,
             MarkTiles => &icons::EDIT_TILES,
             Sprite(act) => act.icon(),
             Map(act) => act.icon(),
             Text(act) => act.icon(),
             Song(act) => act.icon(),
+            Particles(act) => act.icon(),
+            Font(act) => act.icon(),
             New => &icons::NEW,
             Open => &icons::FOLDER_OPEN,
             Find => &icons::SEARCH,
@@ -340,6 +383,7 @@ impl Command {
             Settings => &icons::SETTINGS,
             Docs => &icons::PAGE,
             SearchDocs => &icons::TEXT_SEARCH,
+            GoToFiles => &icons::LIST,
             CloseFile => &icons::CLOSE,
             OpenClosed => &icons::BACK,
             NextFile => &icons::RIGHT,
@@ -351,8 +395,8 @@ impl Command {
     /// and Tab is held with Control on every system.
     fn chords(self) -> &'static [&'static str] {
         match self {
-            Play => &["mod+r"],
-            Stop => &["mod+."],
+            Play => &["mod+r", "f5"],
+            Stop => &["shift+f5"],
             NewFile => &["mod+n"],
             NewTab => &["mod+t"],
             Search => &["mod+shift+f"],
@@ -364,7 +408,8 @@ impl Command {
             Right => &["mod+i"],
             Bottom => &["mod+j"],
             ReadAgain => &["mod+shift+r"],
-            Export => &["mod+shift+e"],
+            Export => &["mod+shift+b"],
+            GoToFiles => &["mod+shift+e"],
             Settings => &["mod+,"],
             Docs => &["f1"],
             SearchDocs => &["shift+f1"],
@@ -385,10 +430,9 @@ impl Command {
             Smaller => &["mod+-"],
             UsualSize => &["mod+0"],
             // Its keys are in the list of what can be done to one.
-            Sprite(_) | Map(_) | Text(_) | Song(_) => &[],
-            New | NewFolder | NewSound | NewSong | FromTiled | MarkTiles | NewTiles | JoinPages => {
-                &[]
-            }
+            Sprite(_) | Map(_) | Text(_) | Song(_) | Particles(_) | Font(_) => &[],
+            New | NewFolder | NewSound | NewSong | NewParticles | NewFont | FromTiled
+            | MarkTiles | NewTiles | JoinPages => &[],
             ResetPanels | Command::Panel(_) | ShowFolder | OpenOutside | Theme => &[],
             CloseFolders | Command::File(_) => &[],
         }
@@ -410,6 +454,8 @@ impl Command {
             Map(act) => return act.keys(),
             Text(act) => return act.keys(),
             Song(act) => return act.keys(),
+            Particles(act) => return act.keys(),
+            Font(act) => return act.keys(),
             _ => {}
         }
         Some(written(&Chord::parse(self.chords().first()?).ok()?))
@@ -436,15 +482,16 @@ impl Command {
             Export => {
                 app.project.is_some() && !matches!(app.export, Some(Exported::Running { .. }))
             }
-            Play | ReadAgain | ShowFolder | NewSprite | NewTiles | NewMap | NewSound | NewSong => {
+            Play | ReadAgain | ShowFolder | NewSprite | NewTiles | NewMap | NewSound | NewSong
+            | NewParticles | NewFont => app.project.is_some(),
+            NewFile | NewFolder | NewTab | CloseFolders | Search | GoToFiles => {
                 app.project.is_some()
             }
-            NewFile | NewFolder | NewTab | CloseFolders | Search => app.project.is_some(),
             SaveAll => app.tabs.every().any(Shown::is_changed),
             SplitRight | SplitDown => app.opened().is_some(),
             NextPage | LastPage | JoinPages => app.tabs.is_split(),
             Larger | Smaller | UsualSize => app.text().is_some(),
-            Command::File(act) => app.seen_file().is_some_and(|it| act.can(&it)),
+            Command::File(act) => act.can(&app.meant_files()),
             FromTiled => app.is_tiled(),
             MarkTiles => app.opened().is_some_and(|it| it.file.is_png()),
             Stop => app.is_running(),
@@ -454,6 +501,8 @@ impl Command {
             Map(act) => act.can(app),
             Text(act) => act.can(app),
             Song(act) => act.can(app),
+            Particles(act) => act.can(app),
+            Font(act) => act.can(app),
             CloseFile => app.opened().is_some(),
             OpenClosed => app.tabs.has_closed(),
             NextFile | LastFile => app.tabs.all().len() > 1,
@@ -494,22 +543,22 @@ impl Command {
             Larger => app.change_size(1, tx),
             Smaller => app.change_size(-1, tx),
             UsualSize => app.change_size(0, tx),
-            Command::File(act) => {
-                if let Some(spot) = app.seen_file() {
-                    act.run(app, &spot, tx);
-                }
-            }
+            Command::File(act) => act.run(app, &app.meant_files(), tx),
             NewSprite => app.show_over(Some(Over::NewSprite), tx),
             NewTiles => app.show_over(Some(Over::NewTiles), tx),
             NewMap => app.show_over(Some(Over::NewMap), tx),
             NewSound => app.show_over(Some(Over::NewSound), tx),
             NewSong => app.show_over(Some(Over::NewSong), tx),
+            NewParticles => app.show_over(Some(Over::NewParticles), tx),
+            NewFont => app.show_over(Some(Over::NewFont), tx),
             FromTiled => app.take_from_tiled(),
             MarkTiles => app.mark_picture(),
             Sprite(act) => act.run(app, tx),
             Map(act) => act.run(app, tx),
             Text(act) => act.run(app, tx),
             Song(act) => act.run(app, tx),
+            Particles(act) => act.run(app, tx),
+            Font(act) => act.run(app, tx),
             New => app.show_over(Some(Over::NewGame), tx),
             Open => app.ask_for_project(tx),
             Find => app.show_over(Some(Over::Palette), tx),
@@ -526,8 +575,9 @@ impl Command {
             ReadAgain => app.read_again(),
             Export => app.ask_for_export(tx),
             ShowFolder => {
-                if let Some(folder) = app.project.as_ref().map(|it| it.folder.clone()) {
-                    app.open_outside(&folder, tx);
+                let folder = app.project.as_ref().map(|it| it.folder.clone()).unwrap_or_default();
+                if let Err(why) = tx.reveal_path(&folder) {
+                    app.problem = Some(format!("can't show `{}`: {why}", folder.display()));
                 }
             }
             OpenOutside => {
@@ -539,6 +589,7 @@ impl Command {
             Settings => app.show_over(Some(Over::Settings), tx),
             Docs => app.show_docs(tx),
             SearchDocs => app.search_docs("", tx),
+            GoToFiles => app.go_to_files(tx),
         }
     }
 

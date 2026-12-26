@@ -34,7 +34,7 @@ const TYPED: usize = 8;
 
 /// Why something is asked.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Why {
+pub enum Why {
     /// To say it.
     Say,
     /// To go to where it is made.
@@ -132,7 +132,7 @@ pub struct Suggesting {
     thread: Option<Thread>,
     /// The last question of each sort, as only that one still matters.
     number: u64,
-    last: [u64; 3],
+    last: [u64; 5],
     names: Option<Names>,
     card: Option<Card>,
     call: Option<Call>,
@@ -153,11 +153,13 @@ pub struct Suggesting {
     ahead: Vec<(String, usize)>,
 }
 
-fn slot(ask: Ask) -> usize {
+fn slot(ask: &Ask) -> usize {
     match ask {
         Ask::Names => 0,
         Ask::Name | Ask::Whole => 1,
         Ask::Call => 2,
+        Ask::Import => 3,
+        Ask::Fixes(_) => 4,
     }
 }
 
@@ -169,7 +171,7 @@ fn answers(asked: &Receiver<Asked>, tell: &Sender<(Asked, Answer)>, waker: Optio
     while let Ok(first) = asked.recv() {
         let mut waiting = vec![first];
         while let Ok(more) = asked.try_recv() {
-            waiting.retain(|it| slot(it.question.ask) != slot(more.question.ask));
+            waiting.retain(|it| slot(&it.question.ask) != slot(&more.question.ask));
             waiting.push(more);
         }
         for asked in waiting {
@@ -210,7 +212,7 @@ impl App {
 
     // Asking.
 
-    fn ask(&mut self, ask: Ask, why: Why, at: usize) {
+    pub fn ask(&mut self, ask: Ask, why: Why, at: usize) {
         let Some((path, revision)) = self
             .text()
             .filter(|it| it.is_ghost())
@@ -231,7 +233,7 @@ impl App {
         let waker = self.waker();
         let it = &mut self.suggesting;
         it.number += 1;
-        it.last[slot(ask)] = it.number;
+        it.last[slot(&question.ask)] = it.number;
         let asked = Asked { number: it.number, why, revision, question };
         let (sender, _) = it.thread.get_or_insert_with(|| {
             let ((ask, asked), (tell, answered)) = (channel(), channel());
@@ -271,6 +273,7 @@ impl App {
                 Err(TryRecvError::Disconnected) => self.suggesting.thread = None,
             }
         }
+        self.look_for_fixes();
         let now = Instant::now();
         if let Some((at, due)) = self.suggesting.rests {
             if due <= now {
@@ -300,6 +303,11 @@ impl App {
     /// Suggests something, and waits for the answer. This is for pictures of the window.
     pub fn suggest_now(&mut self, ask: Ask) {
         self.suggest(ask);
+        self.wait_for_answer();
+    }
+
+    /// Waits for the answer to what was asked last.
+    pub fn wait_for_answer(&mut self) {
         let Some((_, answers)) = &self.suggesting.thread else { return };
         if let Ok((asked, answer)) = answers.recv_timeout(Duration::from_secs(20)) {
             self.take_answer(&asked, answer);
@@ -314,13 +322,16 @@ impl App {
 
     fn take_answer(&mut self, asked: &Asked, answer: Answer) -> Took {
         let Question { ask, at, path, .. } = &asked.question;
-        if self.suggesting.last[slot(*ask)] != asked.number {
+        if self.suggesting.last[slot(ask)] != asked.number {
             return Took::Nothing;
         }
         let Some(editor) = self.text().filter(|it| it.path == *path) else { return Took::Nothing };
         let is_same = editor.edit.content_revision() == asked.revision;
         match answer {
-            Answer::Names(all) => {
+            Answer::Names(mut all) => {
+                if !self.settings.code.adds_imports {
+                    all.retain(|it| it.import.is_none());
+                }
                 let (text, now) = (editor.text(), editor.caret()[1]);
                 // More letters may have been typed since, of the same word.
                 let from = begin_of(text, now);
@@ -365,7 +376,16 @@ impl App {
                     Call { path: path.clone(), at, meaning, argument }
                 });
             }
-            Answer::Whole(_) => return Took::Nothing,
+            Answer::Fixes(all) if is_same => self.take_fixes(all),
+            Answer::Import(Some(import)) => {
+                // More may have been written since, but not before it.
+                let old = asked.question.texts.get(path).and_then(|it| it.get(..*at));
+                if old.is_none() || editor.text().get(..*at) != old {
+                    return Took::Nothing;
+                }
+                self.add_import(&import);
+            }
+            Answer::Whole(_) | Answer::Import(None) | Answer::Fixes(_) => return Took::Nothing,
         }
         Took::Seen
     }
@@ -411,6 +431,30 @@ impl App {
         if self.suggesting.call.is_some() || settings.shows_calls && begins_call && can {
             self.ask(Ask::Call, Why::Say, at);
         }
+        if settings.adds_imports && is_typed && can && matches!(last, Some('.' | '(')) {
+            self.ask(Ask::Import, Why::Say, at);
+        }
+    }
+
+    /// Writes the import that a name needs which was just typed, and suggests what follows now
+    /// that it is known what that is.
+    fn add_import(&mut self, import: &str) {
+        let Some(editor) = self.text_mut() else { return };
+        editor.apply(&[code::to_import(editor.text(), import)]);
+        let at = editor.caret()[1];
+        self.suggest_nothing();
+        self.has_typed();
+        if self.settings.code.suggests {
+            self.ask(Ask::Names, Why::Say, at);
+        }
+        if self.settings.code.shows_calls {
+            self.ask(Ask::Call, Why::Say, at);
+        }
+    }
+
+    /// What is changed next wasn't typed, so nothing opens because of it.
+    pub fn suggest_nothing(&mut self) {
+        self.suggesting.was = usize::MAX;
     }
 
     /// What follows from the caret being somewhere else.

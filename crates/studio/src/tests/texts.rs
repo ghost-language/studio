@@ -506,3 +506,109 @@ fn a_color_in_the_code_is_changed_with_the_picker() {
     put_caret(&mut window, "let ");
     assert!(window.state.picking_now().is_none());
 }
+
+/// An import is written as soon as it is certain that a name needs it.
+#[test]
+fn an_import_is_added_while_somebody_types() {
+    let (_game, mut window) = editing("imported");
+    put_caret(&mut window, "setColor(1, 1, 1);");
+    type_words(&mut window, "\nkeyboard.");
+    let has = |app: &App, words: &str| app.text().unwrap().text().contains(words);
+    wait_until(&mut window, "it is there", |app| has(app, "import \"lumen:keyboard\";"));
+    assert!(
+        text(&window).text().starts_with("import \"lumen:canvas\";\nimport \"lumen:keyboard\"")
+    );
+    wait_until(&mut window, "its names are listed", |app| app.names().is_some());
+    type_words(&mut window, "isDo");
+    assert_eq!(names(&window)[0], "isDown");
+    type_key(&mut window, Key::Tab);
+    settle(&mut window);
+    assert!(text(&window).text().contains("    keyboard.isDown()\n"));
+
+    // Nothing is written by itself for somebody who doesn't want that.
+    window.update(|app, _| app.settings.code.adds_imports = false);
+    put_caret(&mut window, "speed = 90;");
+    type_words(&mut window, "\nother = mouse.");
+    wait_until(&mut window, "it was asked", |app| {
+        !app.names().is_none_or(|it| it.found.is_empty())
+    });
+    assert!(!text(&window).text().contains("lumen:mouse"));
+}
+
+/// What is wrong is put right from a menu at the caret, or from its report.
+#[test]
+fn a_problem_is_fixed_at_once() {
+    let (_game, mut window) = editing("fixed");
+    put_caret(&mut window, "setColor(1, 1, 1);");
+    type_words(&mut window, "\nlet place = mouse;\nthis.sped = 3;");
+    let problems = |app: &App| app.text().unwrap().known().problems.len();
+    wait_until(&mut window, "both are found", |app| problems(app) == 2);
+    put_caret(&mut window, "let place = mo");
+    run(&mut window, TextAct::Fix);
+    wait_until(&mut window, "the menu is open", |app| app.fix_menu().is_some());
+    settle(&mut window);
+    assert!(window.find("fixes").is_some());
+    type_key(&mut window, Key::Escape);
+    settle(&mut window);
+    assert!(window.find("fixes").is_none());
+    run(&mut window, TextAct::Fix);
+    settle(&mut window);
+    type_key(&mut window, Key::Enter);
+    settle(&mut window);
+    assert!(text(&window).text().contains("import \"lumen:mouse\";\n"));
+
+    wait_until(&mut window, "one is left", |app| problems(app) == 1);
+    run(&mut window, TextAct::NextProblem);
+    wait_until(&mut window, "it is known what helps", |app| {
+        let at = app.text().unwrap().known().problems[0].range.start;
+        !app.fixes_of(at).is_empty()
+    });
+    settle(&mut window);
+    press(&mut window, "fix 0");
+    settle(&mut window);
+    assert!(text(&window).text().contains("this.speed = 3;"));
+    wait_until(&mut window, "nothing is wrong", |app| problems(app) == 0);
+}
+
+/// New files are indented as the settings say, and others stay as they are.
+#[test]
+fn how_a_file_is_indented_can_be_chosen() {
+    let (game, mut window) = editing("indented");
+    fs::write(game.0.join("new.gs"), "").unwrap();
+    fs::write(game.0.join("wide.gs"), "function a() {\n    return 1;\n}\n").unwrap();
+    window.update(|app, tx| Command::ReadAgain.run(app, tx));
+    settle(&mut window);
+    let open = |window: &mut Runtime<App>, path: &str| {
+        let files = &window.state.project.as_ref().unwrap().files;
+        let file = files.iter().find(|it| it.path == path).unwrap().clone();
+        window.update(|app, _| app.open_file(&file));
+        settle(window);
+        window.update(|_, tx| tx.focus(CODE_FIELD, false));
+        settle(window);
+    };
+    open(&mut window, "new.gs");
+    type_words(&mut window, "function a() {\nb();");
+    assert!(text(&window).text().starts_with("function a() {\n  b();"));
+    assert!(window.find("indentation").is_some());
+    open(&mut window, "wide.gs");
+    put_caret(&mut window, "return 1;");
+    type_words(&mut window, "\nif (b) {\nc();");
+    assert!(text(&window).text().contains("\n    if (b) {\n        c();"));
+    run(&mut window, TextAct::ToSpaces);
+    assert!(text(&window).text().contains("\n  if (b) {\n    c();"));
+    run(&mut window, TextAct::ToTabs);
+    assert!(text(&window).text().contains("\n\tif (b) {\n\t\tc();"));
+}
+
+/// Files are saved by themselves for somebody who wants that.
+#[test]
+fn what_is_written_is_saved_after_a_moment() {
+    let (game, mut window) = editing("saved-alone");
+    window.update(|app, _| app.settings.is_saving = true);
+    put_caret(&mut window, "speed = 90;");
+    type_words(&mut window, " // it");
+    assert_eq!(fs::read_to_string(game.0.join("main.gs")).unwrap(), PLAYER);
+    wait_until(&mut window, "it is saved", |app| !app.is_changed());
+    let saved = fs::read_to_string(game.0.join("main.gs")).unwrap();
+    assert!(saved.contains("speed = 90; // it\n"));
+}

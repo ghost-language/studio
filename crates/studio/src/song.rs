@@ -2,7 +2,6 @@
 
 pub mod demo;
 pub mod desk;
-pub mod document;
 pub mod make;
 pub mod presets;
 pub mod tumbler;
@@ -21,10 +20,10 @@ use lumen::synth::{
 };
 
 use crate::app::App;
+use crate::document::Document;
 use crate::files::Content;
 use crate::saving::{Upkeep, Work};
 use desk::Desk;
-use document::SongDocument;
 
 /// The lowest and the highest key that can be written.
 pub const KEYS: [u8; 2] = [12, 119];
@@ -151,7 +150,7 @@ pub struct Sight {
 
 /// A song or a sound that is open.
 pub struct SongEditor {
-    pub document: SongDocument,
+    pub document: Document<Song>,
     pub desk: Desk,
     /// Whether it is a sound, which has one instrument and one pattern.
     pub is_sound: bool,
@@ -189,7 +188,7 @@ pub struct SongEditor {
 
 impl SongEditor {
     pub fn new(song: Song, is_sound: bool) -> SongEditor {
-        let document = SongDocument::new(song);
+        let document = Document::new(song);
         let desk = Desk::new(document.shared());
         let mut editor = SongEditor {
             document,
@@ -222,7 +221,7 @@ impl SongEditor {
     }
 
     pub fn song(&self) -> &Song {
-        self.document.song()
+        self.document.now()
     }
 
     pub fn track(&self) -> Option<&Track> {

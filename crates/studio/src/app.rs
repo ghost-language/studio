@@ -36,6 +36,8 @@ use crate::explorer::{self, Explorer, Naming};
 use crate::exporting::Exported;
 use crate::files::{self, Content, Opened};
 use crate::finding::Finding;
+use crate::fixing::Fixing;
+use crate::font_act;
 use crate::fonts::{self, SIZES, Use};
 use crate::lettering::{self, Lettering};
 use crate::live::{self, Live};
@@ -43,8 +45,12 @@ use crate::map_act;
 use crate::maps::{MapArt, MapPopup};
 use crate::menus;
 use crate::new_tab::{self, NewTab};
+use crate::particle_act;
+use crate::particles::templates::Template;
+use crate::particles::{self, ParticleArt, ParticleEditor};
 use crate::picking::Picking;
 use crate::pictures::Pictures;
+use crate::pixel_fonts::{First, FontArt, FontEditor};
 use crate::playing::{self, Screen};
 use crate::previewing::Previewing;
 use crate::renaming::Renaming;
@@ -53,6 +59,7 @@ use crate::searching::Searching;
 use crate::song::{self, SongArt};
 use crate::song_act;
 use crate::sound::Sound;
+use crate::specimen::{self, FontView, Specimen};
 use crate::suggesting::Suggesting;
 use crate::tabs::{Shown, Tabs, To};
 use crate::text::TextEditor;
@@ -81,6 +88,8 @@ pub enum Over {
     NewMap,
     NewSound,
     NewSong,
+    NewParticles,
+    NewFont,
     Settings,
 }
 
@@ -99,6 +108,8 @@ pub struct App {
     pub field_menu: Option<(PointerPress, PopupMenu)>,
     /// What is typed in the new tab.
     pub new_tab: NewTab,
+    /// What the fonts are tried with.
+    pub specimen: Specimen,
     /// The tab whose menu is open, and where that is.
     pub tab_menu: Option<(String, PointerPress)>,
     /// The pictures of the page of Markdown that is open.
@@ -146,6 +157,8 @@ pub struct App {
     pub art: Art,
     pub map_art: MapArt,
     pub song_art: SongArt,
+    pub particle_art: ParticleArt,
+    pub font_art: FontArt,
     /// What is looked for in the text that is seen, and what is wrong in the programs.
     pub finding: Finding,
     pub searching: Searching,
@@ -161,6 +174,9 @@ pub struct App {
     /// What is wrong in every program of the game, by their paths.
     pub problems: BTreeMap<String, Vec<Problem>>,
     pub suggesting: Suggesting,
+    pub fixing: Fixing,
+    /// Whether the menu is open that says how a text is indented.
+    pub has_indents: bool,
     /// The drawings that were lent to maps last, by how far each of them was.
     pub lent: Vec<(String, u64)>,
     /// The tiles that were copied last.
@@ -249,6 +265,7 @@ impl App {
             tabs: Tabs::default(),
             explorer: Explorer::default(),
             new_tab: NewTab::default(),
+            specimen: Specimen::default(),
             menus: Vec::new(),
             field_menu: None,
             tab_menu: None,
@@ -280,12 +297,16 @@ impl App {
             art: Art::default(),
             map_art: MapArt::default(),
             song_art: SongArt::default(),
+            particle_art: ParticleArt::default(),
+            font_art: FontArt::default(),
             finding: Finding::default(),
             searching: Searching::default(),
             docs: Arc::clone(docs::docs()),
             renaming: Renaming::default(),
             picking: None,
             suggesting: Suggesting::default(),
+            fixing: Fixing::default(),
+            has_indents: false,
             checking: Checking::default(),
             comparing: Comparing::default(),
             problems: BTreeMap::new(),
@@ -330,7 +351,7 @@ impl App {
     }
 
     /// Looks at what changes by itself: a game that runs, and a sound that plays.
-    pub fn poll(&mut self, _: f64, tx: &mut Tx) -> bool {
+    pub fn poll(&mut self, time: f64, tx: &mut Tx) -> bool {
         if !self.is_dressed {
             self.is_dressed = true;
             if self.settings.is_dark.is_some() {
@@ -369,6 +390,7 @@ impl App {
             | self.follow_searching(tx)
             | self.follow_renaming(tx)
             | self.follow_suggesting(tx);
+        self.save_alone(tx);
         self.follow_page(tx);
         let has_lent = self.lend_again();
         let is_moving = self.on_any(|app| {
@@ -379,6 +401,10 @@ impl App {
             }
             is_song | app.sound().is_some_and(|it| it.heard().is_none() || it.is_playing())
         });
+        let has_particles = self.follow_particles(time);
+        if has_particles {
+            tx.wake_after(Duration::from_millis(16));
+        }
         if is_moving {
             tx.wake_after(SOON);
         }
@@ -389,6 +415,7 @@ impl App {
             | is_drawn
             | has_lent
             | has_heard
+            | has_particles
             | is_moving
             | std::mem::replace(&mut self.was_moving, is_moving)
     }
@@ -767,7 +794,9 @@ impl App {
                 | Over::NewTiles
                 | Over::NewMap
                 | Over::NewSound
-                | Over::NewSong,
+                | Over::NewSong
+                | Over::NewParticles
+                | Over::NewFont,
             ) => tx.focus_when_shown("typed", false),
             Some(Over::Settings) => {
                 tx.focus_when_shown(self.page.key(), false);
@@ -1003,6 +1032,7 @@ impl App {
         if let Some(file) = file.as_ref().filter(|it| !new_tab::is_own(&it.path)) {
             self.folders.extend(folders_of(&file.path).map(str::to_owned));
             self.reveal = Some(file.path.clone());
+            self.choose_seen(&file.path);
         }
         self.pictures.turn_to(self.project.clone());
         // What was found is of another text.
@@ -1064,6 +1094,8 @@ impl App {
             new_tab::own_file(&self.docs, path).or_else(file)
         };
         self.tabs.read_again(is_all, now, |file| files::open(&project, file));
+        let has = |spot: &explorer::Spot| project.has(&spot.path);
+        self.explorer.choice.keep(has);
         self.project = Some(project);
         self.used = None;
         self.turn_to_shown();
@@ -1150,7 +1182,7 @@ impl App {
     /// The keys that work everywhere.
     pub fn on_key(&mut self, key: &KeyEvent, tx: &mut Tx) -> bool {
         let command = Command::of(key, self, tx);
-        if self.closing.is_some() || self.export.is_some() {
+        if self.closing.is_some() || self.export.is_some() || !self.explorer.throwing.is_empty() {
             return false;
         }
         if self.over.is_some() {
@@ -1164,6 +1196,7 @@ impl App {
             return is_done;
         }
         if let Some(command) = command {
+            self.explorer.choice.keeps_keys = false;
             // With no file left to close, a Mac closes the window.
             if command == Command::CloseFile && !command.can(self) {
                 return false;
@@ -1180,6 +1213,7 @@ impl App {
             let at =
                 if it == '9' { all.len().checked_sub(1) } else { Some(it as usize - '1' as usize) };
             if let Some(path) = at.and_then(|at| all.get(at)).map(|it| it.path().to_owned()) {
+                self.explorer.choice.keeps_keys = false;
                 self.go_to_tab(&path);
             }
             return true;
@@ -1197,6 +1231,9 @@ impl App {
             sound.go_to(sound.place() / sound.length().max(f64::MIN_POSITIVE) + step);
             return true;
         }
+        if self.font().is_some() && specimen::on_key(self, key, tx) {
+            return true;
+        }
         if self.reading().is_some() && view::docs::on_key(self, key, tx) {
             return true;
         }
@@ -1207,6 +1244,12 @@ impl App {
             return true;
         }
         if self.song().is_some() && song_act::on_key(self, key, tx) {
+            return true;
+        }
+        if self.particles().is_some() && particle_act::on_key(self, key, tx) {
+            return true;
+        }
+        if self.pixel_font().is_some() && font_act::on_key(self, key, tx) {
             return true;
         }
         if self.map().is_some() && map_act::on_key(self, key, tx) {
@@ -1319,6 +1362,43 @@ impl App {
         self.turn_to_shown();
     }
 
+    /// Shows a font that is in no game, for a picture of the window.
+    fn sample_font(&mut self, path: &str, data: &[u8]) {
+        let Ok(font) = FontView::read(data.to_vec()) else { return };
+        let size = data.len() as u64;
+        let file = File { path: path.to_owned(), kind: Kind::Other, size, changed: None };
+        self.tabs.open(Shown::new(Opened { file, content: Content::Font(Box::new(font)) }));
+        self.tabs.keep(path);
+        self.turn_to_shown();
+    }
+
+    /// Shows a font of pixels that is in no game, for a picture of the window.
+    fn sample_pixel_font(&mut self, first: First, change: impl FnOnce(&mut FontEditor)) {
+        let path = "resources/fonts/hero.font";
+        let file = File { path: path.to_owned(), kind: Kind::Data, size: 21_840, changed: None };
+        let mut editor = FontEditor::new(first.font("Hero"));
+        change(&mut editor);
+        let content = Content::PixelFont(Box::new(editor));
+        self.tabs.open(Shown::new(Opened { file, content }));
+        self.tabs.keep(path);
+        self.turn_to_shown();
+    }
+
+    /// Shows particles that are in no game, for a picture of the window.
+    fn sample_particles(&mut self, template: Template, seconds: f32) {
+        let name = template.name().to_lowercase();
+        let path = format!("resources/{name}.particles");
+        let file = File { path: path.clone(), kind: Kind::Data, size: 412, changed: None };
+        let place = self.project.as_ref().map(|it| it.folder.join(&path));
+        let settings = template.settings();
+        let mut editor = ParticleEditor::new(settings, place.unwrap_or_default());
+        editor.stand_at(seconds);
+        let content = Content::Particles(Box::new(editor));
+        self.tabs.open(Shown::new(Opened { file, content }));
+        self.tabs.keep(&path);
+        self.turn_to_shown();
+    }
+
     /// Shows a program that is in no game, for a picture of the window. It has a mistake in it.
     fn sample_text(&mut self, change: impl FnOnce(&mut TextEditor)) {
         const PATH: &str = "player.gs";
@@ -1340,6 +1420,18 @@ impl App {
         self.tabs.open(Shown::new(Opened { file, content: Content::Text(Box::new(editor)) }));
         self.tabs.keep(PATH);
         self.turn_to_shown();
+    }
+
+    /// Several files that are chosen, with the menu that is about them.
+    fn sample_chosen(&mut self) {
+        let all = self.listed();
+        let all: Vec<_> = all.into_iter().filter(|it| it.can_move() && !it.is_folder).collect();
+        self.explorer.choice.all = all.iter().take(3).cloned().collect();
+        self.explorer.choice.at = all.get(2).cloned();
+        self.explorer.choice.has_keys = true;
+        if let Some(spot) = all.into_iter().nth(1) {
+            self.explorer.menu = Some((spot, PointerPress { x: 120.0, y: 210.0 }));
+        }
     }
 
     /// Has somebody type the name of a new file, for a picture of the window.
@@ -1418,6 +1510,29 @@ impl App {
         self.suggest_now(ask);
     }
 
+    /// Writes something wrong over a line of the example, and says what can be done about it: in
+    /// the menu, or in the report.
+    fn sample_fixing(&mut self, words: &str, name: &str, is_menu: bool) {
+        self.sample_suggesting("let step = ", words, Ask::Call);
+        self.end_suggesting();
+        let Some(editor) = self.text_mut() else { return };
+        let texts = [(editor.path.clone(), editor.text().to_owned())].into();
+        let folder = std::path::Path::new("");
+        let mut found = studio_core::code::check(folder, &[], &texts, lumen::modules::describe);
+        let (path, text) = (editor.path.clone(), editor.text().to_owned());
+        editor.set_problems(&text, found.remove(&path).unwrap_or_default());
+        let at = editor.text().find(name).unwrap_or_default();
+        editor.set_carets(&[[at, at]]);
+        let problem = editor.known().problems.iter().position(|it| it.range.contains(&at));
+        editor.open = problem.filter(|_| !is_menu);
+        if is_menu {
+            self.begin_fixing();
+        } else {
+            self.look_for_fixes();
+        }
+        self.wait_for_answer();
+    }
+
     /// Has a game print something, for a picture of the window. A `^` begins a colour.
     fn print(&mut self, lines: &[&str], report: &str) {
         self.printed.add(lines.iter().map(|line| Said::read(line, false)));
@@ -1464,6 +1579,61 @@ pub const SCENES: &[Scene] = &[
     }),
     ("new-sound", |app| app.over = Some(Over::NewSound)),
     ("new-song", |app| app.over = Some(Over::NewSong)),
+    ("new-particles", |app| app.over = Some(Over::NewParticles)),
+    ("new-font", |app| app.over = Some(Over::NewFont)),
+    ("pixel-font", |app| {
+        app.sample_pixel_font(First::Silver, |it| {
+            it.edit("Kerning", |font| {
+                font.kerning.extend([(('T', 'o'), -2), (('T', 'a'), -1)]);
+            });
+            it.choose('T');
+            it.hover = Some([3, 4]);
+        });
+    }),
+    ("pixel-font-empty", |app| {
+        app.sample_pixel_font(First::Small, |it| {
+            let rows = [".##.", "#..#", "####", "#..#", "#..#", "#..#", "....", "...."];
+            it.draw("Draw", |glyph| *glyph = lumen::pixel_font::Glyph::of(&rows));
+            it.choose('g');
+        });
+    }),
+    ("particles", |app| app.sample_particles(Template::Fire, 1.5)),
+    ("particles-magic", |app| app.sample_particles(Template::Magic, 2.0)),
+    ("particles-color", |app| {
+        app.sample_particles(Template::Explosion, 0.52);
+        app.change_particles(|it| it.choose(particles::Point::Color(1)));
+        app.particle_art.popup = Some("point-color");
+    }),
+    ("particles-file", |app| {
+        let path = "resources/leaves.particles";
+        if let Some(folder) = app.project.as_ref().map(|it| it.folder.clone()) {
+            app.open_file(&crate::saving::file_at(&folder, path));
+            app.tabs.keep(path);
+            app.change_particles(|it| it.stand_at(7.0));
+        }
+    }),
+    ("particles-fireworks", |app| {
+        let path = "resources/rocket.particles";
+        if let Some(folder) = app.project.as_ref().map(|it| it.folder.clone()) {
+            app.open_file(&crate::saving::file_at(&folder, path));
+            app.tabs.keep(path);
+            app.change_particles(|it| {
+                it.move_to([120.0, 170.0]);
+                it.stand_at(3.6);
+            });
+        }
+    }),
+    ("particles-sparks", |app| app.sample_particles(Template::Sparks, 1.5)),
+    ("particles-smoke", |app| app.sample_particles(Template::Smoke, 4.0)),
+    ("particles-image", |app| {
+        app.sample_particles(Template::Confetti, 0.6);
+        app.change_particles(|it| {
+            it.edit("Burst", |it| it.burst = 24);
+            it.show_image(Some("cat.sprite".to_owned()));
+            it.restart();
+            it.stand_at(1.2);
+        });
+    }),
     ("sound-envelope", |app| {
         app.sample_song(song::make::make(song::make::Sort::Coin, 3), 0.12);
         app.song_art.part = song::Part::Section(2);
@@ -1507,6 +1677,15 @@ pub const SCENES: &[Scene] = &[
         let first = app.project.as_ref().and_then(|it| it.files.last()).map(|it| it.path.clone());
         let spot = explorer::Spot::file(&first.unwrap_or_default());
         app.explorer.menu = Some((spot, PointerPress { x: 90.0, y: 150.0 }));
+    }),
+    ("files-chosen", |app| {
+        app.sample_text(|_| {});
+        app.sample_chosen();
+    }),
+    ("files-throwing", |app| {
+        app.sample_text(|_| {});
+        app.sample_chosen();
+        app.explorer.throwing = app.all_chosen();
     }),
     ("files-new", |app| {
         app.sample_text(|_| {});
@@ -1601,6 +1780,16 @@ pub const SCENES: &[Scene] = &[
     ("text-module", |app| app.sample_suggesting("let step = ", "    canvas.", Ask::Names)),
     ("text-import", |app| {
         app.sample_suggesting("let step = ", "    let town = new Ma", Ask::Names);
+    }),
+    ("text-fix", |app| {
+        app.sample_fixing("    let label = new Font(\"small.ttf\");", "Font(", true);
+    }),
+    ("text-fix-report", |app| {
+        app.sample_fixing("    let step = this.sped * delta;", "sped", false);
+    }),
+    ("text-indentation", |app| {
+        app.sample_text(|_| {});
+        app.has_indents = true;
     }),
     ("text-call", |app| {
         app.sample_suggesting("let step = ", "    this.walk(village, 1, ", Ask::Call);
@@ -1916,6 +2105,12 @@ pub const SCENES: &[Scene] = &[
     ("fonts", |app| {
         app.over = Some(Over::Settings);
         app.turn_to(Page::Fonts);
+    }),
+    ("font-file", |app| app.sample_font("resources/fonts/silver.ttf", lumen::text::SILVER)),
+    ("font-smooth", |app| app.sample_font("resources/fonts/inter.ttf", crate::theme::FONTS[0])),
+    ("settings-code", |app| {
+        app.over = Some(Over::Settings);
+        app.turn_to(Page::Code);
     }),
     ("font", |app| {
         app.over = Some(Over::Settings);

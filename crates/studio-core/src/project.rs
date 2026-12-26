@@ -13,6 +13,11 @@ const MOST_FILES: usize = 20_000;
 /// Folders that hold what a tool made, not what somebody did.
 const NOT_OURS: [&str; 3] = ["target", "node_modules", "dist"];
 
+/// How the name of a file ends that says how particles look and move.
+const PARTICLES: &str = "particles";
+/// How a font ends that is drawn in the editor.
+const PIXEL_FONT: &str = "font";
+
 /// What a file is to a game, which decides how it is shown.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Kind {
@@ -39,7 +44,7 @@ impl Kind {
             Some("gs") => Kind::Code,
             Some("png" | "jpg" | "jpeg" | "gif" | "sprite") => Kind::Picture,
             Some("wav" | "ogg" | "mp3" | "sound" | "song") => Kind::Sound,
-            Some("json" | "tmj" | MAP_ENDING | TILES_ENDING) => Kind::Data,
+            Some("json" | "tmj" | MAP_ENDING | TILES_ENDING | PARTICLES | PIXEL_FONT) => Kind::Data,
             _ => Kind::Other,
         }
     }
@@ -92,9 +97,12 @@ impl File {
             (Kind::Sound, _) => "Sound",
             (Kind::Data, Some(MAP_ENDING)) => "Map",
             (Kind::Data, Some(TILES_ENDING)) => "Tileset",
+            (Kind::Data, Some(PARTICLES)) => "Particles",
+            (Kind::Data, Some(PIXEL_FONT)) => "Pixel Font",
             (Kind::Data, _) => "Data",
             (Kind::Other, Some("md" | "markdown")) => "Markdown",
             (Kind::Other, Some("wgsl" | "glsl")) => "Shader",
+            (Kind::Other, Some("ttf" | "otf")) => "Font",
             (Kind::Other, _) => "File",
         }
     }
@@ -119,9 +127,24 @@ impl File {
         self.what() == "Tileset"
     }
 
+    /// Whether it says how particles look and move.
+    pub fn is_particles(&self) -> bool {
+        self.what() == "Particles"
+    }
+
     /// Whether it is a PNG, which can be drawn on as well.
     pub fn is_png(&self) -> bool {
         self.kind == Kind::Picture && self.path.to_ascii_lowercase().ends_with(".png")
+    }
+
+    /// Whether it is a font that is drawn in the editor.
+    pub fn is_pixel_font(&self) -> bool {
+        self.what() == "Pixel Font"
+    }
+
+    /// Whether it is a font that a game can write with.
+    pub fn is_font(&self) -> bool {
+        self.what() == "Font"
     }
 
     /// Whether it is Markdown, which is shown as a page.
@@ -194,11 +217,12 @@ impl Project {
         Ok(Project { folder, name, files, folders: inside })
     }
 
-    /// The programs, the maps and the sheets that name a file, each with the first line that does,
+    /// The programs, maps, sheets and particles that name a file, each with the first line that does,
     /// from 1.
     pub fn uses(&self, file: &File) -> Vec<(File, usize)> {
         let can = |it: &&File| {
-            let has_names = it.kind == Kind::Code || it.is_map() || it.is_tiles();
+            let has_names =
+                it.kind == Kind::Code || it.is_map() || it.is_tiles() || it.is_particles();
             has_names && it.size <= MOST_READ && it.path != file.path
         };
         let used = |it: &File| {

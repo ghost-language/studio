@@ -353,6 +353,91 @@ function draw() { town.draw(); window.setTitle(`${town.isSolid(1, 1)}`); }
 }
 
 #[test]
+fn particles_go_on_as_their_file_says_now() {
+    let folder = Folder::new("particles");
+    folder.paint("red.png", [8, 8], RED);
+    folder.paint("green.png", [8, 8], GREEN);
+    let file = |image: &str, size: u32| {
+        format!(
+            r##"{{ "format": "lumen-particles", "version": 1, "image": "{image}", "sizes": [{size}],
+                "lifetime": 100, "speed": 0, "rate": 0, "burst": 1, "colors": ["#ffffff"] }}"##
+        )
+    };
+    folder.save("spark.particles", &file("red.png", 8));
+    folder.save(
+        "main.gs",
+        r#"
+import { Particles } from "lumen:canvas";
+let sparks = new Particles("spark.particles");
+let large = new Particles("spark.particles", { sizes: 40 });
+function load() {
+    sparks.setPosition(20, 20); sparks.emit();
+    large.setPosition(100, 100); large.emit();
+}
+function draw() { sparks.draw(); large.draw(); }
+"#,
+    );
+    let mut played = Played::new(folder);
+    let places = [[20, 20], [28, 20], [100, 100], [115, 100]];
+    let look = |played: &mut Played| places.map(|[x, y]| played.pixel(x, y));
+    let [none, red, green] = [[0, 0, 0], [255, 0, 0], [0, 255, 0]];
+    assert_eq!(look(&mut played), [red, none, red, red]);
+    let done = played.change("spark.particles", &file("green.png", 20));
+    assert_eq!(done, went_on(&["spark.particles"]));
+    assert_eq!(look(&mut played), [green; 4], "the game has said itself how large the other is");
+    played.folder.paint("green.png", [8, 8], RED);
+    assert_eq!(played.follow(&["green.png"]), went_on(&["green.png"]));
+    assert_eq!(look(&mut played), [red; 4]);
+    assert_eq!(played.change("spark.particles", "{}").refused, ["spark.particles"]);
+    assert_eq!(look(&mut played), [red; 4]);
+}
+
+#[test]
+fn particles_from_particles_follow_their_files_too() {
+    let folder = Folder::new("sub-emitters");
+    let file = |rest: &str| {
+        format!(
+            r##"{{ "format": "lumen-particles", "version": 1, "sizes": 10, "speed": 0, "rate": 0,
+                "burst": 1, {rest} }}"##
+        )
+    };
+    let rocket = |rest: &str| file(&format!(r##""lifetime": 0.01{rest}"##));
+    let spark = |color: &str| file(&format!(r##""lifetime": 100, "colors": ["{color}"]"##));
+    folder.save("rocket.particles", &rocket(r#", "subEmitter": "spark.particles""#));
+    folder.save("spark.particles", &spark("#ff0000"));
+    folder.save(
+        "main.gs",
+        r#"
+import { Particles } from "lumen:canvas";
+let rockets = new Particles("rocket.particles");
+// A copy of those of a file is one that the file still has a say in.
+let own = new Particles({
+    rate: 0, lifetime: 0.01, speed: 0, subEmitter: new Particles("spark.particles", { burst: 1 }),
+});
+function load() {
+    rockets.setPosition(20, 20); rockets.emit(1);
+    own.setPosition(100, 100); own.emit(1);
+}
+function update(dt) { rockets.update(0.02); own.update(0.02); }
+function draw() { rockets.draw(); own.draw(); }
+"#,
+    );
+    let mut played = Played::new(folder);
+    let look = |played: &mut Played| [[20, 20], [100, 100]].map(|[x, y]| played.pixel(x, y));
+    let [none, red, green] = [[0, 0, 0], [255, 0, 0], [0, 255, 0]];
+    assert_eq!(look(&mut played), [red; 2]);
+    assert_eq!(played.change("spark.particles", &spark("#00ff00")), went_on(&["spark.particles"]));
+    assert_eq!(look(&mut played), [green; 2]);
+    // One that would lead back is refused, whichever of the files says so.
+    let round = file(r#""subEmitter": "rocket.particles""#);
+    assert_eq!(played.change("spark.particles", &round).refused, ["spark.particles"]);
+    assert_eq!(look(&mut played), [green; 2]);
+    // Without a sub-emitter, what came from it is gone.
+    assert_eq!(played.change("rocket.particles", &rocket("")), went_on(&["rocket.particles"]));
+    assert_eq!(look(&mut played), [none, green]);
+}
+
+#[test]
 fn a_shader_is_read_again_and_keeps_its_numbers() {
     let folder = Folder::new("shader");
     let old = "struct Numbers { much: f32, tint: vec4f }
@@ -420,6 +505,40 @@ function draw() {
     let title = played.title();
     let sizes: Vec<i32> = title.split(' ').map(|it| it.parse().unwrap()).collect();
     assert!(sizes[0] < 15 && sizes[1] > 30 && sizes[2] == 20, "{title}");
+}
+
+#[test]
+fn a_font_of_pixels_is_as_large_as_it_was_drawn() {
+    let font = |ascent: i32, wide: &str| {
+        let rows = vec![format!("\"{wide}\""); ascent as usize].join(", ");
+        format!(
+            "{{\"format\": \"lumen-font\", \"version\": 1, \"ascent\": {ascent}, \"descent\": 0, \
+             \"characters\": {{\"i\": [{rows}]}}}}"
+        )
+    };
+    let folder = Folder::new("pixel-font");
+    folder.save("mine.font", &font(5, "#"));
+    folder.save(
+        "main.gs",
+        r#"
+import { Font } from "lumen:font";
+import "lumen:window";
+let font = new Font("mine.font");
+let large = new Font("mine.font", 10);
+function draw() {
+    font.print("ii", 0, 0);
+    let of = (it) => `${it.getSize()} ${it.getWidth("ii")} ${it.isSmooth()}`;
+    window.setTitle(`${of(font)} ${of(large)}`);
+}
+"#,
+    );
+    let mut played = Played::new(folder);
+    played.frame();
+    assert_eq!(played.title(), "5 4 false 10 8 false");
+    played.folder.save("mine.font", &font(8, "##"));
+    assert_eq!(played.follow(&["mine.font"]), went_on(&["mine.font"]));
+    played.frame();
+    assert!(played.title().starts_with("8 6 false 10 "), "{}", played.title());
 }
 
 #[test]

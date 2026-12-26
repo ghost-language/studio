@@ -2,7 +2,7 @@
 //! and the keys, the menus and the tooltips are made from it as well.
 
 use rune::{Chord, Icon, Key, KeyEvent, TextEdit, Tx};
-use studio_core::code::{Ask, LineAct};
+use studio_core::code::{Ask, Indent, LineAct};
 
 use crate::app::{App, Over};
 use crate::icons;
@@ -30,9 +30,13 @@ pub enum TextAct {
     FoldAll,
     UnfoldAll,
     Format,
+    ToSpaces,
+    ToTabs,
+    Trim,
     Wrap,
     NextProblem,
     LastProblem,
+    Fix,
     Suggest,
     ShowCall,
     Explain,
@@ -80,9 +84,13 @@ pub const ALL: &[Row] = &[
     (FoldAll, "Fold All", &icons::CHEVRON_RIGHT, "-", ""),
     (UnfoldAll, "Unfold All", &icons::CHEVRON_DOWN, "-", ""),
     (Format, "Format Document", &icons::WAND, "alt+shift+f", ""),
+    (ToSpaces, "Convert Indentation to Spaces", &icons::INDENT, "-", ""),
+    (ToTabs, "Convert Indentation to Tabs", &icons::INDENT, "-", ""),
+    (Trim, "Trim Trailing Whitespace", &icons::CUT, "-", ""),
     (Wrap, "Toggle Word Wrap", &icons::WRAP, "alt+z", ""),
     (NextProblem, "Next Problem", &icons::PROBLEM, "f8", ""),
     (LastProblem, "Previous Problem", &icons::PROBLEM, "shift+f8", ""),
+    (Fix, "Quick Fix…", &icons::FIX, "mod+.", ""),
     (Suggest, "Trigger Suggest", &icons::HELP, "ctrl+space", ""),
     (ShowCall, "Trigger Parameter Hints", &icons::FUNCTION, "mod+shift+space", ""),
     (Explain, "Show Hover", &icons::HELP, "mod+shift+i", ""),
@@ -143,7 +151,7 @@ impl TextAct {
                 editor.is_ghost()
             }
             Back | Forth => app.can_go(self == Back),
-            NextProblem | LastProblem => !editor.known().problems.is_empty(),
+            Fix | NextProblem | LastProblem => !editor.known().problems.is_empty(),
             _ => true,
         }
     }
@@ -157,6 +165,7 @@ impl TextAct {
             Find | Replace => return app.begin_finding(self == Replace, tx),
             Next | Last => return app.step_found(self == Next, tx),
             GoToLine => return app.ask_for_line(tx),
+            Fix => return app.begin_fixing(),
             Suggest => return app.suggest(Ask::Names),
             ShowCall => return app.suggest(Ask::Call),
             Explain => return app.suggest(Ask::Name),
@@ -187,6 +196,7 @@ impl TextAct {
         if self == Format {
             app.format();
         }
+        let size = app.settings.code.indent_size;
         let Some(editor) = app.text_mut() else { return };
         match self {
             Undo => editor.edit.undo(),
@@ -211,6 +221,9 @@ impl TextAct {
             Unfold => editor.fold_here(false),
             FoldAll => editor.fold_all(true),
             UnfoldAll => editor.fold_all(false),
+            ToSpaces => editor.convert_indent(Indent::spaces(size)),
+            ToTabs => editor.convert_indent(Indent::TABS),
+            Trim => editor.tidy(true, false),
             NextProblem => editor.step_problem(true),
             LastProblem => editor.step_problem(false),
             _ => {}

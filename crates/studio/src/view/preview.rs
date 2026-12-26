@@ -42,7 +42,7 @@ pub fn picture(pixels: &Pixels, camera: &Camera, look: &Look) -> El {
         .child(shown)
 }
 
-fn drag(app: &mut App, drag: &mut Drag, _: &mut Tx) {
+pub fn drag(app: &mut App, drag: &mut Drag, _: &mut Tx) {
     if let Some(camera) = app.camera_mut() {
         pull(camera, drag);
     }

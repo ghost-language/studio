@@ -8,7 +8,8 @@ use rune_kit::{Button, ButtonVariant};
 use super::panels::files::{icon_of, name_of};
 use super::toolbar::TALL;
 use super::{
-    code, docs, document, map, new_tab, playing, preview, song, sound, sprite, tabs, tiles,
+    code, docs, document, font, map, new_tab, particles, playing, preview, song, sound, specimen,
+    sprite, tabs, tiles,
 };
 use crate::app::App;
 use crate::commands::Command;
@@ -140,7 +141,7 @@ fn body(app: &App, shown: &Shown, look: &Look, cx: &Cx<App>, layer: &mut Vec<El>
             None => el(),
         },
         Content::Text(editor) => {
-            let code = code::page(app, shown, editor, look, cx);
+            let code = code::page(app, shown, editor, look, cx, layer);
             if editor.is_tiled {
                 col()
                     .w_full()
@@ -176,7 +177,13 @@ fn body(app: &App, shown: &Shown, look: &Look, cx: &Cx<App>, layer: &mut Vec<El>
             None => el(),
         },
         Content::Sound(sound) => sound::page(app, sound, look, cx).key(opened.file.path.clone()),
+        Content::Font(font) => specimen::page(app, font, &opened.file.path, look, cx),
         Content::Song(editor) => song::page(app, editor, look, cx, layer),
+        Content::PixelFont(editor) => font::page(app, editor, &opened.file.path, look, cx, layer),
+        Content::Particles(editor) => match &shown.camera {
+            Some(camera) => particles::page(app, editor, camera, look, cx, layer),
+            None => el(),
+        },
         Content::Doc(reading) => docs::page(*reading, app, look)
             .key(shown.key())
             .on_scroll_offset(shown.hears_scroll())

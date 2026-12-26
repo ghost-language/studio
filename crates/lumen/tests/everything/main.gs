@@ -501,6 +501,7 @@ function targets() {
         sparks.update(0.1);
         sparks.draw();
     }
+    sparks.set({ sizes: [[0, 4], [0.2, 24], [1, 0]], colors: [[0, color.white], [0.1, color.red]] });
     sparks.update();
     is(sparks.toString(), "Particles: 50");
     sparks.stop();
@@ -508,6 +509,18 @@ function targets() {
     sparks.start();
     sparks.clear();
     is(sparks.getCount(), 0);
+    let heroes = new Particles({ image: new Sprite("hero.sprite"), burst: 3, lifetime: 1 });
+    for (let playback in ["loop", "lifetime", "random"]) {
+        heroes.set({ animation: "fall", playback: playback });
+        heroes.emit();
+        heroes.update(0.2);
+        heroes.draw();
+    }
+    heroes.set({ animation: null });
+    let magic = new Particles("magic.particles", { rate: 0 });
+    magic.emit();
+    magic.draw();
+    is(magic.toString(), "Particles: magic.particles, 12");
 
     is(filesystem.exists("shot.png"), frames > 0);
     canvas.screenshot("shot.png");

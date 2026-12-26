@@ -17,8 +17,11 @@ use studio_core::{File, Kind, Picture, Pictured, Project, palette};
 use crate::art::Editor;
 use crate::docs::Reading;
 use crate::maps::MapEditor;
+use crate::particles::ParticleEditor;
+use crate::pixel_fonts::FontEditor;
 use crate::song::SongEditor;
 use crate::sound::Sound;
+use crate::specimen::FontView;
 use crate::text::TextEditor;
 use crate::tiles::TilesEditor;
 
@@ -26,6 +29,8 @@ use crate::tiles::TilesEditor;
 const MOST_TEXT: u64 = 4_000_000;
 /// Nor is a picture's file ever this long.
 const MOST_PICTURE: u64 = 64_000_000;
+/// Nor a font's.
+const MOST_FONT: u64 = 64_000_000;
 /// Nor a sound's.
 const MOST_SOUND: u64 = 200_000_000;
 
@@ -58,8 +63,14 @@ pub enum Content {
     /// What is known of the tiles in a picture.
     Tiles(Box<TilesEditor>),
     Sound(Sound),
+    /// A font, with every character that it has.
+    Font(Box<FontView>),
     /// A song, or a sound that is made of notes.
     Song(Box<SongEditor>),
+    /// How particles look and move, with some that do.
+    Particles(Box<ParticleEditor>),
+    /// A font of pixels, to draw its characters.
+    PixelFont(Box<FontEditor>),
     /// A page of the documentation.
     Doc(Reading),
     /// The page of a new tab.
@@ -89,6 +100,7 @@ impl Content {
             Content::Map(editor) => _ = editor.read_sheets(),
             Content::Tiles(editor) => editor.read_picture(),
             Content::Sprite(editor) => editor.look_for_tiles(),
+            Content::Particles(editor) => editor.look_again(),
             _ => {}
         }
     }
@@ -138,6 +150,9 @@ fn read(path: &Path, file: &File) -> Result<Content, String> {
             Err(format!("This file is too large to play ({}).", file.size()))
         }
         Kind::Sound => Ok(Content::Sound(Sound::read(path.to_owned()))),
+        Kind::Other if file.is_font() => {
+            Ok(Content::Font(Box::new(FontView::read(bytes(MOST_FONT)?).map_err(why)?)))
+        }
         Kind::Code | Kind::Data | Kind::Other => {
             let text = String::from_utf8(bytes(MOST_TEXT)?)
                 .map_err(|_| "This isn't a text file.".to_owned())?;
@@ -149,6 +164,17 @@ fn read(path: &Path, file: &File) -> Result<Content, String> {
             if file.is_tiles() {
                 let set = TileSet::read(&text).map_err(why)?;
                 return Ok(Content::Tiles(Box::new(TilesEditor::new(set, beside()))));
+            }
+            if file.is_pixel_font() {
+                let font = lumen::pixel_font::file::read(text.as_bytes()).map_err(why)?;
+                return Ok(Content::PixelFont(Box::new(FontEditor::new(font))));
+            }
+            if file.is_particles() {
+                let settings = lumen::particles::file::read(text.as_bytes()).map_err(why)?;
+                return Ok(Content::Particles(Box::new(ParticleEditor::new(
+                    settings,
+                    path.to_owned(),
+                ))));
             }
             let mut editor = TextEditor::new(&text, &file.path);
             editor.is_tiled = file.kind == Kind::Data && is_tiled(&text);

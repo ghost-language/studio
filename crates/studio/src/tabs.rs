@@ -13,6 +13,7 @@ use rune::{ScrollPos, Tx};
 
 use crate::camera::Camera;
 use crate::files::{Content, Opened};
+use crate::particles::ParticleEditor;
 use crate::saving::{Bar, Work};
 
 /// How many closed files can be opened again.
@@ -43,6 +44,7 @@ impl Shown {
             }
             Content::Map(ref editor) => Some(editor.camera()),
             Content::Tiles(ref editor) => Some(editor.camera()),
+            Content::Particles(_) => Some(ParticleEditor::camera()),
             _ => None,
         };
         Shown {
@@ -62,6 +64,11 @@ impl Shown {
         self.is_kept = old.is_kept;
         self.is_source = old.is_source;
         self.scrolled = old.scrolled;
+        if let (Content::Font(new), Content::Font(old)) =
+            (&mut self.opened.content, &old.opened.content)
+        {
+            new.follow(old);
+        }
         // What was done to a text before can still be undone, and the carets stay.
         if let (Content::Text(new), Content::Text(_)) =
             (&mut self.opened.content, &old.opened.content)

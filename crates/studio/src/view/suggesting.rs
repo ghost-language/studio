@@ -20,7 +20,7 @@ use crate::text::{Known, TextEditor};
 use crate::text_act::TextAct;
 use crate::theme::*;
 use crate::view::code::{Layout, PAD};
-use crate::view::{picking, renaming};
+use crate::view::{fixing, picking, renaming};
 
 const ROW: f32 = 26.0;
 /// How many rows are seen at once.
@@ -173,6 +173,13 @@ pub fn all(
         found.push(spot.hold("picking-spot", size[0], card));
         return found;
     }
+    if let Some((at, chosen)) = app.fix_menu() {
+        let size = [fixing::WIDE.min(room.wide), fixing::tall(app.fixes_of(at).len())];
+        let spot = spot(editor, layout, at, room, size, false, look);
+        let menu = fixing::menu(app, at, chosen, size[0], look);
+        found.push(spot.hold("fixes-spot", size[0], floats(menu, look)));
+        return found;
+    }
     let names = app.names();
     if let Some(it) = names {
         found.push(list(app, editor, it, layout, room, look));
@@ -189,6 +196,10 @@ pub fn all(
         let wrong = it.problem.and_then(|at| known.problems.get(at));
         // It is as wide as its longest line, up to a point.
         let mut wide = wrong.map_or(0.0, |it| wide_of(&it.said, ABOUT) + 21.0);
+        let fixes = wrong.map_or(0, |it| it.range.start);
+        let titles = app.fixes_of(fixes).iter().map(|it| wide_of(&it.title, SMALL) + 60.0);
+        wide = titles.fold(wide, f32::max);
+        let fixes = wrong.and_then(|it| fixing::lines(app, it.range.start, look));
         if let Some(it) = &it.meaning {
             wide = wide.max(wide_of(&declared(it), CODE)).max(wide_of(&it.about, ABOUT));
             wide = wide.max(it.import.as_ref().map_or(0.0, |it| wide_of(it, SMALL) + 18.0));
@@ -220,6 +231,7 @@ pub fn all(
             .padding(INSIDE)
             .gap(10.0)
             .children(wrong)
+            .children(fixes)
             .children(is_both.then(|| look.rule()))
             .children(it.meaning.as_ref().map(|it| said(it, look)))
             .children(it.meaning.as_ref().and_then(|it| leads(app, it, look)))

@@ -37,7 +37,7 @@ enum Names {
     /// A program names what it loads from the game's folder on, and what it imports beside itself
     /// as well.
     Program,
-    /// A map and a tileset name what is beside them.
+    /// A map, a tileset and particles name what is beside them.
     Beside,
 }
 
@@ -46,7 +46,7 @@ fn names_of(path: &str) -> Option<Names> {
     if file.kind == Kind::Code {
         return Some(Names::Program);
     }
-    (file.is_map() || file.is_tiles()).then_some(Names::Beside)
+    (file.is_map() || file.is_tiles() || file.is_particles()).then_some(Names::Beside)
 }
 
 fn folder_of(path: &str) -> &str {
@@ -67,7 +67,7 @@ fn leads_to(folder: &str, words: &str) -> Option<String> {
 }
 
 /// How a path is written that is counted from a folder.
-fn written_from(folder: &str, path: &str) -> String {
+pub fn written_from(folder: &str, path: &str) -> String {
     let folder: Vec<&str> = folder.split('/').filter(|part| !part.is_empty()).collect();
     let path: Vec<&str> = path.split('/').collect();
     let last = path.len() - 1;

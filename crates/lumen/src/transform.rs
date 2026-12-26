@@ -51,6 +51,11 @@ impl Transform {
         self.after(Transform { b: y, c: x, ..Transform::IDENTITY })
     }
 
+    /// How many times as large everything is, whichever way it is turned.
+    pub fn growth(self) -> f64 {
+        (self.a * self.d - self.b * self.c).abs().sqrt()
+    }
+
     /// Where a point goes.
     pub fn apply(self, x: f64, y: f64) -> (f64, f64) {
         (self.a * x + self.c * y + self.tx, self.b * x + self.d * y + self.ty)

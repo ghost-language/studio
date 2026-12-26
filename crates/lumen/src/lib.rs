@@ -34,6 +34,7 @@ pub mod paint;
 pub mod panel;
 pub mod particles;
 pub mod picture;
+pub mod pixel_font;
 pub mod play;
 pub mod report;
 pub mod shader;

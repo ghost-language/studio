@@ -1,5 +1,6 @@
 //! Turns the characters of a font into pixels.
 
+use crate::pixel_font::{self, PixelFont};
 use rune_font::{FontRef, GlyphScratch, OutlineSink};
 use std::borrow::Cow;
 
@@ -8,6 +9,11 @@ pub struct Face {
     data: Cow<'static, [u8]>,
     /// How many pixels one of the font's units is.
     scale: f32,
+    units: f32,
+    /// How far it goes up and down, and what is between two lines, in the font's units.
+    lines: [f32; 3],
+    /// How many pixels tall one is that was drawn in the editor.
+    pixel: Option<u32>,
     /// How far its tallest letters go above the line they stand on.
     pub ascent: i32,
     /// How far they go below, as a negative number.
@@ -16,6 +22,23 @@ pub struct Face {
     pub height: i32,
     /// From one line to the next.
     pub line_height: i32,
+}
+
+/// What a font says about itself.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct About {
+    /// Its name, such as `Silver`.
+    pub family: String,
+    /// Which of its family it is, such as `Bold Italic`.
+    pub style: String,
+    /// Which version, as it is written in the font.
+    pub version: String,
+    /// Who made it.
+    pub designer: String,
+    /// Who owns it.
+    pub copyright: String,
+    /// How it may be used.
+    pub license: String,
 }
 
 /// The pixels of a character.
@@ -36,8 +59,17 @@ pub struct Glyph {
 }
 
 impl Face {
-    /// Reads a TrueType or OpenType font, at a number of pixels for each em.
+    /// One that is drawn in the editor.
+    pub fn of_pixels(font: &PixelFont, size: f32) -> Result<Face, String> {
+        let face = Face::new(pixel_font::truetype::write(font).into(), size)?;
+        Ok(Face { pixel: Some(font.height()), ..face })
+    }
+
+    /// Reads a font at a number of pixels for each em: a TrueType, an OpenType or a `.font`.
     pub fn new(data: Cow<'static, [u8]>, size: f32) -> Result<Face, String> {
+        if pixel_font::file::is_one(&data) {
+            return Face::of_pixels(&pixel_font::file::read(&data)?, size);
+        }
         let font = FontRef::from_data(&data).map_err(|why| why.to_string())?;
         let units = font.head().map_err(|why| why.to_string())?.units_per_em;
         let header = font.hhea().map_err(|why| why.to_string())?;
@@ -52,17 +84,86 @@ impl Face {
                 lines = [f32::from(os2.us_win_ascent), -f32::from(os2.us_win_descent), 0.0];
             }
         }
-        let scale = size / f32::from(units.max(1));
-        let [ascent, descent, gap] = lines;
-        let pixels = |units: f32| (units * scale).ceil() as i32;
-        Ok(Face {
-            scale,
-            ascent: pixels(ascent),
-            descent: pixels(descent),
-            height: pixels(ascent - descent),
-            line_height: pixels(ascent - descent + gap),
+        let mut face = Face {
             data,
-        })
+            scale: 0.0,
+            units: f32::from(units.max(1)),
+            lines,
+            pixel: None,
+            ascent: 0,
+            descent: 0,
+            height: 0,
+            line_height: 0,
+        };
+        face.resize(size);
+        Ok(face)
+    }
+
+    /// Changes how large it is.
+    pub fn resize(&mut self, size: f32) {
+        self.scale = size / self.units;
+        let [ascent, descent, gap] = self.lines;
+        let pixels = |units: f32| (units * self.scale).ceil() as i32;
+        self.ascent = pixels(ascent);
+        self.descent = pixels(descent);
+        self.height = pixels(ascent - descent);
+        self.line_height = pixels(ascent - descent + gap);
+    }
+
+    /// What it says about itself.
+    pub fn about(&self) -> About {
+        let Some(names) = self.font().and_then(|font| font.name().ok()) else {
+            return About::default();
+        };
+        let get = |id| names.get(id).map(|it| it.trim().to_owned()).unwrap_or_default();
+        // Families with many styles have two names. The newer ones are those that people know.
+        let either =
+            |new, old| Some(get(new)).filter(|it| !it.is_empty()).unwrap_or_else(|| get(old));
+        About {
+            family: either(16, 1),
+            style: either(17, 2),
+            version: get(5),
+            designer: either(9, 8),
+            copyright: get(0),
+            license: get(13),
+        }
+    }
+
+    /// Every character that it has, in order.
+    pub fn characters(&self) -> Vec<char> {
+        let Some(map) = self.font().and_then(|font| font.cmap().ok()) else { return Vec::new() };
+        let has =
+            |it: &char| !it.is_control() && map.map(*it).is_some_and(|it| it != Default::default());
+        // Nothing beyond these is written yet.
+        ('\u{20}'..'\u{32000}').filter(has).collect()
+    }
+
+    /// The size that each square of a pixel font is one pixel at, or nothing if it is another
+    /// kind of font.
+    pub fn pixel_size(&self) -> Option<u32> {
+        if self.pixel.is_some() {
+            return self.pixel;
+        }
+        let font = self.font()?;
+        let map = font.cmap().ok()?;
+        let (mut side, mut lines) = (0u32, 0);
+        for character in '!'..='~' {
+            let Some(index) = map.map(character) else { continue };
+            let (scratch, outline) = (&mut GlyphScratch::default(), &mut Outline::default());
+            let metrics = font.outline_glyph_scaled(index, &[], 1.0, scratch, outline).ok()?;
+            for [from, to] in &outline.lines {
+                // Squares have no slanted sides.
+                if from[0] != to[0] && from[1] != to[1] {
+                    return None;
+                }
+                lines += 1;
+                side = [from[0], from[1]].iter().fold(side, |side, it| common(side, *it));
+            }
+            side = common(side, metrics.advance_width);
+        }
+        let size = self.units / side.max(1) as f32;
+        let is_whole = (size - size.round()).abs() < 0.01;
+        (lines > 0 && is_whole && (4.0..=64.0).contains(&size)).then_some(size.round() as u32)
     }
 
     fn font(&self) -> Option<FontRef<'_>> {
@@ -133,6 +234,15 @@ impl Face {
         };
         f32::from(units) * self.scale
     }
+}
+
+/// The largest number that both are whole steps of.
+fn common(a: u32, b: f32) -> u32 {
+    let (mut a, mut b) = (a, b.abs().round() as u32);
+    while b > 0 {
+        (a, b) = (b, a % b);
+    }
+    a
 }
 
 /// The lines around a glyph, with `y` going up.
@@ -310,6 +420,18 @@ mod tests {
         assert_eq!(glyph.coverage, [0, 0, 64, 191, 64, 191, 255, 255]);
         let whole: u32 = glyph.coverage.iter().map(|pixel| u32::from(*pixel)).sum();
         assert_eq!(whole, 4 * 255);
+    }
+
+    #[test]
+    fn a_font_says_what_it_is() {
+        let mut face = Face::new(Cow::Borrowed(crate::text::SILVER), 19.0).unwrap();
+        assert_eq!(face.about().family, "Silver");
+        assert_eq!(face.pixel_size(), Some(crate::text::SILVER_SIZE));
+        let all = face.characters();
+        assert!(all.starts_with(&[' ', '!', '"']) && all.contains(&'あ'), "{}", all.len());
+        let tall = face.height;
+        face.resize(38.0);
+        assert!((tall * 2 - 1..=tall * 2).contains(&face.height));
     }
 
     #[test]
