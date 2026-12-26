@@ -388,7 +388,7 @@ modules: a tileset has `autoTiles`, and a filter a `resonance`.
 
 The editor for sprites is built as well. Phase 2 is done when the hero of a new example was drawn in
 it, which nobody has done yet. The editor for maps is built too, the ones for sounds and music, the one for code
-and the documentation. The one for code indents as the file does or as the settings say, writes the
+and the documentation. Fonts are shown as a game draws them ([fonts.md](fonts.md)). The one for code indents as the file does or as the settings say, writes the
 imports that a name needs, and has quick fixes for names ([code.md](code.md)). Stop has the keys of
 VS Code, ⇧F5, as ⌘. opens the quick fixes there too.
 

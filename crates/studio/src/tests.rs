@@ -41,6 +41,7 @@ mod maps;
 mod panels;
 mod particles;
 mod songs;
+mod specimens;
 mod texts;
 
 /// A small game, which is there for one test.

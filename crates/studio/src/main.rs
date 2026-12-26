@@ -42,6 +42,7 @@ mod sheets;
 mod song;
 mod song_act;
 mod sound;
+mod specimen;
 mod sprites;
 mod suggesting;
 mod tabs;

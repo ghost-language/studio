@@ -57,6 +57,7 @@ use crate::searching::Searching;
 use crate::song::{self, SongArt};
 use crate::song_act;
 use crate::sound::Sound;
+use crate::specimen::{self, FontView, Specimen};
 use crate::suggesting::Suggesting;
 use crate::tabs::{Shown, Tabs, To};
 use crate::text::TextEditor;
@@ -104,6 +105,8 @@ pub struct App {
     pub field_menu: Option<(PointerPress, PopupMenu)>,
     /// What is typed in the new tab.
     pub new_tab: NewTab,
+    /// What the fonts are tried with.
+    pub specimen: Specimen,
     /// The tab whose menu is open, and where that is.
     pub tab_menu: Option<(String, PointerPress)>,
     /// The pictures of the page of Markdown that is open.
@@ -248,6 +251,7 @@ impl App {
             tabs: Tabs::default(),
             explorer: Explorer::default(),
             new_tab: NewTab::default(),
+            specimen: Specimen::default(),
             menus: Vec::new(),
             field_menu: None,
             tab_menu: None,
@@ -1211,6 +1215,9 @@ impl App {
             sound.go_to(sound.place() / sound.length().max(f64::MIN_POSITIVE) + step);
             return true;
         }
+        if self.font().is_some() && specimen::on_key(self, key, tx) {
+            return true;
+        }
         if self.reading().is_some() && view::docs::on_key(self, key, tx) {
             return true;
         }
@@ -1333,6 +1340,16 @@ impl App {
         let content = Content::Song(Box::new(editor));
         self.tabs.open(Shown::new(Opened { file, content }));
         self.tabs.keep(&path);
+        self.turn_to_shown();
+    }
+
+    /// Shows a font that is in no game, for a picture of the window.
+    fn sample_font(&mut self, path: &str, data: &[u8]) {
+        let Ok(font) = FontView::read(data.to_vec()) else { return };
+        let size = data.len() as u64;
+        let file = File { path: path.to_owned(), kind: Kind::Other, size, changed: None };
+        self.tabs.open(Shown::new(Opened { file, content: Content::Font(Box::new(font)) }));
+        self.tabs.keep(path);
         self.turn_to_shown();
     }
 
@@ -2041,6 +2058,8 @@ pub const SCENES: &[Scene] = &[
         app.over = Some(Over::Settings);
         app.turn_to(Page::Fonts);
     }),
+    ("font-file", |app| app.sample_font("resources/fonts/silver.ttf", lumen::text::SILVER)),
+    ("font-smooth", |app| app.sample_font("resources/fonts/inter.ttf", crate::theme::FONTS[0])),
     ("settings-code", |app| {
         app.over = Some(Over::Settings);
         app.turn_to(Page::Code);

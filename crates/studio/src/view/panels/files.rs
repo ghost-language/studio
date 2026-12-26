@@ -236,6 +236,7 @@ pub fn icon_of(file: &File) -> &'static Icon {
         Kind::Data if file.is_tiles() => &icons::EDIT_TILES,
         Kind::Data if file.is_particles() => &icons::PARTICLES,
         Kind::Data => &icons::DATA,
+        Kind::Other if file.is_font() => &icons::FONT,
         Kind::Other if file.is_page() => &icons::PAGE,
         Kind::Other => &icons::FILE,
     }

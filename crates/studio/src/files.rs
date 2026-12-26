@@ -20,6 +20,7 @@ use crate::maps::MapEditor;
 use crate::particles::ParticleEditor;
 use crate::song::SongEditor;
 use crate::sound::Sound;
+use crate::specimen::FontView;
 use crate::text::TextEditor;
 use crate::tiles::TilesEditor;
 
@@ -27,6 +28,8 @@ use crate::tiles::TilesEditor;
 const MOST_TEXT: u64 = 4_000_000;
 /// Nor is a picture's file ever this long.
 const MOST_PICTURE: u64 = 64_000_000;
+/// Nor a font's.
+const MOST_FONT: u64 = 64_000_000;
 /// Nor a sound's.
 const MOST_SOUND: u64 = 200_000_000;
 
@@ -59,6 +62,8 @@ pub enum Content {
     /// What is known of the tiles in a picture.
     Tiles(Box<TilesEditor>),
     Sound(Sound),
+    /// A font, with every character that it has.
+    Font(Box<FontView>),
     /// A song, or a sound that is made of notes.
     Song(Box<SongEditor>),
     /// How particles look and move, with some that do.
@@ -142,6 +147,9 @@ fn read(path: &Path, file: &File) -> Result<Content, String> {
             Err(format!("This file is too large to play ({}).", file.size()))
         }
         Kind::Sound => Ok(Content::Sound(Sound::read(path.to_owned()))),
+        Kind::Other if file.is_font() => {
+            Ok(Content::Font(Box::new(FontView::read(bytes(MOST_FONT)?).map_err(why)?)))
+        }
         Kind::Code | Kind::Data | Kind::Other => {
             let text = String::from_utf8(bytes(MOST_TEXT)?)
                 .map_err(|_| "This isn't a text file.".to_owned())?;
