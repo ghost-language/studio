@@ -65,6 +65,7 @@ pub const PAGES: &[(&str, &str)] = pages![
     "reference/classes/quad.md",
     "reference/classes/target.md",
     "reference/classes/shader.md",
+    "reference/classes/particles.md",
     "reference/classes/panel.md",
 ];
 

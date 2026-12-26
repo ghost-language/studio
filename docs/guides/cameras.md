@@ -72,5 +72,8 @@ Two things split a batch:
 As a guideline, moving and drawing 10,000 sprites takes about 2 ms per frame on one core. At 60 frames per second, you
 have 16 ms.
 
+For sparks, smoke and other effects with many small things, use `Particles`. Lumen moves them all itself and draws them in
+one call, so a game can have tens of thousands of them.
+
 Loading the same file twice returns the same image, and `clip()` reuses existing views, so you can create images and
 spritesheets wherever you need them.

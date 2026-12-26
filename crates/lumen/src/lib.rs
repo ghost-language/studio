@@ -31,6 +31,7 @@ pub mod mach;
 pub mod modules;
 pub mod paint;
 pub mod panel;
+pub mod particles;
 pub mod picture;
 pub mod play;
 pub mod report;
