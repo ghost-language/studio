@@ -74,3 +74,43 @@ have 16 ms.
 
 Loading the same file twice returns the same image, and `clip()` reuses existing views, so you can create images and
 spritesheets wherever you need them.
+
+## Simulations on the GPU
+
+Lumen draws with the GPU, but your Ghost code runs on one processor core. If a loop visits every pixel or cell of a large
+grid in each frame, such as in the Game of Life, water or fire, the loop is the slow part. At 800 by 600, checking eight
+neighbors for each cell takes about four million lookups.
+
+A `Shader` calculates all pixels at once. Store the grid in a `Target` with one pixel for each cell, and draw it to a
+second target with a shader that calculates the next step. Then swap the two, because a shader can't change the image that
+it reads:
+
+```ghost
+import canvas, { Shader, Target } from "lumen:canvas";
+
+let rules = new Shader("life.wgsl");
+let cells = new Target(800, 600);
+let next = new Target(800, 600);
+
+function step() {
+    canvas.push("all");
+    canvas.setTarget(next);
+    canvas.setShader(rules);
+    canvas.setBlendMode("none"); // replace what was there
+    cells.draw(0, 0);
+    canvas.setTarget();
+    canvas.pop();
+    [cells, next] = [next, cells];
+}
+
+function draw() {
+    step();
+    cells.draw(0, 0);
+}
+```
+
+In the shader, `texel()` reads any cell, not only the current one: `texel(pixel.uv + vec2f(1.0, 0.0) / texture_size())` is
+the cell to the right. The `50_conway` example has the complete game.
+
+A target stores red, green, blue and alpha as values from 0 to 1 in 256 steps, so each cell can hold up to four small
+numbers.

@@ -314,7 +314,7 @@ switches: `NO_COLOR`, `CLICOLOR=0`, `FORCE_COLOR`, `CLICOLOR_FORCE`.
 | `12_mouse` | pointer position and buttons |
 | `13_mouse_select` | click-and-drag selection |
 | `14_shaders` | water and an outline, drawn by shaders |
-| `50_conway` | Conway's Game of Life |
+| `50_conway` | Conway's Game of Life, simulated on the GPU by a shader |
 | `51_player_animations` | directional walk cycles |
 | `52_tiled_maps` | loading a map exported from Tiled |
 | `53_top_down` | a tiled world with a following camera |
