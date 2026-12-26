@@ -88,7 +88,9 @@ Its code is the specification, all of it in `crates/lumen`:
 Rules that come with it:
 
 - **One `Look`** is made from those values (`crates/studio/src/theme.rs`), with the `Kit` that
-  Rune's widgets read, and nothing else names a color.
+  Rune's widgets read, and nothing else names a color. It is made from one of the color themes in
+  `crates/studio/src/themes.rs`, of which there are as many dark ones as light ones. A new one is a row
+  there and a row in `docs/editor.md`.
 - A dark shell, with rounded cards on it: the page, and panels on its left, on its right and
   under it. At first the files are on the left, what belongs to the open one is on the right with
   the preview at its lower end, and the output is under the page. Every panel can be dragged to another

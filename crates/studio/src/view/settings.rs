@@ -25,6 +25,7 @@ use crate::parts::line;
 use crate::song_act;
 use crate::text_act;
 use crate::theme::*;
+use crate::themes::Theme;
 
 /// What it is made of, and where somebody can say what is wrong with it.
 const SOURCE: &str = "https://github.com/ghost-language/studio";
@@ -338,18 +339,18 @@ fn general(app: &App, look: &Look) -> Vec<El> {
 }
 
 fn appearance(app: &App, look: &Look) -> Vec<El> {
-    let themes = [("System", None), ("Light", Some(false)), ("Dark", Some(true))];
-    let themes = themes.map(|(name, is_dark)| theme(app, name, is_dark, look));
-    let themes = row()
-        .key("themes")
+    let sides = [("System", None), ("Light", Some(false)), ("Dark", Some(true))];
+    let sides = sides.map(|(name, is_dark)| side(app, name, is_dark, look));
+    let sides = row()
+        .key("sides")
         .role("radiogroup")
-        .label("Theme")
+        .label("Appearance")
         .w_full()
         .px(14.0)
         .py(16.0)
         .gap(18.0)
         .justify_center()
-        .children(themes);
+        .children(sides);
     let list =
         SegmentedControl::new(&["Folders", "Type"], Some(usize::from(app.settings.is_by_type)))
             .key("list-by")
@@ -361,7 +362,9 @@ fn appearance(app: &App, look: &Look) -> Vec<El> {
             })
             .build(&look.kit);
     vec![
-        part("Theme", look, look.group([themes])),
+        look.group([sides]),
+        part("Light theme", look, look.group([themes(app, false, look)])),
+        part("Dark theme", look, look.group([themes(app, true, look)])),
         part("Files", look, look.group([setting("Group files by", "", look, list)])),
     ]
 }
@@ -745,17 +748,44 @@ fn family(it: Use, name: Option<&'static str>, at: usize, app: &App, look: &Look
     })
 }
 
-/// One of the themes, as a small picture of the window.
-fn theme(app: &App, name: &'static str, is_dark: Option<bool>, look: &Look) -> El {
+/// The themes to choose from for the light or for the dark.
+fn themes(app: &App, is_dark: bool, look: &Look) -> El {
+    /// How many are beside each other.
+    const ACROSS: usize = 4;
+    const PICTURE: [f32; 2] = [102.0, 64.0];
+    let chosen = app.theme_of(is_dark);
+    let of = |theme: &'static Theme| {
+        let inside = el().size(PICTURE[0], PICTURE[1]).child(window(PICTURE, &Look::sample(theme)));
+        look.choice(theme.name, inside, theme.name == chosen.name)
+            .grow(1.0)
+            .w(0.0)
+            .on_press(move |app: &mut App, _: &mut Tx| app.choose_theme(theme))
+    };
+    let all: Vec<_> = Theme::half(is_dark).collect();
+    let rows = all.chunks(ACROSS).map(|some| row().w_full().children(some.iter().map(|it| of(it))));
+    col()
+        .key(if is_dark { "dark themes" } else { "light themes" })
+        .role("radiogroup")
+        .label(if is_dark { "Dark theme" } else { "Light theme" })
+        .w_full()
+        .px(6.0)
+        .py(16.0)
+        .gap(14.0)
+        .children(rows)
+}
+
+/// Light, dark or what the system is, as a small picture of the window.
+fn side(app: &App, name: &'static str, is_dark: Option<bool>, look: &Look) -> El {
     const PICTURE: [f32; 2] = [132.0, 84.0];
     let is_chosen = app.settings.is_dark == is_dark;
     let [wide, tall] = PICTURE;
+    let of = |is_dark| Look::sample(app.theme_of(is_dark));
     let inside = match is_dark {
-        Some(is_dark) => el().size(wide, tall).child(window(PICTURE, &Look::of(is_dark))),
+        Some(is_dark) => el().size(wide, tall).child(window(PICTURE, &of(is_dark))),
         // One half of each.
         None => {
             let half = |is_dark: bool, left: f32| {
-                let whole = window(PICTURE, &Look::of(is_dark)).absolute(-left, 0.0);
+                let whole = window(PICTURE, &of(is_dark)).absolute(-left, 0.0);
                 el().size(wide / 2.0, tall).clip_x().child(whole).absolute(left, 0.0)
             };
             el().size(wide, tall).child(half(false, 0.0)).child(half(true, wide / 2.0))
@@ -775,11 +805,13 @@ fn window([wide, tall]: [f32; 2], look: &Look) -> El {
         .pt(9.0)
         .gap(6.0)
         .children(files.map(|width| bar(width, look.muted.alpha(0.35))));
+    let code = &look.theme.code;
+    let of = |color: u32| Color::srgb(color);
     let code = [
-        [(14.0, look.purple.ink), (20.0, look.muted)],
-        [(9.0, look.blue.ink), (26.0, look.muted)],
-        [(22.0, look.muted), (12.0, look.amber.ink)],
-        [(12.0, look.purple.ink), (16.0, look.cyan.ink)],
+        [(14.0, of(code.keyword)), (20.0, look.muted)],
+        [(9.0, of(code.function)), (26.0, look.muted)],
+        [(22.0, look.muted), (12.0, of(code.string))],
+        [(12.0, of(code.keyword)), (16.0, of(code.number))],
     ];
     let code = code.map(|parts| {
         row().gap(4.0).children(parts.map(|(width, color)| bar(width, color.alpha(0.75))))

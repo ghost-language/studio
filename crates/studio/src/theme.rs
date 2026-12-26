@@ -4,6 +4,7 @@
 //! kit, which read them from `Look::kit`.
 
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use rune::text::measure;
@@ -13,6 +14,8 @@ use rune_kit::{
     ButtonMetrics, BySize, DialogMetrics, FieldMetrics, FocusRingMetrics, IconButtonMetrics, Kit,
     MenuMetrics, Palette, PopoverMetrics, PopupRowMetrics, Radius, StateColors, Type,
 };
+
+use crate::themes::{Theme, enough, mix, readable};
 
 /// The fonts, which are in the program.
 pub const FONTS: &[&[u8]] = &[
@@ -65,8 +68,10 @@ pub const RED: Solid = [0xff7d73, 0xe5483d];
 pub const TEAL: Solid = [0x4fcfd6, 0x1f9aa8];
 pub const PURPLE: Solid = [0xb98bf7, 0x8a55dd];
 
-/// Every colour there is, dark or light.
+/// Every colour there is, in one of the themes.
 pub struct Look {
+    /// Where they are from.
+    pub theme: &'static Theme,
     pub is_dark: bool,
     /// What is behind everything.
     pub shell: Color,
@@ -93,8 +98,7 @@ pub struct Look {
     pub blue: Tint,
     pub purple: Tint,
     pub cyan: Tint,
-    /// The colours of code, which are those of the error window. It gives names none, and here
-    /// what is called is blue and a class green.
+    /// The colours of code.
     pub syntax: SyntaxTheme,
     /// What is behind a picture, so that what is see-through is seen to be, and neither a
     /// light picture nor a dark one is lost on it. It is repeated.
@@ -115,23 +119,32 @@ fn checks(is_dark: bool) -> Pixels {
 
 thread_local! {
     static LOOKS: RefCell<[Rc<Look>; 2]> =
-        RefCell::new([false, true].map(|is_dark| Rc::new(Look::new(is_dark))));
+        RefCell::new([false, true].map(|is_dark| Rc::new(Look::new(Theme::named(None, is_dark)))));
+    /// Those that a small picture was drawn of, by their name.
+    static SAMPLES: RefCell<HashMap<&'static str, Rc<Look>>> = RefCell::default();
 }
 
 impl Look {
-    /// The look in the dark or in the light, with the letters that it had last.
+    /// The look in the dark or in the light, with the theme and the letters that it had last.
     pub fn of(is_dark: bool) -> Rc<Look> {
         LOOKS.with_borrow(|looks| Rc::clone(&looks[usize::from(is_dark)]))
     }
 
-    /// The same with these letters. It is made only when they have changed.
-    pub fn with(is_dark: bool, code: TextStyle, output: TextStyle) -> Rc<Look> {
+    /// The look in this theme, with these letters. It is made only when they have changed.
+    pub fn with(theme: &'static Theme, code: TextStyle, output: TextStyle) -> Rc<Look> {
         LOOKS.with_borrow_mut(|looks| {
-            let look = &mut looks[usize::from(is_dark)];
-            if (look.code, look.output) != (code, output) {
-                *look = Rc::new(Look { code, output, ..Look::new(is_dark) });
+            let look = &mut looks[usize::from(theme.is_dark)];
+            if (look.theme.name, look.code, look.output) != (theme.name, code, output) {
+                *look = Rc::new(Look { code, output, ..Look::new(theme) });
             }
             Rc::clone(look)
+        })
+    }
+
+    /// The look in a theme that a small picture is drawn of.
+    pub fn sample(theme: &'static Theme) -> Rc<Look> {
+        SAMPLES.with_borrow_mut(|samples| {
+            Rc::clone(samples.entry(theme.name).or_insert_with(|| Rc::new(Look::new(theme))))
         })
     }
 
@@ -145,37 +158,43 @@ impl Look {
         measure("0000000000", &[], self.code, None).0 / 10.0
     }
 
-    fn new(is_dark: bool) -> Look {
-        let rgb = Color::srgb;
-        let plain = |dark, light| rgb(if is_dark { dark } else { light });
-        let on =
-            |alpha| if is_dark { Color::WHITE.alpha(alpha) } else { Color::BLACK.alpha(alpha) };
+    fn new(theme: &'static Theme) -> Look {
+        let is_dark = theme.is_dark;
+        let [shell, page, raised, block] = theme.grounds;
         let either = |dark: f32, light: f32| if is_dark { dark } else { light };
-        let tint = |dark: [u32; 2], light: [u32; 2]| {
-            let [ink, back] = if is_dark { dark } else { light };
-            Tint { ink: rgb(ink), back: rgb(back) }
+        let ink = Color::srgb(theme.ink);
+        // Where the ink isn't as strong as black or white, there is more of it in what is read.
+        let read = |part, least| ink.alpha(enough(theme.ink, page, part, least));
+        let tint = |at: usize| {
+            let color = theme.tints[at];
+            let back = match theme.backs {
+                Some(backs) => backs[at],
+                None => mix(page, color, either(0.16, 0.12)),
+            };
+            Tint { ink: Color::srgb(readable(color, back)), back: Color::srgb(back) }
         };
         let mut look = Look {
+            theme,
             is_dark,
-            shell: plain(0x0e0e10, 0xf8f8f8),
-            page: plain(0x141416, 0xffffff),
-            raised: plain(0x1b1b1e, 0xffffff),
-            block: plain(0x222225, 0xf7f7f7),
-            ink: on(either(0.9, 0.88)),
-            prose: on(either(0.76, 0.76)),
-            soft: on(either(0.62, 0.61)),
-            muted: on(0.45),
-            faint: on(either(0.28, 0.27)),
-            line: on(either(0.08, 0.06)),
-            edge: on(either(0.18, 0.16)),
-            hover: on(either(0.045, 0.03)),
-            select: on(either(0.08, 0.055)),
-            red: tint([0xff8a7a, 0x421f1f], [0xcf3012, 0xfde9e5]),
-            amber: tint([0xf4bf75, 0x3a2f22], [0x9a5b00, 0xfdf1dc]),
-            green: tint([0x7dcf9f, 0x25332d], [0x1e7a47, 0xe4f1ea]),
-            blue: tint([0x7cc3fe, 0x212d39], [0x0a6fc2, 0xe0f2ff]),
-            purple: tint([0xc59cf6, 0x2f273b], [0x7f42c4, 0xf4ebfc]),
-            cyan: tint([0x76d1ec, 0x203138], [0x0e7490, 0xe1f4fa]),
+            shell: Color::srgb(shell),
+            page: Color::srgb(page),
+            raised: Color::srgb(raised),
+            block: Color::srgb(block),
+            ink: read(either(0.9, 0.88), 7.0),
+            prose: read(0.76, 5.5),
+            soft: read(either(0.62, 0.61), 4.5),
+            muted: read(0.45, 3.3),
+            faint: read(either(0.28, 0.27), 1.9),
+            line: ink.alpha(either(0.08, 0.06)),
+            edge: ink.alpha(either(0.18, 0.16)),
+            hover: ink.alpha(either(0.045, 0.03)),
+            select: ink.alpha(either(0.08, 0.055)),
+            red: tint(0),
+            amber: tint(1),
+            green: tint(2),
+            blue: tint(3),
+            purple: tint(4),
+            cyan: tint(5),
             syntax: SyntaxTheme::neutral(is_dark),
             checks: checks(is_dark),
             code: CODE,
@@ -210,29 +229,28 @@ impl Look {
 
     fn make_syntax(&self) -> SyntaxTheme {
         use Syntax::*;
-        let mut theme = self.syntax;
-        for (kind, color) in [
-            (Keyword, self.purple.ink),
-            (Operator, self.purple.ink),
-            (String, self.amber.ink),
-            (Regex, self.amber.ink),
-            (Attribute, self.amber.ink),
-            (Number, self.cyan.ink),
-            (Function, self.blue.ink),
-            (Property, self.blue.ink),
-            (Link, self.blue.ink),
-            (Type, self.green.ink),
-            (Inserted, self.green.ink),
-            (Deleted, self.red.ink),
-            (Comment, self.muted),
-            (Punctuation, self.muted),
-            (Variable, self.ink),
-            (Parameter, self.ink),
-            (Heading, self.green.ink),
-        ] {
-            theme = theme.with(kind, color);
-        }
-        theme
+        let code = &self.theme.code;
+        [
+            (Keyword, code.keyword),
+            (Operator, code.operator),
+            (String, code.string),
+            (Regex, code.string),
+            (Attribute, code.string),
+            (Number, code.number),
+            (Function, code.function),
+            (Property, code.property),
+            (Link, code.function),
+            (Type, code.class),
+            (Heading, code.class),
+            (Comment, code.comment),
+            (Punctuation, code.punctuation),
+            (Variable, code.variable),
+            (Parameter, code.parameter),
+        ]
+        .into_iter()
+        .fold(self.syntax, |theme, (kind, color)| theme.with(kind, Color::srgb(color)))
+        .with(Inserted, self.green.ink)
+        .with(Deleted, self.red.ink)
     }
 
     fn make_kit(&self) -> Kit {
@@ -244,11 +262,8 @@ impl Look {
             icon: tint.ink,
         };
         // What is chosen is black on white in the dark, and the other way around in the light.
-        let (primary, on_primary) = if self.is_dark {
-            (Color::srgb(0xf0f0f2), Color::srgb(0x121214))
-        } else {
-            (Color::srgb(0x141416), Color::WHITE)
-        };
+        let [_, page, ..] = self.theme.grounds;
+        let (primary, on_primary) = (Color::srgb(mix(page, self.theme.ink, 0.93)), self.page);
         let c = Palette {
             page: self.page,
             bg_base: self.page,

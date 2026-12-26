@@ -607,7 +607,7 @@ impl App {
     /// Moves all that are seen, and draws them. Says whether any goes on by itself.
     pub fn follow_particles(&mut self, time: f64) -> bool {
         let mut stage = self.particle_art.stage.take();
-        let ground = (self.particle_art.ground, self.was_dark.get());
+        let ground = (self.particle_art.ground, self.theme.get());
         let is_moving = self.on_any(|app| {
             let Some(shown) = app.tabs.shown_mut() else { return false };
             let Content::Particles(editor) = &mut shown.opened.content else { return false };
