@@ -64,6 +64,11 @@ impl Shown {
         self.is_kept = old.is_kept;
         self.is_source = old.is_source;
         self.scrolled = old.scrolled;
+        if let (Content::Font(new), Content::Font(old)) =
+            (&mut self.opened.content, &old.opened.content)
+        {
+            new.follow(old);
+        }
         // What was done to a text before can still be undone, and the carets stay.
         if let (Content::Text(new), Content::Text(_)) =
             (&mut self.opened.content, &old.opened.content)

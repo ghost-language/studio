@@ -99,6 +99,7 @@ impl File {
             (Kind::Data, _) => "Data",
             (Kind::Other, Some("md" | "markdown")) => "Markdown",
             (Kind::Other, Some("wgsl" | "glsl")) => "Shader",
+            (Kind::Other, Some("ttf" | "otf")) => "Font",
             (Kind::Other, _) => "File",
         }
     }
@@ -131,6 +132,11 @@ impl File {
     /// Whether it is a PNG, which can be drawn on as well.
     pub fn is_png(&self) -> bool {
         self.kind == Kind::Picture && self.path.to_ascii_lowercase().ends_with(".png")
+    }
+
+    /// Whether it is a font that a game can write with.
+    pub fn is_font(&self) -> bool {
+        self.what() == "Font"
     }
 
     /// Whether it is Markdown, which is shown as a page.

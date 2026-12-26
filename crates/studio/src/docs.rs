@@ -83,6 +83,7 @@ pub fn docs() -> &'static Arc<Docs> {
             ("maps", include_str!("../../../docs/maps.md")),
             ("sounds", include_str!("../../../docs/sounds.md")),
             ("particles", include_str!("../../../docs/particles.md")),
+            ("fonts", include_str!("../../../docs/fonts.md")),
             ("panels", include_str!("../../../docs/panels.md")),
         ];
         let own = own.map(|(name, text)| (format!("editor/{name}.md"), Shelf::Editor, text));

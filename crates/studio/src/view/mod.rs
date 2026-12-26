@@ -30,6 +30,7 @@ mod report;
 pub mod settings;
 pub mod song;
 mod sound;
+pub mod specimen;
 mod sprite;
 mod suggesting;
 mod tabs;

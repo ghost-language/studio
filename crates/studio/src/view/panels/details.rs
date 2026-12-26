@@ -33,6 +33,25 @@ pub fn details(app: &App, look: &Look) -> El {
                 facts.push(("Rate", format!("{} Hz", heard.rate())));
             }
         }
+        Content::Font(font) => {
+            let about = &font.about;
+            let names = [
+                ("Family", &about.family),
+                ("Style", &about.style),
+                ("Version", &about.version),
+                ("Designer", &about.designer),
+                ("License", &about.license),
+                ("Copyright", &about.copyright),
+            ];
+            let told = names.into_iter().filter(|it| !it.1.is_empty());
+            // Most of them begin with the word that stands beside it.
+            let words = |it: &str| it.strip_prefix("Version ").unwrap_or(it).to_owned();
+            facts.extend(told.map(|(name, it)| (name, words(it))));
+            facts.push(("Characters", font.characters.len().to_string()));
+            if let Some(size) = font.pixel {
+                facts.push(("Pixel size", format!("{size} px")));
+            }
+        }
         Content::Map(editor) => {
             let (map, [wide, tall]) = (editor.map(), editor.map().pixels());
             facts.push(("Tiles", format!("{} × {}", map.size[0], map.size[1])));
