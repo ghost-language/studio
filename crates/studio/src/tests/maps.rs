@@ -615,3 +615,73 @@ fn the_outline_of_a_map_has_its_objects() {
     let document = &window.state.map().unwrap().document;
     assert_eq!((document.layer(), document.object()), (layer, Some(0)));
 }
+
+/// The editor and a game have the same tiles for the same drawing.
+#[test]
+fn a_game_fits_auto_tiles_as_the_editor_does() {
+    use lumen::engine::{Engine, Nowhere};
+    use lumen::gamepad::Pads;
+    use lumen::sound::Sound;
+    use studio_core::map::{Cell, Sides, Terrain, fit};
+    let game = Game::new("fitting");
+    let folder = game.0.join("resources");
+    let picture = png::encode_rgba8(12, 6, &[200; 12 * 6 * 4]).unwrap();
+    fs::write(folder.join("land.png"), picture).unwrap();
+    let mut set = TileSet::new("land.png", [1, 1]);
+    // One has every shape, one only some of them, and the first goes on into the second.
+    let mut grass = Terrain::new("Grass", [0; 4]);
+    grass.tiles.extend((0..).zip(Sides::every()));
+    grass.tiles.extend([(47, Sides::ALL), (48, Sides::ALL)]);
+    grass.often.insert(47, 4);
+    grass.joins.push("Wall".to_owned());
+    let mut wall = Terrain::new("Wall", [0; 4]);
+    let shapes = ["", "n", "e", "s", "w", "n s", "e w", "n e s w", "e se s", "n ne e"];
+    wall.tiles.extend((50..).zip(shapes.map(Sides::named)));
+    set.terrains = vec![grass, wall];
+    fs::write(folder.join("land.tiles"), set.write()).unwrap();
+
+    let mut map = Map::new([24, 18], [1, 1]);
+    let empty = map.tile_layer("Ground", "land.tiles");
+    map.layers = vec![empty.clone()];
+    fs::write(folder.join("empty.map"), map.write()).unwrap();
+    let (mut drawn, mut program) = (empty, String::new());
+    let mut dice = 7_u32;
+    for _ in 0..700 {
+        let mut by_chance = || {
+            dice = dice.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+            (dice >> 16) as i32
+        };
+        let at = [by_chance() % 24, by_chance() % 18];
+        let (cell, name) = match by_chance() % 7 {
+            0 => (Cell::default(), "null"),
+            1 | 2 => (Cell::new(50), "\"Wall\""),
+            _ => (Cell::new(0), "\"Grass\""),
+        };
+        let of = |cell: Cell| set.terrain_of(cell.tile()?).map(|it| it.0);
+        if of(drawn.cell(at)) != of(cell) {
+            drawn.set(at, cell);
+        }
+        fit(&mut drawn, &set, Area::new(at[0] - 1, at[1] - 1, 3, 3), map.area());
+        program += &format!("map.setAutoTile(\"Ground\", {}, {}, {name});\n", at[0], at[1]);
+    }
+    let wanted = map.area().pixels().map(|at| drawn.cell(at).tile().map_or(-1, i64::from));
+    let program = format!(
+        "import {{ Tilemap }} from \"lumen:map\";\n\
+         let map = new Tilemap(\"resources/empty.map\");\n{program}\
+         let all = [];\n\
+         for (let y in 0..<18) {{\n\
+         for (let x in 0..<24) {{ all.push(map.getTile(0, x, y) ?? -1); }}\n\
+         }}\n\
+         assert all == {:?};\n",
+        wanted.collect::<Vec<_>>()
+    );
+    let main = game.0.join("main.gs");
+    fs::write(&main, program).unwrap();
+    let folder = main.parent().unwrap().to_owned();
+    let painter = Box::new(lumen::paint::software::Software::new(8, 8));
+    let (pads, sound) = (Pads::none(), Sound::new(true));
+    let engine = Engine::new(folder, painter, Box::new(Nowhere), pads, sound, [8, 8]);
+    let mut played = lumen::game::Game::new(engine, false);
+    played.start(&main);
+    assert!(!played.has_report(), "a game has other tiles than the editor");
+}

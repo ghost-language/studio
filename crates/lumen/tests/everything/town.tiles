@@ -10,6 +10,10 @@
     { "name": "cold", "color": "#2fa75a", "tiles": [1] }
   ],
   "animations": [{ "tile": 4, "frames": [4, 5], "duration": 100 }],
+  "autoTiles": [
+    { "name": "Path", "color": "#c79a62", "tiles": { "0": "e", "1": "w", "3": "" }, "connectsTo": ["Pond"] },
+    { "name": "Pond", "color": "#2379ea", "tiles": { "2": "n ne e se s sw w nw", "4": "" } }
+  ],
   "depth": { "2": 6, "4": 0 },
   "values": { "2": { "kind": "water", "deep": 1.5 } }
 }

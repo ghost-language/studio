@@ -242,8 +242,11 @@ impl Map {
             let set = sheets.get(tiles).and_then(|it| it.as_ref().ok()).map(|it| &it.set);
             let is_solid = set.is_some_and(|it| it.solid.contains(&tile));
             match collision {
-                // It is free here whatever else there is.
-                Collision::Open => return Vec::new(),
+                // It clears what is under it. What is over it can be in the way again.
+                Collision::Open => {
+                    all.clear();
+                    continue;
+                }
                 Collision::Nothing => continue,
                 Collision::Tiles if !is_solid => continue,
                 Collision::Tiles | Collision::All => {}
@@ -345,5 +348,20 @@ mod tests {
         assert_eq!(at(2)[0].corners, [[48.0, 32.0], [32.0, 32.0], [32.0, 16.0]]);
         assert_eq!(map.flags(&sheets, [1, 1]), ["wet"]);
         assert!(map.blockers(&sheets, [0, 0]).is_empty() && map.flags(&sheets, [9, 9]).is_empty());
+
+        // A bridge clears what is under it, and not what stands on it.
+        let bridge = |collision| {
+            let mut layer = map.tile_layer("Bridge", "a.tiles");
+            layer.set([0, 1], Cell::new(2));
+            if let Content::Tiles { collision: it, .. } = &mut layer.content {
+                *it = collision;
+            }
+            layer
+        };
+        let (open, crates) = (bridge(Collision::Open), bridge(Collision::All));
+        map.layers.push(open);
+        assert!(map.blockers(&sheets, [0, 1]).is_empty());
+        map.layers.push(crates);
+        assert_eq!(map.blockers(&sheets, [0, 1]).len(), 1);
     }
 }

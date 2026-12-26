@@ -139,6 +139,28 @@ Returns the tile at a position, or `null` if it is empty.
 
 Changes a tile, or removes it with `null`. This only affects this `Tilemap`, not the file.
 
+### `getAutoTile(layer: string | number, column: number, row: number): string?`
+
+Returns the name of the auto tile at a position, or `null` if the tile there isn't part of one.
+
+### `setAutoTile(layer: string | number, column: number, row: number, name: string?)`
+
+Places an auto tile, or removes what is there with `null`. It picks the tile that fits its surroundings, and so do the
+tiles around it, like in the map editor. Use it for whatever changes while the game runs, such as walls that players
+build. This only affects this `Tilemap`, not the file.
+
+```ghost
+import "lumen:mouse";
+import { Tilemap } from "lumen:map";
+
+let village = new Tilemap("village.map");
+
+function mousepressed(x, y, button) {
+    let [column, row] = village.toTile(x, y);
+    village.setAutoTile("Walls", column, row, button == "left" ? "Wall" : null);
+}
+```
+
 ### `getValues(layer: string | number, column: number, row: number): map`
 
 Returns the values that were added to the tile in the editor.

@@ -3,6 +3,7 @@
 //! A `.map` is JSON, and so is the `.tiles` beside each of its pictures, which says what is known
 //! of the tiles in it.
 
+use crate::autotile::{self, AutoTile};
 use crate::bind::{self, Bound};
 use crate::canvas::{Canvas, Picture, Place};
 use crate::collide::{self, Mover, Shape};
@@ -48,6 +49,9 @@ struct Sheet {
     /// How far under the bottom of a tile the foot of what it is a part of is, for those that stand.
     depth: HashMap<u32, i32>,
     values: HashMap<u32, Value>,
+    auto: Vec<AutoTile>,
+    /// Which of them a tile is of.
+    auto_of: HashMap<u32, usize>,
 }
 
 /// What a layer says about where somebody can go.
@@ -296,6 +300,14 @@ impl Sheet {
             .filter_map(|it| Some((json::text(it, "name")?.to_owned(), tiles(it, "tiles"))));
         let depth = from.get("depth").and_then(Json::as_object).unwrap_or_default().iter();
         let known = from.get("values").and_then(Json::as_object).unwrap_or_default().iter();
+        let auto: Vec<AutoTile> =
+            json::list(&from, "autoTiles").iter().map(AutoTile::read).collect();
+        let mut auto_of = HashMap::new();
+        for (at, it) in auto.iter().enumerate() {
+            for tile in it.tiles.keys() {
+                auto_of.entry(*tile).or_insert(at);
+            }
+        }
         let gap = |name| json::whole(&from, name).unwrap_or(0).clamp(0, 4096) as i32;
         Ok(Sheet {
             path: path.to_owned(),
@@ -316,6 +328,8 @@ impl Sheet {
             values: known
                 .filter_map(|(tile, it)| Some((tile.parse().ok()?, values(Some(it)))))
                 .collect(),
+            auto,
+            auto_of,
         })
     }
 
@@ -461,8 +475,18 @@ impl Tilemap {
         self.loaded.0.borrow().clone()
     }
 
-    /// The layer that an argument names.
+    /// The layer that an argument names, or its number.
     fn layer(&self, call: &Call, map: &Map, index: usize) -> Answer<usize> {
+        if let Value::Integer(_) | Value::Decimal(_) = call.value(index)? {
+            let number = bind::pixels(call, index)?;
+            return usize::try_from(number).ok().filter(|it| *it < map.layers.len()).ok_or_else(
+                || {
+                    let message = format!("can't find layer {number} in `{}`", self.path);
+                    let help = format!("it has {}, counted from 0", map.layers.len());
+                    Box::new(call.fault_about(index, Kind::Index, message).with_help(help))
+                },
+            );
+        }
         let name = call.string(index)?;
         if let Some(at) = map.layers.iter().position(|it| it.name == name) {
             return Ok(at);
@@ -487,6 +511,60 @@ impl Tilemap {
         let changed = changed.get(&layer.name).and_then(|it| it.get(&at)).copied();
         let written = || layer.tiles.get((y * map.size[0] + x) as usize).copied();
         changed.or_else(written).unwrap_or_default()
+    }
+
+    /// Which auto tile of a layer's sheet is at a place.
+    fn auto(&self, map: &Map, layer: &Layer, at: [i32; 2]) -> Option<usize> {
+        let sheet = &map.sheets[layer.sheet?];
+        sheet.auto_of.get(&self.tile(map, layer, at).number()?).copied()
+    }
+
+    fn put(&self, layer: &Layer, at: [i32; 2], tile: Tile) {
+        let mut changed = self.changed.borrow_mut();
+        if let Some(changed) = changed.get_mut(&layer.name) {
+            changed.insert(at, tile);
+        } else {
+            changed.insert(layer.name.clone(), HashMap::from([(at, tile)]));
+        }
+    }
+
+    /// Puts an auto tile somewhere, or nothing, and gives it and those around it the tiles that fit.
+    fn put_auto(&self, map: &Map, layer: &Layer, sheet: &Sheet, at: [i32; 2], it: Option<usize>) {
+        if self.auto(map, layer, at) != it || it.is_none() {
+            let first = it.and_then(|it| sheet.auto[it].tiles.keys().next());
+            self.put(layer, at, first.map_or(Tile::default(), |it| Tile::new(*it)));
+        }
+        let is_in = |[x, y]: [i32; 2]| x >= 0 && y >= 0 && x < map.size[0] && y < map.size[1];
+        let around = (-1..=1).flat_map(|y| (-1..=1).map(move |x| [at[0] + x, at[1] + y]));
+        for at in around {
+            let Some(it) = self.auto(map, layer, at) else { continue };
+            let now = self.tile(map, layer, at).number();
+            let beside = |to| is_in(to).then(|| self.auto(map, layer, to));
+            let fits = autotile::fitting(&sheet.auto, it, now, at, beside);
+            if let Some(tile) = fits.filter(|it| now != Some(*it)) {
+                self.put(layer, at, Tile::new(tile));
+            }
+        }
+    }
+
+    /// The layer and the place of arguments that change a tile, with the sheet it has to come from.
+    fn target<'a>(&self, call: &Call, map: &'a Map) -> Answer<(&'a Layer, [i32; 2], &'a Sheet)> {
+        let layer = &map.layers[self.layer(call, map, 0)?];
+        let at = cell(call, 1)?;
+        let [across, down] = map.size;
+        if at[0] < 0 || at[1] < 0 || at[0] >= across || at[1] >= down {
+            let message = format!("can't change ({}, {}), which is outside the map", at[0], at[1]);
+            let help = format!(
+                "it is {across}x{down} tiles, and they are counted from 0. `toTile(x, y)` answers \
+                 which one is at a position"
+            );
+            return Err(Box::new(call.fault_about(1, Kind::Index, message).with_help(help)));
+        }
+        let Some(sheet) = layer.sheet.map(|it| &map.sheets[it]) else {
+            let message = format!("can't put a tile on `{}`, which has none", layer.name);
+            return bind::wrong(call, 0, message, "it has objects, or no tileset yet");
+        };
+        Ok((layer, at, sheet))
     }
 
     fn is_shown(&self, layer: &Layer) -> bool {
@@ -623,8 +701,11 @@ impl Tilemap {
             let Some(number) = tile.number() else { continue };
             let sheet = layer.sheet.map(|it| &map.sheets[it]);
             match layer.collision {
-                // It is free here whatever else there is.
-                Collision::Open => return shapes.truncate(before),
+                // It clears what is under it. What is over it can be in the way again.
+                Collision::Open => {
+                    shapes.truncate(before);
+                    continue;
+                }
                 Collision::Nothing => continue,
                 Collision::Tiles if !sheet.is_some_and(|it| it.solid.contains(&number)) => continue,
                 Collision::Tiles | Collision::All => {}
@@ -788,6 +869,26 @@ fn mover(call: &Call, first: usize) -> Answer<Mover> {
     Ok(Mover { at, size: [wide.max(0.0), tall.max(0.0)] })
 }
 
+/// The auto tile that an argument names, which the sheet has to have.
+fn auto_tile(call: &Call, sheet: &Sheet, layer: &Layer) -> Answer<usize> {
+    let name = call.string(3)?;
+    if let Some(at) = sheet.auto.iter().position(|it| it.name == name && !it.tiles.is_empty()) {
+        return Ok(at);
+    }
+    let message = format!("can't find the auto tile `{name}` in the tileset of `{}`", layer.name);
+    let names: Vec<&str> = sheet.auto.iter().map(|it| it.name.as_str()).collect();
+    let help = match nearest(name, names.iter().copied()) {
+        Some(meant) if meant != name => format!("did you mean \"{meant}\"?"),
+        Some(_) => "it has no tiles yet. Choose them on the page of the tileset".to_owned(),
+        None if names.is_empty() => {
+            "it has none yet. Auto tiles are made in the editor, on the page of the tileset"
+                .to_owned()
+        }
+        None => format!("it has {}", names.join(", ")),
+    };
+    Err(Box::new(call.fault_about(3, Kind::Argument, message).with_help(help)))
+}
+
 /// The class of maps.
 pub fn tilemap_class(engine: &Rc<Engine>) -> Class<Tilemap> {
     let class = Class::<Tilemap>::new("Tilemap", "a tilemap").text(|this| {
@@ -860,22 +961,7 @@ fn with_tiles(class: Bound<Class<Tilemap>>) -> Bound<Class<Tilemap>> {
         })
         .method("setTile", 4, |_, this, call| {
             let map = this.map();
-            let layer = &map.layers[this.layer(call, &map, 0)?];
-            let at = cell(call, 1)?;
-            let [across, down] = map.size;
-            if at[0] < 0 || at[1] < 0 || at[0] >= across || at[1] >= down {
-                let message =
-                    format!("can't change ({}, {}), which is outside the map", at[0], at[1]);
-                let help = format!(
-                    "it is {across}x{down} tiles, and they are counted from 0. `toTile(x, y)` \
-                     answers which one is at a position"
-                );
-                return Err(Box::new(call.fault_about(1, Kind::Index, message).with_help(help)));
-            }
-            let Some(sheet) = layer.sheet.map(|it| &map.sheets[it]) else {
-                let message = format!("can't put a tile on `{}`, which has none", layer.name);
-                return bind::wrong(call, 0, message, "it has objects, or no tileset yet");
-            };
+            let (layer, at, sheet) = this.target(call, &map)?;
             let mut tile = Tile::default();
             if !call.is_null(3) {
                 let number = bind::pixels(call, 3)?;
@@ -889,7 +975,20 @@ fn with_tiles(class: Bound<Class<Tilemap>>) -> Bound<Class<Tilemap>> {
                 };
                 tile = Tile::new(number);
             }
-            this.changed.borrow_mut().entry(layer.name.clone()).or_default().insert(at, tile);
+            this.put(layer, at, tile);
+            Ok(())
+        })
+        .method("getAutoTile", 3, |_, this, call| {
+            let map = this.map();
+            let layer = &map.layers[this.layer(call, &map, 0)?];
+            let it = this.auto(&map, layer, cell(call, 1)?).zip(layer.sheet);
+            Ok(it.map_or(Value::Null, |(it, of)| map.sheets[of].auto[it].name.clone().into()))
+        })
+        .method("setAutoTile", 4, |_, this, call| {
+            let map = this.map();
+            let (layer, at, sheet) = this.target(call, &map)?;
+            let it = if call.is_null(3) { None } else { Some(auto_tile(call, sheet, layer)?) };
+            this.put_auto(&map, layer, sheet, at, it);
             Ok(())
         })
         .method("getValues", 3, |_, this, call| {
