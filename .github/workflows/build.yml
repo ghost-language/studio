@@ -1,10 +1,11 @@
 name: Build
 
-# Builds, tests and packs the `lumen` command and Lumen Studio, for now only for Macs with an
-# Intel processor, which is where the beta is tried. Everything else is ready for the rest: a
-# platform is built again once its lines in the matrix are no longer comments. CI does
-# it for each change, so that a release does nothing for the first time, and so that the app
-# can be downloaded and tried from the page of a run, under *Artifacts*.
+# Builds and packs the `lumen` command and Lumen Studio, for now only for Macs with an Intel
+# processor, which is where the beta is tried. Everything else is ready for the rest: a platform is
+# built again once its lines in the matrix are no longer comments. CI does it for each change of
+# `main`, so that a release does nothing for the first time, and so that the app can be
+# downloaded and tried from the page of a run, under *Artifacts*. It takes a while, as all of it is
+# optimized, so a pull request only has the tests. To pack a branch, run CI for it by hand.
 on:
   workflow_call:
     inputs:
@@ -58,20 +59,15 @@ jobs:
 
     - name: Set up Rust
       uses: ./.github/actions/setup-rust
+      with:
+        cache: build
 
-    # The engine is built and tested on its own first, with the features that it is released
-    # with. Its tests package a game and build one, and run both.
+    # The engine is built on its own first, with the features that it is released with.
     - name: Build the engine
       run: cargo build --release --locked -p lumen
 
-    - name: Test the engine
-      run: cargo test --release --locked -p lumen
-
     - name: Build the app
       run: cargo build --release --locked -p studio
-
-    - name: Test the app
-      run: cargo test --release --locked -p studio -p studio-core
 
     # install.sh takes `lumen` from the top of lumen_<version>_<platform>.tar.gz.
     - name: Archive

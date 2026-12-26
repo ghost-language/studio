@@ -24,6 +24,8 @@ jobs:
     steps:
     - uses: actions/checkout@v4
     - uses: ./.github/actions/setup-rust
+      with:
+        cache: check
     - name: Check formatting
       run: make fmt
     - name: Lint
@@ -31,9 +33,14 @@ jobs:
     - name: Run every example
       run: make examples
 
-  # The `lumen` command and the app, built, tested and packed as for a release.
+  test:
+    name: Test
+    uses: ./.github/workflows/test.yml
+
+  # The `lumen` command and the app, built and packed as for a release.
   build:
     name: Build
+    if: github.event_name != 'pull_request'
     uses: ./.github/workflows/build.yml
 
   installer:

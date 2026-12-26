@@ -46,6 +46,13 @@ jobs:
           exit 1
         fi
 
+  test:
+    name: Test
+    needs: verify
+    uses: ./.github/workflows/test.yml
+    with:
+      ref: ${{ inputs.tag || github.event.release.tag_name }}
+
   build:
     name: Build
     needs: verify
@@ -55,7 +62,7 @@ jobs:
 
   publish:
     name: Publish
-    needs: build
+    needs: [test, build]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

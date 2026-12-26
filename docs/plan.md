@@ -257,7 +257,7 @@ the app               windows, panels, the Kit, input           → Rune
   app. `lumen build` copies the program it is into the game, so with everything in one program every
   game would carry the editor. *Export the game* starts it. It is also what `lumen` on a terminal is: the installer puts it there.
 - **The engine, `studio-core` and the app are three crates of one workspace**: one version, one
-  commit of Rune, one release. `package.sh` makes what is downloaded, on every change, and
+  commit of Rune, one release. `package.sh` makes what is downloaded, on every change of `main`, and
   `package_test.sh` tries it. The beta is only packed for Intel Macs, until it is tried on more than
   that; `build.yml` has the other systems as comments. Nothing is signed by a developer whom Apple or Microsoft know yet.
 
