@@ -30,7 +30,7 @@ function draw() {
 Import it from `lumen:canvas`. Lumen moves the particles and draws them in one batch, which is much faster than an instance
 of your own class for each of them.
 
-Particles that were made in Lumen Studio's [particle editor](../../particles.md) are in a `.particles` file:
+Particles that were made in Lumen Studio's particle editor are in a `.particles` file:
 
 ```ghost
 import { Particles } from "lumen:canvas";

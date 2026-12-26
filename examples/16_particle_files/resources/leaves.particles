@@ -1,0 +1,18 @@
+{
+  "format": "lumen-particles",
+  "version": 1,
+  "image": "leaf.sprite",
+  "playback": "random",
+  "rate": 9,
+  "lifetime": [5, 8],
+  "area": [360, 60],
+  "direction": 1.9,
+  "spread": 0.6,
+  "speed": [30, 70],
+  "gravity": [-4, 10],
+  "rotation": [0, 6.2832],
+  "spin": [-2.5, 2.5],
+  "sizes": [27],
+  "sizeVariation": 0.35,
+  "colors": [[0, "#ffffff00"], [0.1, "#ffffff"], [0.85, "#ffffff"], [1, "#ffffff00"]]
+}

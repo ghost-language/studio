@@ -17,6 +17,7 @@ use studio_core::{File, Kind, Picture, Pictured, Project, palette};
 use crate::art::Editor;
 use crate::docs::Reading;
 use crate::maps::MapEditor;
+use crate::particles::ParticleEditor;
 use crate::song::SongEditor;
 use crate::sound::Sound;
 use crate::text::TextEditor;
@@ -60,6 +61,8 @@ pub enum Content {
     Sound(Sound),
     /// A song, or a sound that is made of notes.
     Song(Box<SongEditor>),
+    /// How particles look and move, with some that do.
+    Particles(Box<ParticleEditor>),
     /// A page of the documentation.
     Doc(Reading),
     /// The page of a new tab.
@@ -89,6 +92,7 @@ impl Content {
             Content::Map(editor) => _ = editor.read_sheets(),
             Content::Tiles(editor) => editor.read_picture(),
             Content::Sprite(editor) => editor.look_for_tiles(),
+            Content::Particles(editor) => editor.look_again(),
             _ => {}
         }
     }
@@ -149,6 +153,10 @@ fn read(path: &Path, file: &File) -> Result<Content, String> {
             if file.is_tiles() {
                 let set = TileSet::read(&text).map_err(why)?;
                 return Ok(Content::Tiles(Box::new(TilesEditor::new(set, beside()))));
+            }
+            if file.is_particles() {
+                let settings = lumen::particles::file::read(text.as_bytes()).map_err(why)?;
+                return Ok(Content::Particles(Box::new(ParticleEditor::new(settings, beside()))));
             }
             let mut editor = TextEditor::new(&text, &file.path);
             editor.is_tiled = file.kind == Kind::Data && is_tiled(&text);

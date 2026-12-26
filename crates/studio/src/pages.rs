@@ -124,6 +124,7 @@ impl App {
         self.tabs.hidden_mut().for_each(|shown| match &mut shown.opened.content {
             Content::Sound(sound) => sound.hold(),
             Content::Song(editor) => editor.hold(),
+            Content::Particles(editor) => editor.settle(),
             _ => {}
         });
     }

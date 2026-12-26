@@ -135,6 +135,16 @@ impl About {
         Ok(About { size: [side("width")?, side("height")?], times, animations, slices })
     }
 
+    /// How large a frame is.
+    pub fn size(&self) -> [i32; 2] {
+        self.size
+    }
+
+    /// How many frames there are.
+    pub fn count(&self) -> usize {
+        self.times.len()
+    }
+
     /// The names of the animations.
     pub fn animations(&self) -> impl Iterator<Item = &str> {
         self.animations.iter().map(|it| it.name.as_str())

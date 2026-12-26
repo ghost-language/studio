@@ -43,6 +43,9 @@ use crate::map_act;
 use crate::maps::{MapArt, MapPopup};
 use crate::menus;
 use crate::new_tab::{self, NewTab};
+use crate::particle_act;
+use crate::particles::templates::Template;
+use crate::particles::{self, ParticleArt, ParticleEditor};
 use crate::picking::Picking;
 use crate::pictures::Pictures;
 use crate::playing::{self, Screen};
@@ -81,6 +84,7 @@ pub enum Over {
     NewMap,
     NewSound,
     NewSong,
+    NewParticles,
     Settings,
 }
 
@@ -146,6 +150,7 @@ pub struct App {
     pub art: Art,
     pub map_art: MapArt,
     pub song_art: SongArt,
+    pub particle_art: ParticleArt,
     /// What is looked for in the text that is seen, and what is wrong in the programs.
     pub finding: Finding,
     pub searching: Searching,
@@ -270,6 +275,7 @@ impl App {
             art: Art::default(),
             map_art: MapArt::default(),
             song_art: SongArt::default(),
+            particle_art: ParticleArt::default(),
             finding: Finding::default(),
             searching: Searching::default(),
             docs: Arc::clone(docs::docs()),
@@ -320,7 +326,7 @@ impl App {
     }
 
     /// Looks at what changes by itself: a game that runs, and a sound that plays.
-    pub fn poll(&mut self, _: f64, tx: &mut Tx) -> bool {
+    pub fn poll(&mut self, time: f64, tx: &mut Tx) -> bool {
         if !self.is_dressed {
             self.is_dressed = true;
             if self.settings.is_dark.is_some() {
@@ -369,6 +375,10 @@ impl App {
             }
             is_song | app.sound().is_some_and(|it| it.heard().is_none() || it.is_playing())
         });
+        let has_particles = self.follow_particles(time);
+        if has_particles {
+            tx.wake_after(Duration::from_millis(16));
+        }
         if is_moving {
             tx.wake_after(SOON);
         }
@@ -379,6 +389,7 @@ impl App {
             | is_drawn
             | has_lent
             | has_heard
+            | has_particles
             | is_moving
             | std::mem::replace(&mut self.was_moving, is_moving)
     }
@@ -757,7 +768,8 @@ impl App {
                 | Over::NewTiles
                 | Over::NewMap
                 | Over::NewSound
-                | Over::NewSong,
+                | Over::NewSong
+                | Over::NewParticles,
             ) => tx.focus_when_shown("typed", false),
             Some(Over::Settings) => {
                 tx.focus_when_shown(self.page.key(), false);
@@ -1199,6 +1211,9 @@ impl App {
         if self.song().is_some() && song_act::on_key(self, key, tx) {
             return true;
         }
+        if self.particles().is_some() && particle_act::on_key(self, key, tx) {
+            return true;
+        }
         if self.map().is_some() && map_act::on_key(self, key, tx) {
             return true;
         }
@@ -1304,6 +1319,21 @@ impl App {
         let mut editor = song::SongEditor::new(song, is_sound);
         editor.stand_at(seconds);
         let content = Content::Song(Box::new(editor));
+        self.tabs.open(Shown::new(Opened { file, content }));
+        self.tabs.keep(&path);
+        self.turn_to_shown();
+    }
+
+    /// Shows particles that are in no game, for a picture of the window.
+    fn sample_particles(&mut self, template: Template, seconds: f32) {
+        let name = template.name().to_lowercase();
+        let path = format!("resources/{name}.particles");
+        let file = File { path: path.clone(), kind: Kind::Data, size: 412, changed: None };
+        let folder = self.project.as_ref().map(|it| it.folder.join("resources"));
+        let settings = template.settings();
+        let mut editor = ParticleEditor::new(settings, folder.unwrap_or_default());
+        editor.stand_at(seconds);
+        let content = Content::Particles(Box::new(editor));
         self.tabs.open(Shown::new(Opened { file, content }));
         self.tabs.keep(&path);
         self.turn_to_shown();
@@ -1454,6 +1484,31 @@ pub const SCENES: &[Scene] = &[
     }),
     ("new-sound", |app| app.over = Some(Over::NewSound)),
     ("new-song", |app| app.over = Some(Over::NewSong)),
+    ("new-particles", |app| app.over = Some(Over::NewParticles)),
+    ("particles", |app| app.sample_particles(Template::Fire, 1.5)),
+    ("particles-magic", |app| app.sample_particles(Template::Magic, 2.0)),
+    ("particles-color", |app| {
+        app.sample_particles(Template::Explosion, 0.52);
+        app.change_particles(|it| it.choose(particles::Point::Color(1)));
+        app.particle_art.popup = Some("point-color");
+    }),
+    ("particles-file", |app| {
+        let path = "resources/leaves.particles";
+        if let Some(folder) = app.project.as_ref().map(|it| it.folder.clone()) {
+            app.open_file(&crate::saving::file_at(&folder, path));
+            app.tabs.keep(path);
+            app.change_particles(|it| it.stand_at(7.0));
+        }
+    }),
+    ("particles-image", |app| {
+        app.sample_particles(Template::Confetti, 0.6);
+        app.change_particles(|it| {
+            it.edit("Burst", |it| it.burst = 24);
+            it.show_image(Some("cat.sprite".to_owned()));
+            it.restart();
+            it.stand_at(1.2);
+        });
+    }),
     ("sound-envelope", |app| {
         app.sample_song(song::make::make(song::make::Sort::Coin, 3), 0.12);
         app.song_art.part = song::Part::Section(2);

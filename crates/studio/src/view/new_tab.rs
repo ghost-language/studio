@@ -19,13 +19,14 @@ const WIDE: f32 = 520.0;
 const MOST: usize = 12;
 
 /// What can be made, with the colour of its tile.
-const MADE: [(Command, &str, &Icon, Solid); 6] = [
+const MADE: [(Command, &str, &Icon, Solid); 7] = [
     (Command::NewFile, "File", &icons::CODE, BLUE),
     (Command::NewSprite, "Sprite", &icons::PENCIL, ORANGE),
     (Command::NewTiles, "Tileset", &icons::TILES, GREEN),
     (Command::NewMap, "Map", &icons::MAP, TEAL),
     (Command::NewSound, "Sound", &icons::SOUND, PURPLE),
     (Command::NewSong, "Song", &icons::MUSIC, RED),
+    (Command::NewParticles, "Particles", &icons::PARTICLES, BLUE),
 ];
 
 pub fn page(app: &App, look: &Look) -> El {

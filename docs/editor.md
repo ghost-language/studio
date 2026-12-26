@@ -98,6 +98,8 @@ it once, in System Settings under *Privacy & Security*.
   Load one with `new Tilemap("town.map")`.
 - **[Sounds and music](sounds.md)**: a sound effect generator and an eight-track song editor. Play them
   with `new Source("coin.sound")`.
+- **[Particles](particles.md)**: effects such as fire, smoke and explosions, with a live preview. Particles can be
+  shapes, images or animated sprites. Load one with `new Particles("fire.particles")`.
 - **[Code](code.md)**: completions, inline errors, go to definition, rename, multiple cursors and the
   shortcuts of VS Code.
 

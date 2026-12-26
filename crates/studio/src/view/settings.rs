@@ -19,6 +19,7 @@ use crate::commands::Command;
 use crate::files;
 use crate::fonts::{self, LINES, SIZES, Use};
 use crate::icons;
+use crate::particle_act;
 use crate::parts::line;
 use crate::song_act;
 use crate::text_act;
@@ -811,6 +812,9 @@ fn keyboard(look: &Look) -> Vec<El> {
     let of_songs = song_act::ALL.iter().map(|it| Command::Song(it.0));
     let of_songs: Vec<Command> = of_songs.filter(|it| it.keys().is_some()).collect();
     parts.push(group(("Songs", &of_songs)));
+    let of_particles: Vec<Command> =
+        particle_act::ALL.iter().map(|it| Command::Particles(it.0)).collect();
+    parts.push(group(("Particles", &of_particles)));
     let other = [
         ("Play or Pause Sound", "Space"),
         ("Seek", "← →"),

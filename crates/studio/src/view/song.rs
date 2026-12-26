@@ -2,9 +2,9 @@
 
 mod arrange;
 mod device;
-mod knob;
+pub mod knob;
 mod roll;
-mod screen;
+pub mod screen;
 mod steps;
 
 use lumen::synth::BAR;

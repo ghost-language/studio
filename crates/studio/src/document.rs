@@ -1,30 +1,28 @@
-//! A song that is worked on, and every step that was done to it.
+//! Something that is worked on as a whole, such as a song, and every step that was done to it.
 
 use std::sync::Arc;
-
-use lumen::synth::Song;
 
 /// How many steps can be undone.
 const MOST: usize = 400;
 
-/// A song, with what it was before.
-pub struct SongDocument {
-    song: Arc<Song>,
-    saved: Arc<Song>,
-    back: Vec<(String, Arc<Song>)>,
-    forth: Vec<(String, Arc<Song>)>,
+/// A song or the settings of particles, with what they were before.
+pub struct Document<T> {
+    now: Arc<T>,
+    saved: Arc<T>,
+    back: Vec<(String, Arc<T>)>,
+    forth: Vec<(String, Arc<T>)>,
     /// What is being pulled, which is one step however long it takes.
     held: Option<String>,
     revision: u64,
     is_changed: bool,
 }
 
-impl SongDocument {
-    pub fn new(song: Song) -> SongDocument {
-        let song = Arc::new(song);
-        SongDocument {
-            saved: Arc::clone(&song),
-            song,
+impl<T: Clone + PartialEq> Document<T> {
+    pub fn new(now: T) -> Document<T> {
+        let now = Arc::new(now);
+        Document {
+            saved: Arc::clone(&now),
+            now,
             back: Vec::new(),
             forth: Vec::new(),
             held: None,
@@ -33,13 +31,13 @@ impl SongDocument {
         }
     }
 
-    pub fn song(&self) -> &Song {
-        &self.song
+    pub fn now(&self) -> &T {
+        &self.now
     }
 
     /// The same, for what plays it.
-    pub fn shared(&self) -> Arc<Song> {
-        Arc::clone(&self.song)
+    pub fn shared(&self) -> Arc<T> {
+        Arc::clone(&self.now)
     }
 
     pub fn revision(&self) -> u64 {
@@ -55,13 +53,13 @@ impl SongDocument {
     }
 
     /// Does something to it, as one step. Says whether anything is another way now.
-    pub fn edit(&mut self, name: &str, change: impl FnOnce(&mut Song)) -> bool {
+    pub fn edit(&mut self, name: &str, change: impl FnOnce(&mut T)) -> bool {
         self.settle();
         self.change(name, change, false)
     }
 
     /// The same for something that is pulled: everything until it is let go is one step.
-    pub fn pull(&mut self, name: &str, change: impl FnOnce(&mut Song)) -> bool {
+    pub fn pull(&mut self, name: &str, change: impl FnOnce(&mut T)) -> bool {
         let is_same = self.held.as_deref() == Some(name);
         let is_changed = self.change(name, change, is_same);
         if is_changed && !is_same {
@@ -75,13 +73,13 @@ impl SongDocument {
         self.held = None;
     }
 
-    fn change(&mut self, name: &str, change: impl FnOnce(&mut Song), is_same: bool) -> bool {
-        let mut song = Song::clone(&self.song);
-        change(&mut song);
-        if song == *self.song {
+    fn change(&mut self, name: &str, change: impl FnOnce(&mut T), is_same: bool) -> bool {
+        let mut new = T::clone(&self.now);
+        change(&mut new);
+        if new == *self.now {
             return false;
         }
-        let before = std::mem::replace(&mut self.song, Arc::new(song));
+        let before = std::mem::replace(&mut self.now, Arc::new(new));
         if !is_same {
             self.back.push((name.to_owned(), before));
             if self.back.len() > MOST {
@@ -95,7 +93,7 @@ impl SongDocument {
 
     fn touch(&mut self) {
         self.revision += 1;
-        self.is_changed = self.song != self.saved;
+        self.is_changed = self.now != self.saved;
     }
 
     pub fn can_undo(&self) -> Option<&str> {
@@ -114,20 +112,20 @@ impl SongDocument {
         } else {
             (&mut self.forth, &mut self.back)
         };
-        let Some((name, song)) = from.pop() else { return };
-        to.push((name, std::mem::replace(&mut self.song, song)));
+        let Some((name, new)) = from.pop() else { return };
+        to.push((name, std::mem::replace(&mut self.now, new)));
         self.touch();
     }
 
     /// What it is now is what its file has.
     pub fn set_saved(&mut self) {
-        self.saved = Arc::clone(&self.song);
+        self.saved = Arc::clone(&self.now);
         self.is_changed = false;
     }
 
     /// It is another one, and its file doesn't have it.
-    pub fn take(&mut self, song: Song) {
-        self.edit("What wasn't saved", |it| *it = song);
+    pub fn take(&mut self, new: T) {
+        self.edit("What wasn't saved", |it| *it = new);
         self.is_changed = true;
     }
 }
@@ -135,10 +133,11 @@ impl SongDocument {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use lumen::synth::Song;
 
     #[test]
     fn a_pull_is_one_step() {
-        let mut document = SongDocument::new(Song::default());
+        let mut document = Document::new(Song::default());
         for tempo in [90.0, 95.0, 99.0] {
             assert!(document.pull("Tempo", |song| song.tempo = tempo));
         }
@@ -146,12 +145,12 @@ mod tests {
         assert!(document.edit("Volume", |song| song.volume = -3.0));
         assert!(!document.edit("Volume", |song| song.volume = -3.0), "nothing was changed");
         document.go(true);
-        assert_eq!((document.song().tempo, document.song().volume), (99.0, 0.0));
+        assert_eq!((document.now().tempo, document.now().volume), (99.0, 0.0));
         document.go(true);
-        assert_eq!(document.song().tempo, Song::default().tempo);
+        assert_eq!(document.now().tempo, Song::default().tempo);
         assert!(!document.is_changed() && document.can_undo().is_none());
         document.go(false);
-        assert_eq!((document.song().tempo, document.can_redo()), (99.0, Some("Volume")));
+        assert_eq!((document.now().tempo, document.can_redo()), (99.0, Some("Volume")));
         assert!(document.is_changed());
         document.set_saved();
         assert!(!document.is_changed());

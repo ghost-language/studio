@@ -13,6 +13,7 @@ use rune::{ScrollPos, Tx};
 
 use crate::camera::Camera;
 use crate::files::{Content, Opened};
+use crate::particles::ParticleEditor;
 use crate::saving::{Bar, Work};
 
 /// How many closed files can be opened again.
@@ -43,6 +44,7 @@ impl Shown {
             }
             Content::Map(ref editor) => Some(editor.camera()),
             Content::Tiles(ref editor) => Some(editor.camera()),
+            Content::Particles(_) => Some(ParticleEditor::camera()),
             _ => None,
         };
         Shown {

@@ -84,7 +84,14 @@ pub fn found(app: &App, typed: &str) -> Vec<Found> {
     // The one that opened this does nothing in it.
     let can = |it: &Command| !matches!(it, Command::Find | Command::Commands) && it.can(app);
     let (acts, commands): (Vec<_>, Vec<_>) = Command::all().filter(can).partition(|it| {
-        matches!(it, Command::Sprite(_) | Command::Map(_) | Command::Text(_) | Command::Song(_))
+        matches!(
+            it,
+            Command::Sprite(_)
+                | Command::Map(_)
+                | Command::Text(_)
+                | Command::Song(_)
+                | Command::Particles(_)
+        )
     });
     let command = |it: Command| (rank(typed, it.name(app), ""), Found::Command(it));
     for (rank, found) in commands.into_iter().map(command) {

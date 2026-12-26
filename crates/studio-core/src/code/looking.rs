@@ -52,7 +52,7 @@ impl Looked {
 pub fn is_written(file: &File) -> bool {
     match file.kind {
         Kind::Code | Kind::Other => true,
-        Kind::Data => !file.is_map() && !file.is_tiles(),
+        Kind::Data => !file.is_map() && !file.is_tiles() && !file.is_particles(),
         Kind::Picture | Kind::Sound => false,
     }
 }
@@ -218,6 +218,10 @@ mod tests {
             is_written(&file)
         };
         assert!(["a.gs", "a.json", "README.md", "a.wgsl", "LICENSE"].iter().all(|it| is(it)));
-        assert!(!["a.png", "a.map", "a.tiles", "a.song", "a.wav"].iter().any(|it| is(it)));
+        assert!(
+            !["a.png", "a.map", "a.tiles", "a.particles", "a.song", "a.wav"]
+                .iter()
+                .any(|it| is(it))
+        );
     }
 }

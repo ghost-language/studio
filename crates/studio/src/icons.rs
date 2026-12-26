@@ -24,6 +24,7 @@ icons! {
     BRACKETS = "brackets";
     BRUSH = "paintbrush";
     BUCKET = "paint-bucket";
+    BURST = "zap";
     CARET = "text-cursor";
     CASE = "case-sensitive";
     CEL_LINK = "link";
@@ -109,6 +110,7 @@ icons! {
     OUTPUT = "terminal";
     PACKAGE = "package";
     PAGE = "book-open";
+    PARTICLES = "sparkles";
     PASTE = "clipboard-paste";
     PATTERN = "regex";
     PAUSE = "pause";
