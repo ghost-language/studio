@@ -203,11 +203,12 @@ impl Project {
         Ok(Project { folder, name, files, folders: inside })
     }
 
-    /// The programs, the maps and the sheets that name a file, each with the first line that does,
+    /// The programs, maps, sheets and particles that name a file, each with the first line that does,
     /// from 1.
     pub fn uses(&self, file: &File) -> Vec<(File, usize)> {
         let can = |it: &&File| {
-            let has_names = it.kind == Kind::Code || it.is_map() || it.is_tiles();
+            let has_names =
+                it.kind == Kind::Code || it.is_map() || it.is_tiles() || it.is_particles();
             has_names && it.size <= MOST_READ && it.path != file.path
         };
         let used = |it: &File| {

@@ -58,12 +58,17 @@ each value is reached, write it as a pair with a time from 0 to 1: `[[0, 4], [0.
 | `speed` | `[50, 100]` | The speed at the start, in pixels per second |
 | `gravity` | `[0, 0]` | The acceleration to the right and down, in pixels per second squared |
 | `drag` | `0` | How quickly particles slow down |
+| `turbulence` | `0` | How strongly swirling air pushes particles around, in pixels per second |
+| `turbulenceSize` | `50` | The size of the swirls, in pixels |
 | `rotation` | `0` | The rotation at the start, in radians |
 | `spin` | `0` | The rotation speed, in radians per second |
 | `sizes` | the image's width, or `4` | The width in pixels, over the lifetime |
 | `sizeVariation` | `0` | How much smaller a particle can be, from 0 to 1 |
 | `colors` | white, then transparent | The colors over the lifetime |
 | `blendMode` | `"alpha"` | The blend mode, as in `canvas.setBlendMode()`. `"add"` makes fire and light glow |
+| `trail` | `0` | How long a particle's path stays visible, in seconds |
+| `trailWidth` | `1` | The width of the trail at the particle: `1` is as wide as the particle, and `0.5` half as wide |
+| `subEmitter` | `null` | Other `Particles` that appear where each particle ends, such as the sparks of a firework |
 
 ## Sprites
 
@@ -84,6 +89,41 @@ let leaves = new Particles({
 Set `playback` to `"lifetime"` for a sprite of something that ends, such as a puff of smoke, and to `"random"` for a sprite
 whose frames are different versions of the same thing, such as leaves or debris. An animated sprite is as fast to draw as
 a still image.
+
+## Trails
+
+`trail` draws the path behind each particle, for sparks, comets and falling stars. It has the particle's color, and gets
+thinner and more transparent towards its end. When a particle ends, its trail shrinks into that place.
+A trail takes about as long to draw as ten particles, so use them for hundreds of particles rather than for many thousands.
+
+## Particles from particles
+
+A sub-emitter creates particles where others end. Each time, as many appear as its `burst` says. Its `rate` isn't used.
+
+```ghost
+import { Particles } from "lumen:canvas";
+import "lumen:color";
+
+let sparks = new Particles({
+    burst: 40,
+    speed: [20, 160],
+    drag: 2,
+    trail: 0.15,
+    colors: [color.yellow, color.red.withAlpha(0)],
+});
+
+let rockets = new Particles({
+    rate: 1,
+    lifetime: 1.2,
+    spread: 0.4,
+    speed: 300,
+    gravity: [0, 120],
+    subEmitter: sparks,
+});
+```
+
+`rockets` draws and moves the sparks as well. It uses a copy, so changing `sparks` later has no effect on it. The sparks
+can have a sub-emitter of their own.
 
 ## Methods
 
@@ -132,4 +172,4 @@ Returns whether new particles are created over time.
 
 ### `getCount(): number`
 
-Returns the number of particles that exist now.
+Returns the number of particles that exist now, including those of the sub-emitter.

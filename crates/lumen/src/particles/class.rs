@@ -12,18 +12,22 @@ use crate::paint::{Area, Blend};
 use crate::sprite::{self, Sprite};
 use ghost_lang::fault::Kind;
 use ghost_lang::host::{Answer, Call, Class, Value, nearest};
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-/// What a `.particles` says, and the sprite that it names.
+/// What a `.particles` says, with the sprite and the other particles that it names.
 struct Filed {
     settings: Settings,
     source: Option<Source>,
+    below: Option<Rc<Loaded>>,
 }
 
 /// A file that was loaded, which all particles that are made from it share.
-pub struct Loaded(RefCell<Rc<Filed>>);
+pub struct Loaded {
+    path: PathBuf,
+    now: RefCell<Rc<Filed>>,
+}
 
 /// Where the picture of particles is from. Both can change while a game is being made.
 #[derive(Clone)]
@@ -42,32 +46,81 @@ struct Made {
     about: usize,
 }
 
+/// Where particles have from what they are like. What moves them knows nothing of this.
+#[derive(Clone, Default)]
+struct Origin {
+    source: Option<Source>,
+    made: Option<Made>,
+    /// The file they are from, and what it said when they were last seen.
+    file: Option<Rc<Loaded>>,
+    filed: Option<Rc<Filed>>,
+    /// Which of the settings the game changed itself, as bits. The file has no say in those.
+    own: u32,
+    /// The same for those that begin where one of these ends.
+    below: Option<Box<Origin>>,
+}
+
 /// The particles of a game.
 pub struct Particles {
     system: RefCell<System>,
-    source: RefCell<Option<Source>>,
-    made: RefCell<Option<Made>>,
-    /// The file they are from, and what it said when they were last seen.
-    file: Option<(String, Rc<Loaded>)>,
-    filed: RefCell<Option<Rc<Filed>>>,
-    /// Which of the settings the game changed itself, as bits. The file has no say in those.
-    own: Cell<u32>,
+    origin: RefCell<Origin>,
+    /// What the game called their file.
+    name: Option<String>,
 }
 
+impl Loaded {
+    /// The particles of a file, which is only read once. `above` are the files that lead to it.
+    fn open(engine: &Engine, path: &Path, above: &[&Path]) -> Result<Rc<Loaded>, String> {
+        let known = engine.particles.borrow().get(path).cloned();
+        if let Some(loaded) = known {
+            return match above.iter().any(|it| loaded.leads_to(it)) {
+                true => Err(ROUND.to_owned()),
+                false => Ok(loaded),
+            };
+        }
+        let now = RefCell::new(Rc::new(Filed::read(engine, path, above)?));
+        let loaded = Rc::new(Loaded { path: path.to_owned(), now });
+        engine.particles.borrow_mut().insert(path.to_owned(), loaded.clone());
+        Ok(loaded)
+    }
+
+    /// Whether it is this file, or has it below.
+    fn leads_to(&self, path: &Path) -> bool {
+        self.path == path || self.now.borrow().below.as_ref().is_some_and(|it| it.leads_to(path))
+    }
+}
+
+/// What is wrong with particles that would never end.
+const ROUND: &str = "it leads back to the same file";
+
 impl Filed {
-    fn read(engine: &Engine, path: &Path) -> Result<Filed, String> {
+    fn read(engine: &Engine, path: &Path, above: &[&Path]) -> Result<Filed, String> {
         let bytes = std::fs::read(path).map_err(|why| assets::reason(&why))?;
         let settings = file::read(&bytes)?;
+        let beside = |name: &str| tidy(&path.parent().unwrap_or(Path::new("")).join(name));
         let source = match &settings.image {
             Some(name) => {
-                let place = path.parent().unwrap_or(Path::new("")).join(name);
-                let loaded = sprite::Loaded::open(engine, name, &tidy(&place));
+                let loaded = sprite::Loaded::open(engine, name, &beside(name));
                 let wrong = |why| format!("its image `{name}` can't be read: {why}");
                 Some(Source::Sprite(loaded.map_err(wrong)?))
             }
             None => None,
         };
-        Ok(Filed { settings, source })
+        let below = match &settings.sub_emitter {
+            Some(name) => {
+                let place = beside(name);
+                let above: Vec<&Path> = above.iter().copied().chain([path]).collect();
+                let loaded = if above.contains(&&*place) {
+                    Err(ROUND.to_owned())
+                } else {
+                    Loaded::open(engine, &place, &above)
+                };
+                let wrong = |why| format!("its sub-emitter `{name}` can't be read: {why}");
+                Some(loaded.map_err(wrong)?)
+            }
+            None => None,
+        };
+        Ok(Filed { settings, source, below })
     }
 }
 
@@ -88,12 +141,12 @@ fn tidy(path: &Path) -> PathBuf {
 
 /// Reads particles again whose file has changed, and answers whether a game uses it.
 pub fn reread(engine: &Engine, path: &Path) -> Result<bool, String> {
-    let known = engine.particles.borrow();
+    let known: Vec<Rc<Loaded>> = engine.particles.borrow().values().cloned().collect();
     let mut is_known = false;
-    for (_, loaded) in known.iter().filter(|(known, _)| assets::is_same(known, path)) {
+    for loaded in known.iter().filter(|it| assets::is_same(&it.path, path)) {
         is_known = true;
-        let filed = Rc::new(Filed::read(engine, path)?);
-        *loaded.0.borrow_mut() = filed;
+        let filed = Rc::new(Filed::read(engine, &loaded.path, &[])?);
+        *loaded.now.borrow_mut() = filed;
     }
     Ok(is_known)
 }
@@ -133,38 +186,94 @@ impl Source {
     }
 }
 
+impl Origin {
+    /// Particles as a file has them.
+    fn of_file(loaded: Rc<Loaded>) -> (Origin, System) {
+        let filed = loaded.now.borrow().clone();
+        let system = System::new(filed.settings.clone(), None);
+        let source = filed.source.clone();
+        let mut origin = Origin { source, file: Some(loaded), ..Origin::default() };
+        let mut system = system;
+        origin.put_below(&mut system, filed.below.clone().map(Origin::of_file));
+        origin.filed = Some(filed);
+        (origin, system)
+    }
+
+    /// Others that are like these, of which there are none yet.
+    fn copy(&self, system: &System) -> (Origin, System) {
+        let mut origin = Origin { made: None, below: None, ..self.clone() };
+        let mut new = System::new(system.settings.clone(), None);
+        let below = self.below.as_ref().zip(system.below.as_ref());
+        origin.put_below(&mut new, below.map(|(origin, system)| origin.copy(system)));
+        (origin, new)
+    }
+
+    fn put_below(&mut self, system: &mut System, below: Option<(Origin, System)>) {
+        let (origin, new) = below.map(|(origin, new)| (Box::new(origin), Box::new(new))).unzip();
+        (self.below, system.below) = (origin, new);
+    }
+
+    /// Takes what the file says now, except for what the game has set itself.
+    fn follow_file(&mut self, system: &mut System) {
+        let Some(loaded) = &self.file else { return };
+        let now = loaded.now.borrow().clone();
+        if self.filed.as_ref().is_some_and(|it| Rc::ptr_eq(it, &now)) {
+            return;
+        }
+        let mut settings = now.settings.clone();
+        for (at, (name, take)) in ALL.iter().enumerate() {
+            if self.own & (1 << at) != 0 {
+                take(&mut settings, &system.settings);
+            } else if *name == "image" {
+                self.source.clone_from(&now.source);
+            } else if *name == "subEmitter" {
+                // If it is still the same file, those that are there go on.
+                let is_same = match (&self.below, &now.below) {
+                    (Some(it), Some(now)) => it.file.as_ref().is_some_and(|it| Rc::ptr_eq(it, now)),
+                    (None, None) => true,
+                    _ => false,
+                };
+                if !is_same {
+                    self.put_below(system, now.below.clone().map(Origin::of_file));
+                }
+            }
+        }
+        system.settings = settings;
+        self.filed = Some(now);
+    }
+
+    /// Finds what is shown and how it moves, if that isn't the same as before.
+    fn look_again(&mut self, system: &mut System) {
+        self.follow_file(system);
+        match &self.source {
+            Some(source) => {
+                if let Some((now, look)) = source.look(&system.settings, self.made.as_ref()) {
+                    (self.made, system.look) = (Some(now), Some(look));
+                }
+            }
+            None => (self.made, system.look) = (None, None),
+        }
+        if let (Some(origin), Some(system)) = (&mut self.below, &mut system.below) {
+            origin.look_again(system);
+        }
+    }
+}
+
 impl Particles {
     fn new(engine: &Engine, call: &Call) -> Answer<Particles> {
         let is_file = call.count() > 0 && matches!(call.value(0)?, Value::String(_));
-        let (mut file, mut filed) = (None, None);
-        if is_file {
+        let (name, (origin, system)) = if is_file {
             let path = assets::path(engine, call, 0)?;
-            let known = engine.particles.borrow().get(&path).cloned();
-            let loaded = match known {
-                Some(loaded) => loaded,
-                None => {
-                    let read = Filed::read(engine, &path);
-                    let read = read.map_err(|why| assets::failure(call, 0, &path, &why))?;
-                    let loaded = Rc::new(Loaded(RefCell::new(Rc::new(read))));
-                    engine.particles.borrow_mut().insert(path, loaded.clone());
-                    loaded
-                }
-            };
-            filed = Some(loaded.0.borrow().clone());
-            file = Some((call.string(0)?.to_owned(), loaded));
+            let loaded = Loaded::open(engine, &path, &[]);
+            let loaded = loaded.map_err(|why| assets::failure(call, 0, &path, &why))?;
+            (Some(call.string(0)?.to_owned()), Origin::of_file(loaded))
         } else if call.count() > 1 {
             return Err(call.refuse(0, "the path of a `.particles` file"));
-        }
-        let settings = filed.as_ref().map(|it| it.settings.clone()).unwrap_or_default();
-        let source = filed.as_ref().and_then(|it| it.source.clone());
-        let particles = Particles {
-            system: RefCell::new(System::new(settings, None)),
-            source: RefCell::new(source),
-            made: RefCell::default(),
-            file,
-            filed: RefCell::new(filed),
-            own: Cell::new(0),
+        } else {
+            (None, (Origin::default(), System::new(Settings::default(), None)))
         };
+        let particles =
+            Particles { system: RefCell::new(system), origin: RefCell::new(origin), name };
         let given = usize::from(is_file);
         if call.count() > given {
             particles.change(call, given)?;
@@ -179,51 +288,26 @@ impl Particles {
             call,
             index,
             settings: self.system.borrow().settings.clone(),
-            source: self.source.borrow().clone(),
-            own: self.own.get(),
+            source: self.origin.borrow().source.clone(),
+            below: None,
+            own: self.origin.borrow().own,
         };
         change.take_all()?;
-        let Change { settings, source, own, .. } = change;
-        self.system.borrow_mut().settings = settings;
-        *self.source.borrow_mut() = source;
-        self.own.set(own);
+        let Change { settings, source, own, below, .. } = change;
+        {
+            let (mut system, mut origin) = (self.system.borrow_mut(), self.origin.borrow_mut());
+            system.settings = settings;
+            (origin.source, origin.own) = (source, own);
+            if let Some(below) = below {
+                origin.put_below(&mut system, below);
+            }
+        }
         self.look_again();
         Ok(())
     }
 
-    /// Takes what the file says now, except for what the game has set itself.
-    fn follow_file(&self) {
-        let Some((_, loaded)) = &self.file else { return };
-        let now = loaded.0.borrow().clone();
-        if self.filed.borrow().as_ref().is_some_and(|it| Rc::ptr_eq(it, &now)) {
-            return;
-        }
-        let mut settings = now.settings.clone();
-        let mut system = self.system.borrow_mut();
-        for (at, (name, take)) in ALL.iter().enumerate() {
-            if self.own.get() & (1 << at) != 0 {
-                take(&mut settings, &system.settings);
-            } else if *name == "image" {
-                self.source.borrow_mut().clone_from(&now.source);
-            }
-        }
-        system.settings = settings;
-        *self.filed.borrow_mut() = Some(now);
-    }
-
-    /// Finds the frames that are shown, if they aren't the same as before.
     fn look_again(&self) {
-        self.follow_file();
-        let mut system = self.system.borrow_mut();
-        let mut made = self.made.borrow_mut();
-        match &*self.source.borrow() {
-            Some(source) => {
-                if let Some((now, look)) = source.look(&system.settings, made.as_ref()) {
-                    (*made, system.look) = (Some(now), Some(look));
-                }
-            }
-            None => (*made, system.look) = (None, None),
-        }
+        self.origin.borrow_mut().look_again(&mut self.system.borrow_mut());
     }
 }
 
@@ -236,6 +320,8 @@ struct Change<'a, 'b> {
     index: usize,
     settings: Settings,
     source: Option<Source>,
+    /// Those that begin where one of these ends, if they are to be others.
+    below: Option<Option<(Origin, System)>>,
     own: u32,
 }
 
@@ -343,6 +429,22 @@ impl Change<'_, '_> {
         Ok(())
     }
 
+    fn take_below(&mut self, value: &Value) -> Answer<()> {
+        let other = match value {
+            Value::Object(object) => object.get::<Particles>(),
+            _ => None,
+        };
+        // They are copied, so nothing can begin where it ends itself without an end.
+        let below = match (value, other) {
+            (Value::Null, _) => None,
+            (_, Some(other)) => Some(other.origin.borrow().copy(&other.system.borrow())),
+            _ => return self.wrong("subEmitter", "`Particles`, or `null`"),
+        };
+        self.settings.sub_emitter = None;
+        self.below = Some(below);
+        Ok(())
+    }
+
     fn take_animation(&mut self, value: &Value) -> Answer<()> {
         let name = match value {
             Value::Null => None,
@@ -401,6 +503,7 @@ impl Change<'_, '_> {
         match name {
             "image" => return self.take_image(value),
             "animation" => return self.take_animation(value),
+            "subEmitter" => return self.take_below(value),
             "rate" => settings.rate = one(0.0, FROM_ZERO)?,
             "burst" => settings.burst = (one(0.0, FROM_ZERO)? as usize).min(MOST),
             "max" => settings.max = (one(0.0, FROM_ZERO)? as usize).min(MOST),
@@ -411,6 +514,10 @@ impl Change<'_, '_> {
             "speed" => settings.speed = range(f32::MIN)?,
             "gravity" => settings.gravity = pair()?,
             "drag" => settings.drag = one(0.0, FROM_ZERO)?,
+            "turbulence" => settings.turbulence = one(0.0, FROM_ZERO)?,
+            "turbulenceSize" => settings.turbulence_size = one(1.0, "a number from 1 up")?,
+            "trail" => settings.trail = one(0.0, FROM_ZERO)?,
+            "trailWidth" => settings.trail_width = one(0.0, FROM_ZERO)?,
             "rotation" => settings.rotation = range(f32::MIN)?,
             "spin" => settings.spin = range(f32::MIN)?,
             "sizes" => {
@@ -466,8 +573,8 @@ pub fn class(engine: &Rc<Engine>) -> Class<Particles> {
     let class = Class::<Particles>::new("Particles", "a particle system")
         .text(|particles| {
             let count = particles.system.borrow().count();
-            match &particles.file {
-                Some((path, _)) => format!("Particles: {path}, {count}"),
+            match &particles.name {
+                Some(path) => format!("Particles: {path}, {count}"),
                 None => format!("Particles: {count}"),
             }
         })

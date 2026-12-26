@@ -77,6 +77,8 @@ impl Template {
                     (0.7, "#d2301a50"),
                     (1.0, "#40101000"),
                 ]),
+                turbulence: 18.0,
+                turbulence_size: 40.0,
                 ..usual
             },
             Template::Smoke => Settings {
@@ -90,6 +92,8 @@ impl Template {
                 sizes: sizes([(0.0, 14.0), (1.0, 60.0)]),
                 size_variation: 0.4,
                 colors: colors([(0.0, "#9aa2b400"), (0.2, "#9aa2b478"), (1.0, "#6a708000")]),
+                turbulence: 16.0,
+                turbulence_size: 70.0,
                 ..usual
             },
             Template::Sparks => Settings {
@@ -108,6 +112,8 @@ impl Template {
                     (0.7, "#ff8a2a"),
                     (1.0, "#ff401000"),
                 ]),
+                trail: 0.12,
+                trail_width: 0.8,
                 ..usual
             },
             Template::Explosion => Settings {
@@ -142,6 +148,10 @@ impl Template {
                 sizes: sizes([(0.0, 0.0), (0.2, 10.0), (1.0, 0.0)]),
                 size_variation: 0.6,
                 colors: colors([(0.0, "#a8f0ff"), (0.45, "#8a7bff"), (1.0, "#ff6ad500")]),
+                turbulence: 26.0,
+                turbulence_size: 36.0,
+                trail: 0.35,
+                trail_width: 0.4,
                 ..usual
             },
             Template::Rain => Settings {
@@ -174,6 +184,8 @@ impl Template {
                     (0.8, "#e8f0ff"),
                     (1.0, "#e8f0ff00"),
                 ]),
+                turbulence: 14.0,
+                turbulence_size: 90.0,
                 ..usual
             },
             Template::Confetti => Settings {

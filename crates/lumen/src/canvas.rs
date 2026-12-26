@@ -130,6 +130,17 @@ pub struct Bit {
     pub part: u32,
 }
 
+/// A place on the way of a ribbon.
+#[derive(Clone, Copy, Debug)]
+pub struct Knot {
+    /// Where it is.
+    pub at: [f32; 2],
+    /// How wide the ribbon is there.
+    pub width: f32,
+    /// What it is drawn in there.
+    pub color: Color,
+}
+
 /// What `push("all")` puts aside.
 struct Saved {
     color: Color,
@@ -925,6 +936,80 @@ impl Canvas {
             let squares = (0..corners.len() as u32).step_by(4);
             let triangles = squares.flat_map(|first| [0, 1, 2, 0, 2, 3].map(|at| first + at));
             self.add(texture, &corners, triangles);
+        }
+        self.blend = before;
+    }
+
+    /// Draws many ribbons in one go, each through the knots that a function gives for its number.
+    /// Across, each is like the middle of a shape, which makes its sides smooth.
+    pub fn draw_ribbons(
+        &mut self,
+        shape: Shape,
+        blend: Blend,
+        count: usize,
+        knots_of: impl Fn(usize, &mut Vec<Knot>),
+    ) {
+        let (mut texture, mut middle, mut sides) = (None, 0.5, [0.5; 2]);
+        if let Some(picture) = self.shape(shape) {
+            let [width, height] = picture.size().map(|side| side as i32);
+            let area = Area { x: 0, y: 0, width, height };
+            let Some((from, size, part)) = self.find_part(&picture, area) else { return };
+            let [[left, top], [right, bottom]] = corners_of(part, size);
+            (texture, middle, sides) = (Some(from), (left + right) / 2.0, [top, bottom]);
+        }
+        let transform = self.transform();
+        // What is thinner than a pixel would be there only here and there. It is as wide as one
+        // instead, and fainter.
+        let thinnest = (1.0 / transform.growth().max(1e-6)) as f32;
+        let tint = self.color.0.map(u32::from);
+        let before = std::mem::replace(&mut self.blend, blend);
+        let (mut knots, mut corners, mut triangles) = (Vec::new(), Vec::new(), Vec::new());
+        for number in 0..count {
+            knots.clear();
+            knots_of(number, &mut knots);
+            // Two in the same place have no direction between them.
+            knots.dedup_by(|next, it| {
+                let [x, y] = [0, 1].map(|side| next.at[side] - it.at[side]);
+                x * x + y * y < 0.0025
+            });
+            if knots.len() < 2 {
+                continue;
+            }
+            for (at, knot) in knots.iter().enumerate() {
+                let (from, to) =
+                    (knots[at.saturating_sub(1)], knots[(at + 1).min(knots.len() - 1)]);
+                let [x, y] = [0, 1].map(|side| to.at[side] - from.at[side]);
+                // One that comes straight back has none either.
+                let far = (x * x + y * y).sqrt().max(0.01);
+                let width = knot.width.max(thinnest);
+                let away = [-y / far * width / 2.0, x / far * width / 2.0];
+                let mut color = [0, 1, 2, 3]
+                    .map(|channel| (u32::from(knot.color.0[channel]) * tint[channel] / 255) as u8);
+                color[3] = (f32::from(color[3]) * knot.width / width) as u8;
+                let first = corners.len() as u32;
+                for (side, v) in [-1.0, 1.0].into_iter().zip(sides) {
+                    let [x, y] = [0, 1].map(|it| f64::from(knot.at[it] + away[it] * side));
+                    let (x, y) = transform.apply(x, y);
+                    corners.push(Vertex { position: [x as f32, y as f32], uv: [middle, v], color });
+                }
+                if at > 0 {
+                    triangles.extend([
+                        first - 2,
+                        first - 1,
+                        first + 1,
+                        first - 2,
+                        first + 1,
+                        first,
+                    ]);
+                }
+            }
+            if corners.len() > MOST_BITS * 4 {
+                self.add(texture, &corners, triangles.drain(..));
+                corners.clear();
+            }
+        }
+        if !corners.is_empty() {
+            self.add(texture, &corners, triangles.drain(..));
         }
         self.blend = before;
     }

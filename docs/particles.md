@@ -40,6 +40,17 @@ than one frame, *Playback* sets how particles go through them:
 
 The colors of the gradient tint the image. White shows it as it is.
 
+## Sub-emitters
+
+With a sub-emitter, another effect appears wherever a particle ends. This is how a firework works: the rocket is one effect, and its
+sparks are another.
+
+1. Create an effect for the sparks. Its *Burst* is how many appear each time. Its *Rate* isn't used.
+2. Create an effect for the rocket, and choose the sparks under *Sub-emitter*.
+
+The preview plays both. The pencil beside the list opens the sub-emitter to edit it, and the rocket's preview updates when you save it.
+In a game, load only the rocket. A sub-emitter can have a sub-emitter of its own.
+
 ## Settings
 
 | Setting | |
@@ -51,10 +62,14 @@ The colors of the gradient tint the image. White shows it as it is.
 | Lifetime | How long particles live. Each gets a time between the two. |
 | Area | The size of the area where particles appear |
 | Limit | The most particles at a time |
+| Sub-emitter | Another effect that appears where each particle ends |
 | Direction and spread | Where particles go. Drag the dial, and hold ⇧ to snap to 15°. |
 | Speed | How fast they start, in pixels per second |
 | Gravity | Pulls particles to the right (X) and down (Y). Negative values pull left and up. |
 | Drag | Slows particles down |
+| Turbulence | How strongly swirling air pushes particles around. It makes smoke, fire and magic look natural. |
+| Swirl size | How large the swirls are. Small ones scatter particles, and large ones carry them along together. |
+| Trail | How long the path behind each particle stays visible, and how wide it is compared with the particle |
 | Angle and spin | How particles are rotated at the start, and how fast they turn |
 
 Drag a number left or right to change it.

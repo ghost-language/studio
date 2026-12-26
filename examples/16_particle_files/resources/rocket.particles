@@ -1,0 +1,20 @@
+{
+  "format": "lumen-particles",
+  "version": 1,
+  "shape": "glow",
+  "rate": 1.6,
+  "burst": 1,
+  "lifetime": [0.95, 1.25],
+  "area": [60, 0],
+  "spread": 0.35,
+  "speed": [170, 215],
+  "gravity": [0, 70],
+  "turbulence": 14,
+  "turbulenceSize": 60,
+  "sizes": [5],
+  "colors": ["#ffe9b0ff", "#ffb060ff"],
+  "blendMode": "add",
+  "trail": 0.45,
+  "trailWidth": 0.8,
+  "subEmitter": "sparks.particles"
+}
