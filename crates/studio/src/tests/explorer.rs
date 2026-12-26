@@ -113,7 +113,7 @@ fn a_file_gets_another_name_and_what_names_it_follows() {
         editor.edit.insert("// mine\n");
     });
     window.update(|app, _| {
-        app.put_into(&Spot::file("knight.gs"), "resources");
+        app.put_all_into(&[Spot::file("knight.gs")], "resources");
         assert_eq!(app.problem, None);
     });
     settle(&mut window);

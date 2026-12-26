@@ -485,11 +485,6 @@ impl App {
         Ok(path)
     }
 
-    /// Puts something into a folder.
-    pub fn put_into(&mut self, spot: &Spot, folder: &str) {
-        self.put_all_into(std::slice::from_ref(spot), folder);
-    }
-
     /// Puts all of them into a folder that can go there.
     pub fn put_all_into(&mut self, spots: &[Spot], folder: &str) {
         let mut moved = Vec::new();
