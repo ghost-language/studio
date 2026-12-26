@@ -31,6 +31,13 @@ you don't, read [Your first game](../guides/first-game.md) and Ghost's
 | [7. Buildings with doors](#7-buildings-with-doors) | [15. Balance it while it runs](#15-balance-it-while-it-runs) |
 | [8. The sidebar](#8-the-sidebar) | [16. Hand it to somebody](#16-hand-it-to-somebody) |
 
+### What you need
+
+Lumen Studio in a version after 0.3.0-beta.1. In that one, a game can't change auto tiles while it runs, so this game
+stops with *A tilemap has no method `setAutoTile`*. If there is no newer
+[release](https://github.com/ghost-language/studio/releases) yet, [build Lumen Studio](../../README.md#building-lumen)
+from its repository.
+
 ### How to follow along
 
 Above each piece of code is the file it belongs to, and where in it:
