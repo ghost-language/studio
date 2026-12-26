@@ -308,7 +308,7 @@ fn flags(app: &App, editor: &TilesEditor, look: &Look) -> El {
             tiles or drag over them.",
         ))
         .child(col().w_full().gap(1.0).children(all.iter().enumerate().map(entry)))
-        .child(adds(look, "flag", "New flag", |it| {
+        .child(adds(look, "flag", "New Flag", |it| {
             it.flag = it.document.add_flag();
             (it.flag, it.document.set().flags[it.flag].name.clone())
         }))
