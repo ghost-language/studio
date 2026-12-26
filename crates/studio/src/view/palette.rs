@@ -4,15 +4,15 @@ use std::borrow::Cow;
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use rune::{El, GrowthSpec, Icon, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row, text};
-use rune_kit::{Dialog, TextInput};
+use rune::{Color, El, GrowthSpec, Icon, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row, text};
+use rune_kit::{Dialog, Kit, Palette, TextInput};
 use studio_core::code::{Entry, fit};
 use studio_core::docs::Spot;
 use studio_core::{File, rank};
 
 use super::panels::files::{icon_of, name_of};
 use super::{docs as pages, suggesting};
-use crate::app::App;
+use crate::app::{App, Over};
 use crate::commands::Command;
 use crate::docs::SOUGHT;
 use crate::icons;
@@ -21,6 +21,7 @@ use crate::parts::line;
 use crate::tabs::Shown;
 use crate::text::TextEditor;
 use crate::theme::*;
+use crate::themes::Theme;
 
 const ROW: f32 = 36.0;
 /// Nobody looks further than this.
@@ -39,6 +40,7 @@ pub enum Found {
     Name(usize, Rc<Vec<Entry>>),
     /// A page of the documentation, or something on one.
     Doc(Spot),
+    Theme(&'static Theme),
 }
 
 impl Found {
@@ -50,6 +52,8 @@ impl Found {
             Found::Game(_) => "Games",
             Found::Name(..) => "Symbols",
             Found::Doc(spot) => app.docs.all[spot.doc].shelf.title(),
+            Found::Theme(theme) if theme.is_dark => "Dark Themes",
+            Found::Theme(_) => "Light Themes",
         }
     }
 
@@ -60,12 +64,16 @@ impl Found {
             Found::Game(folder) => format!("play {}", folder.display()),
             Found::Name(at, _) => format!("go to {at}"),
             Found::Doc(spot) => format!("read {}", app.docs.link(*spot)),
+            Found::Theme(theme) => key_of(theme),
         }
     }
 }
 
 /// What fits what is typed, the best first.
 pub fn found(app: &App, typed: &str) -> Vec<Found> {
+    if app.over == Some(Over::Themes) {
+        return themes(typed).map(Found::Theme).collect();
+    }
     if let Some(typed) = typed.strip_prefix('@') {
         return names(app, typed);
     }
@@ -116,6 +124,33 @@ pub fn found(app: &App, typed: &str) -> Vec<Found> {
     all.chain(pages.into_iter().take(FEW_PAGES).map(Found::Doc)).collect()
 }
 
+/// The themes that fit what is typed, the light ones first. They stay in this order, so that
+/// none moves while they are looked at.
+fn themes(typed: &str) -> impl Iterator<Item = &'static Theme> {
+    let all = Theme::half(false).chain(Theme::half(true));
+    all.filter(move |it| {
+        let half = if it.is_dark { "dark" } else { "light" };
+        rank(typed.trim(), it.name, half).is_some()
+    })
+}
+
+/// Where a theme is among all of them.
+pub fn place_of(theme: &Theme) -> usize {
+    themes("").position(|it| it.name == theme.name).unwrap_or(0)
+}
+
+/// What a theme is called among what was found.
+pub fn key_of(theme: &Theme) -> String {
+    format!("theme {}", theme.name)
+}
+
+/// The theme that is chosen in the list of them.
+pub fn tried(app: &App) -> Option<&'static Theme> {
+    let mut found: Vec<_> = themes(&app.typed.text).collect();
+    found.truncate(app.chosen + 1);
+    found.pop()
+}
+
 /// What can be done now.
 fn commands(app: &App, typed: &str) -> Vec<Found> {
     let can = |it: &Command| !matches!(it, Command::Commands) && it.can(app);
@@ -142,6 +177,7 @@ pub fn choose(app: &mut App, found: Option<Found>, tx: &mut Tx) {
     let was_new = app.tabs.shown().is_some_and(Shown::is_new);
     app.show_over(None, tx);
     match found {
+        Found::Theme(theme) => app.use_theme(theme, tx),
         Found::Command(command) => command.run(app, tx),
         Found::File(file) => app.open_file(&file),
         Found::Game(folder) => app.open_project(&folder),
@@ -177,13 +213,20 @@ fn on_key(app: &mut App, key: &KeyEvent, tx: &mut Tx) -> bool {
     if let Some(found) = found.get(app.chosen) {
         tx.scroll_into_view_in("found", found.key(app));
     }
+    if app.over == Some(Over::Themes) {
+        app.dress(tx);
+    }
     true
 }
 
 pub fn palette(app: &App, look: &Look, layer: &mut Vec<El>) {
     let is_sought = app.typed.text.starts_with(SOUGHT);
-    let label =
-        if is_sought { "Search Documentation" } else { "Search files, commands and documentation" };
+    let has_themes = app.over == Some(Over::Themes);
+    let label = match (has_themes, is_sought) {
+        (true, _) => "Search color themes",
+        (_, true) => "Search Documentation",
+        _ => "Search files, commands and documentation",
+    };
     let input = TextInput::new(&app.typed)
         .label(label)
         .placeholder(label)
@@ -196,6 +239,9 @@ pub fn palette(app: &App, look: &Look, layer: &mut Vec<El>) {
         .on_change(|app: &mut App, tx: &mut Tx| {
             app.chosen = 0;
             tx.scroll_to_instant("found", 0.0, 0.0);
+            if app.over == Some(Over::Themes) {
+                app.dress(tx);
+            }
         })
         .on_key_preview(on_key)
         .build(&look.kit)
@@ -239,10 +285,19 @@ pub fn palette(app: &App, look: &Look, layer: &mut Vec<El>) {
             .scroll_margin(6.0)
             .child(rows)
     };
-    Dialog::new("palette", "Go to File")
+    // What a theme does to the window is to be seen, so nothing makes that darker. With nothing at
+    // all there, what is under the list would be drawn over it.
+    let clear =
+        Kit { c: Palette { scrim: Color::BLACK.alpha(0.004), ..look.kit.c }, ..look.kit.clone() };
+    let (title, wide, hints) = if has_themes {
+        ("Color Theme", 400.0, hints_of_themes(look))
+    } else {
+        ("Go to File", 560.0, hints(look))
+    };
+    Dialog::new("palette", title)
         .open(true)
         .header(false)
-        .width(560.0)
+        .width(wide)
         .height(460.0)
         .on_close_tx(|app: &mut App, tx| app.show_over(None, tx))
         .child(
@@ -253,28 +308,43 @@ pub fn palette(app: &App, look: &Look, layer: &mut Vec<El>) {
                 .child(look.rule())
                 .child(list)
                 .child(look.rule())
-                .child(hints(look)),
+                .child(hints),
         )
-        .build(&look.kit, layer);
+        .build(if has_themes { &clear } else { &look.kit }, layer);
+}
+
+/// Some keys, and what they do.
+fn hint(keys: &[&'static Icon], words: &str, look: &Look) -> El {
+    let key = |image: &&'static Icon| {
+        row()
+            .size(18.0, 18.0)
+            .center()
+            .radius(4.0)
+            .border(1.0, look.line)
+            .child(icon(image, 11.0).color(look.soft))
+    };
+    row()
+        .gap(4.0)
+        .items_center()
+        .children(keys.iter().map(key))
+        .child(text(words).font(SMALL).color(look.muted).ml(2.0))
+}
+
+/// The keys that work in the list of themes.
+fn hints_of_themes(look: &Look) -> El {
+    row()
+        .w_full()
+        .h(38.0)
+        .px(14.0)
+        .gap(16.0)
+        .items_center()
+        .child(hint(&[&icons::UP, &icons::DOWN], "Preview", look))
+        .child(hint(&[&icons::ENTER], "Apply", look))
+        .a11y_hidden()
 }
 
 /// The keys that work here.
 fn hints(look: &Look) -> El {
-    let hint = |keys: &[&'static Icon], words: &str| {
-        let key = |image: &&'static Icon| {
-            row()
-                .size(18.0, 18.0)
-                .center()
-                .radius(4.0)
-                .border(1.0, look.line)
-                .child(icon(image, 11.0).color(look.soft))
-        };
-        row()
-            .gap(4.0)
-            .items_center()
-            .children(keys.iter().map(key))
-            .child(text(words).font(SMALL).color(look.muted).ml(2.0))
-    };
     let first = |key: &str, words: &str| {
         let key = look.key_in(key, look.soft);
         row().gap(6.0).items_center().child(key).child(text(words).font(SMALL).color(look.muted))
@@ -285,8 +355,8 @@ fn hints(look: &Look) -> El {
         .px(14.0)
         .gap(16.0)
         .items_center()
-        .child(hint(&[&icons::UP, &icons::DOWN], "Choose"))
-        .child(hint(&[&icons::ENTER], "Open"))
+        .child(hint(&[&icons::UP, &icons::DOWN], "Choose", look))
+        .child(hint(&[&icons::ENTER], "Open", look))
         .child(el().grow(1.0))
         .child(first(">", "Commands"))
         .child(first("?", "Documentation"))
@@ -363,12 +433,47 @@ fn said(spot: Spot, is_chosen: bool, app: &App, look: &Look) -> El {
     it.on_press(move |app: &mut App, tx: &mut Tx| choose(app, Some(found.clone()), tx))
 }
 
+/// A theme, with some of its colors.
+fn themed(theme: &'static Theme, is_chosen: bool, app: &App, look: &Look) -> El {
+    let own = Look::sample(theme);
+    let code = &theme.code;
+    let dot = |color: u32| el().size(6.0, 6.0).radius(3.0).fill(Color::srgb(color));
+    let colors = row()
+        .size(40.0, 22.0)
+        .center()
+        .gap(4.0)
+        .radius(5.0)
+        .fill(own.page)
+        .border(1.0, look.edge)
+        .children([code.keyword, code.function, code.string].map(dot))
+        .a11y_hidden();
+    let is_used = app.theme_of(theme.is_dark).name == theme.name;
+    let check = icon(&icons::CHECK, 14.0).color(look.blue.ink).a11y_hidden();
+    let it = row()
+        .role("option")
+        .label(theme.name)
+        .checked(is_chosen)
+        .w_full()
+        .h(ROW)
+        .px(10.0)
+        .gap(10.0)
+        .radius(CONTROL)
+        .items_center()
+        .child(colors)
+        .child(line(theme.name, BODY, look.ink))
+        .child(el().grow(1.0))
+        .children(is_used.then_some(check));
+    let it = if is_chosen { it.fill(look.select) } else { it.hover(look.hover) };
+    it.on_press(move |app: &mut App, tx: &mut Tx| choose(app, Some(Found::Theme(theme)), tx))
+}
+
 pub fn entry(app: &App, found: &Found, is_chosen: bool, look: &Look) -> El {
     let (image, name, more, keys) = match found {
         Found::Command(it) => (it.icon(), it.name(app).to_owned(), String::new(), it.keys()),
         Found::File(it) => (icon_of(it), it.name().to_owned(), it.folder().to_owned(), None),
         Found::Game(it) => (&icons::GAME, name_of(it), "Game".to_owned(), None),
         Found::Doc(spot) => return said(*spot, is_chosen, app, look),
+        Found::Theme(theme) => return themed(theme, is_chosen, app, look),
         Found::Name(at, all) => return declared(app, found, &all[*at], is_chosen, look),
     };
     let found = found.clone();

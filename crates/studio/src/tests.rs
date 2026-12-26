@@ -757,6 +757,73 @@ fn the_settings_are_found_and_changed() {
 }
 
 #[test]
+fn a_color_theme_is_seen_before_it_is_chosen() {
+    let game = Game::new("themes");
+    let mut window = window_with(Settings::default(), None, Some(&game));
+    let seen = |window: &Runtime<App>| window.state.theme.get().name;
+    let open = |window: &mut Runtime<App>| {
+        window.update(|app, tx| Command::Themes.run(app, tx));
+        settle(window);
+    };
+    assert_eq!(seen(&window), "Lumen Dark");
+    open(&mut window);
+    assert_eq!(seen(&window), "Lumen Dark");
+    // The one that is used is in sight, however far down the list it is.
+    assert!(window.find("theme Lumen Dark").is_some());
+    type_key(&mut window, Key::Down);
+    assert_eq!(seen(&window), "Ayu Dark");
+    type_key(&mut window, Key::Escape);
+    settle(&mut window);
+    assert_eq!(seen(&window), "Lumen Dark");
+    assert!(window.state.over.is_none());
+    // Enter keeps it, and the system still says whether it is dark.
+    open(&mut window);
+    for letter in "tokyo dark".chars() {
+        type_key(&mut window, Key::Text(letter.to_string()));
+    }
+    for _ in "dark".chars() {
+        type_key(&mut window, Key::Backspace);
+    }
+    let names = ["Tokyo Night Light", "Tokyo Night"];
+    assert_eq!(seen(&window), names[0]);
+    type_key(&mut window, Key::Down);
+    assert_eq!(seen(&window), names[1]);
+    type_key(&mut window, Key::Enter);
+    settle(&mut window);
+    assert_eq!(seen(&window), names[1]);
+    assert_eq!(window.state.settings.dark_theme.as_deref(), Some(names[1]));
+    assert_eq!(window.state.settings.is_dark, None);
+    // One of the other half changes to that.
+    open(&mut window);
+    for letter in "latte".chars() {
+        type_key(&mut window, Key::Text(letter.to_string()));
+    }
+    type_key(&mut window, Key::Enter);
+    settle(&mut window);
+    assert_eq!(seen(&window), "Catppuccin Latte");
+    assert_eq!(window.state.settings.is_dark, Some(false));
+    // The button goes between the two that were chosen.
+    press(&mut window, "theme");
+    assert_eq!(seen(&window), names[1]);
+}
+
+#[test]
+fn each_half_has_a_theme_in_the_settings() {
+    let mut window = window_with(Settings::default(), None, None);
+    type_key(&mut window, Key::Command(','));
+    press(&mut window, &Page::Appearance.key());
+    press(&mut window, "Alucard");
+    // It is for the light, and it is dark now.
+    assert_eq!(window.state.theme.get().name, "Lumen Dark");
+    assert_eq!(window.state.settings.light_theme.as_deref(), Some("Alucard"));
+    press(&mut window, "Light");
+    assert_eq!(window.state.theme.get().name, "Alucard");
+    press(&mut window, "Lumen Light");
+    assert_eq!(window.state.settings.light_theme, None);
+    assert_eq!(window.state.theme.get().name, "Lumen Light");
+}
+
+#[test]
 fn code_and_output_have_letters_of_their_own() {
     let game = Game::new("letters");
     let mut window = window_with(Settings::default(), None, Some(&game));
@@ -779,7 +846,7 @@ fn code_and_output_have_letters_of_their_own() {
     press(&mut window, "more Code Line height");
     assert_eq!(Use::Code.line(&window.state.settings), 1.8);
     // A line of code is as tall as was said, and a letter as wide.
-    let look = Look::of(window.state.was_dark.get());
+    let look = Look::of(window.state.theme.get().is_dark);
     assert_eq!((look.code.line_height, look.output.size), (25.0, 11.0));
     assert!((look.letter() - 6.6).abs() < 0.01, "{}", look.letter());
     // The font that is used until another is chosen comes first, and going back leaves it.

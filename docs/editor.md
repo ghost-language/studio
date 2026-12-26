@@ -117,8 +117,29 @@ search it. In code, press F1 for help on the symbol at the cursor.
 
 ## Appearance
 
-Choose a light or dark theme in *Settings → Appearance*, and fonts for the interface, code and output in
-*Settings → Fonts*.
+*Settings → Appearance* sets whether the editor is light, dark or follows the system, and which color theme
+each of the two uses. *Color Theme…* in the *View* menu or the command palette previews a theme as you move
+through the list. Press Enter to apply it or Escape to keep the current one.
+
+| Dark | Light |
+|---|---|
+| Lumen Dark | Lumen Light |
+| [Ayu](https://github.com/ayu-theme) Dark | Ayu Light |
+| [Catppuccin](https://catppuccin.com) Mocha | Catppuccin Latte |
+| [Dracula](https://draculatheme.com) | Alucard |
+| [GitHub](https://github.com/primer/github-vscode-theme) Dark | GitHub Light |
+| [Gruvbox](https://github.com/morhetz/gruvbox) Dark | Gruvbox Light |
+| Monokai | [Night Owl](https://github.com/sdras/night-owl-vscode-theme) Light |
+| [Nord](https://www.nordtheme.com) | Quiet Light |
+| [One](https://github.com/atom/one-dark-syntax) Dark | One Light |
+| [Rosé Pine](https://rosepinetheme.com) | Rosé Pine Dawn |
+| [Solarized](https://ethanschoonover.com/solarized/) Dark | Solarized Light |
+| [Tokyo Night](https://github.com/tokyo-night/tokyo-night-vscode-theme) | Tokyo Night Light |
+
+Code uses the colors that the authors of each theme published. Some colors of the interface are adjusted so
+that text stays readable.
+
+Fonts for the interface, code and output are in *Settings → Fonts*.
 
 The included fonts are [Inter](https://rsms.me/inter/) and
 [JetBrains Mono](https://www.jetbrains.com/lp/mono/), and the icons are from

@@ -61,8 +61,9 @@ pub fn window(app: &App, cx: &mut Cx<App>) -> El {
     cx.keyboard_focus_only();
     let [code, output] = [Use::Code, Use::Output].map(|it| it.style(&app.settings));
     let is_dark = app.settings.is_dark.unwrap_or_else(|| cx.system_dark());
-    let look = Look::with(is_dark, code, output);
-    app.was_dark.set(look.is_dark);
+    let theme = app.tried_theme().unwrap_or_else(|| app.theme_of(is_dark));
+    let look = Look::with(theme, code, output);
+    app.theme.set(theme);
     app.width.set(cx.window_width());
     app.height.set(cx.window_height());
     let mut layer = Vec::new();
@@ -126,7 +127,7 @@ pub fn window(app: &App, cx: &mut Cx<App>) -> El {
         .children(menus::drawn(app, &look, &mut layer))
         .on_drop_files(|app: &mut App, paths, _| app.open_dropped(paths));
     match app.over {
-        Some(Over::Palette) => palette::palette(app, &look, &mut layer),
+        Some(Over::Palette | Over::Themes) => palette::palette(app, &look, &mut layer),
         Some(Over::NewGame) => new_game::new_game(app, &look, &mut layer),
         Some(Over::NewMap) => new_map::new_map(app, &look, &mut layer),
         Some(Over::NewSound) => new_song::new_song(app, &look, &mut layer, true),

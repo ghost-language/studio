@@ -146,6 +146,10 @@ impl Coding {
 pub struct Settings {
     /// Dark or light, if it isn't to be what the system is.
     pub is_dark: Option<bool>,
+    /// What the color theme is called that is used while it is light, if it isn't the first one.
+    pub light_theme: Option<String>,
+    /// The same while it is dark.
+    pub dark_theme: Option<String>,
     /// Whether files are listed by type.
     pub is_by_type: bool,
     /// The letters of the interface, of which only the font can be another.
@@ -230,6 +234,8 @@ impl Settings {
             let Some((name, value)) = line.split_once(' ') else { continue };
             match name {
                 "theme" => settings.is_dark = Some(value == "dark"),
+                "light-theme" => settings.light_theme = Some(value.to_owned()),
+                "dark-theme" => settings.dark_theme = Some(value.to_owned()),
                 "group-files" => settings.is_by_type = value == "type",
                 "confirm-delete" => settings.is_trashing_unasked = value == "off",
                 "code-tab-size" => {
@@ -297,6 +303,12 @@ impl Settings {
         };
         if let Some(is_dark) = self.is_dark {
             add("theme", if is_dark { "dark" } else { "light" });
+        }
+        for (name, theme) in [("light-theme", &self.light_theme), ("dark-theme", &self.dark_theme)]
+        {
+            if let Some(theme) = theme {
+                add(name, theme);
+            }
         }
         if self.is_by_type {
             add("group-files", "type");
@@ -391,6 +403,7 @@ mod tests {
         let mut settings = Settings {
             panels,
             is_dark: Some(false),
+            dark_theme: Some("Rosé Pine".to_owned()),
             is_by_type: true,
             code_letters: Letters {
                 family: Some("A Font".to_owned()),

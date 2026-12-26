@@ -7,6 +7,7 @@ use super::screen::arc;
 use crate::app::App;
 use crate::song::{SongEditor, Turned};
 use crate::theme::*;
+use crate::themes::mix;
 
 /// The smallest letters, for names on something that is small itself.
 pub const TINY: TextStyle = TextStyle::new(9.5, 500.0).lh(12.0);
@@ -55,7 +56,8 @@ fn draw(size: f32, color: Color, [part, middle]: [f32; 2], look: &Look) -> Shape
         shape = shape.stroke(arc(at, ring, [turn(middle), turn(part)]), width, color);
     }
     let cap = ring - width / 2.0 - size * 0.055;
-    let body = if look.is_dark { 0x2c2c32 } else { 0xffffff };
+    let [_, _, raised, _] = look.theme.grounds;
+    let body = mix(raised, look.theme.ink, if look.is_dark { 0.075 } else { 0.0 });
     let edge = if look.is_dark { Color::WHITE.alpha(0.12) } else { Color::BLACK.alpha(0.16) };
     shape = shape
         .rounded_rect([at[0] - cap, at[1] - cap, cap * 2.0, cap * 2.0], cap, Color::srgb(body))

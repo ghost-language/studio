@@ -109,7 +109,7 @@ fn words(page: &Page, wide: f32, style: &MarkdownStyle, app: &App, look: &Look) 
 pub fn example(it: Markdown, app: &App, look: &Look) -> Markdown {
     let copied = app.example.1.is_copied().then(|| app.example.0.clone());
     let look = Look::of(look.is_dark);
-    let key = (copied.clone(), look.is_dark);
+    let key = (copied.clone(), look.theme.name);
     let frame = move |card: El, code: &CodeFrame<'_>| {
         let (source, is_copied) = (code.source.to_owned(), copied.as_deref() == Some(code.source));
         let (image, name) =

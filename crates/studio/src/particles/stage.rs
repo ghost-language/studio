@@ -16,6 +16,7 @@ use rune::Pixels;
 use super::{Below, Image, ParticleEditor};
 use crate::camera::Camera;
 use crate::previewing::Ground;
+use crate::themes::{Theme, mix};
 
 /// How large the squares are that say that nothing is there.
 const CHECK: i32 = 8;
@@ -27,7 +28,7 @@ pub struct Seen {
     revision: u64,
     size: [i32; 2],
     at: [f32; 4],
-    ground: (Ground, bool),
+    ground: (Ground, &'static Theme),
 }
 
 pub struct Stage {
@@ -48,12 +49,16 @@ fn painter() -> Box<dyn Painter> {
 }
 
 /// The color that is behind them, and that of every other square.
-fn colors((ground, is_dark): (Ground, bool)) -> [Color; 2] {
-    match (ground, is_dark) {
-        (Ground::Dark, _) => [Color::rgb(16, 16, 20); 2],
-        (Ground::Light, _) => [Color::rgb(236, 238, 242); 2],
-        (Ground::Checks, true) => [Color::rgb(24, 24, 28), Color::rgb(30, 30, 35)],
-        (Ground::Checks, false) => [Color::rgb(250, 250, 250), Color::rgb(238, 238, 240)],
+fn colors((ground, theme): (Ground, &Theme)) -> [Color; 2] {
+    let [_, page, ..] = theme.grounds;
+    let square = |part| {
+        let [_, r, g, b] = mix(page, theme.ink, part).to_be_bytes();
+        Color::rgb(r, g, b)
+    };
+    match ground {
+        Ground::Dark => [Color::rgb(16, 16, 20); 2],
+        Ground::Light => [Color::rgb(236, 238, 242); 2],
+        Ground::Checks => [square(0.02), square(if theme.is_dark { 0.045 } else { 0.065 })],
     }
 }
 
@@ -97,7 +102,12 @@ impl Stage {
     }
 
     /// Draws the particles as large as their opening, as the camera sees them.
-    pub fn draw(&mut self, editor: &mut ParticleEditor, camera: &Camera, ground: (Ground, bool)) {
+    pub fn draw(
+        &mut self,
+        editor: &mut ParticleEditor,
+        camera: &Camera,
+        ground: (Ground, &'static Theme),
+    ) {
         let [left, top, ..] = camera.place();
         let (zoom, sight) = (camera.zoom(), camera.sight());
         let size = [sight[2], sight[3]].map(|side| (side * zoom).round() as i32);

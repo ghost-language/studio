@@ -64,6 +64,8 @@ use crate::suggesting::Suggesting;
 use crate::tabs::{Shown, Tabs, To};
 use crate::text::TextEditor;
 use crate::text_act;
+use crate::themes::Theme;
+use crate::view::palette;
 use crate::view::panels::output;
 use crate::view::settings::Page;
 use crate::view::{self, preview};
@@ -82,6 +84,8 @@ const LATE: Duration = Duration::from_secs(1);
 pub enum Over {
     /// The list of files and commands.
     Palette,
+    /// The color themes, each of which is seen while it is the one that is chosen.
+    Themes,
     NewGame,
     NewSprite,
     NewTiles,
@@ -138,7 +142,9 @@ pub struct App {
     /// How large the window was when it was drawn last, and whether it was dark.
     pub width: Cell<f32>,
     pub height: Cell<f32>,
-    pub was_dark: Cell<bool>,
+    pub theme: Cell<&'static Theme>,
+    /// Whether that was dark before the list of themes was opened.
+    pub was_dark: bool,
     /// The example of a page that was copied last, and for how long that is said.
     pub example: (String, CopyButtonState),
     /// The colour that was copied last.
@@ -281,7 +287,8 @@ impl App {
             output: output.size,
             width: Cell::new(f32::INFINITY),
             height: Cell::new(f32::INFINITY),
-            was_dark: Cell::new(false),
+            theme: Cell::new(Theme::named(None, false)),
+            was_dark: false,
             moving: Moving::default(),
             previewing: Previewing::default(),
             used: None,
@@ -779,6 +786,7 @@ impl App {
 
     /// Shows something over the window, or nothing any more.
     pub fn show_over(&mut self, over: Option<Over>, tx: &mut Tx) {
+        let had_themes = self.over == Some(Over::Themes);
         self.over = over;
         self.typed = TextEdit::new("");
         self.chosen = 0;
@@ -789,6 +797,7 @@ impl App {
         match over {
             Some(
                 Over::Palette
+                | Over::Themes
                 | Over::NewGame
                 | Over::NewSprite
                 | Over::NewTiles
@@ -805,6 +814,15 @@ impl App {
         }
         if over == Some(Over::NewMap) {
             self.begin_map();
+        }
+        if over == Some(Over::Themes) {
+            self.was_dark = self.theme.get().is_dark;
+            self.chosen = palette::place_of(self.theme.get());
+            tx.scroll_into_view_in("found", palette::key_of(self.theme.get()));
+        }
+        // One that was only looked at is gone again.
+        if had_themes {
+            self.dress(tx);
         }
     }
 
@@ -1170,9 +1188,39 @@ impl App {
         self.keep_settings();
     }
 
+    /// The theme that was chosen for the dark or for the light.
+    pub fn theme_of(&self, is_dark: bool) -> &'static Theme {
+        let settings = &self.settings;
+        let name = if is_dark { &settings.dark_theme } else { &settings.light_theme };
+        Theme::named(name.as_deref(), is_dark)
+    }
+
+    /// The theme that is only looked at, while the list of them is open.
+    pub fn tried_theme(&self) -> Option<&'static Theme> {
+        let is_open = self.over == Some(Over::Themes);
+        is_open.then(|| palette::tried(self)).flatten()
+    }
+
+    /// Uses a theme for the half that it is of.
+    pub fn choose_theme(&mut self, theme: &'static Theme) {
+        let name = (!theme.is_own()).then(|| theme.name.to_owned());
+        let settings = &mut self.settings;
+        *(if theme.is_dark { &mut settings.dark_theme } else { &mut settings.light_theme }) = name;
+        self.keep_settings();
+    }
+
+    /// Uses a theme now, so that a dark one makes the app dark that was light.
+    pub fn use_theme(&mut self, theme: &'static Theme, tx: &mut Tx) {
+        self.choose_theme(theme);
+        if theme.is_dark != self.was_dark {
+            self.change_theme(Some(theme.is_dark), tx);
+        }
+    }
+
     /// Gives what the system draws of the window the same theme.
-    fn dress(&self, tx: &mut Tx) {
-        tx.set_color_scheme(match self.settings.is_dark {
+    pub fn dress(&self, tx: &mut Tx) {
+        let is_dark = self.tried_theme().map(|it| it.is_dark).or(self.settings.is_dark);
+        tx.set_color_scheme(match is_dark {
             Some(true) => ColorScheme::Dark,
             Some(false) => ColorScheme::Light,
             None => ColorScheme::System,
@@ -2086,6 +2134,10 @@ pub const SCENES: &[Scene] = &[
         app.tabs = Tabs::default();
     }),
     ("palette", |app| app.over = Some(Over::Palette)),
+    ("themes", |app| {
+        app.over = Some(Over::Themes);
+        app.chosen = palette::place_of(app.theme_of(app.settings.is_dark == Some(true)));
+    }),
     ("finding", |app| {
         app.over = Some(Over::Palette);
         app.typed = TextEdit::new("pl");

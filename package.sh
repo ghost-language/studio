@@ -71,6 +71,18 @@ sign() {
 	codesign --verify --deep --strict "$1"
 }
 
+# macOS looks through a new app for malware, and for as long as it does, `hdiutil` may fail with
+# "Resource busy". So it gets a few tries, and says what went wrong in each.
+disk_image() {
+	local try
+	for try in 1 2 3 4 5; do
+		! hdiutil create -ov -volname "Lumen Studio" -srcfolder "$stage" -format UDZO "$1" || return 0
+		echo "can't make the disk image, in try $try of 5" >&2
+		[ "$try" = 5 ] || sleep "$((try * 5))"
+	done
+	return 1
+}
+
 case "$platform" in
 darwin_*)
 	mac_app "$stage/Lumen Studio.app"
@@ -84,7 +96,7 @@ darwin_*)
 		esac
 		# To be dragged onto, in the window that opens.
 		ln -s /Applications "$stage/Applications"
-		hdiutil create -quiet -ov -volname "Lumen Studio" -srcfolder "$stage" -format UDZO "$image"
+		disk_image "$image"
 	fi
 	;;
 windows_*)

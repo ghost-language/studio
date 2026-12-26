@@ -53,6 +53,7 @@ mod tests;
 mod text;
 mod text_act;
 mod theme;
+mod themes;
 mod tiles;
 mod view;
 

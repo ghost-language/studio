@@ -81,6 +81,7 @@ pub enum Command {
     ShowFolder,
     OpenOutside,
     Theme,
+    Themes,
     Settings,
     /// Shows the documentation.
     Docs,
@@ -137,7 +138,7 @@ pub fn written(keys: &Chord) -> String {
 
 impl Command {
     /// Every one of the app itself, in the order they are listed.
-    const OWN: [Command; 49] = [
+    const OWN: [Command; 50] = [
         Play,
         Stop,
         Save,
@@ -184,6 +185,7 @@ impl Command {
         ShowFolder,
         OpenOutside,
         Theme,
+        Themes,
         Settings,
         Docs,
         SearchDocs,
@@ -259,7 +261,8 @@ impl Command {
             Export => "Export Game…",
             ShowFolder => REVEAL_GAME,
             OpenOutside => "Open in Default App",
-            Theme => either(app.was_dark.get(), "Use Light Theme", "Use Dark Theme"),
+            Theme => either(app.theme.get().is_dark, "Use Light Theme", "Use Dark Theme"),
+            Themes => "Color Theme…",
             Settings => "Settings…",
             CloseFile => "Close Tab",
             OpenClosed => "Reopen Closed Tab",
@@ -281,6 +284,7 @@ impl Command {
             Command::Panel(panel) => docks::said(panel)[0],
             ResetPanels => "Reset Panel Layout",
             Theme => "Toggle Light or Dark Theme",
+            Themes => "Color Theme",
             Settings => "Settings",
             CloseFile => "Close Tab",
             OpenClosed => "Reopen Closed Tab",
@@ -380,6 +384,7 @@ impl Command {
             ShowFolder => &icons::FOLDER,
             OpenOutside => &icons::OPEN_OUTSIDE,
             Theme => &icons::CONTRAST,
+            Themes => &icons::COLORS,
             Settings => &icons::SETTINGS,
             Docs => &icons::PAGE,
             SearchDocs => &icons::TEXT_SEARCH,
@@ -433,7 +438,7 @@ impl Command {
             Sprite(_) | Map(_) | Text(_) | Song(_) | Particles(_) | Font(_) => &[],
             New | NewFolder | NewSound | NewSong | NewParticles | NewFont | FromTiled
             | MarkTiles | NewTiles | JoinPages => &[],
-            ResetPanels | Command::Panel(_) | ShowFolder | OpenOutside | Theme => &[],
+            ResetPanels | Command::Panel(_) | ShowFolder | OpenOutside | Theme | Themes => &[],
             CloseFolders | Command::File(_) => &[],
         }
     }
@@ -512,9 +517,8 @@ impl Command {
             Bottom => app.can_open(Dock::Bottom),
             Command::Panel(panel) => app.has(panel),
             Source => app.tabs.shown().is_some_and(Shown::has_page),
-            New | Open | Find | Commands | Theme | Settings | Docs | SearchDocs | ResetPanels => {
-                true
-            }
+            New | Open | Find | Commands | Theme | Themes | Settings | Docs | SearchDocs
+            | ResetPanels => true,
         }
     }
 
@@ -585,7 +589,8 @@ impl Command {
                     app.open_file_outside(&path, tx);
                 }
             }
-            Theme => app.change_theme(Some(!app.was_dark.get()), tx),
+            Theme => app.change_theme(Some(!app.theme.get().is_dark), tx),
+            Themes => app.show_over(Some(Over::Themes), tx),
             Settings => app.show_over(Some(Over::Settings), tx),
             Docs => app.show_docs(tx),
             SearchDocs => app.search_docs("", tx),

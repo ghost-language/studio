@@ -192,7 +192,7 @@ fn field(
 ) -> El {
     let colors = Rc::clone(&known.colors);
     let mut key = DefaultHasher::new();
-    look.is_dark.hash(&mut key);
+    look.theme.name.hash(&mut key);
     let theme = look.syntax;
     let red = look.red.ink;
     let wrong = known.problems.iter().map(|it| {
