@@ -1,0 +1,9 @@
+{
+  "format": "lumen-particles",
+  "version": 1,
+  "image": "hero.sprite",
+  "animation": "walk",
+  "playback": "random",
+  "rate": 80,
+  "burst": 12
+}

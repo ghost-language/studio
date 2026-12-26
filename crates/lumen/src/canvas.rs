@@ -126,6 +126,8 @@ pub struct Bit {
     pub size: [f32; 2],
     /// What it is drawn in.
     pub color: Color,
+    /// Which of the parts of the picture it shows.
+    pub part: u32,
 }
 
 /// What `push("all")` puts aside.
@@ -875,17 +877,25 @@ impl Canvas {
     /// are multiplied by the colour that everything is drawn in.
     pub fn draw_bits(
         &mut self,
-        picture: Option<(&Picture, Area)>,
+        picture: Option<(&Picture, &[Area])>,
         blend: Blend,
         bits: impl IntoIterator<Item = Bit>,
     ) {
-        let found = picture.map(|(picture, part)| self.find_part(picture, part));
-        let (texture, [from, to]) = match found {
-            Some(Some((texture, size, part))) => (Some(texture), corners_of(part, size)),
-            // The GPU has no room for it.
-            Some(None) => return,
-            None => (None, [[0.5; 2]; 2]),
-        };
+        let mut texture = None;
+        let mut parts = Vec::new();
+        if let Some((picture, areas)) = picture {
+            let [width, height] = picture.size();
+            for area in areas {
+                // What is outside is in another texture than the rest, and there can only be one.
+                let Some([left, top, right, bottom]) = area.inside(width, height) else { return };
+                let [x, y, right, bottom] = [left, top, right, bottom].map(|side| side as i32);
+                let area = Area { x, y, width: right - x, height: bottom - y };
+                // The GPU may have no room for it.
+                let Some((from, size, part)) = self.find_part(picture, area) else { return };
+                texture = Some(from);
+                parts.push(corners_of(part, size));
+            }
+        }
         let transform = self.transform();
         let tint = self.color.0.map(u32::from);
         let mut corners = Vec::with_capacity(MOST_BITS * 4);
@@ -894,6 +904,8 @@ impl Canvas {
         while bits.peek().is_some() {
             corners.clear();
             for bit in bits.by_ref().take(MOST_BITS) {
+                let part = parts.get(bit.part as usize).or(parts.first());
+                let [from, to] = part.copied().unwrap_or([[0.5; 2]; 2]);
                 let (sin, cos) = if bit.turn == 0.0 { (0.0, 1.0) } else { bit.turn.sin_cos() };
                 let [across, down] = bit.size.map(|side| side / 2.0);
                 let color = [0, 1, 2, 3]

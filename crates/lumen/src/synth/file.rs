@@ -5,8 +5,7 @@
 use super::dial::{Dial, Unit};
 use super::patch::{Patch, SECTIONS};
 use super::song::{Clip, Effect, Instrument, Note, Pad, Pattern, SCALES, Song, TRACKS, Track};
-use crate::json::{self, Value};
-use std::fmt::Write;
+use crate::json::{self, Value, block, number, object, quoted};
 
 /// The version of the format that is written.
 pub const VERSION: i64 = 1;
@@ -22,27 +21,6 @@ pub fn is_one(path: &str) -> bool {
 
 // Writing.
 
-/// A number with as many digits as it needs.
-fn number(value: f32) -> String {
-    let short = format!("{value:.4}");
-    let short = short.trim_end_matches('0').trim_end_matches('.');
-    if short == "-0" { "0".to_owned() } else { short.to_owned() }
-}
-
-fn quoted(text: &str) -> String {
-    let mut out = String::from("\"");
-    for letter in text.chars() {
-        match letter {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            letter if letter < ' ' => _ = write!(out, "\\u{:04x}", letter as u32),
-            letter => out.push(letter),
-        }
-    }
-    out + "\""
-}
-
 fn value_of(dial: &Dial, value: f32) -> String {
     match dial.unit {
         Unit::Switch => (value >= 0.5).to_string(),
@@ -50,21 +28,6 @@ fn value_of(dial: &Dial, value: f32) -> String {
             quoted(&Dial::key_of(dial.word(value).unwrap_or_default()))
         }
         _ => number(value),
-    }
-}
-
-/// An object or a list over several lines, or on one if it is short.
-fn block(open: char, parts: &[String], close: char, deep: usize) -> String {
-    let long: usize = parts.iter().map(|part| part.len() + 2).sum();
-    if parts.is_empty() {
-        format!("{open}{close}")
-    } else if long < 90 && !parts.iter().any(|part| part.contains('\n')) {
-        let space = if open == '{' { " " } else { "" };
-        format!("{open}{space}{}{space}{close}", parts.join(", "))
-    } else {
-        let space = "  ".repeat(deep + 1);
-        let parts: Vec<_> = parts.iter().map(|part| format!("{space}{part}")).collect();
-        format!("{open}\n{}\n{}{close}", parts.join(",\n"), "  ".repeat(deep))
     }
 }
 
@@ -169,12 +132,6 @@ fn write_track(track: &Track) -> String {
         clips.map(|clip| format!("[{}, {}, {}]", clip.pattern, clip.at, clip.length)).collect();
     parts.push(format!("\"clips\": [{}]", clips.join(", ")));
     object(&parts, 2)
-}
-
-/// An object that always has a line for each part.
-fn object(parts: &[String], deep: usize) -> String {
-    let space = "  ".repeat(deep + 1);
-    format!("{{\n{space}{}\n{}}}", parts.join(&format!(",\n{space}")), "  ".repeat(deep))
 }
 
 /// A song as the text of its file.
