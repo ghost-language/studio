@@ -377,7 +377,8 @@ code, sets its Markdown as pages, zooms its pictures and plays its sounds. It ma
 runs one and shows what it prints, and a report leads to its line. One palette finds files,
 commands and games. What is set, and which games were open, is kept in the system's folder.
 The files that are open are tabs, which are there again next time. Files are made, renamed, moved
-and thrown away in the list, and what names them follows ([files.md](files.md)).
+and thrown away in the list, several at once and with the keyboard as in VS Code, and what names them
+follows ([files.md](files.md)).
 A game is changed while it runs, by saving a file or in the panel (§8).
 
 What the editor says follows what other editors say: names of commands, tools and panels are those of
@@ -387,7 +388,9 @@ modules: a tileset has `autoTiles`, and a filter a `resonance`.
 
 The editor for sprites is built as well. Phase 2 is done when the hero of a new example was drawn in
 it, which nobody has done yet. The editor for maps is built too, the ones for sounds and music, the one for code
-and the documentation.
+and the documentation. The one for code indents as the file does or as the settings say, writes the
+imports that a name needs, and has quick fixes for names ([code.md](code.md)). Stop has the keys of
+VS Code, ⇧F5, as ⌘. opens the quick fixes there too.
 
 Sprites come before maps because a map needs tiles, and code comes late because everybody
 has an editor for it already.

@@ -12,6 +12,7 @@ use rune::{
 };
 use rune_kit::syntax::Syntax;
 use rune_kit::{Button, ButtonVariant, Dialog, SegmentedControl, Select, SelectOption, TextInput};
+use studio_core::code::Indent;
 use studio_core::{Coding, Letters, shown};
 
 use crate::app::App;
@@ -325,8 +326,12 @@ fn general(app: &App, look: &Look) -> Vec<El> {
     let asking = switch(asks, !app.settings.is_trashing_unasked, look, |app| {
         app.settings.is_trashing_unasked = !app.settings.is_trashing_unasked;
     });
+    let saves = switch("Auto save", app.settings.is_saving, look, |app| {
+        app.settings.is_saving = !app.settings.is_saving;
+    });
+    let more = "Saves files a second after you stop making changes.";
     vec![
-        look.group([setting(starts, "", look, last)]),
+        look.group([setting(starts, "", look, last), setting("Auto save", more, look, saves)]),
         look.group([folder]),
         look.group([setting(asks, "", look, asking)]),
     ]
@@ -368,6 +373,26 @@ const HOVER: &str = if cfg!(target_os = "macos") {
     "When this is off, hold Ctrl while hovering over a name."
 };
 
+/// How many spaces a level of indentation is, with what makes it less and more.
+fn tab_size(app: &App, look: &Look) -> El {
+    let size = app.settings.code.indent_size;
+    let step = |to: usize, image, label: &str| {
+        look.icon_button("step", image, label, move |app: &mut App, _: &mut Tx| {
+            app.settings.code.indent_size = to;
+            app.keep_settings();
+            app.indent_all();
+        })
+        .key(label.to_owned())
+        .disabled(!Indent::SIZES.contains(&to))
+    };
+    row()
+        .gap(4.0)
+        .items_center()
+        .child(step(size - 1, &icons::MINUS, "Less: tab size"))
+        .child(row().w(24.0).center().child(text(size.to_string()).font(BODY).color(look.ink)))
+        .child(step(size + 1, &icons::PLUS, "More: tab size"))
+}
+
 /// How code is written in.
 fn writing(app: &App, look: &Look) -> Vec<El> {
     let it = &app.settings.code;
@@ -375,10 +400,32 @@ fn writing(app: &App, look: &Look) -> Vec<El> {
         let act = move |app: &mut App| {
             let it = of(&mut app.settings.code);
             *it = !*it;
+            app.indent_all();
         };
         setting(name, more, look, switch(name, is_on, look, act))
     };
+    let style = SegmentedControl::new(&["Spaces", "Tabs"], Some(usize::from(it.has_tabs)))
+        .key("indent-with")
+        .label("Indent using")
+        .fit()
+        .on_pick(|app: &mut App, at, _| {
+            app.settings.code.has_tabs = at == 1;
+            app.keep_settings();
+            app.indent_all();
+        })
+        .build(&look.kit);
+    let mut indentation = vec![setting("Indent using", "", look, style)];
+    if !it.has_tabs {
+        indentation.push(setting("Tab size", "Spaces per level.", look, tab_size(app, look)));
+    }
+    indentation.push(one(
+        "Detect indentation",
+        "Files that are already indented keep their own style.",
+        it.finds_indent,
+        |it| &mut it.finds_indent,
+    ));
     vec![
+        part("Indentation", look, look.group(indentation)),
         part(
             "Editing",
             look,
@@ -395,6 +442,8 @@ fn writing(app: &App, look: &Look) -> Vec<El> {
                     it.is_formatted,
                     |it| &mut it.is_formatted,
                 ),
+                one("Trim trailing whitespace on save", "", it.trims, |it| &mut it.trims),
+                one("Insert final newline on save", "", it.ends_lines, |it| &mut it.ends_lines),
             ]),
         ),
         part(
@@ -412,6 +461,12 @@ fn writing(app: &App, look: &Look) -> Vec<El> {
                     "Shows the parameters of a function as you type its arguments.",
                     it.shows_calls,
                     |it| &mut it.shows_calls,
+                ),
+                one(
+                    "Auto import",
+                    "Adds missing imports as you type or accept a suggestion.",
+                    it.adds_imports,
+                    |it| &mut it.adds_imports,
                 ),
                 one("Show documentation on hover", HOVER, it.explains, |it| &mut it.explains),
             ]),

@@ -5,6 +5,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use crate::code::Indent;
 use crate::pages::Pages;
 use crate::panels::{Dock, Panels};
 
@@ -73,6 +74,18 @@ pub struct Coding {
     pub says_problems: bool,
     /// Whether the colours that are written in a line are shown at its end.
     pub has_colors: bool,
+    /// Whether what is written gets the import that it needs.
+    pub adds_imports: bool,
+    /// How many spaces a level of indentation is.
+    pub indent_size: usize,
+    /// Whether it is a tab instead.
+    pub has_tabs: bool,
+    /// Whether that is as it is in a file already, if its lines say so.
+    pub finds_indent: bool,
+    /// Whether the blanks at the ends of lines are taken out when a file is saved.
+    pub trims: bool,
+    /// Whether a file ends with a new line when it is saved.
+    pub ends_lines: bool,
 }
 
 impl Default for Coding {
@@ -89,13 +102,24 @@ impl Default for Coding {
             explains: false,
             says_problems: true,
             has_colors: true,
+            adds_imports: true,
+            indent_size: Indent::default().size(),
+            has_tabs: false,
+            finds_indent: true,
+            trims: false,
+            ends_lines: false,
         }
     }
 }
 
 impl Coding {
+    /// How a file is indented that doesn't say so itself.
+    pub fn indent(&self) -> Indent {
+        if self.has_tabs { Indent::TABS } else { Indent::spaces(self.indent_size) }
+    }
+
     /// Each of them, with its name in the file.
-    fn all(&mut self) -> [(&'static str, &mut bool); 11] {
+    fn all(&mut self) -> [(&'static str, &mut bool); 16] {
         [
             ("code-word-wrap", &mut self.wraps),
             ("code-format-on-save", &mut self.is_formatted),
@@ -108,6 +132,11 @@ impl Coding {
             ("code-hover-documentation", &mut self.explains),
             ("code-inline-problems", &mut self.says_problems),
             ("code-color-swatches", &mut self.has_colors),
+            ("code-auto-import", &mut self.adds_imports),
+            ("code-tabs", &mut self.has_tabs),
+            ("code-detect-indentation", &mut self.finds_indent),
+            ("code-trim-whitespace", &mut self.trims),
+            ("code-final-newline", &mut self.ends_lines),
         ]
     }
 }
@@ -127,6 +156,8 @@ pub struct Settings {
     pub output_letters: Letters,
     /// How code is written in.
     pub code: Coding,
+    /// Whether files are saved a moment after they were changed.
+    pub is_saving: bool,
     /// Whether files are moved to the trash without asking.
     pub is_trashing_unasked: bool,
     /// Whether it starts without the last game.
@@ -201,6 +232,11 @@ impl Settings {
                 "theme" => settings.is_dark = Some(value == "dark"),
                 "group-files" => settings.is_by_type = value == "type",
                 "confirm-delete" => settings.is_trashing_unasked = value == "off",
+                "code-tab-size" => {
+                    let size = value.parse().ok().filter(|it| Indent::SIZES.contains(it));
+                    settings.code.indent_size = size.unwrap_or(settings.code.indent_size);
+                }
+                "auto-save" => settings.is_saving = value == "on",
                 "start" => settings.is_starting_empty = value == "empty",
                 "run" => settings.plays_in_tab = value == "tab",
                 "left-side" => settings.sidebar = side(value),
@@ -287,6 +323,12 @@ impl Settings {
                 add(name, if *is_on { "on" } else { "off" });
             }
         }
+        if code.indent_size != first.indent_size {
+            add("code-tab-size", &code.indent_size.to_string());
+        }
+        if self.is_saving {
+            add("auto-save", "on");
+        }
         if self.is_trashing_unasked {
             add("confirm-delete", "off");
         }
@@ -357,7 +399,15 @@ mod tests {
                 line: Some(1.5),
             },
             output_letters: Letters { size: Some(11.0), ..Letters::default() },
-            code: Coding { wraps: true, has_guides: false, ..Coding::default() },
+            code: Coding {
+                wraps: true,
+                has_guides: false,
+                indent_size: 3,
+                has_tabs: true,
+                adds_imports: false,
+                ..Coding::default()
+            },
+            is_saving: true,
             is_starting_empty: true,
             is_trashing_unasked: true,
             plays_in_tab: true,
@@ -384,8 +434,8 @@ mod tests {
 
     #[test]
     fn what_makes_no_sense_is_left_out() {
-        let text =
-            "left-side open NaN\nright-side wide\nmoon full\n\nbottom-side open 200\ngame /one\n";
+        let text = "left-side open NaN\nright-side wide\nmoon full\n\nbottom-side open 200\ncode-tab-size 0\n\
+             game /one\n";
         let expected = Settings {
             output: Some(Side { is_open: true, size: 200.0 }),
             games: vec!["/one".into()],

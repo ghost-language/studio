@@ -114,7 +114,9 @@ icons! {
     PASTE = "clipboard-paste";
     PATTERN = "regex";
     PAUSE = "pause";
+    FIX = "lightbulb";
     FOLD_ALL = "chevrons-down-up";
+    INDENT = "indent-increase";
     LARGER = "zoom-in";
     NEW_FILE = "file-plus";
     ROWS = "rows-2";

@@ -17,6 +17,8 @@ use crate::tabs::Shown;
 
 /// How long something is only in the window before it is put aside.
 const SOON: Duration = Duration::from_secs(4);
+/// How long nothing is done to something before it is saved by itself.
+const REST: Duration = Duration::from_secs(1);
 
 /// Something that is worked on: a sprite, a map or what is known of a sheet's tiles.
 pub trait Work {
@@ -38,6 +40,8 @@ pub trait Work {
 pub struct Upkeep {
     pub bar: Option<Bar>,
     pub aside: Aside,
+    /// What it was when it was last looked at, and when it is saved if it stays like that.
+    rests: Option<(u64, Instant)>,
 }
 
 /// What is said over it, with what can be done about it.
@@ -182,6 +186,48 @@ impl App {
 
     /// Saves something that is open. Answers whether it is saved now.
     pub fn save(&mut self, path: &str) -> bool {
+        self.save_with(path, true)
+    }
+
+    /// Saves everything that was left alone for a moment, if that is wanted.
+    pub fn save_alone(&mut self, tx: &mut Tx) {
+        if !self.settings.is_saving {
+            return;
+        }
+        let now = Instant::now();
+        let mut ready = Vec::new();
+        for shown in self.tabs.every_mut().filter(|it| it.is_changed()) {
+            // One that would be saved as another file waits until somebody asks for that.
+            let is_picture = match &shown.opened.content {
+                Content::Sprite(it) => it.is_picture && !it.sprite().is_plain(),
+                _ => false,
+            };
+            let path = shown.path().to_owned();
+            let Some(work) = shown.opened.content.work_mut() else { continue };
+            let revision = work.revision();
+            let is_busy = work.is_busy();
+            let upkeep = work.upkeep_mut();
+            if is_picture || upkeep.bar.is_some() {
+                continue;
+            }
+            let rests = upkeep.rests.filter(|it| it.0 == revision && !is_busy);
+            let (_, due) = *upkeep.rests.insert(rests.unwrap_or((revision, now + REST)));
+            if due <= now {
+                // One that can't be saved is tried again once it has changed.
+                upkeep.rests = Some((revision, now + Duration::from_secs(3600)));
+                ready.push(path);
+            } else {
+                tx.wake_after(due - now);
+            }
+        }
+        for path in ready {
+            self.save_with(&path, false);
+        }
+    }
+
+    /// Saves something. `tidies` says whether it is formatted before, which somebody who is still
+    /// writing it doesn't want.
+    fn save_with(&mut self, path: &str, tidies: bool) -> bool {
         let Some(folder) = self.project.as_ref().map(|it| it.folder.clone()) else { return false };
         let art = &self.art;
         let Some(shown) = self.tabs.find_mut(path) else { return false };
@@ -211,9 +257,13 @@ impl App {
                 written.map(|()| editor.document.set_saved(true)).map(|()| path.to_owned())
             }
             Content::Text(editor) => {
-                if self.settings.code.is_formatted {
+                let settings = &self.settings.code;
+                if tidies && settings.is_formatted {
                     // One with a mistake in it is saved as it is.
                     _ = editor.format();
+                }
+                if tidies {
+                    editor.tidy(settings.trims, settings.ends_lines);
                 }
                 put(editor.whole()).map(|()| editor.set_saved()).map(|()| path.to_owned())
             }
@@ -406,6 +456,9 @@ impl App {
     pub fn read_file(&self, file: &File) -> Option<Shown> {
         let project = self.project.as_ref()?;
         let mut opened = files::open(project, file);
+        if let Content::Text(editor) = &mut opened.content {
+            editor.indent_like(&self.settings.code);
+        }
         let aside = self.aside_of(&file.path);
         let kept = aside.as_ref().filter(|_| opened.content.work().is_some());
         let kept = kept.and_then(|it| fs::read(it).ok());
@@ -419,7 +472,7 @@ impl App {
             let revision = work.revision();
             let bar = if is_older() == Some(true) { Bar::Clash } else { Bar::Found };
             let aside = Aside { revision, due: None, is_there: true };
-            *work.upkeep_mut() = Upkeep { bar: Some(bar), aside };
+            *work.upkeep_mut() = Upkeep { bar: Some(bar), aside, rests: None };
         } else if let Content::Sprite(editor) = &mut opened.content
             && editor.is_picture
         {
