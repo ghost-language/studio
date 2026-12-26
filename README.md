@@ -40,14 +40,17 @@ A game is a folder with a `main.gs` file. Lumen Studio doesn't add project files
 
 ## Installation
 
-On macOS and Linux, this installs Lumen Studio and the `lumen` command:
+The beta is only built for Macs with an Intel processor for now. On other systems,
+[build it from source](#building-lumen).
+
+This installs Lumen Studio and the `lumen` command:
 
 ```bash
 curl -fsSL https://github.com/ghost-language/studio/raw/HEAD/install.sh | sh
 ```
 
-The app is installed in Applications on macOS, and in the applications menu on Linux. The command is
-installed in `~/.lumen/bin`, and the installer shows how to add that folder to your `PATH`. Run it again to update.
+The app is installed in Applications, and the command in `~/.lumen/bin`. The installer shows how to add that
+folder to your `PATH`. Run it again to update.
 
 | | |
 |---|---|
@@ -57,19 +60,13 @@ installed in `~/.lumen/bin`, and the installer shows how to add that folder to y
 
 Set them before `sh`: `curl … | LUMEN_STUDIO=no sh`. To uninstall, delete the folder and the app.
 
-On Windows, download the archive from the
-[releases page](https://github.com/ghost-language/studio/releases), extract it, and open `Lumen Studio.exe`.
-
-Disk images for macOS are also on the releases page. Lumen Studio isn't notarized by Apple yet, so macOS
-blocks a copy that you downloaded with a browser. Open it once, then click *Open Anyway* in System
-Settings, under *Privacy & Security*. The installer above doesn't need this step.
+There is also a disk image on the [releases page](https://github.com/ghost-language/studio/releases).
+Lumen Studio isn't notarized by Apple yet, so macOS blocks a copy that you downloaded with a browser.
+Open it once, then click *Open Anyway* in System Settings, under *Privacy & Security*. The installer
+above doesn't need this step.
 
 If you installed Lumen with Homebrew, remove that one first with
 `brew uninstall --cask lumen`: the tap no longer gets new versions.
-
-There is nothing else to install on macOS and Windows. On Linux, Lumen uses what a
-desktop already has: Vulkan, Wayland or X11, and PulseAudio or ALSA. On X11 it also
-needs `libxkbcommon-x11`, which Debian and Ubuntu call `libxkbcommon-x11-0`.
 
 ## Building Lumen
 
@@ -91,7 +88,9 @@ make check                  # formatting, lints, tests and every example
 | `docs`, `examples` | documentation and example games |
 | `go` | the old Go version of Lumen |
 
-On Linux the build needs `libudev-dev` and `pkg-config`, for gamepads.
+On Linux the build needs `libudev-dev` and `pkg-config`, for gamepads. To run, Lumen uses what a
+desktop already has: Vulkan, Wayland or X11, and PulseAudio or ALSA. On X11 it also
+needs `libxkbcommon-x11`, which Debian and Ubuntu call `libxkbcommon-x11-0`.
 
 The Go version of Lumen, in `go/`, is still here to compare with, and reads only
 programs from before Ghost 1.0. `make go` builds it, which needs Ghost beside this

@@ -133,13 +133,14 @@ refuses "no build of Lumen for armv7l" MACHINE=armv7l
 refuses "could not download version 9.9.9" LUMEN_VERSION=9.9.9
 refuses "is not a version" LUMEN_VERSION=newest
 
-# An archive that is not the one the checksum is for, or has none.
+# An archive that is not the one the checksum is for, or a release without one for the system.
 echo more >>"$folder/files/lumen_1.2.3_linux_amd64.tar.gz"
 refuses "its checksum is wrong"
 sums
 grep -v linux_amd64 "$folder/files/checksums.txt" >"$folder/some"
 mv "$folder/some" "$folder/files/checksums.txt"
-refuses "no checksum for lumen_1.2.3_linux_amd64.tar.gz"
+refuses "no package of Lumen 1.2.3 for this system (linux_amd64)"
+sums
 rm "$folder/files/lumen_1.2.3_linux_amd64.tar.gz"
 refuses "could not download lumen_1.2.3_linux_amd64.tar.gz"
 
