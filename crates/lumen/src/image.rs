@@ -80,7 +80,7 @@ impl Image {
     }
 
     /// Which part of the file it is.
-    fn area(&self) -> Area {
+    pub fn area(&self) -> Area {
         let [width, height] = self.picture.size().map(|side| side as i32);
         let all = Area { x: 0, y: 0, width, height };
         self.part.unwrap_or(all)

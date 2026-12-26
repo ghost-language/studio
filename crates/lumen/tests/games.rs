@@ -111,6 +111,18 @@ fn failures_are_reported_where_they_are() {
             "can't read `zz` as a color",
         ),
         ("mode", "function draw() { canvas.setBlendMode(\"ad\"); }", "did you mean \"add\"?"),
+        ("setting", "new canvas.Particles({ sped: 5 });", "did you mean `speed`?"),
+        ("range", "new canvas.Particles({ speed: [1, 2, 3] });", "can't use this for `speed`"),
+        (
+            "least",
+            "new canvas.Particles({ lifetime: -1 });",
+            "it takes a number from 0 up, or a list",
+        ),
+        (
+            "shape",
+            "new canvas.Particles({ shape: \"round\" });",
+            "\"square\", \"circle\" or \"glow\"",
+        ),
         (
             "undo",
             "function draw() { canvas.scale(0); canvas.toWorld(1, 1); }",

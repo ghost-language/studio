@@ -1,6 +1,6 @@
 // Calls everything that Lumen has, once at least, and checks what it answers.
 import audio, { Source } from "lumen:audio";
-import canvas, { Target, Quad, Shader } from "lumen:canvas";
+import canvas, { Particles, Target, Quad, Shader } from "lumen:canvas";
 import "lumen:color";
 import "lumen:editor";
 import "lumen:filesystem";
@@ -487,6 +487,28 @@ function targets() {
     canvas.setShader(shader);
     canvas.filledRectangle(0, 0, 5, 5);
     canvas.setShader();
+    let image = new Image("player.png");
+    let sparks = new Particles({ rate: 0, max: 50, lifetime: 1, image: image, area: [4, 4], drag: 1 });
+    is([sparks.isEmitting(), sparks.getCount()], [true, 0]);
+    sparks.setPosition(10, 10);
+    sparks.emit(60);
+    is(sparks.getCount(), 50);
+    sparks.draw();
+    for (let shape in ["square", "circle", "glow"]) {
+        sparks.set({ shape: shape, image: null, sizes: [4, 0], sizeVariation: 0.5, blendMode: "add" });
+        sparks.set({ direction: 0, spread: 1, speed: [1, 2], gravity: [0, 9], rotation: 1, spin: [-1, 1] });
+        sparks.set({ colors: [color.white, color.red] });
+        sparks.update(0.1);
+        sparks.draw();
+    }
+    sparks.update();
+    is(sparks.toString(), "Particles: 50");
+    sparks.stop();
+    is(sparks.isEmitting(), false);
+    sparks.start();
+    sparks.clear();
+    is(sparks.getCount(), 0);
+
     is(filesystem.exists("shot.png"), frames > 0);
     canvas.screenshot("shot.png");
 }

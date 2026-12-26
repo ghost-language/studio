@@ -4,7 +4,7 @@
 //! is finished: what is on it can be read back at any time, and a game drawn at one
 //! size is not drawn again for a display that packs several pixels into one.
 
-use super::{Blend, Filter, Frame, Painter, Rgba, ShaderId, Step, TextureId};
+use super::{Blend, Filter, Frame, Painter, Rgba, ShaderId, Step, TextureId, Vertex};
 use rune_gpu::{
     BindGroup, BindGroupDescriptor, BindGroupEntry, BindGroupLayout, BindGroupLayoutDescriptor,
     BindGroupLayoutEntry, BindingResource, BindingType, BlendComponent, BlendFactor,
@@ -80,7 +80,8 @@ pub struct Gpu {
     indices: Room,
     numbers: Room,
     numbers_group: BindGroup,
-    /// Kept from frame to frame, so that drawing needs no new memory.
+    /// Both are kept from frame to frame, so that drawing needs no new memory.
+    corners: Vec<u8>,
     bytes: Vec<u8>,
     name: String,
 }
@@ -243,6 +244,7 @@ impl Gpu {
             indices,
             numbers,
             numbers_group,
+            corners: Vec::new(),
             bytes: Vec::new(),
             name,
         })
@@ -321,35 +323,35 @@ impl Gpu {
         // The corners are given in the GPU's own units, which run from -1 to 1
         // across whatever is drawn into. Working that out here means a target needs
         // nothing of its own.
-        self.bytes.clear();
-        self.bytes.reserve(frame.vertices.len() * CORNER);
-        let mut scales = vec![[1.0f32; 2]; 0];
-        scales.resize(frame.vertices.len(), [0.0; 2]);
-        for step in &frame.steps {
-            let Step::Draw(draw) = step else { continue };
-            let Some(target) = self.target(draw.target) else {
-                continue;
-            };
-            let scale = [2.0 / target.size[0] as f32, 2.0 / target.size[1] as f32];
+        let mut all = std::mem::take(&mut self.corners);
+        let draws = || {
+            frame.steps.iter().filter_map(|step| match step {
+                Step::Draw(draw) => Some((draw, self.target(draw.target)?.size)),
+                Step::Clear { .. } => None,
+            })
+        };
+        let scale = |size: [u32; 2]| size.map(|side| 2.0 / side as f32);
+        all.resize(frame.vertices.len() * CORNER, 0);
+        let size = draws().next().map_or([1, 1], |(_, size)| size);
+        put_corners(&mut all, &frame.vertices, scale(size));
+        // Hardly ever is there anything of another size in the same frame.
+        for (draw, other) in draws().filter(|(_, other)| *other != size) {
             // A draw's corners are its own, and next to each other.
             let indices = &frame.indices[draw.start as usize..draw.end as usize];
             let (Some(first), Some(last)) = (indices.iter().min(), indices.iter().max()) else {
                 continue;
             };
-            scales[*first as usize..=*last as usize].fill(scale);
+            let [first, last] = [*first as usize, *last as usize + 1];
+            let bytes = &mut all[first * CORNER..last * CORNER];
+            put_corners(bytes, &frame.vertices[first..last], scale(other));
         }
-        for (vertex, scale) in frame.vertices.iter().zip(scales) {
-            let x = vertex.position[0] * scale[0] - 1.0;
-            let y = 1.0 - vertex.position[1] * scale[1];
-            for number in [x, y, vertex.uv[0], vertex.uv[1]] {
-                self.bytes.extend_from_slice(&number.to_ne_bytes());
-            }
-            self.bytes.extend_from_slice(&vertex.color);
-        }
-        self.vertices.fill(&self.device, &self.queue, &self.bytes);
+        self.corners = all;
+        self.vertices.fill(&self.device, &self.queue, &self.corners);
 
-        self.bytes.clear();
-        self.bytes.extend(frame.indices.iter().flat_map(|index| index.to_ne_bytes()));
+        self.bytes.resize(frame.indices.len() * 4, 0);
+        for (bytes, index) in self.bytes.as_chunks_mut::<4>().0.iter_mut().zip(&frame.indices) {
+            *bytes = index.to_ne_bytes();
+        }
         self.indices.fill(&self.device, &self.queue, &self.bytes);
 
         if frame.shades.is_empty() {
@@ -367,6 +369,18 @@ impl Gpu {
         if self.numbers.fill(&self.device, &self.queue, &self.bytes) {
             self.numbers_group = group_numbers(&self.device, &self.numbers_layout, &self.numbers);
         }
+    }
+}
+
+/// Writes corners down as the GPU reads them.
+fn put_corners(bytes: &mut [u8], corners: &[Vertex], [across, down]: [f32; 2]) {
+    for (bytes, corner) in bytes.as_chunks_mut::<CORNER>().0.iter_mut().zip(corners) {
+        let [x, y] = corner.position;
+        bytes[0..4].copy_from_slice(&(x * across - 1.0).to_ne_bytes());
+        bytes[4..8].copy_from_slice(&(1.0 - y * down).to_ne_bytes());
+        bytes[8..12].copy_from_slice(&corner.uv[0].to_ne_bytes());
+        bytes[12..16].copy_from_slice(&corner.uv[1].to_ne_bytes());
+        bytes[16..20].copy_from_slice(&corner.color);
     }
 }
 

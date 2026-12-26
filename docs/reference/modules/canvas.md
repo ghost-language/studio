@@ -17,7 +17,7 @@ function draw() {
 The origin is the top-left corner, with `x` to the right and `y` down. Call these functions from `draw()`.
 The color, line width, blend mode, scissor and transform are reset before each frame. Only the font is kept.
 
-This module also contains the classes `Target`, `Quad` and `Shader`.
+This module also contains the classes `Target`, `Quad`, `Shader` and `Particles`.
 
 ## Shapes
 

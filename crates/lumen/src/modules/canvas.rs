@@ -6,7 +6,7 @@ use crate::engine::Engine;
 use crate::paint::Blend;
 use crate::text::Font;
 use crate::transform::Transform;
-use crate::{assets, color, image, picture, shader, text};
+use crate::{assets, color, image, particles, picture, shader, text};
 use ghost_lang::host::{Answer, Call, Module, Value};
 use std::rc::Rc;
 
@@ -106,6 +106,7 @@ pub fn module(engine: &Rc<Engine>) -> Module {
         .class(image::target_class(engine))
         .class(image::quad_class(engine))
         .class(shader::class(engine))
+        .class(particles::class(engine))
         .function("rectangle", 4, rectangle(false))
         .function("filledRectangle", 4, rectangle(true))
         .function("circle", 3..=4, circle(false))
@@ -159,16 +160,10 @@ pub fn module(engine: &Rc<Engine>) -> Module {
             Ok(())
         })
         .function("setBlendMode", 1, |engine, call| {
-            let names = [
-                ("alpha", Blend::Alpha),
-                ("add", Blend::Add),
-                ("multiply", Blend::Multiply),
-                ("none", Blend::None),
-            ];
             let blend = bind::choice(
                 call,
                 0,
-                &names,
+                &Blend::NAMES,
                 &[("additive", Blend::Add), ("replace", Blend::None)],
             )?;
             engine.canvas.borrow_mut().blend = blend;
