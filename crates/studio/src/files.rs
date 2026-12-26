@@ -156,7 +156,10 @@ fn read(path: &Path, file: &File) -> Result<Content, String> {
             }
             if file.is_particles() {
                 let settings = lumen::particles::file::read(text.as_bytes()).map_err(why)?;
-                return Ok(Content::Particles(Box::new(ParticleEditor::new(settings, beside()))));
+                return Ok(Content::Particles(Box::new(ParticleEditor::new(
+                    settings,
+                    path.to_owned(),
+                ))));
             }
             let mut editor = TextEditor::new(&text, &file.path);
             editor.is_tiled = file.kind == Kind::Data && is_tiled(&text);

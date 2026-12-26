@@ -316,7 +316,7 @@ switches: `NO_COLOR`, `CLICOLOR=0`, `FORCE_COLOR`, `CLICOLOR_FORCE`.
 | `13_mouse_select` | click-and-drag selection |
 | `14_shaders` | water and an outline, drawn by shaders |
 | `15_particles` | fire, smoke, snow and sparks |
-| `16_particle_files` | leaves and a campfire from the particle editor |
+| `16_particle_files` | leaves, a campfire and fireworks from the particle editor |
 | `50_conway` | Conway's Game of Life, simulated on the GPU by a shader |
 | `51_player_animations` | directional walk cycles |
 | `52_tiled_maps` | loading a map exported from Tiled |
@@ -344,8 +344,6 @@ Windows executable from a Mac.
 **Text input polish.** The pieces are there — `keyboard.startTextInput()` and the
 `textinput` callback — but every game that wants a name entry field has to build
 caret movement, selection, and clipboard handling itself.
-
-**Particles.** They can be written in Ghost, and will be fine for most games.
 
 **Physics.** Axis-aligned collision is a few lines of Ghost, which covers a
 top-down RPG and most puzzle games, and covers nothing that needs slopes, joints,

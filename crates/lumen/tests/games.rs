@@ -81,6 +81,11 @@ fn fails(name: &str, program: &str, wanted: &str) {
     folder.file("town.tiles", include_str!("everything/town.tiles"));
     let lost = "{ \"format\": \"lumen-particles\", \"version\": 1, \"image\": \"hera.sprite\" }";
     folder.file("fire.particles", lost).file("smoke.particles", "{}");
+    for (name, below) in [("one", "two"), ("two", "one"), ("lone", "gone")] {
+        let text = lost.replace("image", "subEmitter").replace("hera.sprite", below);
+        let text = text.replace(below, &format!("{below}.particles"));
+        folder.file(&format!("{name}.particles"), &text);
+    }
     let output = folder.run(lumen(), &["."]);
     let said = said(&output);
     assert!(said.contains(wanted), "{name} should say\n{wanted}\nbut says\n{said}");
@@ -159,6 +164,21 @@ fn failures_are_reported_where_they_are() {
             "no-particles",
             "new canvas.Particles(\"smoke.particles\");",
             "can't load `smoke.particles`: it has no particles of Lumen in it",
+        ),
+        (
+            "particles-round",
+            "new canvas.Particles(\"one.particles\");",
+            "its sub-emitter `one.particles` can't be read: it leads back to the same file",
+        ),
+        (
+            "particles-below",
+            "new canvas.Particles(\"lone.particles\");",
+            "its sub-emitter `gone.particles` can't be read: there is no such file",
+        ),
+        (
+            "particles-sub-emitter",
+            "new canvas.Particles({ subEmitter: \"sparks.particles\" });",
+            "it takes `Particles`, or `null`",
         ),
         (
             "particles-setting",

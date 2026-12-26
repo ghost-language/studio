@@ -245,11 +245,11 @@ fn particles_show_a_sprite() {
 fn the_emitter_is_moved_and_bursts_come_again() {
     let game = Game::new("particles-emitter");
     let mut window = made(&game, Template::Explosion, "bang");
-    let was = editor(&window).place;
+    let was = editor(&window).at;
     let from = window.find("emitter").unwrap();
     pull(&mut window, from, (from.0 + 40.0, from.1));
     let zoom = window.state.camera().unwrap().zoom();
-    assert!((editor(&window).place[0] - was[0] - 40.0 / zoom).abs() < 0.5);
+    assert!((editor(&window).at[0] - was[0] - 40.0 / zoom).abs() < 0.5);
     assert!(!window.state.is_changed(), "where they are seen is not in the file");
 
     // It is over at some time, and comes again by itself.
@@ -267,4 +267,79 @@ fn the_emitter_is_moved_and_bursts_come_again() {
     });
     window.update(|app, tx| ParticleAct::Burst.run(app, tx));
     assert!(editor(&window).system.count() >= 120);
+}
+
+#[test]
+fn others_begin_where_particles_end() {
+    let game = Game::new("particles-sub-emitter");
+    let sparks = game.0.join("resources/sparks.particles");
+    let write = |color: Color, sub_emitter: Option<&str>| {
+        let settings = Particles {
+            burst: 30,
+            lifetime: [5.0; 2],
+            speed: [20.0, 40.0],
+            sizes: vec![Stop { at: 0.0, value: 6.0 }],
+            colors: vec![Stop { at: 0.0, value: color }],
+            sub_emitter: sub_emitter.map(str::to_owned),
+            ..Particles::default()
+        };
+        fs::write(&sparks, file::write(&settings)).unwrap();
+    };
+    let (red, green) = (|it: &[u8; 4]| it[0] > 200 && it[1] < 60, |it: &[u8; 4]| it[1] > 200);
+    write(Color::rgb(255, 0, 0), None);
+    let mut window = made(&game, Template::Smoke, "rocket");
+    assert!(window.find("open-below").is_none());
+    press(&mut window, "particle-below-button");
+    let itself = window.find_by_role("menuitemcheckbox", "resources/rocket.particles");
+    assert!(itself.is_err(), "it can't be its own");
+    pick(&mut window, "resources/sparks.particles");
+    assert_eq!(settings(&window).sub_emitter.as_deref(), Some("sparks.particles"));
+
+    let burst = |window: &mut Runtime<App>| {
+        window.update(|app, _| {
+            app.change_particles(|it| {
+                it.restart();
+                it.stand_at(3.5);
+            });
+        });
+        window.frame(1.0 / 60.0);
+        window.frame(1.0 / 60.0);
+    };
+    burst(&mut window);
+    assert!(count(editor(&window), red) > 100);
+
+    // They are read again once they are saved, and one that leads back says so.
+    write(Color::rgb(0, 255, 0), None);
+    window.update(|app, _| app.catch_up());
+    burst(&mut window);
+    assert!(count(editor(&window), green) > 100 && count(editor(&window), red) == 0);
+    write(Color::WHITE, Some("rocket.particles"));
+    window.update(|app, _| app.catch_up());
+    settle(&mut window);
+    let why = editor(&window).trouble().unwrap();
+    assert_eq!(why, "Can't open `rocket.particles`: it leads back to the same file.");
+
+    // The button beside it goes there, where the ones that use it are listed.
+    command(&mut window, 's', false);
+    press(&mut window, "open-below");
+    assert_eq!(opened(&window), "resources/sparks.particles");
+    assert!(window.find("used resources/rocket.particles").is_some());
+}
+
+#[test]
+fn trails_and_turbulence_are_set_in_the_inspector() {
+    let game = Game::new("particles-trail");
+    let mut window = made(&game, Template::Rain, "rain");
+    // What has no meaning yet isn't there.
+    assert!(window.find("swirl-size").is_none() && window.find("trail-width").is_none());
+    put(&mut window, "turbulence", "30");
+    put(&mut window, "swirl-size", "80");
+    put(&mut window, "trail", "0.25");
+    put(&mut window, "trail-width", "50");
+    let now = settings(&window);
+    assert_eq!((now.turbulence, now.turbulence_size), (30.0, 80.0));
+    assert_eq!((now.trail, now.trail_width), (0.25, 0.5));
+    assert!(editor(&window).system.settings.trail > 0.0, "it is seen at once");
+    command(&mut window, 'z', false);
+    assert_eq!(settings(&window).trail_width, 1.0);
 }

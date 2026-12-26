@@ -1329,9 +1329,9 @@ impl App {
         let name = template.name().to_lowercase();
         let path = format!("resources/{name}.particles");
         let file = File { path: path.clone(), kind: Kind::Data, size: 412, changed: None };
-        let folder = self.project.as_ref().map(|it| it.folder.join("resources"));
+        let place = self.project.as_ref().map(|it| it.folder.join(&path));
         let settings = template.settings();
-        let mut editor = ParticleEditor::new(settings, folder.unwrap_or_default());
+        let mut editor = ParticleEditor::new(settings, place.unwrap_or_default());
         editor.stand_at(seconds);
         let content = Content::Particles(Box::new(editor));
         self.tabs.open(Shown::new(Opened { file, content }));
@@ -1500,6 +1500,19 @@ pub const SCENES: &[Scene] = &[
             app.change_particles(|it| it.stand_at(7.0));
         }
     }),
+    ("particles-fireworks", |app| {
+        let path = "resources/rocket.particles";
+        if let Some(folder) = app.project.as_ref().map(|it| it.folder.clone()) {
+            app.open_file(&crate::saving::file_at(&folder, path));
+            app.tabs.keep(path);
+            app.change_particles(|it| {
+                it.move_to([120.0, 170.0]);
+                it.stand_at(3.6);
+            });
+        }
+    }),
+    ("particles-sparks", |app| app.sample_particles(Template::Sparks, 1.5)),
+    ("particles-smoke", |app| app.sample_particles(Template::Smoke, 4.0)),
     ("particles-image", |app| {
         app.sample_particles(Template::Confetti, 0.6);
         app.change_particles(|it| {

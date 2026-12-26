@@ -28,8 +28,9 @@ const COLORS: f32 = 18.0;
 const STOPS: f32 = 20.0;
 /// How near the pointer has to be to a point.
 const NEAR: f32 = 11.0;
-/// How many steps the colors have on their way.
-const STEPS: usize = 24;
+/// How many steps the colors have on their way. None of them is a round part of the way, as a
+/// pixel that is just where one begins may be left out.
+const STEPS: usize = 29;
 /// The key of the card with the color.
 const PICKER: &str = "point-color";
 

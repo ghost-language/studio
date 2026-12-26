@@ -117,7 +117,7 @@ fn tools(app: &App, editor: &ParticleEditor, wide: f32, look: &Look) -> El {
 /// The particles, with a handle on the place that they come from.
 fn stage(editor: &ParticleEditor, camera: &Camera, ground: Ground, look: &Look) -> El {
     let ([left, top, ..], zoom) = (camera.place(), camera.zoom());
-    let [x, y] = [left + editor.place[0] * zoom, top + editor.place[1] * zoom];
+    let [x, y] = [left + editor.at[0] * zoom, top + editor.at[1] * zoom];
     let [wide, tall] = editor.settings().area.map(|side| side * zoom);
     let drawn = editor.drawn.as_ref().map(|(it, [wide, tall])| {
         el().absolute(0.0, 0.0).size(*wide, *tall).pixels(it).image_filter(ImageFilter::Nearest)
@@ -153,7 +153,7 @@ fn stage(editor: &ParticleEditor, camera: &Camera, ground: Ground, look: &Look) 
         .cursor(Cursor::Move)
         .on_drag(move |app: &mut App, drag: &mut Drag, _: &mut Tx| {
             app.change_particles(|it| match drag.phase {
-                Phase::Down => it.held = Some(it.place),
+                Phase::Down => it.held = Some(it.at),
                 _ => {
                     if let Some([x, y]) = it.held {
                         it.move_to([x + drag.dx / zoom, y + drag.dy / zoom]);

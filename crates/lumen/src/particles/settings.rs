@@ -123,6 +123,10 @@ pub struct Settings {
     pub gravity: [f32; 2],
     /// How soon they get slower.
     pub drag: f32,
+    /// How fast the air around them moves, in pixels per second.
+    pub turbulence: f32,
+    /// How large its swirls are, in pixels.
+    pub turbulence_size: f32,
     /// How far they are turned when they begin.
     pub rotation: Range,
     /// How fast they turn, in radians per second.
@@ -135,6 +139,12 @@ pub struct Settings {
     pub colors: Vec<Stop<Color>>,
     /// How they are mixed with what is behind them.
     pub blend: Blend,
+    /// For how long the way that each has gone is seen, in seconds.
+    pub trail: f32,
+    /// How wide that is where it begins, as a part of the particle.
+    pub trail_width: f32,
+    /// Where the settings are of those that begin where one of these ends, as `image` has it.
+    pub sub_emitter: Option<String>,
 }
 
 impl Default for Settings {
@@ -154,12 +164,17 @@ impl Default for Settings {
             speed: [50.0, 100.0],
             gravity: [0.0; 2],
             drag: 0.0,
+            turbulence: 0.0,
+            turbulence_size: 50.0,
             rotation: [0.0; 2],
             spin: [0.0; 2],
             sizes: Vec::new(),
             size_variation: 0.0,
             colors: evenly([Color::WHITE, Color::WHITE.clear()]),
             blend: Blend::Alpha,
+            trail: 0.0,
+            trail_width: 1.0,
+            sub_emitter: None,
         }
     }
 }
@@ -168,7 +183,7 @@ impl Default for Settings {
 pub type Taking = (&'static str, fn(&mut Settings, &Settings));
 
 /// Every setting. A mistake in a name is compared with these.
-pub const ALL: [Taking; 20] = [
+pub const ALL: [Taking; 25] = [
     ("animation", |to, from| to.animation.clone_from(&from.animation)),
     ("area", |to, from| to.area = from.area),
     ("blendMode", |to, from| to.blend = from.blend),
@@ -189,6 +204,11 @@ pub const ALL: [Taking; 20] = [
     ("speed", |to, from| to.speed = from.speed),
     ("spin", |to, from| to.spin = from.spin),
     ("spread", |to, from| to.spread = from.spread),
+    ("subEmitter", |to, from| to.sub_emitter.clone_from(&from.sub_emitter)),
+    ("trail", |to, from| to.trail = from.trail),
+    ("trailWidth", |to, from| to.trail_width = from.trail_width),
+    ("turbulence", |to, from| to.turbulence = from.turbulence),
+    ("turbulenceSize", |to, from| to.turbulence_size = from.turbulence_size),
 ];
 
 #[cfg(test)]

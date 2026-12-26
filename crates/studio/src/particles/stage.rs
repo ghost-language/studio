@@ -9,11 +9,11 @@ use lumen::color::Color;
 use lumen::paint::Painter;
 use lumen::paint::gpu::Gpu;
 use lumen::paint::software::Software;
-use lumen::particles::{Frames, Look, Playback};
+use lumen::particles::{Frames, Look, Playback, System};
 use lumen::transform::Transform;
 use rune::Pixels;
 
-use super::{Image, ParticleEditor};
+use super::{Below, Image, ParticleEditor};
 use crate::camera::Camera;
 use crate::previewing::Ground;
 
@@ -77,10 +77,19 @@ impl Stage {
         Ok(picture)
     }
 
-    fn look(&mut self, editor: &ParticleEditor) -> Option<Look> {
-        let image = editor.shown()?;
+    /// Has particles show their image, if they don't yet, and those below as well.
+    fn put_looks(&mut self, system: &mut System, image: Option<&Rc<Image>>, below: Option<&Below>) {
+        if system.look.is_none() {
+            system.look = image.and_then(|image| self.look(image, system));
+        }
+        if let (Some(system), Some(below)) = (&mut system.below, below) {
+            self.put_looks(system, below.shown(), below.next());
+        }
+    }
+
+    fn look(&mut self, image: &Rc<Image>, system: &System) -> Option<Look> {
         let picture = self.picture(image).ok()?;
-        let settings = editor.settings();
+        let settings = &system.settings;
         let is_once = settings.playback != Playback::Loop;
         let name = settings.animation.as_deref();
         let frames: Frames = image.about.frames(image.size[0], name, is_once);
@@ -101,9 +110,9 @@ impl Stage {
         if editor.seen.as_ref() == Some(&seen) {
             return;
         }
-        if editor.system.look.is_none() {
-            editor.system.look = self.look(editor);
-        }
+        let image = editor.shown().cloned();
+        let below = editor.below.as_ref().and_then(|it| it.as_deref().ok());
+        self.put_looks(&mut editor.system, image.as_ref(), below);
         let canvas = &mut self.canvas;
         let [back, other] = colors(ground);
         canvas.resize(size[0], size[1]);

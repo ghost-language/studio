@@ -42,12 +42,19 @@ pub fn write(settings: &Settings) -> String {
     put("speed", s.speed == usual.speed, range(s.speed));
     put("gravity", s.gravity == usual.gravity, list(&s.gravity));
     put("drag", s.drag == usual.drag, number(s.drag));
+    put("turbulence", s.turbulence == usual.turbulence, number(s.turbulence));
+    let is_usual = s.turbulence_size == usual.turbulence_size;
+    put("turbulenceSize", is_usual, number(s.turbulence_size));
     put("rotation", s.rotation == usual.rotation, range(s.rotation));
     put("spin", s.spin == usual.spin, range(s.spin));
     put("sizes", s.sizes == usual.sizes, stops(&s.sizes, |size| number(*size)));
     put("sizeVariation", s.size_variation == usual.size_variation, number(s.size_variation));
     put("colors", s.colors == usual.colors, stops(&s.colors, |color| quoted(&color.hex())));
     put("blendMode", s.blend == usual.blend, quoted(name_of(&Blend::NAMES, s.blend)));
+    put("trail", s.trail == usual.trail, number(s.trail));
+    put("trailWidth", s.trail_width == usual.trail_width, number(s.trail_width));
+    let below = s.sub_emitter.as_deref();
+    put("subEmitter", below.is_none(), quoted(below.unwrap_or_default()));
     object(&parts, 0) + "\n"
 }
 
@@ -140,12 +147,17 @@ pub fn read(text: &[u8]) -> Result<Settings, String> {
         speed: range("speed", usual.speed, ANY),
         gravity: pair("gravity", usual.gravity),
         drag: one("drag", usual.drag, 0.0),
+        turbulence: one("turbulence", usual.turbulence, 0.0),
+        turbulence_size: one("turbulenceSize", usual.turbulence_size, 1.0),
         rotation: range("rotation", usual.rotation, ANY),
         spin: range("spin", usual.spin, ANY),
         sizes: sizes.unwrap_or(usual.sizes),
         size_variation: one("sizeVariation", usual.size_variation, 0.0).min(1.0),
         colors: colors.filter(|it| !it.is_empty()).unwrap_or(usual.colors),
         blend: choice(&of, "blendMode", &Blend::NAMES, usual.blend),
+        trail: one("trail", usual.trail, 0.0),
+        trail_width: one("trailWidth", usual.trail_width, 0.0),
+        sub_emitter: word("subEmitter"),
     })
 }
 
@@ -172,6 +184,8 @@ mod tests {
             speed: [40.0, 40.0],
             gravity: [0.0, -98.1],
             drag: 0.75,
+            turbulence: 40.0,
+            turbulence_size: 80.0,
             rotation: [-1.0, 1.0],
             spin: [2.0; 2],
             sizes: evenly([4.0, 12.0, 0.0]),
@@ -181,6 +195,9 @@ mod tests {
                 Stop { at: 0.25, value: Color::BLACK.clear() },
             ],
             blend: Blend::Add,
+            trail: 0.3,
+            trail_width: 0.5,
+            sub_emitter: Some("sparks.particles".to_owned()),
         }
     }
 
@@ -225,6 +242,8 @@ mod tests {
             "\"colors\": [[0, \"#fff\"], \"#000\"]",
             "\"blendMode\": \"xor\"",
             "\"max\": -5",
+            "\"trail\": -1",
+            "\"turbulenceSize\": 0",
         ] {
             assert_eq!(read(format!("{start}{wrong} }}").as_bytes()), Ok(usual.clone()), "{wrong}");
         }

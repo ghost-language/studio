@@ -393,6 +393,51 @@ function draw() { sparks.draw(); large.draw(); }
 }
 
 #[test]
+fn particles_from_particles_follow_their_files_too() {
+    let folder = Folder::new("sub-emitters");
+    let file = |rest: &str| {
+        format!(
+            r##"{{ "format": "lumen-particles", "version": 1, "sizes": 10, "speed": 0, "rate": 0,
+                "burst": 1, {rest} }}"##
+        )
+    };
+    let rocket = |rest: &str| file(&format!(r##""lifetime": 0.01{rest}"##));
+    let spark = |color: &str| file(&format!(r##""lifetime": 100, "colors": ["{color}"]"##));
+    folder.save("rocket.particles", &rocket(r#", "subEmitter": "spark.particles""#));
+    folder.save("spark.particles", &spark("#ff0000"));
+    folder.save(
+        "main.gs",
+        r#"
+import { Particles } from "lumen:canvas";
+let rockets = new Particles("rocket.particles");
+// A copy of those of a file is one that the file still has a say in.
+let own = new Particles({
+    rate: 0, lifetime: 0.01, speed: 0, subEmitter: new Particles("spark.particles", { burst: 1 }),
+});
+function load() {
+    rockets.setPosition(20, 20); rockets.emit(1);
+    own.setPosition(100, 100); own.emit(1);
+}
+function update(dt) { rockets.update(0.02); own.update(0.02); }
+function draw() { rockets.draw(); own.draw(); }
+"#,
+    );
+    let mut played = Played::new(folder);
+    let look = |played: &mut Played| [[20, 20], [100, 100]].map(|[x, y]| played.pixel(x, y));
+    let [none, red, green] = [[0, 0, 0], [255, 0, 0], [0, 255, 0]];
+    assert_eq!(look(&mut played), [red; 2]);
+    assert_eq!(played.change("spark.particles", &spark("#00ff00")), went_on(&["spark.particles"]));
+    assert_eq!(look(&mut played), [green; 2]);
+    // One that would lead back is refused, whichever of the files says so.
+    let round = file(r#""subEmitter": "rocket.particles""#);
+    assert_eq!(played.change("spark.particles", &round).refused, ["spark.particles"]);
+    assert_eq!(look(&mut played), [green; 2]);
+    // Without a sub-emitter, what came from it is gone.
+    assert_eq!(played.change("rocket.particles", &rocket("")), went_on(&["rocket.particles"]));
+    assert_eq!(look(&mut played), [none, green]);
+}
+
+#[test]
 fn a_shader_is_read_again_and_keeps_its_numbers() {
     let folder = Folder::new("shader");
     let old = "struct Numbers { much: f32, tint: vec4f }

@@ -1,0 +1,18 @@
+{
+  "format": "lumen-particles",
+  "version": 1,
+  "shape": "glow",
+  "rate": 0,
+  "burst": 90,
+  "lifetime": [0.7, 1.4],
+  "speed": [20, 130],
+  "gravity": [0, 45],
+  "drag": 1.6,
+  "turbulence": 8,
+  "sizes": [[0, 6], [0.7, 4], [1, 1]],
+  "sizeVariation": 0.4,
+  "colors": [[0, "#ffffffff"], [0.15, "#ffd27aff"], [0.55, "#ff5a8ae0"], [1, "#7a3cff00"]],
+  "blendMode": "add",
+  "trail": 0.25,
+  "trailWidth": 0.6
+}

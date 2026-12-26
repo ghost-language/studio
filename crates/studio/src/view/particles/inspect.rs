@@ -8,6 +8,7 @@ use rune::{Cursor, Drag, El, Phase, ScrollSpec, Shape, Tx, col, el, row, text};
 use rune_kit::{Menu, MenuItem, NumberField, NumberFieldState, ScrubPhase};
 
 use crate::app::App;
+use crate::icons;
 use crate::particles::{PLAYBACKS, ParticleEditor};
 use crate::parts::{line, sentence};
 use crate::theme::*;
@@ -140,7 +141,18 @@ impl List<'_> {
         now: &str,
         all: impl IntoIterator<Item = (String, bool, Set)>,
     ) -> El {
-        let trigger = drop_down(self.look, now, name).key(format!("{key}-button")).w(ROOM);
+        self.build_wide(key, name, now, ROOM, all)
+    }
+
+    fn build_wide(
+        &mut self,
+        key: &'static str,
+        name: &str,
+        now: &str,
+        wide: f32,
+        all: impl IntoIterator<Item = (String, bool, Set)>,
+    ) -> El {
+        let trigger = drop_down(self.look, now, name).key(format!("{key}-button")).w(wide);
         let mut menu = Menu::new(key)
             .label(name.to_owned())
             .trigger(trigger)
@@ -178,8 +190,9 @@ pub fn inspector(app: &App, editor: &ParticleEditor, look: &Look, layer: &mut Ve
     let inside = col()
         .w_full()
         .child(appearance(app, editor, look, layer))
-        .child(emission(app, editor, look))
+        .child(emission(app, editor, look, layer))
         .child(motion(app, editor, look))
+        .child(trail(app, editor, look))
         .child(rotation(app, editor, look));
     el().key("particle-settings")
         .w(WIDE)
@@ -315,7 +328,7 @@ fn both(
     })
 }
 
-fn emission(app: &App, editor: &ParticleEditor, look: &Look) -> El {
+fn emission(app: &App, editor: &ParticleEditor, look: &Look, layer: &mut Vec<El>) -> El {
     let settings = editor.settings();
     let whole = |key, name, value, most, unit| Value {
         key,
@@ -327,6 +340,7 @@ fn emission(app: &App, editor: &ParticleEditor, look: &Look) -> El {
         ..Value::default()
     };
     let rate = whole("rate", "New particles per second", settings.rate, 100_000.0, " /s");
+    let rate = Value { decimals: 1, ..rate };
     let rate = value(app, look, rate, |it, to| it.pull("Rate", |it| it.rate = to));
     let burst = whole("burst", "Particles per burst", settings.burst as f32, 100_000.0, "");
     let burst = value(app, look, burst, |it, to| it.pull("Burst", |it| it.burst = to as usize));
@@ -352,6 +366,63 @@ fn emission(app: &App, editor: &ParticleEditor, look: &Look) -> El {
         .child(named(look, "Lifetime", life))
         .child(named(look, "Area", area))
         .child(named(look, "Limit", [most]))
+        .child(sub_emitter(app, editor, look, layer))
+}
+
+/// The other particles that begin where one of these ends, with a way there.
+fn sub_emitter(app: &App, editor: &ParticleEditor, look: &Look, layer: &mut Vec<El>) -> El {
+    const KEY: &str = "particle-below";
+    let chosen = editor.settings().sub_emitter.as_deref();
+    let now = chosen.map_or("None", |it| it.rsplit_once('/').map_or(it, |it| it.1));
+    let set = |to: Option<String>| step("Sub-Emitter", to, |it, to| it.sub_emitter = to);
+    let none = ("None".to_owned(), chosen.is_none(), set(None));
+    let others = app.others_for_particles().into_iter().map(|(path, named)| {
+        let is_it = chosen == Some(&*named);
+        (path, is_it, set(Some(named)))
+    });
+    let wide = if chosen.is_some() { ROOM - GAP - 24.0 } else { ROOM };
+    let mut list = List { app, look, layer };
+    let list = list.build_wide(KEY, "Sub-Emitter", now, wide, std::iter::once(none).chain(others));
+    let open = chosen.map(|_| {
+        look.icon_button("open-below", &icons::PENCIL, "Edit Sub-Emitter", |app, _| {
+            app.open_sub_emitter();
+        })
+    });
+    named(look, "Sub-emitter", std::iter::once(list).chain(open))
+}
+
+/// The way that each has gone.
+fn trail(app: &App, editor: &ParticleEditor, look: &Look) -> El {
+    let settings = editor.settings();
+    let long = Value {
+        key: "trail",
+        name: "How long the trail stays visible",
+        value: settings.trail,
+        range: [0.0, 60.0],
+        wide: ROOM,
+        unit: " s",
+        decimals: 2,
+        step: 0.05,
+        ..Value::default()
+    };
+    let long = value(app, look, long, |it, to| it.pull("Trail", |it| it.trail = to));
+    let part = section(look, "Trail", false).child(named(look, "Duration", [long]));
+    if settings.trail <= 0.0 {
+        return part;
+    }
+    let wide = Value {
+        key: "trail-width",
+        name: "Trail width, compared with the particle",
+        value: settings.trail_width * 100.0,
+        range: [1.0, 1_000.0],
+        wide: ROOM,
+        unit: "%",
+        step: 5.0,
+        ..Value::default()
+    };
+    let wide =
+        value(app, look, wide, |it, to| it.pull("Trail Width", |it| it.trail_width = to / 100.0));
+    part.child(named(look, "Width", [wide]))
 }
 
 fn motion(app: &App, editor: &ParticleEditor, look: &Look) -> El {
@@ -401,11 +472,37 @@ fn motion(app: &App, editor: &ParticleEditor, look: &Look) -> El {
         ..Value::default()
     };
     let drag = value(app, look, drag, |it, to| it.pull("Drag", |it| it.drag = to));
+    let strength = Value {
+        key: "turbulence",
+        name: "How strongly swirling air pushes particles",
+        value: settings.turbulence,
+        range: [0.0, 10_000.0],
+        wide: ROOM,
+        ..Value::default()
+    };
+    let strength =
+        value(app, look, strength, |it, to| it.pull("Turbulence", |it| it.turbulence = to));
+    let size = (settings.turbulence > 0.0).then(|| {
+        let size = Value {
+            key: "swirl-size",
+            name: "Size of the swirls",
+            value: settings.turbulence_size,
+            range: [1.0, 10_000.0],
+            wide: ROOM,
+            unit: " px",
+            ..Value::default()
+        };
+        let size =
+            value(app, look, size, |it, to| it.pull("Swirl Size", |it| it.turbulence_size = to));
+        named(look, "Swirl size", [size])
+    });
     section(look, "Motion", false)
         .child(ways)
         .child(named(look, "Speed", speed))
         .child(named(look, "Gravity", pull))
         .child(named(look, "Drag", [drag]))
+        .child(named(look, "Turbulence", [strength]))
+        .children(size)
 }
 
 fn rotation(app: &App, editor: &ParticleEditor, look: &Look) -> El {

@@ -13,6 +13,7 @@ use lumen::particles::{Playback, Settings, Stop, System, along, evenly, mix_colo
 use lumen::sprite::{self, About};
 use rune::{Pixels, Tx};
 use rune_kit::Hsv;
+use studio_core::File;
 
 use crate::app::App;
 use crate::camera::Camera;
@@ -62,6 +63,85 @@ fn changed(place: &Path) -> Option<SystemTime> {
     std::fs::metadata(place).ok()?.modified().ok()
 }
 
+/// The particles of another file, which begin where one of these ends.
+pub struct Below {
+    place: PathBuf,
+    changed: Option<SystemTime>,
+    settings: Settings,
+    image: Option<Result<Rc<Image>, String>>,
+    below: Option<Result<Box<Below>, String>>,
+}
+
+impl Below {
+    /// Reads a file and what it names. `above` are those that lead to it.
+    fn read(place: &Path, above: &[&Path]) -> Result<Below, String> {
+        let real = |it: &Path| it.canonicalize().unwrap_or_else(|_| it.to_owned());
+        if above.iter().any(|it| real(it) == real(place)) {
+            return Err("it leads back to the same file".to_owned());
+        }
+        let bytes = std::fs::read(place).map_err(|why| match why.kind() {
+            std::io::ErrorKind::NotFound => "it doesn't exist".to_owned(),
+            _ => why.to_string(),
+        })?;
+        let settings = lumen::particles::file::read(&bytes)?;
+        let folder = place.parent().unwrap_or(Path::new(""));
+        let above: Vec<&Path> = above.iter().copied().chain([place]).collect();
+        let below = settings.sub_emitter.as_ref();
+        Ok(Below {
+            place: place.to_owned(),
+            changed: changed(place),
+            image: settings.image.as_ref().map(|it| Image::read(&folder.join(it)).map(Rc::new)),
+            below: below.map(|it| Below::read(&folder.join(it), &above).map(Box::new)),
+            settings,
+        })
+    }
+
+    /// Whether nothing of it has changed since it was read, nor anything that it names.
+    fn is_right(&self) -> bool {
+        changed(&self.place) == self.changed
+            && is_right(self.image.as_ref(), |it| changed(&it.place) == it.changed)
+            && is_right(self.below.as_ref(), |it| it.is_right())
+    }
+
+    fn system(&self) -> System {
+        let mut system = System::new(self.settings.clone(), None);
+        system.below = system_of(self.below.as_ref());
+        system
+    }
+
+    fn shown(&self) -> Option<&Rc<Image>> {
+        self.image.as_ref()?.as_ref().ok()
+    }
+
+    fn next(&self) -> Option<&Below> {
+        self.below.as_ref()?.as_deref().ok()
+    }
+
+    fn trouble(&self) -> Option<String> {
+        let named = |it: &Option<String>| it.clone().unwrap_or_default();
+        let why = match (&self.image, &self.below) {
+            (Some(Err(why)), _) => cannot_open(&named(&self.settings.image), why),
+            (_, Some(Err(why))) => cannot_open(&named(&self.settings.sub_emitter), why),
+            (_, Some(Ok(below))) => return below.trouble(),
+            _ => return None,
+        };
+        Some(why)
+    }
+}
+
+/// Whether what a file names is still as it was read. What can't be read may be there by now.
+fn is_right<T>(it: Option<&Result<T, String>>, of: impl Fn(&T) -> bool) -> bool {
+    it.is_none_or(|it| it.as_ref().is_ok_and(of))
+}
+
+fn system_of(below: Option<&Result<Box<Below>, String>>) -> Option<Box<System>> {
+    below.and_then(|it| it.as_ref().ok()).map(|it| Box::new(it.system()))
+}
+
+fn cannot_open(name: &str, why: &str) -> String {
+    format!("Can't open `{name}`: {why}.")
+}
+
 /// How the tools are set. It belongs to the app, and is the same for all particles.
 pub struct ParticleArt {
     /// What is behind them. It is dark to begin with, as most effects glow.
@@ -81,16 +161,20 @@ impl Default for ParticleArt {
 
 pub struct ParticleEditor {
     pub document: Document<Settings>,
-    /// The folder of its file, from which it names its image.
+    /// Its file, and the folder of that, from which it names others.
+    place: PathBuf,
     folder: PathBuf,
     pub system: System,
     /// The image that it names, or why there is none.
     pub image: Option<Result<Rc<Image>, String>>,
     named: Option<String>,
+    /// Those that begin where one of these ends, or why there are none.
+    below: Option<Result<Box<Below>, String>>,
+    below_named: Option<String>,
     pub is_playing: bool,
     /// Where the particles come from, on what is looked at, and where that was when somebody took
     /// hold of it.
-    pub place: [f32; 2],
+    pub at: [f32; 2],
     pub held: Option<[f32; 2]>,
     /// The point that is chosen, and whether the pointer holds it.
     pub point: Point,
@@ -110,16 +194,20 @@ pub struct ParticleEditor {
 }
 
 impl ParticleEditor {
-    pub fn new(settings: Settings, folder: PathBuf) -> ParticleEditor {
+    /// Those of a file, wherever that is.
+    pub fn new(settings: Settings, place: PathBuf) -> ParticleEditor {
         let middle = WORLD.map(|side| side as f32 / 2.0);
         let mut editor = ParticleEditor {
             system: System::new(settings.clone(), None),
             document: Document::new(settings),
-            folder,
+            folder: place.parent().unwrap_or(Path::new("")).to_owned(),
+            place,
             image: None,
             named: None,
+            below: None,
+            below_named: None,
             is_playing: true,
-            place: middle,
+            at: middle,
             held: None,
             point: Point::Size(0),
             is_pulling: false,
@@ -242,6 +330,10 @@ impl ParticleEditor {
             self.named.clone_from(&settings.image);
             self.read_image();
         }
+        if settings.sub_emitter != self.below_named {
+            self.below_named.clone_from(&settings.sub_emitter);
+            self.read_below();
+        }
         self.system.settings = settings;
         let (sizes, colors) = (self.sizes().len(), self.settings().colors.len());
         self.point = match self.point {
@@ -256,15 +348,21 @@ impl ParticleEditor {
         self.image = self.named.as_ref().map(|it| Image::read(&self.folder.join(it)).map(Rc::new));
     }
 
-    /// Reads the image again if its file has changed.
+    fn read_below(&mut self) {
+        let named = self.below_named.as_ref();
+        self.below =
+            named.map(|it| Below::read(&self.folder.join(it), &[&self.place]).map(Box::new));
+        self.system.below = system_of(self.below.as_ref());
+        self.seen = None;
+    }
+
+    /// Reads the files again that it names, if they have changed.
     pub fn look_again(&mut self) {
-        let is_same = match (&self.image, &self.named) {
-            (Some(Ok(it)), _) => changed(&it.place) == it.changed,
-            (_, None) => true,
-            _ => false,
-        };
-        if !is_same {
+        if !is_right(self.image.as_ref(), |it| changed(&it.place) == it.changed) {
             self.read_image();
+        }
+        if !is_right(self.below.as_ref(), |it| it.is_right()) {
+            self.read_below();
         }
     }
 
@@ -397,7 +495,7 @@ impl ParticleEditor {
     }
 
     pub fn move_to(&mut self, place: [f32; 2]) {
-        self.place = place;
+        self.at = place;
         self.system.set_place(place);
     }
 
@@ -436,7 +534,7 @@ impl ParticleEditor {
 
     /// Whether nobody could have more of them at once.
     pub fn is_full(&self) -> bool {
-        self.system.count() >= self.settings().max
+        self.system.is_full()
     }
 
     /// The animations of the sprite, and whether it has more than one frame.
@@ -446,10 +544,15 @@ impl ParticleEditor {
         (image.about.animations().map(str::to_owned).collect(), is_moving)
     }
 
-    /// What is wrong with the image.
+    /// What is wrong with the files that it names.
     pub fn trouble(&self) -> Option<String> {
-        let why = self.image.as_ref()?.as_ref().err()?;
-        Some(format!("Can't open `{}`: {why}.", self.named.as_deref().unwrap_or_default()))
+        if let Some(Err(why)) = &self.image {
+            return Some(cannot_open(self.named.as_deref().unwrap_or_default(), why));
+        }
+        match self.below.as_ref()? {
+            Err(why) => Some(cannot_open(self.below_named.as_deref().unwrap_or_default(), why)),
+            Ok(below) => below.trouble(),
+        }
     }
 }
 
@@ -521,12 +624,34 @@ impl App {
     /// The images and sprites of the game that particles can show, each as a file names it that
     /// is in the folder of the one that is seen.
     pub fn images_for_particles(&self) -> Vec<(String, String)> {
+        self.named_by_particles(|it| it.is_sprite() || it.is_png())
+    }
+
+    /// The same for the other particles of the game.
+    pub fn others_for_particles(&self) -> Vec<(String, String)> {
+        let seen = self.opened().map(|it| it.file.path.clone()).unwrap_or_default();
+        self.named_by_particles(move |it| it.is_particles() && it.path != seen)
+    }
+
+    fn named_by_particles(&self, is_one: impl Fn(&File) -> bool) -> Vec<(String, String)> {
         let Some((project, seen)) = self.project.as_ref().zip(self.opened()) else {
             return Vec::new();
         };
-        let files = project.files.iter().filter(|it| it.is_sprite() || it.is_png());
+        let files = project.files.iter().filter(|it| is_one(it));
         let named = |path: &str| studio_core::written_from(seen.file.folder(), path);
         files.map(|it| (it.path.clone(), named(&it.path))).collect()
+    }
+
+    /// Opens the particles that begin where one of those ends that are seen.
+    pub fn open_sub_emitter(&mut self) {
+        let named = self.particles().and_then(|it| it.settings().sub_emitter.clone());
+        let Some(named) = named else { return };
+        let found = self.others_for_particles().into_iter().find(|it| it.1 == named);
+        let folder = self.project.as_ref().map(|it| it.folder.clone());
+        if let (Some((path, _)), Some(folder)) = (found, folder) {
+            self.open_file(&file_at(&folder, &path));
+            self.tabs.keep(&path);
+        }
     }
 
     /// The folder that new particles go to: where the others are, or the images.
