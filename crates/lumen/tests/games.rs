@@ -223,6 +223,16 @@ fn failures_are_reported_where_they_are() {
             "can't use tile 6, which the sheet doesn't have",
         ),
         (
+            "auto tile",
+            "let map = new Tilemap(\"town.map\"); map.setAutoTile(\"ground\", 0, 0, \"Pathh\");",
+            "can't find the auto tile `Pathh` in the tileset of `ground`",
+        ),
+        (
+            "number",
+            "let map = new Tilemap(\"town.map\"); map.getTile(3, 0, 0);",
+            "can't find layer 3 in `town.map`",
+        ),
+        (
             "sorted",
             "let map = new Tilemap(\"town.map\"); function draw() { map.drawSorted([{ y: 1 }]); }",
             "expects argument 1 to be a list of maps such as { y: hero.y, draw: drawHero }",

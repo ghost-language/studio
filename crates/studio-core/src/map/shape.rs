@@ -242,11 +242,14 @@ impl Map {
             let set = sheets.get(tiles).and_then(|it| it.as_ref().ok()).map(|it| &it.set);
             let is_solid = set.is_some_and(|it| it.solid.contains(&tile));
             match collision {
-                // It is free here whatever else there is.
-                Collision::Open => return Vec::new(),
                 Collision::Nothing => continue,
-                Collision::Tiles if !is_solid => continue,
+                // It clears what is under it. What is over it can be in the way again, and so can
+                // its own tiles, such as the railing of a bridge.
+                Collision::Open => all.clear(),
                 Collision::Tiles | Collision::All => {}
+            }
+            if !is_solid && *collision != Collision::All {
+                continue;
             }
             let is_platform = set.is_some_and(|it| it.platforms.contains(&tile));
             let shape = set.and_then(|it| Some((it.tile, it.shapes.get(&tile)?)));
@@ -345,5 +348,23 @@ mod tests {
         assert_eq!(at(2)[0].corners, [[48.0, 32.0], [32.0, 32.0], [32.0, 16.0]]);
         assert_eq!(map.flags(&sheets, [1, 1]), ["wet"]);
         assert!(map.blockers(&sheets, [0, 0]).is_empty() && map.flags(&sheets, [9, 9]).is_empty());
+
+        // A bridge clears what is under it, but not its own railing or what stands on it.
+        let bridge = |tile, collision| {
+            let mut layer = map.tile_layer("Bridge", "a.tiles");
+            layer.set([0, 1], Cell::new(tile));
+            if let Content::Tiles { collision: it, .. } = &mut layer.content {
+                *it = collision;
+            }
+            layer
+        };
+        let boards = bridge(0, Collision::Open);
+        let more = [bridge(2, Collision::Open), bridge(0, Collision::All)];
+        map.layers.push(boards);
+        assert!(map.blockers(&sheets, [0, 1]).is_empty());
+        for (layer, count) in more.into_iter().zip([1, 2]) {
+            map.layers.push(layer);
+            assert_eq!(map.blockers(&sheets, [0, 1]).len(), count);
+        }
     }
 }

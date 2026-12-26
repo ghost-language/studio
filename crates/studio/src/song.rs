@@ -970,7 +970,7 @@ impl App {
         let other = files.clone().find(|it| it.is_song());
         match other.or_else(|| files.find(|it| it.kind == studio_core::Kind::Sound)) {
             Some(it) => it.folder().to_owned(),
-            None => self.sprites_folder(),
+            None => self.resources_folder(),
         }
     }
 

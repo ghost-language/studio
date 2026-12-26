@@ -205,9 +205,12 @@ fn with_menu(app: &App, list: El, look: &Look, layer: &mut Vec<El>) -> El {
 fn order(app: &App, look: &Look, layer: &mut Vec<El>) -> El {
     let trigger = head_button("order", &icons::LIST, "View Options", look);
     let item = |label: &str, is_by_type| {
-        MenuItem::new(label)
-            .radio(app.settings.is_by_type == is_by_type)
-            .on_select(move |app: &mut App| app.settings.is_by_type = is_by_type)
+        MenuItem::new(label).radio(app.settings.is_by_type == is_by_type).on_select(
+            move |app: &mut App| {
+                app.close_menus();
+                app.settings.is_by_type = is_by_type;
+            },
+        )
     };
     Menu::new("order-menu")
         .label("View Options")
@@ -722,7 +725,10 @@ fn foot(app: &App, look: &Look, layer: &mut Vec<El>) -> El {
             MenuItem::new(name_of(game))
                 .icon(&icons::GAME)
                 .key(game.display().to_string())
-                .on_select(move |app: &mut App| app.open_project(&folder)),
+                .on_select(move |app: &mut App| {
+                    app.close_menus();
+                    app.open_project(&folder);
+                }),
         );
     }
     menu = menu.separator();

@@ -480,3 +480,21 @@ fn files_changed_since_the_last_commit_are_marked() {
     window.update(|app, _| app.catch_up());
     wait_until(&mut window, "nothing is changed", |app| of(app, "main.gs").is_none());
 }
+
+#[test]
+fn a_menu_closes_once_something_is_chosen() {
+    let game = Game::new("chosen");
+    let mut window = window(Some(&game));
+    press(&mut window, "game");
+    assert!(window.state.is_menu_open);
+    choose(&mut window, "New Game…");
+    assert!(!window.state.is_menu_open && window.find("typed").is_some());
+    type_key(&mut window, Key::Escape);
+
+    press(&mut window, "order");
+    let [x, y, w, h] = window.find_by_role("menuitemradio", "Group by Type").unwrap().rect;
+    window.pointer_down(x + w / 2.0, y + h / 2.0);
+    window.pointer_up(x + w / 2.0, y + h / 2.0);
+    settle(&mut window);
+    assert!(!window.state.is_order_open && window.state.settings.is_by_type);
+}

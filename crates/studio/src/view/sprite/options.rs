@@ -1,7 +1,7 @@
 //! What is set about the tool that is taken, over the canvas.
 
 use rune::{El, Icon, Shape, Tx, col, el, icon, row, text};
-use rune_kit::{MenuItem, Placement, Popover, SegmentedControl, Slider};
+use rune_kit::{Placement, Popover, SegmentedControl, Slider};
 use studio_core::sprite::{Area, Brush, Ink, Join, MOST_SIZE, Slice, Tip, Tool};
 
 use super::{FIELD, Number, act_button, act_item, divider, drop_down, number, popup_menu, toggle};
@@ -378,10 +378,9 @@ fn ink(app: &App, look: &Look, layer: &mut Vec<El>) -> El {
             Ink::Shade => "Steps through the selected palette colors",
         };
         menu = menu.item(
-            MenuItem::new(ink.title())
+            super::choice(ink.title(), move |app, _| app.art.tools.ink = ink)
                 .description(about)
-                .radio(ink == now)
-                .on_select(move |app: &mut App| app.art.tools.ink = ink),
+                .radio(ink == now),
         );
     }
     menu.build(&look.kit, layer)

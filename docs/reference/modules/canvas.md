@@ -268,7 +268,7 @@ Draws with a `Shader`. Call it without an argument to stop using a shader.
 
 ### `setScissor(x: number, y: number, width: number, height: number)`
 
-Limits drawing to a rectangle, such as for a scrolling list. The rectangle is in screen pixels and isn't affected by the transform.
+Limits drawing to a rectangle, such as for a scrolling list. The rectangle goes through the transform like everything that is drawn, so inside a camera it is a place in the world.
 
 ### `clearScissor()`
 

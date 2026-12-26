@@ -12,6 +12,7 @@
 pub mod archive;
 pub mod assets;
 pub mod atlas;
+mod autotile;
 pub mod bind;
 pub mod canvas;
 pub mod cli;

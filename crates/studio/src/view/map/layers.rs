@@ -17,7 +17,7 @@ use crate::map_act::{MapAct, resize};
 use crate::maps::{MapEditor, MapPopup};
 use crate::parts::line;
 use crate::theme::*;
-use crate::view::field::field;
+use crate::view::field::{field, field_before};
 use crate::view::sprite::{FIELD, Number, drop_down, number, srgb};
 
 /// How wide they are, and how tall one is.
@@ -599,13 +599,21 @@ fn link(
     menu.build(&look.kit, layer).w_full()
 }
 
-/// Another value, with a name that is still free.
-fn add(name: &'static str, value: MapValue) -> Edit {
-    Box::new(move |all| {
-        let names = (1..).map(|at| if at == 1 { name.to_owned() } else { format!("{name}{at}") });
-        let name = names.into_iter().find(|it| all.iter().all(|(other, _)| other != it));
-        all.push((name.unwrap_or_default(), value));
-    })
+/// Changes a value, unless it is gone since somebody began to type into it.
+fn set_value(
+    all: &mut [(String, MapValue)],
+    at: usize,
+    edit: impl FnOnce(&mut (String, MapValue)),
+) {
+    if let Some(it) = all.get_mut(at) {
+        edit(it);
+    }
+}
+
+/// A name for another value that none of them has.
+fn free_name(name: &str, all: &[(String, MapValue)]) -> String {
+    let mut names = (1..).map(|at| if at == 1 { name.to_owned() } else { format!("{name}{at}") });
+    names.find(|it| all.iter().all(|(other, _)| other != it)).unwrap_or_default()
 }
 
 /// What else is to be known of something: names with values, which a game reads. `links` has the
@@ -621,13 +629,18 @@ pub fn values(
     let more = edit.clone();
     let entry = |(at, (name, value)): (usize, &(String, MapValue))| {
         let [first, other, gone] = [edit.clone(), edit.clone(), edit.clone()];
-        let key =
-            field(app, look, &format!("{of}-value-name {at}"), "Name", name, move |app, words| {
-                let words = words.to_owned();
-                if !words.is_empty() {
-                    first(app, Box::new(move |all| all[at].0 = words));
-                }
-            });
+        let next = match value {
+            MapValue::Object(_) => None,
+            _ => Some((format!("{of}-value {at}"), value.text())),
+        };
+        let key = format!("{of}-value-name {at}");
+        let set_name = move |app: &mut App, words: &str| {
+            let words = words.to_owned();
+            if !words.is_empty() {
+                first(app, Box::new(move |all| set_value(all, at, |it| it.0 = words)));
+            }
+        };
+        let key = field_before(app, look, &key, "Name", name, set_name, next);
         let value = match (value, &mut links) {
             (MapValue::Object(to), Some((others, layer))) => {
                 link(app, look, at, to, others, layer, other)
@@ -636,7 +649,7 @@ pub fn values(
                 let key = format!("{of}-value {at}");
                 field(app, look, &key, "Value", &value.text(), move |app, words| {
                     let value = MapValue::typed(words);
-                    other(app, Box::new(move |all| all[at].1 = value));
+                    other(app, Box::new(move |all| set_value(all, at, |it| it.1 = value)));
                 })
             }
         };
@@ -649,6 +662,8 @@ pub fn values(
             .center()
             .child(icon(&icons::CLOSE, 11.0).color(look.faint))
             .on_press(move |app: &mut App| {
+                // What is still typed into it goes with it, and not to the one that comes after.
+                app.art.typing = None;
                 gone(app, Box::new(move |all| _ = all.remove(at)));
             });
         row()
@@ -660,12 +675,13 @@ pub fn values(
             .child(row().grow(1.0).w(0.0).child(value))
             .child(close)
     };
-    let button = |key: &'static str, name: &'static str, image, new: fn(&str) -> Edit, to: &str| {
-        let (more, to) = (more.clone(), to.to_owned());
+    let button = |key: &'static str, label: &'static str, image, name: &str, value: MapValue| {
+        let (more, name) = (more.clone(), free_name(name, all));
+        let field = format!("{of}-value-name {}", all.len());
         row()
             .key(key)
             .role("button")
-            .label(name)
+            .label(label)
             .h(24.0)
             .px(6.0)
             .gap(5.0)
@@ -673,15 +689,19 @@ pub fn values(
             .radius(6.0)
             .hover(look.hover)
             .child(icon(image, 12.0).color(look.muted))
-            .child(text(name).font(SMALL).color(look.soft))
-            .on_press(move |app: &mut App| more(app, new(&to)))
+            .child(text(label).font(SMALL).color(look.soft))
+            .on_press(move |app: &mut App, tx: &mut Tx| {
+                let new = (name.clone(), value.clone());
+                more(app, Box::new(move |all| all.push(new)));
+                // Its name is the first thing that somebody wants to change.
+                app.art.begin_typing(&field, &name);
+                tx.focus_when_shown("typed-field", true);
+            })
     };
     let rows: Vec<El> = all.iter().enumerate().map(entry).collect();
-    let value =
-        button("add-value", "Add Value", &icons::PLUS, |_| add("value", MapValue::Number(0.0)), "");
+    let value = button("add-value", "Add Value", &icons::PLUS, "value", MapValue::Number(0.0));
     let link = links.and_then(|it| it.0.first()).map(|first| {
-        let new = |to: &str| add("target", MapValue::Object(to.to_owned()));
-        button("add-link", "Add Link", &icons::CEL_LINK, new, first)
+        button("add-link", "Add Link", &icons::CEL_LINK, "target", MapValue::Object(first.clone()))
     });
     col().w_full().gap(5.0).children(rows).child(row().gap(4.0).child(value).children(link))
 }

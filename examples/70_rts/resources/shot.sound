@@ -1,0 +1,29 @@
+{
+  "format": "lumen-song",
+  "version": 1,
+  "tempo": 120,
+  "tracks": [
+    {
+      "name": "Sound",
+      "color": 0,
+      "synth": {
+        "wave": { "type": "chip-noise" },
+        "wave2": { "on": true, "level": 0.6, "tune": -12 },
+        "envelope": { "decay": 0.1561, "sustain": 0, "release": 0.2 },
+        "filter": { "on": true, "cutoff": 374.555, "sweep": 0.7897, "time": 0.9782 },
+        "modulation": { "on": true, "slide": 24, "time": 0.6987 }
+      },
+      "effects": { "drive": { "on": true, "drive": 0.312 } },
+      "patterns": [
+        {
+          "name": "",
+          "length": 384,
+          "notes": [
+            [0, 288, 42, 0.8]
+          ]
+        }
+      ],
+      "clips": [[0, 0, 384]]
+    }
+  ]
+}

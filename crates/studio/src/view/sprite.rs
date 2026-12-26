@@ -260,6 +260,14 @@ fn act_item(app: &App, act: Act) -> MenuItem {
     }
 }
 
+/// Something that can be chosen in a menu that opens from a button, which it closes.
+fn choice(name: impl Into<String>, act: impl Fn(&mut App, &mut Tx) + 'static) -> MenuItem {
+    MenuItem::new(name.into()).on_select_tx(move |app: &mut App, tx: &mut Tx| {
+        app.art.popup = None;
+        act(app, tx);
+    })
+}
+
 /// A menu that opens from a button.
 fn popup_menu(app: &App, key: &'static str, popup: Popup, trigger: El) -> Menu {
     Menu::new(key)

@@ -490,26 +490,28 @@ impl App {
 
     // New ones.
 
-    /// The folder that a new sprite goes to: beside the picture that is seen, where the others
-    /// are, or a folder that has the name of one for pictures.
+    /// The folder that a new sprite goes to: beside the picture that is seen, or where the others
+    /// are.
     pub fn sprites_folder(&self) -> String {
         if let Some(folder) = &self.explorer.new_in {
             return folder.clone();
         }
         let shown = self.opened().map(|it| &it.file).filter(|it| it.kind == Kind::Picture);
-        let first = || {
-            let files = self.project.iter().flat_map(|it| &it.files);
-            files.into_iter().find(|it| it.kind == Kind::Picture)
-        };
-        let empty = || {
-            let folders = &self.project.as_ref()?.folders;
-            let names = ["resources", "assets", "sprites", "images"];
-            names.into_iter().find(|name| folders.iter().any(|it| it == name))
-        };
-        match shown.or_else(first) {
-            Some(it) => it.folder().to_owned(),
-            None => empty().map_or_else(String::new, str::to_owned),
+        shown.map_or_else(|| self.resources_folder(), |it| it.folder().to_owned())
+    }
+
+    /// Where a game has its pictures, and not one of the folders in there, or a folder that has
+    /// the name of one for them.
+    pub fn resources_folder(&self) -> String {
+        let files = self.project.iter().flat_map(|it| &it.files);
+        let pictures = files.filter(|it| it.kind == Kind::Picture);
+        if let Some(first) = pictures.min_by_key(|it| it.path.matches('/').count()) {
+            return first.folder().to_owned();
         }
+        let folders = self.project.iter().flat_map(|it| &it.folders).collect::<Vec<_>>();
+        let names = ["resources", "assets", "sprites", "images"];
+        let named = names.into_iter().find(|name| folders.iter().any(|it| it == name));
+        named.unwrap_or_default().to_owned()
     }
 
     /// Why a sprite can't have the name that is typed.

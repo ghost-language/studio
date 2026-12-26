@@ -6,7 +6,7 @@ use std::ops::Range;
 use rune::{
     Color, Cursor, Drag, El, Phase, PointerPress, ScrollPos, Shape, Tx, col, el, icon, row, text,
 };
-use rune_kit::{MenuItem, TextInput, context_menu};
+use rune_kit::{TextInput, context_menu};
 use studio_core::sprite::{Animation, Blend, Picked, Spot, Way};
 
 use super::{FIELD, Number, act_button, act_item, divider, drop_down, number, popup_menu, srgb};
@@ -169,14 +169,13 @@ fn buttons(app: &App, editor: &Editor, look: &Look, layer: &mut Vec<El>) -> El {
     let blend = drop_down(look, shown.blend.title(), "Blend mode");
     let mut blends = popup_menu(app, "blend-menu", Popup::Blend, blend.key("blend"));
     for blend in Blend::ALL {
-        blends = blends.item(MenuItem::new(blend.title()).radio(blend == shown.blend).on_select(
-            move |app: &mut App| {
-                app.change_sprite(|editor, _| {
-                    let at = editor.document.layer();
-                    editor.document.edit("Blend mode", |sprite| sprite.layers[at].blend = blend);
-                });
-            },
-        ));
+        let item = super::choice(blend.title(), move |app, _| {
+            app.change_sprite(|editor, _| {
+                let at = editor.document.layer();
+                editor.document.edit("Blend mode", |sprite| sprite.layers[at].blend = blend);
+            });
+        });
+        blends = blends.item(item.radio(blend == shown.blend));
     }
     let opacity = Number {
         key: "layer-opacity",

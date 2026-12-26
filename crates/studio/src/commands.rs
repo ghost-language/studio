@@ -595,9 +595,12 @@ impl Command {
 
     /// It in a menu.
     pub fn item(self, app: &App) -> MenuItem {
-        let item = MenuItem::new(self.name(app))
-            .icon(self.icon())
-            .on_select_tx(move |app: &mut App, tx| self.run(app, tx));
+        let item = MenuItem::new(self.name(app)).icon(self.icon()).on_select_tx(
+            move |app: &mut App, tx| {
+                app.close_menus();
+                self.run(app, tx);
+            },
+        );
         match self.keys() {
             Some(keys) => item.shortcut(keys),
             None => item,

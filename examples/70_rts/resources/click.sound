@@ -1,0 +1,25 @@
+{
+  "format": "lumen-song",
+  "version": 1,
+  "tempo": 120,
+  "tracks": [
+    {
+      "name": "Sound",
+      "color": 0,
+      "synth": {
+        "wave": { "type": "triangle" },
+        "envelope": { "decay": 0.0705, "sustain": 0, "release": 0.02 }
+      },
+      "patterns": [
+        {
+          "name": "",
+          "length": 384,
+          "notes": [
+            [0, 12, 74, 0.8]
+          ]
+        }
+      ],
+      "clips": [[0, 0, 384]]
+    }
+  ]
+}
