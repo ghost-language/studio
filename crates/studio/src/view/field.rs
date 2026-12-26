@@ -19,6 +19,20 @@ pub fn field(
     value: &str,
     set: impl Fn(&mut App, &str) + Clone + 'static,
 ) -> El {
+    field_before(app, look, key, label, value, set, None)
+}
+
+/// The same with another field after it: Tab goes on to that one, which is known by its key and
+/// has this in it.
+pub fn field_before(
+    app: &App,
+    look: &Look,
+    key: &str,
+    label: &str,
+    value: &str,
+    set: impl Fn(&mut App, &str) + Clone + 'static,
+    next: Option<(String, String)>,
+) -> El {
     if app.art.typing.as_deref() != Some(key) {
         let words = if value.is_empty() {
             line(label, SMALL, look.faint)
@@ -66,6 +80,14 @@ pub fn field(
             match key.key {
                 Key::Enter => done(app),
                 Key::Escape => app.art.typing = None,
+                Key::Tab if next.is_some() && !key.mods.shift => {
+                    done(app);
+                    if let Some((key, value)) = &next {
+                        app.art.begin_typing(key, value);
+                        tx.focus_when_shown("typed-field", true);
+                    }
+                    return true;
+                }
                 _ => return false,
             }
             // The keys are the canvas's again.

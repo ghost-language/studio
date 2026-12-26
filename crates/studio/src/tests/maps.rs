@@ -225,15 +225,23 @@ fn an_object_is_put_down_and_described() {
     press(&mut window, "object-name");
     letters(&mut window, "door");
     type_key(&mut window, Key::Enter);
+    // The name of a new value can be typed at once, and what it is after a tab.
     press(&mut window, "add-value");
-    press(&mut window, "object-value 0");
+    letters(&mut window, "leads");
+    type_key(&mut window, Key::Tab);
     letters(&mut window, "inn.map");
     // Pressing somewhere else ends it too.
     press(&mut window, "object-kind");
     let it = object(&window).unwrap();
     assert_eq!(it.name, "door");
-    assert_eq!(it.values, [("value".to_owned(), MapValue::Text("inn.map".to_owned()))]);
+    assert_eq!(it.values, [("leads".to_owned(), MapValue::Text("inn.map".to_owned()))]);
     type_key(&mut window, Key::Escape);
+
+    // What is typed stays with its own value when another one goes.
+    press(&mut window, "add-value");
+    letters(&mut window, "weight");
+    press(&mut window, "value-gone 0");
+    assert_eq!(object(&window).unwrap().values, [("weight".to_owned(), MapValue::Number(0.0))]);
 
     // The arrows move it.
     window.update(|app, _| app.art.typing = None);
