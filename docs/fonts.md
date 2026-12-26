@@ -14,6 +14,9 @@ Pixel fonts are only sharp at certain sizes. Lumen detects them, lists the sizes
 turns smoothing off. *Pixel size* in the *Details* panel is the smallest one. The size buttons go from one
 sharp size to the next.
 
+*Edit as Pixel Font* creates a copy that you can change, one character at a time. See
+[Drawing a pixel font](pixel-fonts.md).
+
 In your code, use one of these sizes and turn smoothing off as well:
 
 ```ghost

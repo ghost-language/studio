@@ -425,6 +425,7 @@ impl App {
             "sound" => Some(Over::NewSound),
             "song" => Some(Over::NewSong),
             "particles" => Some(Over::NewParticles),
+            "font" => Some(Over::NewFont),
             _ => None,
         };
         if let Some(over) = over {

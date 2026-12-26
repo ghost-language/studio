@@ -51,6 +51,7 @@ icons! {
     CUT = "scissors";
     DATA = "file-braces";
     DELETE = "trash-2";
+    ERASER = "eraser";
     DIAMOND = "diamond";
     DOWN = "arrow-down";
     DRUM = "drum";
@@ -64,6 +65,7 @@ icons! {
     FILE_SEARCH = "file-search";
     FIRST = "skip-back";
     FIT = "maximize";
+    FIT_WIDTH = "fold-horizontal";
     FLIP_ACROSS = "flip-vertical-2";
     FLIP_DOWN = "flip-horizontal-2";
     FOLDER = "folder";

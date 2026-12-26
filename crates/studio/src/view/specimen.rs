@@ -1,6 +1,7 @@
 //! The page of a font: a text to try it with, its sizes, and every character that it has.
 
 use std::borrow::Cow;
+use std::ops::Range;
 use std::rc::Rc;
 
 use rune::{Color, Cx, El, GrowthSpec, ImageFilter, ScrollSpec, Tx, col, el, icon, row, text};
@@ -52,7 +53,7 @@ pub fn page(app: &App, font: &FontView, path: &str, look: &Look, cx: &Cx<App>) -
 }
 
 /// A color as the bytes of a picture.
-fn bytes(it: Color) -> [u8; 4] {
+pub fn bytes(it: Color) -> [u8; 4] {
     let encode = |it: f32| {
         let it = if it <= 0.003_130_8 { it * 12.92 } else { 1.055 * it.powf(1.0 / 2.4) - 0.055 };
         (it.clamp(0.0, 1.0) * 255.0).round() as u8
@@ -61,7 +62,7 @@ fn bytes(it: Color) -> [u8; 4] {
 }
 
 /// A text as the game draws it, pixel for pixel.
-fn drawn(font: &FontView, words: &str, size: u32, limit: f32, color: Color) -> El {
+pub fn drawn(font: &FontView, words: &str, size: u32, limit: f32, color: Color) -> El {
     let how = How { size, limit: limit.max(0.0) as u32, color: bytes(color) };
     match font.draw(words, how) {
         Some(it) => el()
@@ -142,7 +143,7 @@ fn sample(app: &App, font: &FontView, room: f32, look: &Look) -> El {
     ))
 }
 
-fn title(name: &str, more: String, look: &Look) -> El {
+pub fn title(name: &str, more: String, look: &Look) -> El {
     row()
         .w_full()
         .h(NAME)
@@ -202,22 +203,27 @@ fn sizes(app: &App, font: &FontView, room: f32, look: &Look) -> El {
 
 /// A row of the list.
 #[derive(Clone, Copy)]
-enum Row {
+pub enum Row {
     Title(usize),
     Cells(usize, usize),
+}
+
+/// The rows of a list whose parts begin and end so.
+pub fn rows_of(parts: &[(&str, Range<usize>)], columns: usize) -> Vec<Row> {
+    let mut rows = Vec::new();
+    for (at, (_, range)) in parts.iter().enumerate() {
+        rows.push(Row::Title(at));
+        let starts = range.clone().step_by(columns);
+        rows.extend(starts.map(|it| Row::Cells(it, range.end.min(it + columns))));
+    }
+    rows
 }
 
 /// Every character that the font has, in parts.
 fn characters(font: &FontView, room: f32, look: &Look) -> El {
     let columns = ((room / CELL) as usize).max(1);
     font.columns.set(columns);
-    let mut rows = Vec::new();
-    for (at, (_, range)) in font.parts.iter().enumerate() {
-        rows.push(Row::Title(at));
-        rows.extend(
-            range.clone().step_by(columns).map(|it| Row::Cells(it, range.end.min(it + columns))),
-        );
-    }
+    let rows = rows_of(&font.parts, columns);
     let rule = look.line;
     let (rows, look) = (Rc::new(rows), Look::of(look.is_dark));
     let keys = Rc::clone(&rows);
@@ -284,7 +290,7 @@ fn within(it: &Drawn, zoom: f32, room: [f32; 2]) -> El {
 }
 
 /// How the number of a character is written.
-fn code_of(it: char) -> String {
+pub fn code_of(it: char) -> String {
     format!("U+{:04X}", it as u32)
 }
 
@@ -351,4 +357,22 @@ fn side(app: &App, font: &FontView, path: &str, look: &Look) -> El {
         .child(table)
         .child(button("copy-character", "Copy Character", it.to_string()))
         .child(button("copy-font", "Copy as Code", font.code(path)).help(font.code(path)))
+        .children(font.pixel.is_some().then(|| convert(look)))
+}
+
+/// What makes a font that can be drawn on of one that is made of pixels.
+fn convert(look: &Look) -> El {
+    let button = row()
+        .key("convert-font")
+        .role("button")
+        .label("Edit as Pixel Font")
+        .help("Creates an editable copy beside this file")
+        .w_full()
+        .h(28.0)
+        .gap(7.0)
+        .center()
+        .focusable(true)
+        .child(icon(&icons::PENCIL, 13.0).color(look.muted).a11y_hidden())
+        .child(line("Edit as Pixel Font", BUTTON, look.ink));
+    look.raise(button, CONTROL).on_press(|app: &mut App| app.convert_font())
 }

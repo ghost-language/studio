@@ -15,6 +15,8 @@ const NOT_OURS: [&str; 3] = ["target", "node_modules", "dist"];
 
 /// How the name of a file ends that says how particles look and move.
 const PARTICLES: &str = "particles";
+/// How a font ends that is drawn in the editor.
+const PIXEL_FONT: &str = "font";
 
 /// What a file is to a game, which decides how it is shown.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -42,7 +44,7 @@ impl Kind {
             Some("gs") => Kind::Code,
             Some("png" | "jpg" | "jpeg" | "gif" | "sprite") => Kind::Picture,
             Some("wav" | "ogg" | "mp3" | "sound" | "song") => Kind::Sound,
-            Some("json" | "tmj" | MAP_ENDING | TILES_ENDING | PARTICLES) => Kind::Data,
+            Some("json" | "tmj" | MAP_ENDING | TILES_ENDING | PARTICLES | PIXEL_FONT) => Kind::Data,
             _ => Kind::Other,
         }
     }
@@ -96,6 +98,7 @@ impl File {
             (Kind::Data, Some(MAP_ENDING)) => "Map",
             (Kind::Data, Some(TILES_ENDING)) => "Tileset",
             (Kind::Data, Some(PARTICLES)) => "Particles",
+            (Kind::Data, Some(PIXEL_FONT)) => "Pixel Font",
             (Kind::Data, _) => "Data",
             (Kind::Other, Some("md" | "markdown")) => "Markdown",
             (Kind::Other, Some("wgsl" | "glsl")) => "Shader",
@@ -132,6 +135,11 @@ impl File {
     /// Whether it is a PNG, which can be drawn on as well.
     pub fn is_png(&self) -> bool {
         self.kind == Kind::Picture && self.path.to_ascii_lowercase().ends_with(".png")
+    }
+
+    /// Whether it is a font that is drawn in the editor.
+    pub fn is_pixel_font(&self) -> bool {
+        self.what() == "Pixel Font"
     }
 
     /// Whether it is a font that a game can write with.

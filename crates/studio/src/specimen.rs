@@ -25,7 +25,7 @@ const MOST_DRAWN: usize = 2_000;
 const MOST_PIXELS: i32 = 4_096;
 
 /// The parts that characters are listed in, with the first one of each and the last.
-const BLOCKS: &[(&str, char, char)] = &[
+pub const BLOCKS: &[(&str, char, char)] = &[
     ("Basic Latin", ' ', '\u{7e}'),
     ("Latin-1 Supplement", '\u{a0}', '\u{ff}'),
     ("Latin Extended", '\u{100}', '\u{24f}'),
@@ -127,9 +127,12 @@ pub struct FontView {
 impl FontView {
     /// Reads a font.
     pub fn read(data: Vec<u8>) -> Result<FontView, String> {
-        let face = Face::new(Cow::Owned(data), USUAL as f32)?;
+        Ok(FontView::of(Face::new(Cow::Owned(data), USUAL as f32)?))
+    }
+
+    pub fn of(face: Face) -> FontView {
         let (about, characters, pixel) = (face.about(), face.characters(), face.pixel_size());
-        Ok(FontView {
+        FontView {
             face: RefCell::new(face),
             about,
             parts: parts(&characters),
@@ -140,7 +143,7 @@ impl FontView {
             characters,
             columns: std::cell::Cell::new(1),
             drawn: RefCell::default(),
-        })
+        }
     }
 
     /// Goes on as it was, once its file has changed.
@@ -213,8 +216,18 @@ impl FontView {
     }
 }
 
+/// Scrolls the list of characters to the row that has one of them. `at` is where it is in a list
+/// with these parts.
+pub fn show_row(app: &App, parts: &[Range<usize>], columns: usize, at: usize, tx: &mut Tx) {
+    if let Some(part) = parts.iter().find(|it| it.contains(&at)) {
+        let columns = columns.max(1);
+        let from = part.start + (at - part.start) / columns * columns;
+        tx.scroll_into_view_in(app.tabs.scope(), format!("characters from {from}"));
+    }
+}
+
 /// Which characters are in which part. Those that are in none come last.
-fn parts(all: &[char]) -> Vec<(&'static str, Range<usize>)> {
+pub fn parts(all: &[char]) -> Vec<(&'static str, Range<usize>)> {
     let name = |it: char| {
         BLOCKS
             .iter()
@@ -328,7 +341,7 @@ impl App {
 }
 
 /// The keys of the page: the arrows go through the characters, and two others change the size.
-pub fn on_key(app: &mut App, key: &KeyEvent, _: &mut Tx) -> bool {
+pub fn on_key(app: &mut App, key: &KeyEvent, tx: &mut Tx) -> bool {
     let Some(font) = app.font_mut() else { return false };
     let across = font.columns.get() as isize;
     match &key.key {
@@ -339,6 +352,12 @@ pub fn on_key(app: &mut App, key: &KeyEvent, _: &mut Tx) -> bool {
         Key::Text(it) if it == "-" => font.step(false),
         Key::Text(it) if it == "+" || it == "=" => font.step(true),
         _ => return false,
+    }
+    if let Some(font) = app.font()
+        && let Some(at) = font.characters.iter().position(|it| Some(*it) == font.chosen)
+    {
+        let parts: Vec<_> = font.parts.iter().map(|it| it.1.clone()).collect();
+        show_row(app, &parts, font.columns.get(), at, tx);
     }
     true
 }

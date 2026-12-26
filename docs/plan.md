@@ -284,6 +284,7 @@ Nothing is added to the engine that is only for the editor.
 | `lumen:editor`, for panels that a game makes (§8). | Values that are changed while it runs | **Built** |
 | A game that sends its pictures to the editor and hears of the keys and the mouse from there. | The game inside the editor | **Built** |
 | `Particles`, which Lumen moves itself and draws in one batch. Its editor shows them live, with a curve for size and a gradient for color over their life, and stores them in a `.particles` file. Turbulence, trails, and other particles where one ends. | Fire, smoke, sparks, fireworks, and sprites as particles. | **Built** |
+| Reading a `.font`, which is JSON with a picture of each character. Lumen makes a TrueType of it and reads that as any other, so a text looks the same in every program. | Fonts that are drawn in the editor | **Built** |
 
 ## 7. What is taken from Defold
 
@@ -388,7 +389,8 @@ modules: a tileset has `autoTiles`, and a filter a `resonance`.
 
 The editor for sprites is built as well. Phase 2 is done when the hero of a new example was drawn in
 it, which nobody has done yet. The editor for maps is built too, the ones for sounds and music, the one for code
-and the documentation. Fonts are shown as a game draws them ([fonts.md](fonts.md)). The one for code indents as the file does or as the settings say, writes the
+and the documentation. Fonts are shown as a game draws them ([fonts.md](fonts.md)),
+and fonts of pixels are drawn in an editor of their own ([pixel-fonts.md](pixel-fonts.md)). The one for code indents as the file does or as the settings say, writes the
 imports that a name needs, and has quick fixes for names ([code.md](code.md)). Stop has the keys of
 VS Code, ⇧F5, as ⌘. opens the quick fixes there too.
 
