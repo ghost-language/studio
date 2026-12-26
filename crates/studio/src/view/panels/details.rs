@@ -85,6 +85,15 @@ pub fn details(app: &App, look: &Look) -> El {
             }
             facts.push(("Format", "Notes".to_owned()));
         }
+        Content::PixelFont(editor) => {
+            let font = editor.font();
+            let words = [("Name", &font.name), ("Author", &font.author)];
+            facts.extend(
+                words.into_iter().filter(|it| !it.1.is_empty()).map(|(a, b)| (a, b.clone())),
+            );
+            facts.push(("Pixel size", format!("{} px", font.height())));
+            facts.push(("Characters", font.glyphs.len().to_string()));
+        }
         Content::Particles(editor) => {
             let settings = editor.settings();
             let shape = SHAPES.iter().find(|it| it.1 == settings.shape);

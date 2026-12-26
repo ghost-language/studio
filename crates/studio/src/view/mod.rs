@@ -8,9 +8,12 @@ mod exporting;
 mod field;
 mod finding;
 mod fixing;
+mod font;
+mod making;
 mod map;
 mod marks;
 mod minimap;
+mod new_font;
 mod new_game;
 mod new_map;
 mod new_particles;
@@ -129,6 +132,7 @@ pub fn window(app: &App, cx: &mut Cx<App>) -> El {
         Some(Over::NewSound) => new_song::new_song(app, &look, &mut layer, true),
         Some(Over::NewSong) => new_song::new_song(app, &look, &mut layer, false),
         Some(Over::NewParticles) => new_particles::new_particles(app, &look, &mut layer),
+        Some(Over::NewFont) => new_font::new_font(app, &look, &mut layer),
         Some(Over::NewSprite) => new_sprite::new_sprite(app, &look, &mut layer, false),
         Some(Over::NewTiles) => new_sprite::new_sprite(app, &look, &mut layer, true),
         Some(Over::Settings) => settings::settings(app, &look, &mut layer),

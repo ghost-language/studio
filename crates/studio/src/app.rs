@@ -37,6 +37,7 @@ use crate::exporting::Exported;
 use crate::files::{self, Content, Opened};
 use crate::finding::Finding;
 use crate::fixing::Fixing;
+use crate::font_act;
 use crate::fonts::{self, SIZES, Use};
 use crate::lettering::{self, Lettering};
 use crate::live::{self, Live};
@@ -49,6 +50,7 @@ use crate::particles::templates::Template;
 use crate::particles::{self, ParticleArt, ParticleEditor};
 use crate::picking::Picking;
 use crate::pictures::Pictures;
+use crate::pixel_fonts::{First, FontArt, FontEditor};
 use crate::playing::{self, Screen};
 use crate::previewing::Previewing;
 use crate::renaming::Renaming;
@@ -87,6 +89,7 @@ pub enum Over {
     NewSound,
     NewSong,
     NewParticles,
+    NewFont,
     Settings,
 }
 
@@ -155,6 +158,7 @@ pub struct App {
     pub map_art: MapArt,
     pub song_art: SongArt,
     pub particle_art: ParticleArt,
+    pub font_art: FontArt,
     /// What is looked for in the text that is seen, and what is wrong in the programs.
     pub finding: Finding,
     pub searching: Searching,
@@ -284,6 +288,7 @@ impl App {
             map_art: MapArt::default(),
             song_art: SongArt::default(),
             particle_art: ParticleArt::default(),
+            font_art: FontArt::default(),
             finding: Finding::default(),
             searching: Searching::default(),
             docs: Arc::clone(docs::docs()),
@@ -780,7 +785,8 @@ impl App {
                 | Over::NewMap
                 | Over::NewSound
                 | Over::NewSong
-                | Over::NewParticles,
+                | Over::NewParticles
+                | Over::NewFont,
             ) => tx.focus_when_shown("typed", false),
             Some(Over::Settings) => {
                 tx.focus_when_shown(self.page.key(), false);
@@ -1233,6 +1239,9 @@ impl App {
         if self.particles().is_some() && particle_act::on_key(self, key, tx) {
             return true;
         }
+        if self.pixel_font().is_some() && font_act::on_key(self, key, tx) {
+            return true;
+        }
         if self.map().is_some() && map_act::on_key(self, key, tx) {
             return true;
         }
@@ -1349,6 +1358,18 @@ impl App {
         let size = data.len() as u64;
         let file = File { path: path.to_owned(), kind: Kind::Other, size, changed: None };
         self.tabs.open(Shown::new(Opened { file, content: Content::Font(Box::new(font)) }));
+        self.tabs.keep(path);
+        self.turn_to_shown();
+    }
+
+    /// Shows a font of pixels that is in no game, for a picture of the window.
+    fn sample_pixel_font(&mut self, first: First, change: impl FnOnce(&mut FontEditor)) {
+        let path = "resources/fonts/hero.font";
+        let file = File { path: path.to_owned(), kind: Kind::Data, size: 21_840, changed: None };
+        let mut editor = FontEditor::new(first.font("Hero"));
+        change(&mut editor);
+        let content = Content::PixelFont(Box::new(editor));
+        self.tabs.open(Shown::new(Opened { file, content }));
         self.tabs.keep(path);
         self.turn_to_shown();
     }
@@ -1549,6 +1570,23 @@ pub const SCENES: &[Scene] = &[
     ("new-sound", |app| app.over = Some(Over::NewSound)),
     ("new-song", |app| app.over = Some(Over::NewSong)),
     ("new-particles", |app| app.over = Some(Over::NewParticles)),
+    ("new-font", |app| app.over = Some(Over::NewFont)),
+    ("pixel-font", |app| {
+        app.sample_pixel_font(First::Silver, |it| {
+            it.edit("Kerning", |font| {
+                font.kerning.extend([(('T', 'o'), -2), (('T', 'a'), -1)]);
+            });
+            it.choose('T');
+            it.hover = Some([3, 4]);
+        });
+    }),
+    ("pixel-font-empty", |app| {
+        app.sample_pixel_font(First::Small, |it| {
+            let rows = [".##.", "#..#", "####", "#..#", "#..#", "#..#", "....", "...."];
+            it.draw("Draw", |glyph| *glyph = lumen::pixel_font::Glyph::of(&rows));
+            it.choose('g');
+        });
+    }),
     ("particles", |app| app.sample_particles(Template::Fire, 1.5)),
     ("particles-magic", |app| app.sample_particles(Template::Magic, 2.0)),
     ("particles-color", |app| {

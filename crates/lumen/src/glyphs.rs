@@ -1,5 +1,6 @@
 //! Turns the characters of a font into pixels.
 
+use crate::pixel_font::{self, PixelFont};
 use rune_font::{FontRef, GlyphScratch, OutlineSink};
 use std::borrow::Cow;
 
@@ -11,6 +12,8 @@ pub struct Face {
     units: f32,
     /// How far it goes up and down, and what is between two lines, in the font's units.
     lines: [f32; 3],
+    /// How many pixels tall one is that was drawn in the editor.
+    pixel: Option<u32>,
     /// How far its tallest letters go above the line they stand on.
     pub ascent: i32,
     /// How far they go below, as a negative number.
@@ -56,8 +59,17 @@ pub struct Glyph {
 }
 
 impl Face {
-    /// Reads a TrueType or OpenType font, at a number of pixels for each em.
+    /// One that is drawn in the editor.
+    pub fn of_pixels(font: &PixelFont, size: f32) -> Result<Face, String> {
+        let face = Face::new(pixel_font::truetype::write(font).into(), size)?;
+        Ok(Face { pixel: Some(font.height()), ..face })
+    }
+
+    /// Reads a font at a number of pixels for each em: a TrueType, an OpenType or a `.font`.
     pub fn new(data: Cow<'static, [u8]>, size: f32) -> Result<Face, String> {
+        if pixel_font::file::is_one(&data) {
+            return Face::of_pixels(&pixel_font::file::read(&data)?, size);
+        }
         let font = FontRef::from_data(&data).map_err(|why| why.to_string())?;
         let units = font.head().map_err(|why| why.to_string())?.units_per_em;
         let header = font.hhea().map_err(|why| why.to_string())?;
@@ -77,6 +89,7 @@ impl Face {
             scale: 0.0,
             units: f32::from(units.max(1)),
             lines,
+            pixel: None,
             ascent: 0,
             descent: 0,
             height: 0,
@@ -128,6 +141,9 @@ impl Face {
     /// The size that each square of a pixel font is one pixel at, or nothing if it is another
     /// kind of font.
     pub fn pixel_size(&self) -> Option<u32> {
+        if self.pixel.is_some() {
+            return self.pixel;
+        }
         let font = self.font()?;
         let map = font.cmap().ok()?;
         let (mut side, mut lines) = (0u32, 0);

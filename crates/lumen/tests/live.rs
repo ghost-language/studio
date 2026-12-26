@@ -508,6 +508,40 @@ function draw() {
 }
 
 #[test]
+fn a_font_of_pixels_is_as_large_as_it_was_drawn() {
+    let font = |ascent: i32, wide: &str| {
+        let rows = vec![format!("\"{wide}\""); ascent as usize].join(", ");
+        format!(
+            "{{\"format\": \"lumen-font\", \"version\": 1, \"ascent\": {ascent}, \"descent\": 0, \
+             \"characters\": {{\"i\": [{rows}]}}}}"
+        )
+    };
+    let folder = Folder::new("pixel-font");
+    folder.save("mine.font", &font(5, "#"));
+    folder.save(
+        "main.gs",
+        r#"
+import { Font } from "lumen:font";
+import "lumen:window";
+let font = new Font("mine.font");
+let large = new Font("mine.font", 10);
+function draw() {
+    font.print("ii", 0, 0);
+    let of = (it) => `${it.getSize()} ${it.getWidth("ii")} ${it.isSmooth()}`;
+    window.setTitle(`${of(font)} ${of(large)}`);
+}
+"#,
+    );
+    let mut played = Played::new(folder);
+    played.frame();
+    assert_eq!(played.title(), "5 4 false 10 8 false");
+    played.folder.save("mine.font", &font(8, "##"));
+    assert_eq!(played.follow(&["mine.font"]), went_on(&["mine.font"]));
+    played.frame();
+    assert!(played.title().starts_with("8 6 false 10 "), "{}", played.title());
+}
+
+#[test]
 fn a_sound_is_read_again() {
     let folder = Folder::new("sound");
     let blip = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/everything/blip.wav");

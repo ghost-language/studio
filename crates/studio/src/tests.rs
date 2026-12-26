@@ -40,6 +40,7 @@ mod explorer;
 mod maps;
 mod panels;
 mod particles;
+mod pixel_fonts;
 mod songs;
 mod specimens;
 mod texts;
@@ -225,13 +226,15 @@ fn the_folders_of_a_file_that_is_opened_are_open() {
 /// No two commands have the same key, and each key does what the list says it does.
 #[test]
 fn every_command_has_a_key_of_its_own() {
-    // What is done to a picture, to a map, to a text, to a song and to particles are never there together.
+    // What is done to a picture, to a map, to a text, to a song, to particles and to a font are never there
+    // together.
     let of_maps = |it: &Command| matches!(it, Command::Map(_));
     let of_sprites = |it: &Command| matches!(it, Command::Sprite(_));
     let of_texts = |it: &Command| matches!(it, Command::Text(_));
     let of_songs = |it: &Command| matches!(it, Command::Song(_));
     let of_particles = |it: &Command| matches!(it, Command::Particles(_));
-    let all = [of_maps, of_sprites, of_texts, of_songs, of_particles];
+    let of_fonts = |it: &Command| matches!(it, Command::Font(_));
+    let all = [of_maps, of_sprites, of_texts, of_songs, of_particles, of_fonts];
     for those in all {
         let others = |it: &Command| all.iter().any(|is| is(it)) && !those(it);
         let mut keys: Vec<String> = Command::all()

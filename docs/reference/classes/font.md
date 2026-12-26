@@ -20,7 +20,8 @@ Import it from `lumen:font`. Text is drawn in the current color of the canvas.
 
 ### `new Font(path: string, size?: number)`
 
-Loads a TrueType or OpenType font at the given size. With only a size, it uses the font that comes with Lumen.
+Loads a font at the given size: a TrueType or OpenType font, or a `.font` drawn in Lumen Studio. Without a size, a
+`.font` is as large as it was drawn. With only a size, it uses the font that comes with Lumen.
 
 ### `print(text, x: number, y: number, rotation: number = 0, scaleX: number = 1, scaleY: number = scaleX, originX: number = 0, originY: number = 0)`
 
@@ -40,7 +41,7 @@ Returns the distance between lines, in pixels.
 
 ### `setSmooth(enabled: boolean)`
 
-Turns antialiasing on or off. Turn it off for pixel fonts.
+Turns antialiasing on or off. Turn it off for pixel fonts. It is already off for a `.font`.
 
 ### `isSmooth(): boolean`
 

@@ -102,6 +102,8 @@ it once, in System Settings under *Privacy & Security*.
 - **[Particles](particles.md)**: effects such as fire, smoke and explosions, with a live preview. Particles can be
   shapes, images or animated sprites. Load one with `new Particles("fire.particles")`.
 - **[Fonts](fonts.md)**: a preview of any TrueType or OpenType font at every size, with all of its characters.
+- **[Pixel fonts](pixel-fonts.md)**: draw your own font, one character at a time, with kerning and TrueType export. Load
+  it with `new Font("hero.font")`.
 - **[Code](code.md)**: completions, inline errors, go to definition, rename, multiple cursors and the
   shortcuts of VS Code.
 

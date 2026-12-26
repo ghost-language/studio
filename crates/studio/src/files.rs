@@ -18,6 +18,7 @@ use crate::art::Editor;
 use crate::docs::Reading;
 use crate::maps::MapEditor;
 use crate::particles::ParticleEditor;
+use crate::pixel_fonts::FontEditor;
 use crate::song::SongEditor;
 use crate::sound::Sound;
 use crate::specimen::FontView;
@@ -68,6 +69,8 @@ pub enum Content {
     Song(Box<SongEditor>),
     /// How particles look and move, with some that do.
     Particles(Box<ParticleEditor>),
+    /// A font of pixels, to draw its characters.
+    PixelFont(Box<FontEditor>),
     /// A page of the documentation.
     Doc(Reading),
     /// The page of a new tab.
@@ -161,6 +164,10 @@ fn read(path: &Path, file: &File) -> Result<Content, String> {
             if file.is_tiles() {
                 let set = TileSet::read(&text).map_err(why)?;
                 return Ok(Content::Tiles(Box::new(TilesEditor::new(set, beside()))));
+            }
+            if file.is_pixel_font() {
+                let font = lumen::pixel_font::file::read(text.as_bytes()).map_err(why)?;
+                return Ok(Content::PixelFont(Box::new(FontEditor::new(font))));
             }
             if file.is_particles() {
                 let settings = lumen::particles::file::read(text.as_bytes()).map_err(why)?;

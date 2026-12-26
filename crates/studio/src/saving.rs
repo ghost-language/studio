@@ -77,6 +77,7 @@ impl Content {
             Content::Text(it) => Some(&**it),
             Content::Song(it) => Some(&**it),
             Content::Particles(it) => Some(&**it),
+            Content::PixelFont(it) => Some(&**it),
             _ => None,
         }
     }
@@ -89,6 +90,7 @@ impl Content {
             Content::Text(it) => Some(&mut **it),
             Content::Song(it) => Some(&mut **it),
             Content::Particles(it) => Some(&mut **it),
+            Content::PixelFont(it) => Some(&mut **it),
             _ => None,
         }
     }
@@ -273,6 +275,11 @@ impl App {
                 .and_then(put)
                 .map(|()| editor.document.set_saved())
                 .map(|()| path.to_owned()),
+            Content::PixelFont(editor) => {
+                editor.let_go();
+                let written = put(lumen::pixel_font::file::write(editor.font()));
+                written.map(|()| editor.document.set_saved()).map(|()| path.to_owned())
+            }
             Content::Particles(editor) => {
                 editor.settle();
                 let written = put(lumen::particles::file::write(editor.settings()));
@@ -588,6 +595,10 @@ fn go_on_with(content: &mut Content, kept: &[u8]) -> bool {
         Content::Song(editor) => {
             let Ok(song) = lumen::synth::file::read(kept) else { return false };
             editor.go_on_with(song);
+        }
+        Content::PixelFont(editor) => {
+            let Ok(font) = lumen::pixel_font::file::read(kept) else { return false };
+            editor.document.take(font);
         }
         Content::Particles(editor) => {
             let Ok(settings) = lumen::particles::file::read(kept) else { return false };
