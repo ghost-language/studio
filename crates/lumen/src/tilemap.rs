@@ -701,14 +701,15 @@ impl Tilemap {
             let Some(number) = tile.number() else { continue };
             let sheet = layer.sheet.map(|it| &map.sheets[it]);
             match layer.collision {
-                // It clears what is under it. What is over it can be in the way again.
-                Collision::Open => {
-                    shapes.truncate(before);
-                    continue;
-                }
                 Collision::Nothing => continue,
-                Collision::Tiles if !sheet.is_some_and(|it| it.solid.contains(&number)) => continue,
+                // It clears what is under it. What is over it can be in the way again, and so can
+                // its own tiles, such as the railing of a bridge.
+                Collision::Open => shapes.truncate(before),
                 Collision::Tiles | Collision::All => {}
+            }
+            let is_solid = sheet.is_some_and(|it| it.solid.contains(&number));
+            if !is_solid && layer.collision != Collision::All {
+                continue;
             }
             let is_platform = sheet.is_some_and(|it| it.platforms.contains(&number));
             let [left, top] = [0, 1].map(|side| f64::from(at[side] * map.tile[side]));

@@ -533,7 +533,7 @@ fn depth(app: &App, editor: &TilesEditor, look: &Look) -> El {
             .child(text("Base offset").font(SMALL).color(look.soft).pl(2.0).grow(1.0))
             .child(foot),
     )
-    .child(words(look, format!("{count} tiles selected.")))
+    .child(words(look, format!("{count} selected.")))
 }
 
 /// How large a tile is shown in the column.

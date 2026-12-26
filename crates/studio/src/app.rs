@@ -211,6 +211,16 @@ pub struct App {
 }
 
 impl App {
+    /// Closes the menus that commands are in, as nothing but the app knows that one was chosen.
+    pub fn close_menus(&mut self) {
+        self.is_menu_open = false;
+        self.is_new_open = false;
+        self.is_order_open = false;
+        self.tab_menu = None;
+        self.explorer.menu = None;
+        self.moving.menu = None;
+    }
+
     /// The app as it starts, with the folder it was given or the last game.
     pub fn start() -> App {
         let file = Settings::place();

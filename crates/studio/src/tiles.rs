@@ -50,6 +50,12 @@ impl Mark {
 /// How many places there are to try a terrain, across and down.
 pub const TRIAL: [i32; 2] = [13, 9];
 
+/// How large a cell is there. Tiles that are taller than they are wide, such as walls, stand on
+/// square ones, as they do in a map.
+pub fn trial_cell([wide, tall]: [i32; 2]) -> [i32; 2] {
+    [wide, tall.min(wide)]
+}
+
 /// What is drawn there at first, which has most of the shapes.
 const BEGIN: [&str; 9] = [
     ".............",
@@ -230,7 +236,7 @@ impl TilesEditor {
         let Some(first) = terrain.tiles.keys().next() else { return };
         let sheet = Sheet { set: set.clone(), picture: self.image.clone() };
         let path = "trial";
-        let mut map = Map::new(TRIAL, set.tile);
+        let mut map = Map::new(TRIAL, trial_cell(set.tile));
         let mut layer = map.tile_layer(path, path);
         let places = map.area().pixels().zip(&self.trial.is_on).filter(|it| *it.1);
         places.for_each(|(at, _)| _ = layer.set(at, Cell::new(*first)));
