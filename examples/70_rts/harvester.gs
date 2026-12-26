@@ -35,7 +35,6 @@ export class Harvester extends Unit {
         if (world.ore[this.cell] > 0) {
             this.cargo += world.takeOre(this.cell, MINING * dt);
             this.isFull = this.cargo >= LOAD;
-            this.driven += 12 * dt;
             if (random.integer(1, 12) == 1) {
                 let [x, y] = ahead(this.angle, 28);
                 effects.puff("dust", this.x + x + random.integer(-6, 6), this.y + y);

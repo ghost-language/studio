@@ -3,47 +3,68 @@
 // A cell is one number: 0 is the top left, 1 is right of it, and each row goes on where the
 // last one ended. All that is known about the cells is in lists with one entry for each.
 
-import "lumen:filesystem";
-import { TILE } from "./art";
 import "ghost:math";
+import { Tilemap } from "lumen:map";
+import { TILE } from "./art";
+
+// Which layers of the map show what kind of ground there is, with the top one first.
+const GROUNDS = ["Trees", "Trees 2", "Hills", "Lakes", "Paths", "Land"];
+
+// How much ore there is in a small heap. A middling one has twice, and a large one three times that.
+const HEAP = 100;
 
 // The eight ways out of a cell: right, and on clockwise.
 export const WAYS = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];
 
-// Nobody gets through a hill, water, the sea or trees.
-const BLOCKED = "#=~^";
-
-const ORE_IN_A_CELL = 300;
-
 class World {
+    // What the player has seen, and the cells that look different on the radar now.
+    seen = [];
+    changed = [];
+
+    ore = [];
+
+    isBlocked = [];
+    units = [];
+    buildings = [];
+
     // How many of the cells around each are blocked. Vehicles keep away from those.
     narrow = [];
 
     columns = 0;
     rows = 0;
-    map = [];
-    isBlocked = [];
-    ore = [];
-    units = [];
-    buildings = [];
-    seen = [];
-    starts = [];
+    // The map from the map editor. What changes in the game changes in it, too.
+    map = null;
 
     load(path) {
-        let lines = filesystem.readAsset(path).trim().split("\n").map((it) => it.trim());
-        this.columns = lines[0].length();
-        this.rows = lines.length();
-        this.map = lines.join("").split("");
-        this.isBlocked = this.map.map((it) => BLOCKED.contains(it));
-        this.ore = this.map.map((it) => it == "o" ? ORE_IN_A_CELL : 0);
-        this.units = this.map.map((it) => null);
-        this.buildings = this.map.map((it) => null);
-        this.narrow = this.map.map((it) => 0);
+        this.map = new Tilemap(path);
+        this.map.setVisible("Fog", true);
+        this.columns = this.map.getColumns();
+        this.rows = this.map.getRows();
+        let cells = 0..<this.columns * this.rows;
+        this.isBlocked = cells.map((it) => this.map.isSolid(...this.middle(it)));
+        this.ore = cells.map((it) => this.map.getValues("Ore", this.column(it), this.row(it))?.amount ?? 0);
+        this.units = cells.map((it) => null);
+        this.buildings = cells.map((it) => null);
+        this.narrow = cells.map((it) => 0);
         for (let cell, it in this.isBlocked) {
             if (it) { this.addNarrow(cell, 1); }
         }
-        this.seen = this.map.map((it) => false);
-        this.starts = ["1", "2"].map((it) => this.map.indexOf(it));
+        this.seen = cells.map((it) => false);
+        this.changed = [];
+    }
+
+    private addNarrow(cell, by) {
+        for (let [across, down] in WAYS) {
+            let beside = this.inside(this.column(cell) + across, this.row(cell) + down);
+            this.narrow[beside] += by;
+        }
+    }
+
+    // Where a side begins: the cell for its first building, and the one where its soldiers wait.
+    startOf(name) {
+        let base = this.map.getObjects("base").find((it) => it.values.side == name);
+        let rally = this.map.getObject(base.values.rally);
+        return [this.cellAt(base.x, base.y), this.cellAt(rally.x, rally.y)];
     }
 
     get width() { return this.columns * TILE; }
@@ -73,29 +94,8 @@ class World {
         return [(this.column(cell) + 0.5) * TILE, (this.row(cell) + 0.5) * TILE];
     }
 
-    // Whether there is no sea beside a cell.
-    isAlike(cell) {
-        return WAYS.every(([across, down]) => {
-            return this.map[this.inside(this.column(cell) + across, this.row(cell) + down)] != "~";
-        });
-    }
-
-    private addNarrow(cell, by) {
-        for (let [across, down] in WAYS) {
-            let beside = this.inside(this.column(cell) + across, this.row(cell) + down);
-            this.narrow[beside] += by;
-        }
-    }
-
-    // Puts a building on its cells, or takes it away from there. A gate is no obstacle.
-    fill(cells, building) {
-        for (let cell in cells) {
-            let gone = this.buildings[cell];
-            if (gone != null and !gone.isGate) { this.addNarrow(cell, -1); }
-            if (building != null and !building.isGate) { this.addNarrow(cell, 1); }
-            this.buildings[cell] = building;
-        }
-    }
+    // Whether there is a road at a place. The tiles of one have that flag.
+    isRoad(x, y) { return this.map.hasFlag("road", x, y); }
 
     // How many steps it is from one cell to another, if nothing is in the way.
     steps(a, b) {
@@ -111,7 +111,28 @@ class World {
         return building == null or (unit != null and building.lets(unit));
     }
 
-    isFree(cell, unit = null) { return this.units[cell] == null and this.isOpen(cell, unit); }
+    // Whether there is room for all of a unit. A soldier needs one cell, and a vehicle also those
+    // beside it, or it would drive with a track inside of a wall.
+    fits(cell, unit) {
+        if (unit.isSoldier) { return this.isOpen(cell, unit); }
+        let column = this.column(cell);
+        if (column == 0 or column == this.columns - 1) { return false; }
+        return this.isOpen(cell, unit) and this.isOpen(cell - 1, unit) and this.isOpen(cell + 1, unit);
+    }
+
+    // Whether a unit may stay there. A barrel is longer than its tank, so one that is parked beside
+    // a wall would have it stuck in there.
+    canPark(cell, unit) {
+        if (!this.fits(cell, unit)) { return false; }
+        return unit.isSoldier or (this.isOpen(cell - 2, unit) and this.isOpen(cell + 2, unit));
+    }
+
+    // Whether nobody stands there, not even with a part of a vehicle.
+    isFree(cell) {
+        let isWide = (it) => it != null and !it.isSoldier;
+        if (isWide(this.units[cell - 1]) or isWide(this.units[cell + 1])) { return false; }
+        return this.units[cell] == null and this.isOpen(cell);
+    }
 
     // Whether two units would touch if they were in these cells. A vehicle is three cells wide
     // and two deep.
@@ -166,10 +187,22 @@ class World {
         let cells = this.freeCells(near, units.length() * 9 + 9);
         let taken = [];
         return units.map((unit) => {
-            let place = cells.find((it) => !taken.some(([other, there]) => this.touches(unit, it, other, there)));
+            let place = cells.find((it) => {
+                return this.canPark(it, unit) and !taken.some(([other, there]) => this.touches(unit, it, other, there));
+            });
             taken.push([unit, place ?? near]);
             return place ?? near;
         });
+    }
+
+    // Puts a building on its cells, or takes it away from there. A gate is no obstacle.
+    fill(cells, building) {
+        for (let cell in cells) {
+            let gone = this.buildings[cell];
+            if (gone != null and !gone.isGate) { this.addNarrow(cell, -1); }
+            if (building != null and !building.isGate) { this.addNarrow(cell, 1); }
+            this.buildings[cell] = building;
+        }
     }
 
     // The nearest cell with ore where nobody else is, or `null`.
@@ -177,7 +210,7 @@ class World {
         let best = null;
         let least = math.infinity;
         for (let cell, ore in this.ore) {
-            if (ore > 0 and this.buildings[cell] == null) {
+            if (ore > 0 and this.fits(cell, unit)) {
                 let steps = this.steps(unit.cell, cell);
                 if (steps < least and this.blocker(unit, cell) == null) {
                     best = cell;
@@ -191,20 +224,39 @@ class World {
     // Takes up to so much ore out of a cell, and answers how much there was.
     takeOre(cell, wanted) {
         let taken = math.min(wanted, this.ore[cell]);
+        let before = (this.ore[cell] / HEAP).ceil();
         this.ore[cell] -= taken;
+        let left = (this.ore[cell] / HEAP).ceil();
+        if (left < before) {
+            // The next smaller heap is two tiles further left, as there are two of each size.
+            let at = ["Ore", this.column(cell), this.row(cell)];
+            this.map.setTile(...at, left == 0 ? null : this.map.getTile(...at) - 2);
+            if (left == 0 and this.seen[cell]) { this.changed.push(cell); }
+        }
         return taken;
     }
 
-    // Lifts the clouds in a circle around a cell.
+    // Lifts the fog in a circle around a cell.
     reveal(cell, sight) {
         for (let down in -sight..sight) {
             for (let across in -sight..sight) {
                 let column = this.column(cell) + across;
                 let row = this.row(cell) + down;
                 let isNear = across * across + down * down <= sight * sight + 1;
-                if (isNear and this.has(column, row)) { this.seen[this.cell(column, row)] = true; }
+                if (!isNear or !this.has(column, row)) { continue; }
+                let there = this.cell(column, row);
+                if (this.seen[there]) { continue; }
+                this.seen[there] = true;
+                this.changed.push(there);
+                this.map.setAutoTile("Fog", column, row, null);
             }
         }
+    }
+
+    // What kind of ground is in a cell, as the name of its topmost layer.
+    groundAt(cell) {
+        let hasTile = (layer) => this.map.getTile(layer, this.column(cell), this.row(cell)) != null;
+        return GROUNDS.find(hasTile) ?? "Sea";
     }
 }
 

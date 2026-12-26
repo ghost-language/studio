@@ -26,10 +26,11 @@ lumen examples/70_rts
 ## Where things are
 
 - `data.gs` has every price and every number of the balance.
-- `resources/level.txt` is the map, a character for each cell.
-- `ground.gs` paints the terrain. Each tile lies where four cells meet, so coasts, cliffs and roads find their corners.
-- `art.gs` is the only file that knows where the pictures are. `lumen examples/70_rts/viewer.gs` helps to find them, and
-  `parade.gs` shows them in motion.
+- `resources` was made in Lumen Studio: `battlefield.map` is the island, `ground.tiles` and `walls.tiles` are its
+  tilesets, and `blue`, `red` and `effects` have a sprite for everything that moves. There is a `.sound` for each sound,
+  and `march.song` is the music.
+- `plan.gs` reads from the sprites how large a building is, where its door is and where it burns.
+- `tuning.gs` has the knobs that Lumen Studio shows beside the game.
 
 ## Assets
 
@@ -37,7 +38,7 @@ The terrain in `ground.png` is from [Sunnyside World](https://danieldiggle.itch.
 here because this is a tutorial. For a game of your own, get the pack from its page and read what the artist allows
 there: this repository's license doesn't cover it.
 
-`atlas.png` has the units, buildings, walls, effects and icons, and `panel.png` the sidebar. Both were made for this
-example in the colors of Sunnyside World, and are part of Lumen like the sounds. The soldiers are the exception: they
-are drawn over [Small 8-direction Characters](https://axulart.itch.io/small-8-direction-characters) by AxulArt, which is
-under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), and were changed.
+Everything else, from the tanks to the music, was made for this example and is part of Lumen. The soldiers are the
+exception: they are drawn over [Small 8-direction
+Characters](https://axulart.itch.io/small-8-direction-characters) by AxulArt, which is under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), and were changed.

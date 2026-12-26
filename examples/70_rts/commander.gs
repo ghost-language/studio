@@ -3,7 +3,7 @@
 
 import "ghost:math";
 import "ghost:random";
-import { BUILDINGS } from "./data";
+import { planOf } from "./plan";
 import { world } from "./world";
 
 // What it builds, in this order. Whatever is destroyed is built again.
@@ -69,9 +69,9 @@ export class Commander {
     }
 
     private hasRoom(kind, column, row) {
-        let [columns, rows] = BUILDINGS[kind].size;
+        let { columns, rows } = planOf(kind);
         for (let y in row - 3..row + rows + 2) {
-            for (let x in column - 2..column + columns + 1) {
+            for (let x in column - 3..column + columns + 2) {
                 if (!world.has(x, y) or !world.isOpen(world.cell(x, y))) { return false; }
             }
         }
@@ -114,5 +114,11 @@ export class Commander {
         let buildings = this.side.enemy.buildings.filter((it) => !it.isFence);
         let nearest = buildings.sort((a, b) => steps(a) - steps(b)).first();
         if (nearest != null) { unit.moveTo(nearest.nearestCell(unit.cell), true); }
+    }
+
+    // Sends whoever there is at once, for whoever tunes the game.
+    hurry() {
+        this.untilWave = 0;
+        this.wave = 1;
     }
 }

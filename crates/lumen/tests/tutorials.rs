@@ -20,11 +20,16 @@ type Files = BTreeMap<String, Vec<String>>;
 #[derive(Debug)]
 enum Spot<'a> {
     New,
+    /// The file is there already, or came with the new game, and nothing of it is left.
+    Anew,
     Imports,
     BelowImports,
     Top(&'a str),
     End(&'a str),
-    Instead { name: &'a str, class: Option<&'a str> },
+    Instead {
+        name: &'a str,
+        class: Option<&'a str>,
+    },
 }
 
 fn spot(line: &str) -> Option<(&str, Spot<'_>)> {
@@ -32,6 +37,7 @@ fn spot(line: &str) -> Option<(&str, Spot<'_>)> {
     let names: Vec<&str> = rest.split('`').skip(1).step_by(2).collect();
     let spot = match rest {
         " is new:" => Spot::New,
+        " begins anew:" => Spot::Anew,
         ", with the imports:" => Spot::Imports,
         ", below the imports:" => Spot::BelowImports,
         _ if rest.starts_with(", at the top of `") => Spot::Top(names[0]),
@@ -42,6 +48,12 @@ fn spot(line: &str) -> Option<(&str, Spot<'_>)> {
         _ => panic!("nobody knows where this goes: {line}"),
     };
     Some((file, spot))
+}
+
+/// What the text says to delete, as in "**`main.gs`**, without `letOut`."
+fn gone(line: &str) -> Option<(&str, &str)> {
+    let (file, name) = line.strip_prefix("**`")?.split_once("`**, without `")?;
+    Some((file, name.strip_suffix("`.")?))
 }
 
 /// The lines of a class, without its first and its last.
@@ -55,7 +67,7 @@ fn class_in(lines: &[String], name: &str) -> Range<usize> {
     head + 1..head + end
 }
 
-/// The lines of a function or a method, with the comment above it.
+/// The lines of a function, a method or a constant, with the comment above it.
 fn function_in(lines: &[String], name: &str, within: Range<usize>, indent: &str) -> Range<usize> {
     let is_head = |line: &String| {
         let Some(line) = line.strip_prefix(indent) else { return false };
@@ -64,14 +76,15 @@ fn function_in(lines: &[String], name: &str, within: Range<usize>, indent: &str)
             line = line.strip_prefix(word).unwrap_or(line);
         }
         line.strip_prefix(name).is_some_and(|rest| rest.starts_with('('))
+            || line.strip_prefix(&format!("const {name} = ")).is_some()
     };
     let mut start = within.start
         + lines[within.clone()].iter().position(is_head).unwrap_or_else(|| panic!("no {name}()"));
-    let end = if lines[start].ends_with('}') {
+    let end = if lines[start].ends_with(['}', ';']) {
         start + 1
     } else {
-        let last = format!("{indent}}}");
-        start + lines[start..].iter().position(|line| *line == last).expect("a function ends") + 1
+        let lasts = ["}", "];", "};"].map(|last| format!("{indent}{last}"));
+        start + lines[start..].iter().position(|line| lasts.contains(line)).expect("it ends") + 1
     };
     while start > within.start && lines[start - 1].starts_with(&format!("{indent}//")) {
         start -= 1;
@@ -89,6 +102,10 @@ fn module(import: &str) -> &str {
 }
 
 fn put(files: &mut Files, file: &str, spot: &Spot, code: Vec<String>) {
+    if matches!(spot, Spot::Anew) {
+        files.insert(file.to_owned(), code);
+        return;
+    }
     if matches!(spot, Spot::New) {
         assert!(files.insert(file.to_owned(), code).is_none(), "{file} is there already");
         return;
@@ -96,7 +113,7 @@ fn put(files: &mut Files, file: &str, spot: &Spot, code: Vec<String>) {
     let lines = files.get_mut(file).unwrap_or_else(|| panic!("there is no {file} yet"));
     let empty = String::new;
     match *spot {
-        Spot::New => unreachable!(),
+        Spot::New | Spot::Anew => unreachable!(),
         Spot::Imports => {
             for import in code {
                 let has_names = |line: &str| line.starts_with("import {");
@@ -107,7 +124,20 @@ fn put(files: &mut Files, file: &str, spot: &Spot, code: Vec<String>) {
                 };
                 match lines.iter().position(same) {
                     Some(at) => lines[at] = import,
-                    None => lines.insert(below_imports(lines), import),
+                    None => {
+                        // Ghost's modules come first, then Lumen's, then the files of the game.
+                        let kind = |line: &str| match module(line).split_once(':') {
+                            Some(("ghost", _)) => 0,
+                            Some(_) => 1,
+                            None => 2,
+                        };
+                        let first = lines.iter().position(|line| line.starts_with("import "));
+                        let earlier = |line: &String| {
+                            line.starts_with("import ") && kind(line) <= kind(&import)
+                        };
+                        let at = lines.iter().rposition(earlier).map(|at| at + 1).or(first);
+                        lines.insert(at.expect("there are imports"), import);
+                    }
                 }
             }
         }
@@ -147,6 +177,11 @@ fn follow(text: &str) -> Vec<(String, Files)> {
                 chapters.push((title.clone(), files.clone()));
             }
             name.clone_into(&mut title);
+        } else if let Some((file, name)) = gone(line) {
+            let lines = files.get_mut(file).unwrap_or_else(|| panic!("there is no {file} yet"));
+            let old = function_in(lines, name, 0..lines.len(), "");
+            // The empty line above it goes as well.
+            lines.drain(old.start - 1..old.end);
         } else if line.starts_with("**`") {
             next = spot(line);
         } else if line == "```ghost" {
@@ -161,13 +196,22 @@ fn follow(text: &str) -> Vec<(String, Files)> {
 }
 
 fn write(folder: &Path, files: &Files, resources: &Path) {
-    std::fs::create_dir_all(folder.join("resources")).unwrap();
+    copy(resources, &folder.join("resources"));
     for (name, lines) in files {
         std::fs::write(folder.join(name), lines.join("\n") + "\n").unwrap();
     }
-    for file in std::fs::read_dir(resources).unwrap() {
+}
+
+fn copy(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for file in std::fs::read_dir(from).unwrap() {
         let file = file.unwrap();
-        std::fs::copy(file.path(), folder.join("resources").join(file.file_name())).unwrap();
+        let there = to.join(file.file_name());
+        if file.file_type().unwrap().is_dir() {
+            copy(&file.path(), &there);
+        } else {
+            std::fs::copy(file.path(), there).unwrap();
+        }
     }
 }
 
@@ -182,25 +226,19 @@ fn the_strategy_game_can_be_made() {
     });
 
     let chapters = follow(&text.replace('\r', ""));
-    assert_eq!(chapters.len(), 11, "a chapter has no code, or a new one has");
     std::thread::scope(|threads| {
         for (number, (title, files)) in chapters.iter().enumerate() {
             let folder = folder.join((number + 1).to_string());
             write(&folder, files, &example.join("resources"));
             threads.spawn(move || {
-                for main in ["viewer.gs", "parade.gs", "main.gs"] {
-                    if !files.contains_key(main) {
-                        continue;
-                    }
-                    let mut checker = Checker::new();
-                    checker.set_directory(&folder);
-                    lumen::modules::describe(&mut checker);
-                    checker.add_file(main).unwrap();
-                    let faults = checker.finish();
-                    let report = checker.render_all(&faults, ghost_lang::color::Profile::Plain);
-                    assert!(faults.is_empty(), "{main} after \"{title}\":\n{report}");
-                    common::play(&folder.join(main), 1, 1200);
-                }
+                let mut checker = Checker::new();
+                checker.set_directory(&folder);
+                lumen::modules::describe(&mut checker);
+                checker.add_file("main.gs").unwrap();
+                let faults = checker.finish();
+                let report = checker.render_all(&faults, ghost_lang::color::Profile::Plain);
+                assert!(faults.is_empty(), "after \"{title}\":\n{report}");
+                common::play(&folder.join("main.gs"), 1, 1200);
             });
         }
     });
@@ -208,6 +246,7 @@ fn the_strategy_game_can_be_made() {
         _ = std::fs::remove_dir_all(&folder);
     }
 
+    assert_eq!(chapters.len(), 14, "a chapter has no code, or a new one has");
     let (_, last) = chapters.last().unwrap();
     for (name, lines) in last {
         let there = std::fs::read_to_string(example.join(name)).unwrap_or_default();

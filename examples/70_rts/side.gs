@@ -1,11 +1,12 @@
 // One of the two sides: its money, its power, what it has and what it is making. The player
 // and the computer have one each, and the rules are the same for both.
 
-import { Unit } from "./unit";
-import { Building, exitOf, footprint } from "./building";
 import "ghost:math";
+import { Unit } from "./unit";
+import { Building } from "./building";
 import { BUILDINGS, BUILD_SPEED, dataOf, UNITS } from "./data";
 import { tell } from "./news";
+import { exitOf, footprint } from "./plan";
 import { world } from "./world";
 import { Harvester } from "./harvester";
 
@@ -30,6 +31,7 @@ class Line {
 }
 
 export class Side {
+    enemy = null;
     private untilAlarm = 0;
 
     credits = 5000;
@@ -38,14 +40,8 @@ export class Side {
     buildings = [];
 
     units = [];
-    enemy = null;
 
     constructor(readonly index, readonly isPlayer) {}
-
-    // Only for the player are there clouds to lift.
-    sees(cell, sight) {
-        if (this.isPlayer) { world.reveal(cell, sight); }
-    }
 
     addUnit(kind, cell) {
         let unit = kind == "harvester" ? new Harvester(this, cell) : new Unit(this, kind, cell);
@@ -140,7 +136,7 @@ export class Side {
     private deliver(kind) {
         let home = this.buildings.find((it) => {
             if (it.kind != UNITS[kind].needs[0] or it.guest != null) { return false; }
-            return world.isOpen(it.exit) and this.blockerOf(kind, it.exit) == null;
+            return world.fits(it.exit, this.newcomer(kind, it.exit)) and this.blockerOf(kind, it.exit) == null;
         });
         if (home == null) {
             this.clearExits(kind);
@@ -173,6 +169,11 @@ export class Side {
         return world.isFree(cell) and world.ore[cell] == 0 and (world.seen[cell] or !this.isPlayer);
     }
 
+    // Only for the player is there fog to lift.
+    sees(cell, sight) {
+        if (this.isPlayer) { world.reveal(cell, sight); }
+    }
+
     // Whether a cell is a piece of its own wall, which makes room for a gate.
     isWall(cell) {
         let building = world.buildings[cell];
@@ -187,8 +188,12 @@ export class Side {
         let isGood = (it) => this.canBuildOn(it) or (isGate and this.isWall(it));
         if (cells == null or !cells.every(isGood)) { return false; }
         let exit = exitOf(kind, cell);
-        if (exit != null and !world.isOpen(exit)) { return false; }
-        if (this.buildings.some((it) => it.exit != null and cells.contains(it.exit))) { return false; }
+        // In front of a door there have to be three free cells, as that is how wide a tank is.
+        let isAtDoor = (door, it) => (it - door).abs() < 2;
+        if (exit != null and !world.fits(exit, { isSoldier: false })) { return false; }
+        if (this.buildings.some((it) => it.exit != null and cells.some((cell) => isAtDoor(it.exit, cell)))) {
+            return false;
+        }
         // Every cell counts, so that it can be as far away on one side as on the other.
         let isNear = (cell, other) => world.steps(other.nearestCell(cell), cell) <= NEARBY;
         return this.buildings.some((other) => cells.some((it) => isNear(it, other)));

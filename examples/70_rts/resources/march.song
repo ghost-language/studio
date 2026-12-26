@@ -1,0 +1,244 @@
+{
+  "format": "lumen-song",
+  "version": 1,
+  "tempo": 112,
+  "key": "A",
+  "scale": "minor",
+  "tracks": [
+    {
+      "name": "Drums",
+      "color": 3,
+      "volume": -4,
+      "kit": [
+        {
+          "name": "Kick",
+          "key": 36,
+          "pitch": 33,
+          "synth": {
+            "wave": { "level": 1 },
+            "envelope": { "decay": 0.42, "sustain": 0, "release": 0.21 },
+            "modulation": { "on": true, "slide": 26, "time": 0.045 }
+          }
+        },
+        {
+          "name": "Snare",
+          "key": 38,
+          "pitch": 55,
+          "synth": {
+            "wave": { "type": "triangle", "level": 0.45 },
+            "wave2": { "type": "noise", "on": true, "tune": 36 },
+            "envelope": { "decay": 0.17, "sustain": 0, "release": 0.102 },
+            "filter": { "on": true, "cutoff": 9000, "resonance": 0.1, "time": 0.1 },
+            "modulation": { "on": true, "slide": 14, "time": 0.03 }
+          }
+        },
+        {
+          "name": "Clap",
+          "key": 39,
+          "pitch": 60,
+          "synth": {
+            "wave": { "type": "triangle", "level": 0 },
+            "wave2": { "type": "noise", "on": true, "level": 0.75, "tune": 36 },
+            "envelope": { "decay": 0.13, "sustain": 0, "release": 0.078 },
+            "filter": { "on": true, "cutoff": 3200, "resonance": 0.1, "time": 0.1 },
+            "modulation": { "on": true, "slide": 14, "time": 0.03 }
+          }
+        },
+        {
+          "name": "Closed hat",
+          "key": 42,
+          "pitch": 100,
+          "choke": 1,
+          "synth": {
+            "wave": { "type": "noise", "level": 0.4 },
+            "envelope": { "decay": 0.045, "sustain": 0, "release": 0.0225 },
+            "filter": { "type": "high", "on": true, "cutoff": 8200, "time": 0.1 }
+          }
+        },
+        {
+          "name": "Open hat",
+          "key": 46,
+          "pitch": 100,
+          "choke": 1,
+          "synth": {
+            "wave": { "type": "noise", "level": 0.32 },
+            "envelope": { "decay": 0.28, "sustain": 0, "release": 0.14 },
+            "filter": { "type": "high", "on": true, "cutoff": 7400, "time": 0.1 }
+          }
+        },
+        {
+          "name": "Low tom",
+          "key": 41,
+          "pitch": 43,
+          "synth": {
+            "envelope": { "decay": 0.34, "sustain": 0, "release": 0.17 },
+            "modulation": { "on": true, "slide": 9, "time": 0.07 }
+          }
+        },
+        {
+          "name": "High tom",
+          "key": 45,
+          "pitch": 50,
+          "synth": {
+            "wave": { "level": 0.75 },
+            "envelope": { "decay": 0.26, "sustain": 0, "release": 0.13 },
+            "modulation": { "on": true, "slide": 9, "time": 0.06 }
+          }
+        },
+        {
+          "name": "Cowbell",
+          "key": 56,
+          "pitch": 73,
+          "synth": {
+            "wave": { "type": "square", "level": 0.3 },
+            "wave2": { "type": "square", "on": true, "level": 0.3, "tune": 7 },
+            "envelope": { "decay": 0.22, "sustain": 0, "release": 0.11 },
+            "filter": { "type": "band", "on": true, "cutoff": 2600, "resonance": 0.3, "time": 0.1 }
+          }
+        }
+      ],
+      "patterns": [
+        {
+          "name": "",
+          "length": 384,
+          "notes": [
+            [0, 24, 36, 0.8],
+            [0, 24, 42, 0.8],
+            [48, 24, 42, 0.8],
+            [96, 24, 38, 0.8],
+            [96, 24, 42, 0.8],
+            [144, 24, 36, 0.8],
+            [144, 24, 42, 0.8],
+            [192, 24, 36, 0.8],
+            [192, 24, 42, 0.8],
+            [240, 24, 42, 0.8],
+            [288, 24, 38, 0.8],
+            [288, 24, 42, 0.8],
+            [336, 24, 38, 0.8],
+            [336, 24, 42, 0.8],
+            [360, 24, 38, 0.8]
+          ]
+        }
+      ],
+      "clips": [[0, 0, 1536]]
+    },
+    {
+      "name": "Bass",
+      "color": 0,
+      "volume": -6,
+      "synth": {
+        "wave": { "type": "square", "level": 0.5, "tune": -12 },
+        "wave2": { "on": true, "level": 0.6, "tune": -12 },
+        "envelope": { "attack": 0.002, "decay": 0.5, "sustain": 0.6, "release": 0.08 },
+        "filter": { "on": true, "cutoff": 380, "sweep": 0.3, "time": 0.18 }
+      },
+      "patterns": [
+        {
+          "name": "",
+          "length": 1536,
+          "notes": [
+            [0, 24, 45, 0.8],
+            [48, 24, 45, 0.8],
+            [96, 24, 45, 0.8],
+            [144, 24, 57, 0.8],
+            [192, 24, 45, 0.8],
+            [240, 24, 45, 0.8],
+            [288, 24, 55, 0.8],
+            [336, 24, 57, 0.8],
+            [384, 24, 45, 0.8],
+            [432, 24, 45, 0.8],
+            [480, 24, 45, 0.8],
+            [528, 24, 57, 0.8],
+            [576, 24, 45, 0.8],
+            [624, 24, 45, 0.8],
+            [672, 24, 55, 0.8],
+            [720, 24, 57, 0.8],
+            [768, 24, 41, 0.8],
+            [816, 24, 41, 0.8],
+            [864, 24, 41, 0.8],
+            [912, 24, 53, 0.8],
+            [960, 24, 41, 0.8],
+            [1008, 24, 41, 0.8],
+            [1056, 24, 51, 0.8],
+            [1104, 24, 53, 0.8],
+            [1152, 24, 43, 0.8],
+            [1200, 24, 43, 0.8],
+            [1248, 24, 43, 0.8],
+            [1296, 24, 55, 0.8],
+            [1344, 24, 43, 0.8],
+            [1392, 24, 43, 0.8],
+            [1440, 24, 53, 0.8],
+            [1488, 24, 55, 0.8]
+          ]
+        }
+      ],
+      "clips": [[0, 0, 1536]]
+    },
+    {
+      "name": "Chords",
+      "color": 1,
+      "volume": -12,
+      "synth": {
+        "wave": { "type": "saw", "level": 0.5, "detune": 0.5 },
+        "wave2": { "type": "triangle", "on": true, "level": 0.35, "tune": -12 },
+        "envelope": { "attack": 0.5, "decay": 1, "sustain": 0.8, "release": 1.2 },
+        "filter": { "on": true, "cutoff": 900, "resonance": 0.15, "time": 0.1 },
+        "modulation": { "target": "filter", "on": true, "depth": 0.25, "rate": 0.2 }
+      },
+      "patterns": [
+        {
+          "name": "",
+          "length": 1536,
+          "notes": [
+            [0, 384, 57, 0.8],
+            [0, 384, 60, 0.8],
+            [0, 384, 64, 0.8],
+            [384, 384, 57, 0.8],
+            [384, 384, 60, 0.8],
+            [384, 384, 64, 0.8],
+            [768, 384, 57, 0.8],
+            [768, 384, 60, 0.8],
+            [768, 384, 65, 0.8],
+            [1152, 384, 55, 0.8],
+            [1152, 384, 59, 0.8],
+            [1152, 384, 62, 0.8]
+          ]
+        }
+      ],
+      "clips": [[0, 0, 1536]]
+    },
+    {
+      "name": "Lead",
+      "color": 5,
+      "volume": -9,
+      "synth": {
+        "wave": { "type": "saw", "detune": 0.35 },
+        "envelope": { "decay": 0.55, "sustain": 0, "release": 0.3 },
+        "filter": { "on": true, "cutoff": 420, "resonance": 0.28, "sweep": 0.6, "time": 0.14 }
+      },
+      "patterns": [
+        {
+          "name": "",
+          "length": 1536,
+          "notes": [
+            [0, 144, 69, 0.8],
+            [144, 48, 72, 0.8],
+            [192, 96, 71, 0.8],
+            [288, 96, 69, 0.8],
+            [384, 192, 76, 0.8],
+            [576, 96, 74, 0.8],
+            [672, 96, 72, 0.8],
+            [768, 144, 72, 0.8],
+            [912, 48, 74, 0.8],
+            [960, 96, 72, 0.8],
+            [1056, 96, 69, 0.8],
+            [1152, 192, 71, 0.8],
+            [1344, 96, 67, 0.8],
+            [1440, 96, 71, 0.8]
+          ]
+        }
+      ],
+      "clips": [[0, 0, 1536]]
+    }
+  ]
+}

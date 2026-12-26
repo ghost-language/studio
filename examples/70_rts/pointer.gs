@@ -5,12 +5,12 @@ import "lumen:canvas";
 import "lumen:color";
 import "lumen:keyboard";
 import "lumen:mouse";
-import { drawPicture, FINISHED, TILE } from "./art";
 import { camera, VIEW } from "./camera";
+import { world } from "./world";
 import { effects } from "./effects";
 import { play } from "./news";
-import { world } from "./world";
-import { footprint } from "./building";
+import { drawAt, TILE } from "./art";
+import { footprint, planOf } from "./plan";
 import { BUILDINGS } from "./data";
 
 export class Pointer {
@@ -40,7 +40,7 @@ export class Pointer {
     // The cell for the top left corner of a building with the mouse at its middle. A building only
     // ever stands on whole cells, so this is where it snaps to.
     private corner(x, y) {
-        let [columns, rows] = BUILDINGS[this.placing].size;
+        let { columns, rows } = planOf(this.placing);
         return world.cellAt(x - (columns - 1) * TILE / 2, y - (rows - 1) * TILE / 2);
     }
 
@@ -76,7 +76,7 @@ export class Pointer {
     // The cells of the map, which are only shown while they matter.
     private drawGrid() {
         canvas.setColor(24, 20, 37, 0.12);
-        camera.eachCorner((column, row) => {
+        camera.eachCell((column, row) => {
             canvas.filledRectangle(column * TILE - 1, row * TILE, 1, TILE - 1);
             canvas.filledRectangle(column * TILE - 1, row * TILE - 1, TILE, 1);
         });
@@ -99,12 +99,16 @@ export class Pointer {
             canvas.setColor(tint.withAlpha(0.45));
             canvas.filledRectangle(x - TILE / 2, y - TILE / 2, TILE - 1, TILE - 1);
         }
-        let [columns, rows] = BUILDINGS[this.placing].size;
+        // Of a wall there is no picture, and its cells say enough.
+        let { sprite, columns, rows } = planOf(this.placing);
+        if (sprite == null) {
+            canvas.setColor(color.white);
+            return;
+        }
         let x = (world.column(cell) + columns / 2) * TILE;
         let y = (world.row(cell) + rows / 2) * TILE;
         canvas.setColor(255, 255, 255, 0.6);
-        let isFence = BUILDINGS[this.placing].isFence ?? false;
-        drawPicture(this.placing, x, y, this.side.index, 0, isFence ? 0 : FINISHED);
+        drawAt(sprite, x, y);
         canvas.setColor(color.white);
     }
 
@@ -117,12 +121,12 @@ export class Pointer {
         if (enemy != null) {
             let armed = this.selected.filter((it) => it.data.weapon != null);
             for (let unit in armed) { unit.attack(enemy); }
-            effects.mark(enemy.x, enemy.y, color.red);
+            effects.mark(enemy.x, enemy.y, true);
             return;
         }
         let isHunting = keyboard.isDown("A");
         this.send(cell, isHunting);
-        effects.mark(x, y, isHunting ? color.red : color.green);
+        effects.mark(x, y, isHunting);
     }
 
     private enemyAt(x, y) {

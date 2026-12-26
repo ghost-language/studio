@@ -1,41 +1,37 @@
 # Make a real-time strategy game
 
 Build a base, mine ore, raise an army, and flatten whoever lives on the other side of the map. This tutorial makes a
-game in the manner of *Command & Conquer*, from an empty folder to a program that you can hand to a friend.
+game in the manner of *Command & Conquer* in Lumen Studio, from *New Game…* to a program that you can hand to a friend.
 
 ![The finished game](rts/finished.png)
 
-You will write:
+You will use every editor that Lumen Studio has, each at the moment when the game needs it:
 
-- a map that is a text file, with coasts, cliffs and roads that find their own corners
-- a camera that moves over it and zooms, and clouds over what nobody has seen
-- soldiers and vehicles that find their way, steer through curves, and leave tracks
-- tanks that drive in one direction and aim in another
-- a sidebar with construction, power, money and production
-- factories and barracks with doors that their units come out of
-- harvesters that work on their own
-- weapons, armor, turrets and explosions
-- buildings that snap to a grid, walls, gates, guard towers and sandbags
-- an opponent that builds a base and attacks, by the same rules as you
+- **the sprite editor**, for a flag of your own, with a palette, frames, onion skin, an animation and a slice
+- **the tileset editor**, for ground that finds its own corners, with collision, flags, depth and values
+- **the map editor**, for an island with layers, and objects that say where each side begins
+- **the sound editor**, for shots, explosions and an alarm
+- **the song editor**, for a march that gets louder in a fight
+- **the code editor**, and panels of your own to balance the game while it runs
 
-It comes to about 2,900 lines of Ghost. Every chapter ends with something that runs. You should know the basics of the
-language: if you don't, read [Your first game](../guides/first-game.md) and Ghost's
+And you will write about 2,700 lines of Ghost: soldiers that find their way, tanks that drive in one direction and aim
+in another, factories with doors, harvesters, walls that join, fog over what nobody has seen, and an opponent who plays
+by the same rules as you. Every chapter ends with something that runs. You should know the basics of the language: if
+you don't, read [Your first game](../guides/first-game.md) and Ghost's
 [tour](https://github.com/ghost-language/ghost/blob/HEAD/docs/tour.md) first.
 
 | | |
 | --- | --- |
-| [1. The pictures](#1-the-pictures) | [7. Ore](#7-ore) |
-| [2. The ground and the camera](#2-the-ground-and-the-camera) | [8. Shooting](#8-shooting) |
-| [3. Soldiers and tanks](#3-soldiers-and-tanks) | [9. Walls and gates](#9-walls-and-gates) |
-| [4. Finding the way](#4-finding-the-way) | [10. Clouds and the radar](#10-clouds-and-the-radar) |
-| [5. Buildings with doors](#5-buildings-with-doors) | [11. The other side](#11-the-other-side) |
-| [6. The sidebar](#6-the-sidebar) | [12. Hand it to somebody](#12-hand-it-to-somebody) |
+| [1. A new game](#1-a-new-game) | [9. Ore](#9-ore) |
+| [2. Sprites](#2-sprites) | [10. Shooting](#10-shooting) |
+| [3. The ground](#3-the-ground) | [11. Walls and gates](#11-walls-and-gates) |
+| [4. The battlefield](#4-the-battlefield) | [12. Fog and the radar](#12-fog-and-the-radar) |
+| [5. Soldiers and tanks](#5-soldiers-and-tanks) | [13. The other side](#13-the-other-side) |
+| [6. Finding the way](#6-finding-the-way) | [14. A march](#14-a-march) |
+| [7. Buildings with doors](#7-buildings-with-doors) | [15. Balance it while it runs](#15-balance-it-while-it-runs) |
+| [8. The sidebar](#8-the-sidebar) | [16. Hand it to somebody](#16-hand-it-to-somebody) |
 
 ### How to follow along
-
-Make a folder called `rts`, and copy the folder
-[`resources`](https://github.com/ghost-language/studio/tree/HEAD/examples/70_rts/resources) of the finished game into it.
-It has the pictures, a map and five sounds. Everything else you write yourself.
 
 Above each piece of code is the file it belongs to, and where in it:
 
@@ -44,405 +40,424 @@ Above each piece of code is the file it belongs to, and where in it:
   its place.
 - **below the imports**: put it right after them.
 - **at the top of**, **at the end of**: put it inside of that class, before or after everything else.
-- **in place of**: this replaces the function or method of that name, with the comment above it. If the piece has more
-  than one of them, the others are new.
+- **in place of**: this replaces the function, method or constant of that name, with the comment above it. If the piece
+  has more than one of them, the others are new.
+- **begins anew**: this replaces everything in the file.
+
+Shortcuts are those of a Mac. On Windows and Linux, use Ctrl instead of ⌘ and Alt instead of ⌥.
 
 If you lose your place, the finished game is in
-[`examples/70_rts`](https://github.com/ghost-language/studio/tree/HEAD/examples/70_rts).
+[`examples/70_rts`](https://github.com/ghost-language/studio/tree/HEAD/examples/70_rts). Each file that you make in an
+editor is there too, so you can also take one from there and go on.
 
-## 1. The pictures
+## 1. A new game
 
-The ground is from [Sunnyside World](https://danieldiggle.itch.io/sunnyside) by Daniel Diggle: the grass, the coast, the
-cliffs, the paths, the trees and the clouds, on a grid of 16 by 16 pixels. The vehicles, the buildings and the sidebar
-were drawn for this tutorial, in the colors of that pack so that they belong on its ground. If you make a game of your own
-with the terrain, get the pack from its page and read what the artist allows there. The soldiers began as characters by
-[AxulArt](https://axulart.itch.io/small-8-direction-characters).
+Open Lumen Studio and choose *New Game…*. Name it `Dust and Ore`, choose the template *Empty*, and click *Create*.
 
-There are three pictures in `resources`:
+![Lumen Studio with a new game](rts/1-studio.png)
 
-- `atlas.png` has the units, the buildings, the effects and the pictures on the buttons
-- `ground.png` has the tiles of the terrain
-- `panel.png` is the frame of the sidebar
+A game is a folder with a `main.gs` in it, and nothing else. The files are on the left. The page in the middle is an
+editor for whatever is open. On the right are panels about it, and what the game prints comes up below.
 
-Everything is drawn to one scale. A soldier is 16 pixels high, a tank is as long as three of them, and it just fits
-through the door of the factory. Everything is also seen from the same place, half from the side and half from above. So
-what lies on the ground looks half as deep as it is wide, which is why a tank is shorter when it drives up than when it
-drives to the right. There are eight pictures of each vehicle, one for every 45 degrees.
+It begins with a `main.gs` that does nearly nothing. Put this there instead:
 
-### A tool to look at them
-
-To draw the tank, the game has to know where in the atlas the tank is, in pixels. Nobody wants to count those, so the
-first program is a tool that does.
-
-**`viewer.gs`** is new:
+**`main.gs`** begins anew:
 
 ```ghost
-// Shows a picture with a grid over it. Draw a box around a part, and where that is gets
-// copied. Turn the wheel to zoom, use the arrow keys to move, and Tab for the next picture.
-
-import "ghost:math";
 import "lumen:canvas";
 import "lumen:color";
-import "lumen:keyboard";
-import "lumen:mouse";
-import "lumen:system";
 import "lumen:window";
-import { Image } from "lumen:image";
-
-const PICTURES = ["atlas", "ground", "panel"].map((it) => new Image(`resources/${it}.png`));
-const CELL = 4;
-
-let shown = 0;
-let zoom = 3;
-let left = 20;
-let top = 50;
-let start = [0, 0];
 
 function load() {
-    window.setTitle("Atlas");
+    window.setTitle("Dust and Ore");
+    window.setLogicalSize(640, 360);
+    window.setPixelPerfect(true);
     window.setMode(1280, 720);
     window.setResizable(true);
 }
 
-// The cell of the grid under the mouse, as a column and a row.
-function cellUnderMouse() {
-    return [((mouse.x - left) / zoom / CELL).floor(), ((mouse.y - top) / zoom / CELL).floor()];
+function draw() {
+    canvas.clear(99, 199, 77);
+    canvas.setColor(color.white);
+    canvas.print("Hello, commander", 20, 20);
 }
-
-function update(dt) {
-    let step = 800 * dt;
-    if (keyboard.isDown("Left")) { left += step; }
-    if (keyboard.isDown("Right")) { left -= step; }
-    if (keyboard.isDown("Up")) { top += step; }
-    if (keyboard.isDown("Down")) { top -= step; }
-    if (!mouse.isButtonDown("left")) { start = cellUnderMouse(); }
-}
-
-// The box from where the button went down to where the mouse is, in pixels of the picture.
-function box() {
-    let [column, row] = cellUnderMouse();
-    let x = math.min(column, start[0]) * CELL;
-    let y = math.min(row, start[1]) * CELL;
-    let width = ((column - start[0]).abs() + 1) * CELL;
-    let height = ((row - start[1]).abs() + 1) * CELL;
-    return [x, y, width, height];
-}
-
-function describe() {
-    let [x, y, width, height] = box();
-    return `at: [${x}, ${y}], size: [${width}, ${height}]`;
-}
-
-function mousereleased(x, y, button) { system.setClipboardText(describe()); }
-
-function wheelmoved(x, y) { zoom = math.clamp(zoom + math.sign(y), 1, 12); }
 
 function keypressed(key, isRepeat) {
-    if (key == "Tab") { shown = (shown + 1) % PICTURES.length(); }
-}
-
-function draw() {
-    canvas.clear(90, 105, 136);
-    canvas.push();
-    canvas.translate(left, top);
-    canvas.scale(zoom);
-    let picture = PICTURES[shown];
-    picture.draw(0, 0);
-
-    let [width, height] = picture.getDimensions();
-    canvas.setLineWidth(1 / zoom);
-    canvas.setColor(24, 20, 37, 0.15);
-    for (let x in 0..(width / CELL).floor()) { canvas.line(x * CELL, 0, x * CELL, height); }
-    for (let y in 0..(height / CELL).floor()) { canvas.line(0, y * CELL, width, y * CELL); }
-    canvas.setColor(color.white);
-    canvas.rectangle(...box());
-    canvas.pop();
-
-    canvas.setColor(24, 20, 37, 0.8);
-    canvas.filledRectangle(0, 0, window.width, 30);
-    canvas.setColor(color.white);
-    canvas.print(describe(), 12, 5);
+    if (isRepeat) { return; }
+    if (key == "F11") { window.toggleFullscreen(); }
 }
 ```
 
-A file with another name than `main.gs` can be run by naming it:
+Press ⌘R. The game draws on 640 by 360 pixels, and Lumen makes each of them two by two in the window, so every pixel
+stays a clean square.
 
-```bash
-lumen viewer.gs
-```
+Leave the game running, change the text, and save with ⌘S. It changes in the window at once. **You will hardly ever
+restart this game.** Code, sprites, maps and sounds are all replaced while it runs, so keep its window beside the editor
+for the rest of the tutorial.
 
-![The atlas in the viewer](rts/viewer.png)
+Now break something on purpose. Write `canvas.prin`, and the editor underlines it before you save, with the name you
+meant. Point at any name to see what it does, and press F1 on one to open its page in the documentation.
 
-Draw a box around a tank. The line at the top says where it is, and the same text is on the clipboard now, ready to be
-pasted.
+### What you begin with
 
-Look at how the tank is drawn. There is a hull, and **a turret on a row of its own**. Both are there in 32 directions,
-so a tank can turn smoothly, and can aim to its left while it drives to its right. A factory has a hole where its door
-is. Whatever is drawn before the factory can be seen through it, and that is how a tank will drive out.
+An army takes weeks to draw, so most of the pictures are here already. Download [Lumen's
+repository](https://github.com/ghost-language/studio/archive/HEAD.zip), and drag these onto the list of files:
 
-### Where everything is
+- from `examples/70_rts/resources`, into a folder `resources`: the folders `blue`, `red` and `effects`, and the files
+  `icons.sprite`, `panel.png` and `walls.png`
+- from `docs/tutorials/rts`, into the same folder: `ground.png`
 
-Now the one file that knows the atlas. It has a table, and three functions that use it.
+The terrain is from [Sunnyside World](https://danieldiggle.itch.io/sunnyside) by Daniel Diggle. The vehicles, the
+buildings and the sidebar were drawn for this tutorial, in the colors of that pack so that they belong on its ground.
+The soldiers began as characters by [AxulArt](https://axulart.itch.io/small-8-direction-characters).
+
+What is missing, you make: a flag, the two tilesets, the map, five sounds and a song.
+
+## 2. Sprites
+
+### Look at a tank
+
+Open `resources/blue/tank.sprite`.
+
+![A tank in the sprite editor](rts/2-tank.png)
+
+The strip at the bottom is the **timeline**: layers are its rows, and frames its columns. The colored bars above the
+frames are **animations**. Click *drive down-right* and press Enter, and the tracks turn. The **Preview** on the right
+plays the same animation at its real size.
+
+Look at how the tank is taken apart. *drive* has the hull and *turret* only what turns on top, and there are eight of
+each, one for every 45 degrees. So a tank can aim to its left while it drives to its right.
+
+Everything is drawn to one scale. A soldier is 16 pixels high, a tank is as long as three of them, and it just fits
+through the door of the factory. Everything is also seen from the same place, from halfway up, so what lies on the
+ground looks half as deep as it is wide.
+
+Choose the Slice tool with ⇧C. There is one **slice** in this sprite, called `base`. A slice is a box with a name that
+the game can read, and this one says where the tank stands on the ground. You could count those pixels and write them
+into the code. But then you would have to do it again whenever you change the drawing.
+
+### Draw a flag
+
+When you send somebody to a place, a flag should wave there. That one is yours to draw.
+
+1. Press ⇧⌘N. Name it `flag`, and make it 16 by 20 pixels.
+2. Open *Palette Options* above the colors on the left and choose **Endesga 32**, a palette that fits this pack. You
+   only need six of its colors: two greys for the pole, a yellow and two shades of orange for the cloth, and the darkest
+   one for outlines. **Few colors, and each with a job**: light from above, the color itself, and shade.
+3. Take the Pencil with B. Draw the pole two pixels wide, light on its left, and the cloth beside it. Put a yellow row
+   on top of the cloth and a dark orange one at its bottom. Leave out the outline.
+
+Now let it wave. Press ⌥N for a second frame, which begins as a copy of the first. Press F3 for the **onion skin**, and
+you see the frame before in red through this one. Cloth moves as a wave that runs away from the pole, so shift the last
+columns up by one pixel, and in the next frame the ones before them. Four frames are enough. In the fourth, look whether
+it leads back to the first.
+
+![Four frames, with the onion skin](rts/2-onion.png)
+
+The outline comes last, as a flag that is still changing would need a new one every time. Drag over all four frames in
+the timeline, press ⇧O for *Outline…*, choose the darkest color, and apply it. It goes around all of them at once.
+
+With the four frames still selected, press F2 to make an animation of them, and name it `wave`. Set the duration to 120
+ms, press Enter to play it, and correct what jumps.
+
+![The flag, with its outline](rts/2-flag.png)
+
+The last thing is where the flag stands. Take the Slice tool, drag a box of two by two pixels over the foot of the pole,
+and type `base` into the field above the canvas. Save with ⌘S.
+
+### Show them
+
+All that the game knows about pictures goes into one short file.
 
 **`art.gs`** is new:
 
 ```ghost
-// Where every picture is in the atlas. Another atlas needs other numbers here, and
-// nothing else in the game changes.
+// The pictures. All of them are files from the pixel editor, which also say where the feet of
+// a unit are, how large a building is, and where its door is.
 
 import "ghost:math";
-import { Image } from "lumen:image";
-
-const atlas = new Image("resources/atlas.png");
+import { Sprite } from "lumen:image";
 
 // How wide and high a cell of the map is.
 export const TILE = 16;
 
-// How far it is from a picture of the first side to the same one of the second.
-const OTHER_SIDE = 804;
+// Each side has a folder with its own pictures.
+const SIDES = ["blue", "red"];
 
-// Buildings have three frames of being built, one of the finished building, and one of it with
-// holes in its walls.
-export const FINISHED = 3;
-export const DAMAGED = 4;
-
-// `at` is where the first picture is, and `middle` the place in it that stands on the ground at
-// the `x` and `y` of a unit, or in the middle of the cells of a building. `frame` is how far it is
-// to the next frame, `turn` how far to the next direction, and `turns` how many directions there
-// are, beginning at the right and going on clockwise.
-const PICTURES = {
-    tank: { at: [0, 0], size: [72, 64], middle: [36, 42], frame: [0, 64], turn: [72, 0], turns: 8 },
-    tankTurret: { at: [0, 686], size: [72, 48], middle: [36, 42], turn: [72, 0], turns: 8 },
-    buggy: { at: [0, 256], size: [56, 52], middle: [28, 36], frame: [0, 52], turn: [56, 0], turns: 8 },
-    buggyTurret: { at: [576, 686], size: [56, 40], middle: [28, 36], turn: [56, 0], turns: 8 },
-    harvester: { at: [576, 0], size: [72, 64], middle: [36, 42], frame: [0, 64], turn: [72, 0], turns: 8 },
-    gun: { at: [0, 734], size: [56, 40], middle: [28, 32], turn: [56, 0], turns: 8 },
-    gunner: { at: [448, 734], size: [40, 40], middle: [20, 60], turn: [40, 0], turns: 8 },
-    rifle: { at: [448, 256], size: [24, 24], middle: [12, 19], frame: [0, 24], turn: [24, 0], turns: 8 },
-    rocket: { at: [640, 256], size: [24, 24], middle: [12, 19], frame: [0, 24], turn: [24, 0], turns: 8 },
-
-    yard: { at: [0, 464], size: [96, 116], middle: [48, 88], frame: [96, 0] },
-    power: { at: [832, 256], size: [64, 98], middle: [32, 72], frame: [64, 0] },
-    barracks: { at: [480, 580], size: [64, 80], middle: [32, 52], frame: [64, 0] },
-    refinery: { at: [0, 580], size: [96, 106], middle: [48, 78], frame: [96, 0] },
-    factory: { at: [480, 464], size: [96, 108], middle: [48, 81], frame: [96, 0] },
-    turret: { at: [940, 580], size: [38, 30], middle: [19, 17], frame: [38, 0] },
-    tower: { at: [800, 580], size: [28, 54], middle: [14, 45], frame: [28, 0] },
-    // Walls and sandbags have a frame for each way that others can be beside them.
-    wall: { at: [768, 734], size: [16, 32], middle: [8, 22], frame: [16, 0] },
-    sandbags: { at: [224, 774], size: [20, 28], middle: [10, 18], frame: [20, 0] },
-    // Four frames of a gate that opens: one across, and one up and down.
-    gate: { at: [0, 774], size: [56, 30], middle: [28, 18], frame: [56, 0] },
-    gateDown: { at: [960, 464], size: [16, 80], middle: [8, 45], frame: [16, 0] },
-    // What slides up in a door.
-    factoryDoor: { at: [1028, 1608], size: [42, 33], middle: [21, 33] },
-    refineryDoor: { at: [1070, 1608], size: [36, 33], middle: [18, 33] },
-    barracksDoor: { at: [1106, 1608], size: [14, 20], middle: [7, 20] },
-
-    ore: { at: [220, 1664], size: [20, 20], middle: [10, 12], frame: [20, 0] },
-    scorch: { at: [140, 1664], size: [40, 24], middle: [20, 12], frame: [40, 0] },
-    blast: { at: [0, 1608], size: [56, 56], middle: [28, 40], frame: [56, 0] },
-    pop: { at: [0, 1664], size: [28, 28], middle: [14, 16], frame: [28, 0] },
-    flame: { at: [916, 1664], size: [12, 12], middle: [6, 11], frame: [12, 0] },
-    smoke: { at: [340, 1664], size: [16, 16], middle: [8, 12], frame: [16, 0] },
-    dust: { at: [964, 1664], size: [12, 12], middle: [6, 8], frame: [12, 0] },
-    flash: { at: [1012, 1664], size: [11, 9], middle: [5, 4], frame: [11, 0] },
-    missile: { at: [404, 1664], size: [16, 16], middle: [8, 8], turn: [16, 0], turns: 16 },
-    bullet: { at: [660, 1664], size: [16, 16], middle: [8, 8], turn: [16, 0], turns: 16 },
-    shell: { at: [1120, 1608], size: [5, 5], middle: [2, 2] },
-};
-
-// The slabs under a building: nine tiles, for its corners, its edges and its middle.
-const PAD = [448, 1608];
-
-// The frames that a soldier goes through, and how many of them there are in a second.
-const POSES = {
-    idle: { frames: [0], speed: 1 },
-    walk: { frames: [1, 0, 2, 0], speed: 8 },
-    shoot: { frames: [3, 3, 4], speed: 8 },
-    fall: { frames: [5], speed: 1 },
-};
-
-// The pictures on the buttons, in this order.
-const ICONS = [
-    "power", "refinery", "barracks", "factory", "turret", "sandbags", "wall", "gate", "tower",
-    "rifle", "rocket", "buggy", "tank", "harvester",
-];
+// The names of the eight directions in the pictures: right, and on clockwise.
+const HEADINGS = ["right", "down-right", "down", "down-left", "left", "up-left", "up", "up-right"];
 
 // Everything is seen from halfway up, so what lies on the ground looks half as deep as it is wide.
 const DEPTH = 0.5;
 
-// Which of the eight directions on the ground is the nearest to one on the screen.
-function headingOf(angle) {
+const icons = new Sprite("resources/icons.sprite");
+
+// The picture of a unit or a building. Everybody gets their own, as each is at another step of it.
+export function spriteOf(side, kind) { return new Sprite(`resources/${SIDES[side]}/${kind}.sprite`); }
+
+// Which of the eight directions on the ground is the nearest to one on the screen, from 0 to 7.
+// Angles are in radians: 0 is right, and a quarter of a turn further is down.
+function turnOf(angle) {
     let onGround = math.atan2(math.sin(angle) / DEPTH, math.cos(angle));
     return ((onGround / math.tau * 8).round() + 8) % 8;
 }
 
+export function headingOf(angle) { return HEADINGS[turnOf(angle)]; }
+
 // How far right and down something is that is so far ahead of whoever points there. A barrel
 // ends where it does in the picture, so this has the same eight directions.
 export function ahead(angle, distance) {
-    let onGround = headingOf(angle) / 8 * math.tau;
+    let onGround = turnOf(angle) / 8 * math.tau;
     return [math.cos(onGround) * distance, math.sin(onGround) * distance * DEPTH];
 }
 
-// Draws a picture so that its middle is at `x` and `y`. The angle is in radians: 0 is right,
-// and a quarter of a turn further is down.
-export function drawPicture(name, x, y, side = 0, angle = 0, frame = 0) {
-    let { at, size, middle, frame: next, turn, turns } = PICTURES[name];
-    let [left, top] = at;
-    if (frame > 0) {
-        left += next[0] * frame;
-        top += next[1] * frame;
-    }
-    if (turns != null) {
-        // Shots fly through the air, and have more directions than what drives on the ground.
-        let row = turns == 8 ? headingOf(angle) : ((angle / math.tau * turns).round() + turns) % turns;
-        left += turn[0] * row;
-        top += turn[1] * row;
-    }
-    let picture = atlas.clip(left, top + side * OTHER_SIDE, size[0], size[1]);
-    picture.draw(x.round() - middle[0], y.round() - middle[1]);
+// Draws a picture so that the middle of its slice `base` is at `x` and `y`. One without that
+// slice is drawn around them.
+export function drawAt(sprite, x, y) {
+    let [width, height] = sprite.getDimensions();
+    let base = sprite.getSlice("base") ?? { x: 0, y: 0, width, height };
+    let left = (base.x + base.width / 2).floor();
+    let top = (base.y + base.height / 2).floor();
+    sprite.draw(x.round() - left, y.round() - top);
 }
 
-// How far a picture goes up from its middle.
-export function heightOf(name) { return PICTURES[name].middle[1]; }
-
-// One slab for each cell, so that whatever stands side by side lines up.
-export function drawPad(left, top, columns, rows) {
-    for (let row in 0..<rows) {
-        for (let column in 0..<columns) {
-            let x = column == 0 ? 0 : column == columns - 1 ? 2 : 1;
-            let y = row == 0 ? 0 : row == rows - 1 ? 2 : 1;
-            let slab = atlas.clip(PAD[0] + x * TILE, PAD[1] + y * TILE, TILE, TILE);
-            slab.draw(left + column * TILE, top + row * TILE);
-        }
-    }
-}
-
-export function drawIcon(kind, x, y) { atlas.clip(496 + ICONS.indexOf(kind) * 38, 1608, 38, 41).draw(x, y); }
-
-// The frame of a pose at a time. One that doesn't repeat stays at its last.
-export function frameOf(pose, time, repeats = true) {
-    let { frames, speed } = POSES[pose];
-    let step = (time * speed).floor();
-    return frames[repeats ? step % frames.length() : math.min(step, frames.length() - 1)];
+export function drawIcon(kind, x, y) {
+    icons.play(kind);
+    icons.draw(x, y);
 }
 ```
 
-Frames are always the same distance from each other, and so are directions. That is why a picture needs only its first
-frame and those distances. An angle becomes one of the 32 directions by rounding, so the rest of the game can work with
-exact angles and never has to think about rows in an atlas.
+`drawAt` is the reason for the slices. It draws any sprite so that its `base` is at a place in the world, whatever its
+size. `turnOf` finds the picture for an angle. The ground looks half as deep as it is, so an angle on the screen isn't
+the same on the ground, and dividing by `DEPTH` corrects that.
 
-`clip()` cuts a part out of the atlas. It costs nothing, as Lumen keeps every part that it has cut out before.
+To try it, let a tank turn and wave the flag at the mouse:
 
-### Check it
-
-A parade shows the pictures in motion and for both sides. If something is cut off or in the wrong place, you see it here
-and not in the middle of a battle.
-
-**`parade.gs`** is new:
+**`main.gs`**, with the imports:
 
 ```ghost
-// Shows everything in art.gs, to check the numbers.
-
 import "ghost:math";
-import "lumen:canvas";
-import "lumen:timer";
-import "lumen:window";
-import { DAMAGED, drawPad, drawPicture, FINISHED, frameOf, TILE } from "./art";
+import "lumen:mouse";
+import { Sprite } from "lumen:image";
+import { drawAt, headingOf, spriteOf } from "./art";
+```
 
-const POSES = ["idle", "walk", "shoot", "fall"];
-const VEHICLES = ["buggy", "tank", "harvester"];
-// How many cells each of them covers.
-const BUILDINGS = {
-    yard: [6, 3], power: [4, 3], refinery: [6, 3], barracks: [4, 3], factory: [6, 3], turret: [2, 2], tower: [1, 1],
-};
+**`main.gs`**, below the imports:
 
+```ghost
+let tank;
+let flag;
+```
+
+**`main.gs`**, in place of `load`:
+
+```ghost
 function load() {
-    window.setTitle("Parade");
+    window.setTitle("Dust and Ore");
     window.setLogicalSize(640, 360);
     window.setPixelPerfect(true);
     window.setMode(1280, 720);
+    window.setResizable(true);
+    tank = spriteOf(0, "tank");
+    flag = new Sprite("resources/flag.sprite");
 }
+```
+
+**`main.gs`**, in place of `draw`:
+
+```ghost
+function update(dt) { flag.update(dt); }
 
 function draw() {
     canvas.clear(99, 199, 77);
-    for (let side in 0..1) {
-        drawBuildings(side, 96 + side * 178);
-        drawUnits(side, 142 + side * 178);
+    let heading = headingOf(math.angle(320, 200, mouse.x, mouse.y));
+    for (let part in ["drive", "turret"]) {
+        tank.play(`${part} ${heading}`);
+        drawAt(tank, 320, 200);
     }
-}
-
-// Every step of being built, then the finished building, and then one with holes in its walls.
-function drawBuildings(side, y) {
-    let frame = [0, 1, 2, FINISHED, FINISHED, DAMAGED][(timer.time * 1.5).floor() % 6];
-    let x = 4;
-    for (let kind, [columns, rows] in BUILDINGS) {
-        let half = math.max(columns * TILE / 2, 20);
-        x += half;
-        if (columns > 1) { drawPad(x - columns * TILE / 2, y - rows * TILE / 2, columns, rows); }
-        drawPicture(kind, x, y, side, 0, frame);
-        x += half + 5;
-    }
-}
-
-// The hulls turn one way and the turrets the other, so that each is seen at every angle.
-function drawUnits(side, y) {
-    let time = timer.time;
-    let pose = POSES[(time / 2).floor() % POSES.length()];
-    for (let turn in 0..7) {
-        let angle = turn / 8 * math.tau;
-        drawPicture("rifle", 14 + turn * 22, y, side, angle, frameOf(pose, time));
-        drawPicture("rocket", 14 + turn * 22, y + 24, side, angle, frameOf(pose, time));
-    }
-    for (let index, kind in VEHICLES) {
-        let x = 210 + index * 60;
-        let frame = (time * 10).floor() % 4;
-        drawPicture(kind, x, y + 12, side, time, frame);
-        if (kind != "harvester") { drawPicture(kind + "Turret", x, y + 12, side, -time); }
-    }
-    for (let joins in 0..<16) {
-        drawPicture("wall", 370 + joins % 8 * 34, y + (joins / 8).floor() * 34, side, 0, joins);
-    }
+    drawAt(flag, mouse.x, mouse.y);
 }
 ```
 
-![The pictures of both sides](rts/parade.png)
+![A tank that looks at your flag](rts/2.png)
 
-The turrets turn against their hulls, and the walls show all 16 ways in which they can meet. Those come in chapter 9.
+The game has to restart once, since `load` is what loads the sprites: press ⌘R. From then on, draw on the flag and save,
+and the one in the game changes too.
 
-## 2. The ground and the camera
+**Try it:** make the flag yours. *Adjust Colors…* (⌘U) turns all of it into another color, and with *Lock alpha* the
+pencil only draws on what is there already, which is good for a sign on the cloth.
 
-### A map is a text file
+## 3. The ground
 
-Open `resources/level.txt`. Each character is a **cell** of 16 by 16 pixels:
+A map is made of tiles, and a **tileset** says what those tiles are. In this chapter you turn a picture into one that
+finds its own corners, knows what is in the way, and moves.
 
-| | | | |
+Open `resources/ground.png`.
+
+![The picture with the ground](rts/3-ground.png)
+
+It is 16 tiles wide and 12 high, with 16 pixels to a tile. There are blocks of grass, of a hill, of a path and of a
+lake, then trees and small things, ore, and water. White is for the fog of war, which comes much later.
+
+Press ⌘K for the command palette, type `tileset`, and choose *New Tileset from Image*. That makes `ground.tiles` beside
+the picture and opens it. It has six pages, on the keys 1 to 6. You will need all of them.
+
+### Auto tiles
+
+Look at the grass in the top left corner. It is a block of 3 by 3 tiles with an edge all around, and beside it are four
+tiles for the corners that go inwards. That is all somebody has to draw. An **auto tile** picks the right one of them by
+looking at what is around it.
+
+Press 3 for *Auto Tiles*, click *New Auto Tiles*, and name it `Land`. Choose the layout **5 × 3**, and click the first
+tile of the block, in the very top left.
+
+![The first auto tile](rts/3-auto.png)
+
+That covers 13 of 47 shapes. What is missing is grass that is only one tile wide, and the like. Click **Generate the
+Other 34**. Studio puts them together from the quarters of what is there and adds them below the picture, where you
+could still draw on them.
+
+![All 47 shapes](rts/3-made.png)
+
+Try it in the **Test Area** on the right: draw with the auto tile, and every edge finds itself.
+
+Now the others, all in the same way:
+
+| Name | Layout | First tile, counted from 0 | |
 | --- | --- | --- | --- |
-| `.` | grass | `~` | the sea |
-| `:` | a path | `=` | a lake |
-| `o` | ore | `#` | a hill |
-| `1` `2` | where the two sides begin | `^` | trees |
+| `Land` | 5 × 3 | column 0, row 0 | done |
+| `Hill` | 5 × 3 | column 5, row 0 | and *Generate the Other 34* |
+| `Path` | 5 × 3 | column 10, row 0 | and *Generate the Other 34* |
+| `Lake` | 5 × 3 | column 0, row 3 | and *Generate the Other 34* |
+| `Fog` | 5 × 3 | column 5, row 3 | and *Generate the Other 34* |
+| `Slab` | 3 × 3 | column 0, row 9 | the floor under buildings, which are never one tile wide |
+| `Sea` | Middle | columns 0, 1 and 5 of row 7 | it has no edges, as the land has them |
 
-This is its lower left corner:
+Grass that is the same everywhere looks like a carpet. In row 6, the first six tiles are the same grass with a tuft or a
+flower on it. Choose `Land` again, and with the layout **Middle** click these six. Now seven tiles have the same shape,
+and Studio picks one at random. Plain grass should be the usual one, so give the middle of the block a **Probability**
+of 40. Do the same for the sea, with 12 for its first tile.
 
-```
-~~~...^^^..........:::::................:::::...
-~~~...^^...........:::::..............::::::::..
-~~~~...............:::::..........::::::::::::::
-~~~~................::::.........:::::::::::::::
-~~~~~...........1............::::::::::......:::
-~~~~~.......::::::::....:::::::::::::::.......::
-~~~~~......:::::::::::::::::::::::...oo.........
-~~~~~~....:::::::::::::::::::::::....ooo........
-~~~~~~....:::::::::::::::::::::::....oooo.......
-```
+![Forty times grass for one tuft](rts/3-probability.png)
 
-It is 144 cells wide and 108 high, and you can change it in any editor.
+### What moves
 
-The class `World` holds all that is known about the cells. **A cell is one number.** 0 is the top left, 1 is right of
-it, and each row goes on where the last one ended. That may look odd at first, but it pays off everywhere: a list has
-one entry for each cell, a unit is in one cell, and a path is a list of numbers.
+Press 4 for *Animations*. Drag over the four tiles that begin at column 1 of row 7, and set 260 ms: that is a small
+wave. The next four are a glint on the water, for which 300 ms are better. Wherever one of them is on a map, it moves.
+
+![Water that moves](rts/3-animations.png)
+
+### What is in the way
+
+Press 1 for *Collision* and click the bottom half of each tree, the rock and the stump. Whatever is red can't be walked
+on. The crowns of the trees stay as they are, since somebody can stand behind those. The sea and the hills need nothing:
+for them, the map will say that a whole layer blocks.
+
+![The trunks are in the way](rts/3-collision.png)
+
+### What is in front
+
+A soldier who stands below a tree is in front of it, and one above it is behind it. To draw that right, the game has to
+know which tiles belong to one thing, and where that touches the ground.
+
+Press 5 for *Depth*. Drag over the first tree, all 2 by 2 tiles of it, then over the second, and over the fir, which is
+2 wide and 3 high. The line at the bottom of each is where it stands.
+
+![Depth](rts/3-depth.png)
+
+### What the game should know
+
+Two things about the ground are only for the game.
+
+Press 2 for *Flags*, click *New Flag*, and name it `road`. Drag over the path at the top, and over all of the generated
+path tiles below. Vehicles will be faster there. A **flag** is a yes or no, and what it means is up to your code.
+
+![A flag for the road](rts/3-flags.png)
+
+Press 6 for *Values*. In row 6, from column 6 on, there is ore: two small heaps, two middling ones and two large ones.
+Click the first, choose *Add Value*, type `amount`, press Tab, and type `100`. Give the second 100 too, the next two
+200, and the large ones 300. A **value** is a flag with something in it.
+
+![How much ore is in a heap](rts/3-values.png)
+
+Save. If you want to compare, the finished one is in `examples/70_rts/resources`.
+
+## 4. The battlefield
+
+### Draw an island
+
+Press ⇧⌘M for a new map. Name it `battlefield`, choose `ground.tiles`, and make it 144 tiles wide and 108 high. That is
+a lot of ground: armies need room.
+
+![A new map](rts/4-new.png)
+
+A map has **layers**, which lie on top of each other like sheets of paper. Three are there already. Double-click
+*Ground* and name it `Sea`. Choose the auto tile *Sea* below the map, press G for the bucket, and click. Then set
+*Collision* of the layer to **All tiles**, on the left. Whatever is on it can't be walked on.
+
+Name the next layer `Land`. The island is two gestures:
+
+1. Take the Stamp with B, choose the auto tile *Land*, and draw the coast in one stroke, all the way around, with a wide
+   brush. For that, drag over the map with the Eyedropper (I) to pick up a piece of 3 by 3 tiles of land that you drew
+   before.
+2. Press G and click inside of it.
+
+There is land now, and the sea below still blocks. Set *Collision* of `Land` to **Walkable**. That clears a path over
+what is below, as a bridge does.
+
+Click the + beside *Layers* for each of the others, choose `ground.tiles`, and drag them until the order is this one,
+from the top:
+
+| Layer | Drawn with | Collision |
+| --- | --- | --- |
+| `Fog` | nothing yet | None |
+| `Trees` | 2 by 2 tiles of a tree, or 2 by 3 of the fir | From tileset |
+| `Trees 2` | the same, for trees that stand so close that they overlap | From tileset |
+| `Ore` | the heaps in row 6 | None |
+| `Slabs` | nothing yet | None |
+| `Details` | flowers, stones and mushrooms | None |
+| `Hills` | *Hill* | All tiles |
+| `Lakes` | *Lake* | All tiles |
+| `Paths` | *Path* | None |
+
+The two empty ones are for the game, which will draw on them while it is played. It knows the layers by their names, so
+write those exactly as they are here.
+
+For a tree, drag over its tiles below the map, and click on the map wherever you want one. Draw paths three tiles wide
+or more, so that tanks can pass each other. Hold ⇧ for a straight line.
+
+![Trees](rts/4-trees.png)
+
+Think like a player while you draw. Each side needs an open place for its base, with ore not far away and more of it in
+the middle, where they will fight about it. Hills, lakes and forests make narrow ways that are good to defend.
+
+![The whole island](rts/4-map.png)
+
+You could spend an evening on this, and you should at some point. If you want to go on now, copy `battlefield.map` from
+`examples/70_rts/resources`. The pictures from here on have that one.
+
+### Say where things are
+
+The game has to know where each side begins. You could write two numbers into the code. But then you would have to find
+new ones whenever you change the island. An **object** is a place on the map that the game can ask for.
+
+Choose the layer *Objects* and press O. Drag a box where the blue base should be, on the left. Below the map is what is
+known about it:
+
+1. Name it `Blue base`, with the kind `base`, and make it 96 by 48 pixels, which is the size of its first building.
+2. *Add Value*, and type `side`, Tab, `blue`.
+3. Click somewhere below the box. That adds a point. Name it `Blue base rally`, with the kind `rally`. Soldiers will
+   wait there.
+4. Click the box again and choose *Add Link*. Name it `rally`, and choose the point. An arrow goes from one to the
+   other.
+
+![A base and the place where its soldiers wait](rts/4-objects.png)
+
+Do the same for `Red base` on the other side, with `red` as its side. Save.
+
+### Put it on the screen
+
+The game asks the map about everything, so there is one object that has it.
 
 **`world.gs`** is new:
 
@@ -452,39 +467,26 @@ one entry for each cell, a unit is in one cell, and a path is a list of numbers.
 // A cell is one number: 0 is the top left, 1 is right of it, and each row goes on where the
 // last one ended. All that is known about the cells is in lists with one entry for each.
 
-import "lumen:filesystem";
+import { Tilemap } from "lumen:map";
 import { TILE } from "./art";
-
-// The eight ways out of a cell: right, and on clockwise.
-export const WAYS = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];
-
-// Nobody gets through a hill, water, the sea or trees.
-const BLOCKED = "#=~^";
-
-const ORE_IN_A_CELL = 300;
 
 class World {
     columns = 0;
     rows = 0;
-    map = [];
-    isBlocked = [];
-    ore = [];
-    units = [];
-    buildings = [];
-    seen = [];
-    starts = [];
+    // The map from the map editor. What changes in the game changes in it, too.
+    map = null;
 
     load(path) {
-        let lines = filesystem.readAsset(path).trim().split("\n").map((it) => it.trim());
-        this.columns = lines[0].length();
-        this.rows = lines.length();
-        this.map = lines.join("").split("");
-        this.isBlocked = this.map.map((it) => BLOCKED.contains(it));
-        this.ore = this.map.map((it) => it == "o" ? ORE_IN_A_CELL : 0);
-        this.units = this.map.map((it) => null);
-        this.buildings = this.map.map((it) => null);
-        this.seen = this.map.map((it) => false);
-        this.starts = ["1", "2"].map((it) => this.map.indexOf(it));
+        this.map = new Tilemap(path);
+        this.columns = this.map.getColumns();
+        this.rows = this.map.getRows();
+    }
+
+    // Where a side begins: the cell for its first building, and the one where its soldiers wait.
+    startOf(name) {
+        let base = this.map.getObjects("base").find((it) => it.values.side == name);
+        let rally = this.map.getObject(base.values.rally);
+        return [this.cellAt(base.x, base.y), this.cellAt(rally.x, rally.y)];
     }
 
     get width() { return this.columns * TILE; }
@@ -513,189 +515,18 @@ class World {
     middle(cell) {
         return [(this.column(cell) + 0.5) * TILE, (this.row(cell) + 0.5) * TILE];
     }
-
-    // Whether there is no sea beside a cell.
-    isAlike(cell) {
-        return WAYS.every(([across, down]) => {
-            return this.map[this.inside(this.column(cell) + across, this.row(cell) + down)] != "~";
-        });
-    }
 }
 
 export const world = new World();
 ```
 
-`units`, `buildings` and `seen` are empty for now. Later they say who is on a cell, what is built there, and whether the
-player has seen it.
+A place can be written down in three ways, and most of this file goes from one to another. `x` and `y` are pixels in the
+world. A *column* and a *row* are those of a tile. And a *cell* is both of these in one number, which is what the game
+uses most, since one number can be compared, kept in a list, and be the key of a map.
 
-The last line makes the only `World` there is. Each file that says `import { world } from "./world";` gets that same
-one.
+`startOf` finds the objects that you drew: a base by its `side`, and then the rally point that it is linked to.
 
-### Tiles that find their own corners
-
-The map says *hill* and nothing else. It doesn't say *the left end of a cliff*, and you shouldn't have to. The game
-works that out, and there is a trick to it that keeps it short.
-
-Don't put a tile on a cell. Put it **where four cells meet**, half a cell further left and up. Each of its corners then
-lies in another cell, and each of those is either hill or not. That makes 16 cases:
-
-| Corner that is missing | Counts |
-| --- | --- |
-| top left | 1 |
-| top right | 2 |
-| bottom left | 4 |
-| bottom right | 8 |
-
-The sum is the number of the tile in its row. 0 is hill on all four sides, 3 is an edge at the top, and 15 is nothing at
-all. The land in the sea, the hills, the paths and the lakes are all drawn by the same few lines, and in chapter 10 the
-clouds are, too.
-
-The ground is thousands of tiles, and it never changes. A `Target` is a picture that the game draws itself, so the
-ground is drawn on one when the game begins, and after that it is a single picture.
-
-**`ground.gs`** is new:
-
-```ghost
-// What the ground looks like. It is put together from the tiles once, into one large picture.
-// After that a frame only has to draw that picture, however much there is on it.
-
-import { Target } from "lumen:canvas";
-import "lumen:canvas";
-import "lumen:color";
-import { Image } from "lumen:image";
-import { drawPicture, TILE } from "./art";
-import { world } from "./world";
-
-const tiles = new Image("resources/ground.png");
-
-// The tiles of one kind of ground stand in a row, one for each way that corners can be missing.
-// `size` is that of a tile with all that hangs around it, such as a cliff, and `before` is how
-// much of that is on its left and above it.
-const LAND = { at: [0, 0], size: [48, 96], before: [16, 16] };
-const HILL = { at: [0, 96], size: [48, 96], before: [16, 32] };
-const PATH = { at: [0, 192], size: [16, 16], before: [0, 0] };
-const WATER = { at: [0, 224], size: [16, 16], before: [0, 0] };
-
-const TREES = [
-    [0, 272, 32, 34], [32, 272, 32, 34], [128, 272, 28, 43], [96, 272, 32, 34], [184, 272, 28, 43],
-];
-
-class Ground {
-    private picture = null;
-    private tracks = [];
-
-    paint() {
-        this.picture = new Target(world.width, world.height);
-        this.tracks = [];
-        canvas.setTarget(this.picture);
-        for (let y in 0..world.height / 64) {
-            for (let x in 0..world.width / 64) { tiles.clip(320, 192, 64, 64).draw(x * 64, y * 64); }
-        }
-        this.paintAll(LAND, (cell) => world.map[cell] != "~");
-        for (let cell in 0..<world.map.length()) { this.paintGrass(cell); }
-        this.paintAll(PATH, (cell) => world.map[cell] == ":");
-        this.paintAll(WATER, (cell) => world.map[cell] == "=");
-        this.paintAll(HILL, (cell) => world.map[cell] == "#");
-        canvas.setTarget();
-    }
-
-    private paintAll(kind, isThere) {
-        for (let row in 0..world.rows) {
-            for (let column in 0..world.columns) { this.drawCorner(kind, column, row, isThere); }
-        }
-    }
-
-    // Draws the tile that lies where four cells meet: half a cell further left and up than the
-    // cell itself. Which tile that is depends on which of the four are of this kind.
-    private drawCorner(kind, column, row, isThere) {
-        let missing = 0;
-        if (!isThere(world.inside(column - 1, row - 1))) { missing += 1; }
-        if (!isThere(world.inside(column, row - 1))) { missing += 2; }
-        if (!isThere(world.inside(column - 1, row))) { missing += 4; }
-        if (!isThere(world.inside(column, row))) { missing += 8; }
-        if (missing == 15) { return; }
-        let { at, size, before } = kind;
-        let x = column * TILE - TILE / 2 - before[0];
-        let y = row * TILE - TILE / 2 - before[1];
-        tiles.clip(at[0] + missing * size[0], at[1], size[0], size[1]).draw(x, y);
-    }
-
-    // Tufts and flowers. What a cell gets is always the same, but nobody sees a pattern.
-    private paintGrass(cell) {
-        let column = world.column(cell);
-        let row = world.row(cell);
-        let pick = (column * column * 31 + row * row * 17 + column * row * 7) % 101;
-        if (!".o^".contains(world.map[cell]) or !world.isAlike(cell)) { return; }
-        let x = column * TILE;
-        let y = row * TILE;
-        tiles.clip((column + row) % 2 * TILE, 240, TILE, TILE).draw(x, y);
-        if (pick < 16) { tiles.clip((2 + pick % 6) * TILE, 240, TILE, TILE).draw(x, y); }
-        if (pick > 40 and pick < 52) { tiles.clip((pick - 41) * TILE, 256, TILE, TILE).draw(x, y); }
-    }
-
-    // What drives over the grass wears it down, and what explodes burns it.
-    mark(x, y, width, height) { this.tracks.push([x, y, width, height]); }
-    scorch(x, y) { this.tracks.push([x, y]); }
-
-    // All of it goes into the picture at once, as changing the target takes time.
-    update() {
-        if (this.tracks.isEmpty()) { return; }
-        canvas.setTarget(this.picture);
-        for (let [x, y, width, height] in this.tracks) {
-            if (width == null) {
-                canvas.setColor(color.white);
-                drawPicture("scorch", x, y, 0, 0, (x + y).round() % 2);
-            } else {
-                canvas.setColor(74, 47, 53, 0.06);
-                canvas.filledRectangle(x - width / 2, y - height / 2, width, height);
-            }
-        }
-        canvas.setColor(color.white);
-        canvas.setTarget();
-        this.tracks = [];
-    }
-
-    draw() { this.picture.draw(0, 0); }
-}
-
-export const ground = new Ground();
-
-// A tree on a cell. It is drawn with the units, so that they can be behind it.
-export class Tree {
-    x;
-    y;
-    private picture;
-
-    constructor(cell) {
-        let [x, y] = world.middle(cell);
-        this.x = x;
-        this.y = y;
-        this.picture = TREES[(cell * 7 + world.row(cell) * 3) % TREES.length()];
-    }
-
-    draw() {
-        let [left, top, width, height] = this.picture;
-        tiles.clip(left, top, width, height).draw(this.x - width / 2, this.y + 9 - height);
-    }
-}
-```
-
-The order in `paint` is from the bottom to the top: the sea, the land with its coast, grass, paths, lakes, and then the
-hills over all of it. A cliff hangs down below its cell, so it has to come last.
-
-`mark` and `scorch` are for later. Vehicles will leave tracks and explosions burns, and because those go into the same
-picture, they stay for the whole game and cost nothing.
-
-Trees are not part of the ground. A tank can be behind a tree, so they are drawn together with the tanks.
-
-### The camera
-
-The world is 2,304 pixels wide, and the screen shows a part of it. The camera knows which, and how large.
-
-The player turns the wheel to look closer or to see more, but not every zoom looks good. At 0.7, some pixels of a tank
-would be two pixels wide on the screen and others one, and the tank would shimmer while it drives. So `step` only takes
-those where a pixel of a picture is a whole number of pixels on the screen. Which ones that are depends on the size of
-the window, and `window.scale` says how large it draws everything.
+The island is far larger than the screen, so there is a camera.
 
 **`camera.gs`** is new:
 
@@ -707,7 +538,6 @@ import "lumen:canvas";
 import "lumen:keyboard";
 import "lumen:mouse";
 import "lumen:window";
-import { TILE } from "./art";
 import { world } from "./world";
 
 // How much of the screen shows the world. The rest is the sidebar.
@@ -808,12 +638,10 @@ class Camera {
         canvas.setScissor(this.x.round(), top, this.width, math.max(0, bottom - top));
     }
 
-    // Calls a function for every place on the screen where four cells meet.
-    eachCorner(act) {
-        let left = (this.x / TILE).floor();
-        let top = (this.y / TILE).floor();
-        let right = ((this.x + this.width) / TILE).floor() + 1;
-        let bottom = ((this.y + this.height) / TILE).floor() + 1;
+    // Calls a function for every cell on the screen.
+    eachCell(act) {
+        let [left, top] = world.map.toTile(this.x, this.y);
+        let [right, bottom] = world.map.toTile(this.x + this.width, this.y + this.height);
         for (let row in top..bottom) {
             for (let column in left..right) { act(column, row); }
         }
@@ -823,32 +651,27 @@ class Camera {
 export const camera = new Camera();
 ```
 
-### The game itself
+The left 512 pixels of the screen show the world, and the rest is kept for the sidebar. `toWorld` answers what is at a
+place on the screen, and between `begin` and `end` everything is drawn in the world.
 
-**`main.gs`** is new:
+`step` is the part to look at twice. Pixel art looks bad when some of its pixels are drawn two wide and others three. So
+the camera doesn't zoom to any size, but only to those where each pixel of a picture has the same whole number of pixels
+on your display. `turnWheel` also keeps what is under the mouse where it is, so you can zoom in on something by pointing
+at it.
+
+`main.gs` was only for trying things out. Now it becomes the game.
+
+**`main.gs`** begins anew:
 
 ```ghost
 // A real-time strategy game in the manner of the classics: mine ore, build a base, and
 // destroy the other one. docs/tutorials/rts.md says how it is made, step by step.
-//
-//   select   left button, or draw a box     all of a kind      double click
-//   send     right button                   fight on the way   hold A
-//   groups   Ctrl and a number, then the number alone
-//   look     arrow keys, the edges of the screen, or the radar
-//   zoom     the wheel
-//   turn     R, while a gate is placed      again              R, once it is over
-//   full screen   F11
 
 import "lumen:canvas";
-import "lumen:color";
 import "lumen:mouse";
 import "lumen:window";
-import { drawPicture } from "./art";
 import { camera, VIEW } from "./camera";
-import { ground, Tree } from "./ground";
 import { world } from "./world";
-
-let trees = [];
 
 function load() {
     window.setTitle("Dust and Ore");
@@ -860,46 +683,18 @@ function load() {
 }
 
 function begin() {
-    world.load("resources/level.txt");
-    ground.paint();
-    plantTrees();
-    camera.lookAt(...world.middle(world.starts[0]));
+    world.load("resources/battlefield.map");
+    let [start] = world.startOf("blue");
+    camera.lookAt(...world.middle(start));
 }
 
-function plantTrees() {
-    trees = [];
-    for (let cell, it in world.map) {
-        if (it == "^") { trees.push(new Tree(cell)); }
-    }
-}
-
-function update(dt) {
-    camera.update(dt);
-}
+function update(dt) { camera.update(dt); }
 
 function draw() {
+    canvas.clear(24, 20, 37);
     camera.begin();
-    ground.draw();
-    drawOre();
-    drawThings();
+    world.map.draw(0, 0);
     camera.end();
-}
-
-function drawOre() {
-    camera.eachCorner((column, row) => {
-        let cell = world.inside(column, row);
-        let ore = world.ore[cell];
-        if (ore <= 0) { return; }
-        // There are three heaps, each in two ways.
-        let frame = (ore / 101).floor() * 2 + (column + row) % 2;
-        drawPicture("ore", ...world.middle(cell), 0, 0, frame);
-    });
-}
-
-// Whatever is further down is nearer, so it is drawn later and hides what is behind it.
-function drawThings() {
-    let shown = trees.filter((it) => camera.shows(it.x, it.y, 90));
-    for (let thing in shown.sort((a, b) => a.y - b.y)) { thing.draw(); }
 }
 
 function mousemoved(x, y, byX, byY) { camera.hasMouse = true; }
@@ -914,29 +709,17 @@ function keypressed(key, isRepeat) {
 }
 ```
 
-The game draws on 640 by 360 pixels, and Lumen makes each of them two by two in the window. In full screen it takes as
-many as fit. The sidebar always has that size, and the camera has its own.
+![The island in the game](rts/4.png)
 
-`turnWheel` keeps what is under the mouse where it is. That one line, the last one in it, is why it feels like moving
-towards something, and not like changing a number.
+**Try it:** put the game beside the map editor, draw a lake, and press ⌘S. It is in the game before you let go of the
+key.
 
-```bash
-lumen --watch .
-```
+## 5. Soldiers and tanks
 
-![The island where the first side begins](rts/2.png)
+### What they are
 
-The right side stays black until the sidebar is there. Move with the arrow keys or the edges of the window, and
-zoom with the wheel. With `--watch`, whatever you save from now on is in the running game right away.
-
-**Try it:** draw a lake into `level.txt` with a few `=`, and start the game again. Its shore comes by itself.
-
-## 3. Soldiers and tanks
-
-### What everything costs and can do
-
-All numbers of the game are in one file, so that you can balance it without looking for them. It is long, and there is
-nothing to understand about it yet. Copy it, and come back when a number bothers you.
+Everything that can be bought is in one file, with its price and what it can do. To balance the game you will only
+change this one.
 
 **`data.gs`** is new:
 
@@ -971,58 +754,53 @@ const LOOKOUT_GUN = {
     versus: { soldier: 1, vehicle: 0.35, building: 0.2 },
 };
 
-// `power` is what a building makes, or takes if it is below zero. `size`, `sight` and `range`
-// are in cells. `turret` is the picture of what turns on top. Units come out of the `door`
-// into the cell below the column that it names. `y` is where its sill is, below the middle of the
-// building. `fires` are the places where it burns once it is badly damaged.
+// `power` is what a building makes, or takes if it is below zero, and `sight` is in cells, like the
+// range of a weapon. How large a building is and where its door is, its picture says. Walls are
+// `tiles` instead: the names of their auto tiles for both sides.
 export const BUILDINGS = {
     yard: {
-        name: "Construction Yard", size: [6, 3], cost: 0, health: 1200, power: 20, sight: 15,
-        fires: [[4, -7], [36, 20]],
+        name: "Construction Yard", cost: 0, health: 1200, power: 20, sight: 15,
     },
     power: {
-        name: "Power Plant", size: [4, 3], cost: 300, health: 400, power: 100, sight: 9,
-        needs: ["yard"], fires: [[-21, -7], [11, -9]],
+        name: "Power Plant", cost: 300, health: 400, power: 100, sight: 9,
+        needs: ["yard"],
     },
     refinery: {
-        name: "Refinery", size: [6, 3], cost: 1200, health: 700, power: -40, sight: 10,
-        needs: ["yard", "power"], door: { column: 1, y: 19, width: 36, height: 33 },
-        fires: [[-21, -25], [36, 9]],
+        name: "Refinery", cost: 1200, health: 700, power: -40, sight: 10,
+        needs: ["yard", "power"],
     },
     barracks: {
-        name: "Barracks", size: [4, 3], cost: 300, health: 500, power: -20, sight: 10,
-        needs: ["yard", "power"], door: { column: 1, y: 19, width: 14, height: 20 },
-        fires: [[-11, -17], [2, -4]],
+        name: "Barracks", cost: 300, health: 500, power: -20, sight: 10,
+        needs: ["yard", "power"],
     },
     factory: {
-        name: "War Factory", size: [6, 3], cost: 1000, health: 800, power: -40, sight: 10,
-        needs: ["yard", "refinery"], door: { column: 2, y: 19, width: 42, height: 33 },
-        fires: [[-7, -33], [35, -11]],
+        name: "War Factory", cost: 1000, health: 800, power: -40, sight: 10,
+        needs: ["yard", "refinery"],
     },
     turret: {
-        name: "Gun Turret", size: [2, 2], cost: 400, health: 400, power: -20, sight: 12,
-        needs: ["yard", "barracks"], weapon: TWIN_CANNON, turret: "gun",
+        name: "Gun Turret", cost: 400, health: 400, power: -20, sight: 12,
+        needs: ["yard", "barracks"], weapon: TWIN_CANNON,
     },
     sandbags: {
-        name: "Sandbags", size: [1, 1], cost: 20, health: 120, power: 0, sight: 2,
-        needs: ["yard", "barracks"], isFence: true,
+        name: "Sandbags", cost: 20, health: 120, power: 0, sight: 2,
+        needs: ["yard", "barracks"], isFence: true, tiles: ["Sandbags", "Sandbags"],
     },
     wall: {
-        name: "Stone Wall", size: [1, 1], cost: 60, health: 400, power: 0, sight: 2,
-        needs: ["yard", "barracks"], isFence: true,
+        name: "Stone Wall", cost: 60, health: 400, power: 0, sight: 2,
+        needs: ["yard", "barracks"], isFence: true, tiles: ["Blue wall", "Red wall"],
     },
     gate: {
-        name: "Gate", size: [3, 1], cost: 150, health: 400, power: 0, sight: 3,
+        name: "Gate", cost: 150, health: 400, power: 0, sight: 3,
         needs: ["yard", "barracks"], isFence: true, isGate: true, turned: "gateDown",
     },
     // The same one for a wall that goes up and down.
     gateDown: {
-        name: "Gate", size: [1, 3], cost: 150, health: 400, power: 0, sight: 3,
+        name: "Gate", cost: 150, health: 400, power: 0, sight: 3,
         needs: ["yard", "barracks"], isFence: true, isGate: true, turned: "gate",
     },
     tower: {
-        name: "Guard Tower", size: [1, 1], cost: 250, health: 250, power: 0, sight: 14,
-        needs: ["yard", "barracks"], weapon: LOOKOUT_GUN, turret: "gunner",
+        name: "Guard Tower", cost: 250, health: 250, power: 0, sight: 14,
+        needs: ["yard", "barracks"], weapon: LOOKOUT_GUN,
     },
 };
 
@@ -1040,11 +818,11 @@ export const UNITS = {
     },
     buggy: {
         name: "Buggy", needs: ["factory"], cost: 400, health: 120, speed: 72, turn: 8,
-        sight: 13, armor: "vehicle", tracks: 12, weapon: MACHINE_GUN, turret: "buggyTurret", mount: -5,
+        sight: 13, armor: "vehicle", tracks: 12, weapon: MACHINE_GUN, mount: -5,
     },
     tank: {
         name: "Tank", needs: ["factory"], cost: 700, health: 300, speed: 42, turn: 5,
-        sight: 10, armor: "vehicle", tracks: 14, weapon: CANNON, turret: "tankTurret", mount: 0,
+        sight: 10, armor: "vehicle", tracks: 14, weapon: CANNON, mount: 0,
     },
     harvester: {
         name: "Harvester", needs: ["factory"], cost: 900, health: 400, speed: 42, turn: 5,
@@ -1058,10 +836,13 @@ export function dataOf(kind) { return BUILDINGS[kind] ?? UNITS[kind]; }
 export const BUILD_SPEED = 80;
 ```
 
-### A thing, and a unit
+Weapons come first because more than one of them could use the same. `versus` is what makes a strategy game: a rifle is
+good against soldiers and nearly useless against a tank, and a rocket is the other way around. So nobody wins with only
+one kind of unit. The buildings and the weapons have to wait a few chapters.
 
-Units and buildings have a lot in common: a side, a place, health, and maybe a weapon. That is a `Thing`. It has **two
-angles**: `angle` is where it points, and `aim` where its weapon does.
+### A thing on the battlefield
+
+Tanks, soldiers and buildings have a lot in common. They belong to a side, have some health, and point somewhere.
 
 **`thing.gs`** is new:
 
@@ -1072,7 +853,7 @@ angles**: `angle` is where it points, and `aim` where its weapon does.
 import "ghost:math";
 import "lumen:canvas";
 import "lumen:color";
-import { ahead, drawPicture } from "./art";
+import { ahead, drawAt, headingOf, spriteOf } from "./art";
 
 // Turns an angle towards another one, the short way around, by no more than `most`.
 export function turned(angle, wanted, most) {
@@ -1091,11 +872,14 @@ export class Thing {
     angle = math.pi / 2;
     aim = math.pi / 2;
 
-    // How far the barrel is pushed back by a shot. It comes forward again.
-    private recoil = 0;
+    // What it looks like, and the turret on top if the picture has one.
+    sprite = null;
+    turret = null;
 
     constructor(readonly side, readonly kind, readonly data) {
         this.health = data.health;
+        this.sprite = spriteOf(side.index, kind);
+        if (this.sprite.getAnimations().contains("turret right")) { this.turret = this.sprite.clone(); }
     }
 
     get share() { return this.health / this.data.health; }
@@ -1103,7 +887,7 @@ export class Thing {
     // Whoever has no turret turns all of itself.
     aimAt(angle, dt) {
         this.aim = turned(this.aim, angle, this.data.weapon.turn * dt);
-        if (this.data.turret == null) { this.angle = this.aim; }
+        if (this.turret == null) { this.angle = this.aim; }
     }
 
     // Where its turret is, which on a buggy is behind the middle.
@@ -1113,9 +897,8 @@ export class Thing {
     }
 
     drawTurret() {
-        let [x, y] = this.mount;
-        let [backX, backY] = ahead(this.aim, -this.recoil);
-        drawPicture(this.data.turret, x + backX, y + backY, this.side.index, this.aim);
+        this.turret.play(`turret ${headingOf(this.aim)}`);
+        drawAt(this.turret, ...this.mount);
     }
 
     drawHealth(width, top) {
@@ -1129,11 +912,13 @@ export class Thing {
 }
 ```
 
-`turned` is the most important function for how the game feels. Nothing in it ever snaps to an angle: it turns a bit in
-each frame, and the short way around. The line with `math.tau` takes care of the second part, as 350 degrees to the
-right are 10 to the left.
+There are two angles, `angle` for the body and `aim` for the weapon. Whether something has a turret, its picture says:
+if it has an animation called `turret right`, then it has one.
 
-`aimAt` turns the weapon. A soldier has no turret, so all of it turns.
+`turned` is worth keeping for other games. An angle of 350 degrees and one of 10 are close to each other, but their
+difference is 340. Taking away whole turns until the rest is as small as possible gives the short way around.
+
+### Units
 
 **`unit.gs`** is new:
 
@@ -1144,22 +929,18 @@ import "ghost:math";
 import "ghost:random";
 import "lumen:canvas";
 import "lumen:color";
-import { ahead, drawPicture, frameOf, TILE } from "./art";
+import { ahead, drawAt, headingOf } from "./art";
 import { UNITS } from "./data";
-import { Thing } from "./thing";
+import { ground } from "./ground";
+import { Thing, turned } from "./thing";
 import { world } from "./world";
 
 export class Unit extends Thing {
-    isBuilding = false;
-    isFence = false;
-
     // The cell that it is on, or on its way into. Nobody else can have that one.
     cell;
 
-    private time = random.random(0, 5);
-    private pose = "idle";
-    // How far it has gone, which moves the tracks and leaves some behind.
-    driven = 0;
+    // How far it has gone, which leaves tracks behind.
+    private driven = 0;
 
     constructor(side, kind, cell) {
         super(side, kind, UNITS[kind]);
@@ -1167,22 +948,71 @@ export class Unit extends Thing {
         let [x, y] = world.middle(cell);
         this.x = x;
         this.y = y;
-        world.units[cell] = this;
-        side.sees(cell, this.data.sight);
+        // Nobody is exactly as fast as the others, so that they don't march in step.
+        this.sprite.setSpeed(random.random(0.9, 1.1));
     }
 
     get isSoldier() { return this.data.armor == "soldier"; }
 
-    nearestCell(cell) { return this.cell; }
+    // Where it touches the ground at the front.
+    get front() { return this.y + (this.isSoldier ? 3 : 11); }
 
-    update(dt) { this.time += dt; }
+    update(dt) {
+        let isMoving = this.move(dt);
+        this.show(isMoving ? "walk" : "idle", dt);
+    }
+
+    // Plays the animation for what it does. Vehicles only have one, which stops when they do.
+    private show(pose, dt) {
+        this.sprite.play(`${this.isSoldier ? pose : "drive"} ${headingOf(this.angle)}`);
+        if (this.isSoldier or pose == "walk") { this.sprite.update(dt); }
+    }
+
+    // Goes on to the middle of its cell, and answers whether it is not there yet.
+    move(dt) {
+        let [x, y] = world.middle(this.cell);
+        let distance = math.distance(this.x, this.y, x, y);
+        if (distance <= 0.5) { return false; }
+        this.driveTo(x, y, distance, dt);
+        return true;
+    }
+
+    private driveTo(x, y, distance, dt) {
+        let wanted = math.angle(this.x, this.y, x, y);
+        let before = this.angle;
+        // The last bit is too short to turn for.
+        if (distance > 3) { this.angle = turned(this.angle, wanted, this.data.turn * dt); }
+        // A turret stays on the vehicle, and turns along with it.
+        this.aim += this.angle - before;
+
+        // It only gets ahead as far as it points there, so it slows down in a curve, and turns on
+        // the spot for what is behind it.
+        let ahead = distance > 3 ? math.max(0, math.cos(wanted - this.angle)) : 1;
+        // Roads are faster than grass.
+        let speed = this.data.speed * (world.isRoad(this.x, this.y) ? 1.3 : 1);
+        let step = math.min(distance, speed * ahead * ahead * dt);
+        let heading = distance > 3 ? this.angle : wanted;
+        this.x += math.cos(heading) * step;
+        this.y += math.sin(heading) * step;
+        this.leaveTracks(step + (this.angle - before).abs() * 6);
+    }
+
+    private leaveTracks(step) {
+        let before = (this.driven / 5).floor();
+        this.driven += step;
+        if (this.isSoldier or (this.driven / 5).floor() == before) { return; }
+        // The tracks are to its left and its right, which is ahead for somebody a quarter turned.
+        let [x, y] = ahead(this.angle, 1);
+        for (let by in [-this.data.tracks, this.data.tracks]) {
+            ground.mark(this.x - y * 2 * by, this.y + x / 2 * by, 5, 4);
+        }
+    }
 
     draw() { this.drawSelf(); }
 
     drawSelf() {
-        let frame = this.isSoldier ? frameOf(this.pose, this.time) : (this.driven / 2).floor() % 4;
-        drawPicture(this.kind, this.x, this.y, this.side.index, this.angle, frame);
-        if (this.data.turret != null) { this.drawTurret(); }
+        drawAt(this.sprite, this.x, this.y);
+        if (this.turret != null) { this.drawTurret(); }
     }
 
     // Four corners around it, and its health above.
@@ -1199,13 +1029,73 @@ export class Unit extends Thing {
         }
         this.drawHealth(this.isSoldier ? 14 : 34, top - 5);
     }
+
+    moveTo(cell) { this.cell = cell; }
 }
 ```
 
-A tank is two pictures: the hull at `angle`, and then the turret at `aim`. The random `time` at the beginning keeps the
-soldiers from breathing all at once.
+`driveTo` is what makes a vehicle feel heavy. It doesn't slide to where it should go. It turns towards it, as fast as
+its kind can turn, and drives in the direction that it points to right now. With something behind it, `ahead` is 0, so
+it turns on the spot first. Set `turn` of the tank to 1 to see it work.
 
-### Two sides
+For the roads, `world` asks the map for the flag that you set in the tileset:
+
+**`world.gs`**, at the end of `World`:
+
+```ghost
+    // Whether there is a road at a place. The tiles of one have that flag.
+    isRoad(x, y) { return this.map.hasFlag("road", x, y); }
+```
+
+### Tracks on the ground
+
+**`ground.gs`** is new:
+
+```ghost
+// What the battle leaves on the ground. The map has the ground itself, and this goes over it.
+
+import "lumen:canvas";
+import "lumen:color";
+import { Target } from "lumen:canvas";
+import { world } from "./world";
+
+class Ground {
+    // One picture as large as the map. However much is in it, a frame only has to draw that.
+    private picture = null;
+    private marks = [];
+
+    clear() {
+        this.picture = new Target(world.width, world.height);
+        this.marks = [];
+    }
+
+    // What drives over the grass wears it down.
+    mark(x, y, width, height) { this.marks.push([x, y, width, height]); }
+
+    // All of it goes into the picture at once, as changing the target takes time.
+    update() {
+        if (this.marks.isEmpty()) { return; }
+        canvas.setTarget(this.picture);
+        canvas.setColor(74, 47, 53, 0.06);
+        for (let [x, y, width, height] in this.marks) {
+            canvas.filledRectangle(x - width / 2, y - height / 2, width, height);
+        }
+        canvas.setColor(color.white);
+        canvas.setTarget();
+        this.marks = [];
+    }
+
+    draw() { this.picture.draw(0, 0); }
+}
+
+export const ground = new Ground();
+```
+
+After an hour there will be a hundred thousand marks. Nobody can draw those in every frame. So they are drawn once, into
+a **target**, which is a picture that the game draws itself, and from then on only that is drawn. Each mark is nearly
+transparent, so ground where many have driven gets darker than ground where one did.
+
+### Whose they are
 
 **`side.gs`** is new:
 
@@ -1217,12 +1107,8 @@ import { Unit } from "./unit";
 
 export class Side {
     units = [];
-    enemy = null;
 
     constructor(readonly index, readonly isPlayer) {}
-
-    // Chapter 10 lets the player see something here.
-    sees(cell, sight) {}
 
     addUnit(kind, cell) {
         let unit = new Unit(this, kind, cell);
@@ -1236,10 +1122,10 @@ export class Side {
 }
 ```
 
-### Selecting
+### Give orders
 
-Everything that the mouse does in the world is in one class. A click selects one unit, a box all that are in it, and a
-double click all of the same kind.
+A strategy game is played with the mouse, and everybody already knows how. A click selects one, a box selects many, a
+double click selects all of a kind, and the right button sends them.
 
 **`pointer.gs`** is new:
 
@@ -1251,8 +1137,8 @@ import "lumen:canvas";
 import "lumen:color";
 import "lumen:keyboard";
 import "lumen:mouse";
-import { TILE } from "./art";
 import { camera, VIEW } from "./camera";
+import { world } from "./world";
 
 export class Pointer {
     selected = [];
@@ -1264,8 +1150,20 @@ export class Pointer {
     constructor(private side) {}
 
     pressed(x, y, button, clicks) {
-        if (button != "left") { return; }
-        if (clicks == 2) { this.selectAlike(x, y); } else { this.start = [x, y]; }
+        if (button == "right") {
+            this.command(x, y);
+        } else if (clicks == 2) {
+            this.selectAlike(x, y);
+        } else {
+            this.start = [x, y];
+        }
+    }
+
+    // Sends whoever is selected to a place.
+    command(x, y) {
+        let cell = world.cellAt(x, y);
+        if (cell == null) { return; }
+        for (let unit in this.selected) { unit.moveTo(cell); }
     }
 
     released(button) {
@@ -1315,10 +1213,12 @@ export class Pointer {
         return near.sort((a, b) => distance(a) - distance(b)).first();
     }
 
-    // Until there is somebody to shoot at, everybody aims at the mouse.
+    // Until there is somebody to shoot at, turrets follow the mouse.
     update(dt) {
         let [x, y] = camera.toWorld(mouse.x, mouse.y);
-        for (let unit in this.side.units) { unit.aimAt(math.angle(unit.x, unit.y, x, y), dt); }
+        for (let unit in this.selected.filter((it) => it.turret != null)) {
+            unit.aimAt(math.angle(unit.x, unit.y, x, y), dt);
+        }
     }
 
     // This is drawn in the world.
@@ -1332,11 +1232,15 @@ export class Pointer {
 }
 ```
 
-### Put them on the map
+A box that is less than four pixels large was meant as a click. And a box around everything leaves the harvesters out,
+since nobody wants to send those into a battle by accident.
+
+### All of it together
 
 **`main.gs`**, with the imports:
 
 ```ghost
+import { ground } from "./ground";
 import { Pointer } from "./pointer";
 import { Side } from "./side";
 ```
@@ -1352,18 +1256,15 @@ let pointer;
 
 ```ghost
 function begin() {
-    world.load("resources/level.txt");
-    ground.paint();
-    plantTrees();
+    world.load("resources/battlefield.map");
+    ground.clear();
     sides = [new Side(0, true), new Side(1, false)];
-    sides[0].enemy = sides[1];
-    sides[1].enemy = sides[0];
-    let start = world.starts[0];
-    for (let step in 0..<5) { sides[0].addUnit("rifle", start + step * 2); }
-    for (let step in 0..<3) { sides[0].addUnit("tank", start + world.columns * 3 + step * 4); }
-    sides[0].addUnit("buggy", start + world.columns * 6 + 2);
+    for (let index, side in sides) {
+        let [start, rally] = world.startOf(["blue", "red"][index]);
+        for (let step, kind in ["rifle", "rocket", "buggy", "tank"]) { side.addUnit(kind, rally + step * 4); }
+    }
     pointer = new Pointer(sides[0]);
-    camera.lookAt(...world.middle(start));
+    camera.lookAt(sides[0].units[0].x, sides[0].units[0].y);
 }
 ```
 
@@ -1373,6 +1274,7 @@ function begin() {
 function update(dt) {
     camera.update(dt);
     for (let side in sides) { side.update(dt); }
+    ground.update();
     pointer.update(dt);
 }
 ```
@@ -1382,54 +1284,67 @@ function update(dt) {
 ```ghost
 function draw() {
     camera.begin();
-    ground.draw();
-    drawOre();
-    drawThings();
+    world.map.drawSorted(things());
     pointer.draw();
     camera.end();
 }
-```
 
-**`main.gs`**, in place of `drawThings`:
-
-```ghost
-// Whatever is further down is nearer, so it is drawn later and hides what is behind it.
-function drawThings() {
-    let things = trees;
-    for (let side in sides) { things = things.concat(side.units); }
-    let shown = things.filter((it) => camera.shows(it.x, it.y, 90));
-    for (let thing in shown.sort((a, b) => a.y - b.y)) { thing.draw(); }
+// What the map draws among its trees and walls. Whatever touches the ground further down is nearer, so
+// it is drawn later and hides what is behind it. The ground comes first.
+function things() {
+    let all = [{ y: -1, draw: drawGround }];
+    for (let side in sides) {
+        for (let it in side.units) {
+            if (camera.shows(it.x, it.y, 90)) { all.push({ y: it.front, draw: () => it.draw() }); }
+        }
+    }
+    return all;
 }
+
+function drawGround() { ground.draw(); }
 ```
 
-**`main.gs`**, in place of `keypressed`:
+**`main.gs`**, in place of `mousemoved`:
 
 ```ghost
+function mousemoved(x, y, byX, byY) { camera.hasMouse = true; }
+
 function mousepressed(x, y, button, clicks) {
     if (x < VIEW.width) { pointer.pressed(...camera.toWorld(x, y), button, clicks); }
 }
 
 function mousereleased(x, y, button) { pointer.released(button); }
+```
 
+**`main.gs`**, in place of `keypressed`:
+
+```ghost
 function keypressed(key, isRepeat) {
     if (isRepeat) { return; }
     if (key == "F11") { window.toggleFullscreen(); }
+    if (key == "Escape") { pointer.selected = []; }
     if ("123456789".contains(key)) { pointer.group(key); }
 }
 ```
 
-![Tanks that aim at the mouse](rts/3.png)
+`drawSorted` is the answer to a question that every game seen from above has: who is in front? The rule is to draw
+things in the order of **where they touch the ground**, from the top of the screen to the bottom. It is not where their
+middle is, since a tank is much longer than a soldier. That is what `front` is for. The map sorts its trees in between,
+by the *Depth* that you gave them.
 
-Move the mouse around the tanks. The turrets follow it, each at its own pace, while the hulls stay where they are.
+![Turrets that follow the mouse](rts/5.png)
 
-**Try it:** change `turn` of the `CANNON` from 4 to 1, and to 10. That one number decides how heavy a tank is.
+Select the tank, send it somewhere, and move the mouse around while it drives. Hull and turret go their own ways.
 
-## 4. Finding the way
+**Try it:** drive down a road and beside it. Then send everybody to the other side of a lake. They go straight through
+the water and end up in one heap. That is what the next chapter is about.
 
-A click with the right button should send somebody somewhere. For that a unit needs three things: a place to go to, a
-way there, and somebody who steers.
+## 6. Finding the way
 
-### What the map knows about getting around
+### What is in the way
+
+The map knows which places are solid. Asking it a thousand times a frame would be slow, so the world asks once for each
+cell and keeps the answers. It also keeps who is where.
 
 **`world.gs`**, with the imports:
 
@@ -1437,9 +1352,20 @@ way there, and somebody who steers.
 import "ghost:math";
 ```
 
+**`world.gs`**, below the imports:
+
+```ghost
+// The eight ways out of a cell: right, and on clockwise.
+export const WAYS = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];
+```
+
 **`world.gs`**, at the top of `World`:
 
 ```ghost
+    isBlocked = [];
+    units = [];
+    buildings = [];
+
     // How many of the cells around each are blocked. Vehicles keep away from those.
     narrow = [];
 ```
@@ -1448,43 +1374,30 @@ import "ghost:math";
 
 ```ghost
     load(path) {
-        let lines = filesystem.readAsset(path).trim().split("\n").map((it) => it.trim());
-        this.columns = lines[0].length();
-        this.rows = lines.length();
-        this.map = lines.join("").split("");
-        this.isBlocked = this.map.map((it) => BLOCKED.contains(it));
-        this.ore = this.map.map((it) => it == "o" ? ORE_IN_A_CELL : 0);
-        this.units = this.map.map((it) => null);
-        this.buildings = this.map.map((it) => null);
-        this.narrow = this.map.map((it) => 0);
+        this.map = new Tilemap(path);
+        this.columns = this.map.getColumns();
+        this.rows = this.map.getRows();
+        let cells = 0..<this.columns * this.rows;
+        this.isBlocked = cells.map((it) => this.map.isSolid(...this.middle(it)));
+        this.units = cells.map((it) => null);
+        this.buildings = cells.map((it) => null);
+        this.narrow = cells.map((it) => 0);
         for (let cell, it in this.isBlocked) {
             if (it) { this.addNarrow(cell, 1); }
         }
-        this.seen = this.map.map((it) => false);
-        this.starts = ["1", "2"].map((it) => this.map.indexOf(it));
     }
-```
 
-**`world.gs`**, at the end of `World`:
-
-```ghost
     private addNarrow(cell, by) {
         for (let [across, down] in WAYS) {
             let beside = this.inside(this.column(cell) + across, this.row(cell) + down);
             this.narrow[beside] += by;
         }
     }
+```
 
-    // Puts a building on its cells, or takes it away from there. A gate is no obstacle.
-    fill(cells, building) {
-        for (let cell in cells) {
-            let gone = this.buildings[cell];
-            if (gone != null and !gone.isGate) { this.addNarrow(cell, -1); }
-            if (building != null and !building.isGate) { this.addNarrow(cell, 1); }
-            this.buildings[cell] = building;
-        }
-    }
+**`world.gs`**, at the end of `World`:
 
+```ghost
     // How many steps it is from one cell to another, if nothing is in the way.
     steps(a, b) {
         let across = (this.column(a) - this.column(b)).abs();
@@ -1499,7 +1412,28 @@ import "ghost:math";
         return building == null or (unit != null and building.lets(unit));
     }
 
-    isFree(cell, unit = null) { return this.units[cell] == null and this.isOpen(cell, unit); }
+    // Whether there is room for all of a unit. A soldier needs one cell, and a vehicle also those
+    // beside it, or it would drive with a track inside of a wall.
+    fits(cell, unit) {
+        if (unit.isSoldier) { return this.isOpen(cell, unit); }
+        let column = this.column(cell);
+        if (column == 0 or column == this.columns - 1) { return false; }
+        return this.isOpen(cell, unit) and this.isOpen(cell - 1, unit) and this.isOpen(cell + 1, unit);
+    }
+
+    // Whether a unit may stay there. A barrel is longer than its tank, so one that is parked beside
+    // a wall would have it stuck in there.
+    canPark(cell, unit) {
+        if (!this.fits(cell, unit)) { return false; }
+        return unit.isSoldier or (this.isOpen(cell - 2, unit) and this.isOpen(cell + 2, unit));
+    }
+
+    // Whether nobody stands there, not even with a part of a vehicle.
+    isFree(cell) {
+        let isWide = (it) => it != null and !it.isSoldier;
+        if (isWide(this.units[cell - 1]) or isWide(this.units[cell + 1])) { return false; }
+        return this.units[cell] == null and this.isOpen(cell);
+    }
 
     // Whether two units would touch if they were in these cells. A vehicle is three cells wide
     // and two deep.
@@ -1554,25 +1488,31 @@ import "ghost:math";
         let cells = this.freeCells(near, units.length() * 9 + 9);
         let taken = [];
         return units.map((unit) => {
-            let place = cells.find((it) => !taken.some(([other, there]) => this.touches(unit, it, other, there)));
+            let place = cells.find((it) => {
+                return this.canPark(it, unit) and !taken.some(([other, there]) => this.touches(unit, it, other, there));
+            });
             taken.push([unit, place ?? near]);
             return place ?? near;
         });
     }
 ```
 
-There is **one unit on each cell**, and it takes the next cell before it drives there. So units never have to be pushed
-apart, and there is no need to work out who bumps into whom.
+This is where a soldier and a tank are not the same. A soldier fits into one cell. A tank is three cells wide, and its
+barrel is longer still. If the game only looked at the cell in its middle, it would drive with one track through every
+wall. So there are three questions instead of one:
 
-A tank is three cells long, though. So a vehicle also needs the cells around its own to be free of others: `blocker`
-answers who is too near to a place, and `placesFor` hands out places that are far enough apart. `narrow` counts how many
-cells around each one are blocked, and vehicles take a wide way before a narrow one, so that they don't drive with a
-track inside of a wall.
+- `isOpen`: could somebody go there at all?
+- `fits`: is there room for all of this unit? A vehicle also needs the cells to its left and right.
+- `canPark`: is there room for its barrel as well, once it stands there?
 
-### The path
+And `touches` says how near two units may get: soldiers stand in the next cell, and tanks keep three columns or two rows
+between them.
 
-The way from one cell to another is found with **A\***. It keeps a list of cells to look at and always takes the most
-promising one: the one where the way so far, plus the way that is left if nothing is in between, is the shortest.
+`blocker` has an exception in it that took some games to find out. Two tanks that are too close already, because one
+just came out of a factory, must be allowed to drive apart. So somebody who touches you isn't in the way, as long as you
+don't get closer.
+
+### A*
 
 **`path.gs`** is new:
 
@@ -1585,8 +1525,15 @@ import { WAYS, world } from "./world";
 const DIAGONAL = 1.4;
 const NARROW = 0.6;
 
-// After looking at this many cells it gives up, and goes as near as it can.
-const ENOUGH = 3000;
+// How much more the rest of the way counts than what is behind. With 1 it finds the shortest way
+// there is. With more it tries what leads ahead first, which is nearly as short and found much
+// sooner.
+const HASTE = 1.5;
+
+// After looking at this many cells it gives up, and goes as near as it can. A way around others is
+// short or there is none: they stand where everybody wants to be.
+const ENOUGH = 1500;
+const ENOUGH_AROUND = 250;
 
 // The cells that are still to be looked at. The one with the lowest score is always first:
 // the two below entry `n` are at `2n + 1` and `2n + 2`, and neither is lower than it.
@@ -1649,6 +1596,7 @@ export function findPath(unit, goal, avoidsUnits = false) {
     let before = {};
     let isDone = {};
     let isVehicle = !unit.isSoldier;
+    let isStuck = !world.fits(start, unit);
     let looked = 0;
     let open = new Heap();
     let nearest = start;
@@ -1656,7 +1604,8 @@ export function findPath(unit, goal, avoidsUnits = false) {
     costs[start] = 0;
     open.push(start, least);
 
-    while (!open.isEmpty() and looked < ENOUGH) {
+    let enough = avoidsUnits ? ENOUGH_AROUND : ENOUGH;
+    while (!open.isEmpty() and looked < enough) {
         let cell = open.pop();
         if (cell == goal) {
             nearest = goal;
@@ -1678,20 +1627,22 @@ export function findPath(unit, goal, avoidsUnits = false) {
             if (!world.has(column, row)) { continue; }
             let beside = world.cell(column, row);
             if (beside != goal) {
-                if (!world.isOpen(beside, unit)) { continue; }
+                // Whoever is somewhere too narrow already, as a wall was built there, may get out.
+                let fits = isStuck ? world.isOpen(beside, unit) : world.fits(beside, unit);
+                if (!fits) { continue; }
                 if (avoidsUnits and world.blocker(unit, beside) != null) { continue; }
             }
             let isDiagonal = across != 0 and down != 0;
             // Nobody squeezes through between two corners.
-            let hasRoom = world.isOpen(cell + across, unit) and world.isOpen(beside - across, unit);
-            if (isDiagonal and !hasRoom) { continue; }
+            let hasRoom = world.fits(cell + across, unit) and world.fits(beside - across, unit);
+            if (isDiagonal and !hasRoom and !isStuck) { continue; }
             let cost = costs[cell] + (isDiagonal ? DIAGONAL : 1);
             // A vehicle needs more room than its cell, so it goes along walls only if it has to.
             if (isVehicle) { cost += math.min(world.narrow[beside], 3) * NARROW; }
             if (cost < (costs[beside] ?? math.infinity)) {
                 costs[beside] = cost;
                 before[beside] = cell;
-                open.push(beside, cost + guess(beside, goal));
+                open.push(beside, cost + guess(beside, goal) * HASTE);
             }
         }
     }
@@ -1703,37 +1654,56 @@ export function findPath(unit, goal, avoidsUnits = false) {
         cell = before[cell];
     }
     // The goal may be a rock or a building. Then the way ends beside it.
-    if (!path.isEmpty() and !world.isOpen(path[0], unit)) { path.removeAt(0); }
+    if (!path.isEmpty() and !world.fits(path[0], unit) and !isStuck) { path.removeAt(0); }
     return path;
 }
 ```
 
-`ENOUGH` matters more than it looks. If you send thirty tanks to a place that nobody can reach, each of them would look
-at the whole island before it gives up. This way they go as near as they can.
+This is A*, which every strategy game uses in one form or another. It goes from cell to cell and notes what it cost to
+get to each. The next one that it looks at is always the one with the lowest score: what it cost to get there, plus a
+guess of how far it still is. So it runs straight at the goal, and only spreads out where something is in the way.
 
-### Effects and news
+- The cells that are still to be looked at are in a **heap**. That is a list in which the lowest is always first, and it
+  is far quicker than sorting the list again for each cell.
+- `HASTE` makes it hasty. The guess counts half as much again as it should, so it finds a way that is a tiny bit longer,
+  but much sooner.
+- `narrow` makes a vehicle keep away from walls and trees if it costs little. Tanks look clever for it.
+- If there is no way, the path leads to the nearest cell that it found. A click into a lake sends an army to its shore.
 
-Two small helpers come first. `effects` has all that is only there for a moment. Each effect is a function that gets how
-much of its time is over.
+### A flag and some dust
+
+When somebody is sent away, your flag waves where they go, and vehicles raise some dust. Such things are there for a
+moment and then gone, and the game needs many of them.
 
 **`effects.gs`** is new:
 
 ```ghost
 // Shots, explosions, and all else that is only there for a moment.
 
+import "ghost:math";
+import "ghost:random";
 import "lumen:canvas";
 import "lumen:color";
-import { drawPicture } from "./art";
+import { Sprite } from "lumen:image";
+import { ahead, drawAt } from "./art";
 import { camera } from "./camera";
 
+function spriteOf(name) { return new Sprite(`resources/effects/${name}.sprite`); }
+
 class Effects {
-    // What lies on the ground, and what is above everything.
-    private low = [];
+    // What is above everything.
     private high = [];
 
-    clear() {
-        this.low = [];
-        this.high = [];
+    clear() { this.high = []; }
+
+    // Plays the animation of an effect once. While it does, it moves up and to the right.
+    private play(name, x, y, up = 0, right = 0, delay = 0) {
+        let sprite = spriteOf(name);
+        let length = sprite.getLength();
+        this.show(length, (share) => {
+            sprite.seek(share * length);
+            drawAt(sprite, x + share * right, y - share * up);
+        }, delay);
     }
 
     // Shows something for some seconds: `draw` gets how much of the time is over, from 0 to 1.
@@ -1741,32 +1711,24 @@ class Effects {
     show(seconds, draw, delay = 0) { this.high.push({ seconds, draw, age: -delay / seconds }); }
 
     // A small cloud that rises and is gone.
-    puff(kind, x, y) {
-        if (!camera.shows(x, y, 10)) { return; }
-        this.show(0.45, (share) => drawPicture(kind, x, y - share * 5, 0, 0, (share * 3.99).floor()));
+    puff(name, x, y) {
+        if (camera.shows(x, y, 10)) { this.play(name, x, y, 5); }
     }
 
-    // A ring that closes in on where somebody was sent.
-    mark(x, y, tint) {
-        this.show(0.4, (share) => {
-            let size = 12 - 8 * share;
-            canvas.setColor(tint);
-            canvas.ellipse(x, y, size, size * 0.7);
+    // A flag where somebody was sent. A red one says that they fight on the way.
+    mark(x, y, isHunting) {
+        let flag = new Sprite("resources/flag.sprite");
+        this.show(1.2, (share) => {
+            flag.seek(share * 1.2);
+            canvas.setColor(isHunting ? color.red : color.white);
+            drawAt(flag, x, y);
             canvas.setColor(color.white);
         });
     }
 
     update(dt) {
-        let goOn = (shows) => {
-            for (let show in shows) { show.age += dt / show.seconds; }
-            return shows.filter((it) => it.age < 1);
-        };
-        this.low = goOn(this.low);
-        this.high = goOn(this.high);
-    }
-
-    drawLow() {
-        for (let show in this.low) { show.draw(show.age); }
+        for (let show in this.high) { show.age += dt / show.seconds; }
+        this.high = this.high.filter((it) => it.age < 1);
     }
 
     drawHigh() {
@@ -1779,58 +1741,49 @@ class Effects {
 export const effects = new Effects();
 ```
 
+An effect is a function that draws, and how long it does. It gets a number from 0 to 1 that says how much of its time is
+over. That is enough for dust and flags now, and for explosions later.
+
+### A sound for an order
+
+An order that nobody hears feels as if it was lost. So the first sound of this game is a click, and you make it.
+
+Press ⌘K, choose *New Sound…*, and name it `click`.
+
+![The sound editor](rts/6-sound.png)
+
+A **sound** isn't a recording here. It is a few notes, played by an instrument that you can change. At the top are
+presets. Each click on one makes another variation, and ⌘Z goes back to the last. Click *Blip* until you hear something
+short and dry. In the steps below, drag the bars down to make it lower. In *Envelope*, turn *Decay* down until it only
+ticks. Save.
+
 **`news.gs`** is new:
 
 ```ghost
 // What the player is told, one line at a time, and what they hear.
 
-import "lumen:canvas";
-import "lumen:color";
 import { Source } from "lumen:audio";
 
-const SOUNDS = {
-    click: new Source("resources/click.wav"),
-    shot: new Source("resources/shot.wav"),
-    blast: new Source("resources/blast.wav"),
-    ready: new Source("resources/ready.wav"),
-    alarm: new Source("resources/alarm.wav"),
-};
+// The sounds that were heard already, by their names.
+const sounds = {};
 
-let news = { text: "", left: 0 };
-
-export function play(name) { SOUNDS[name].play(); }
-
-export function tell(text, sound = null) {
-    news = { text, left: 3 };
-    if (sound != null) { play(sound); }
-}
-
-export function updateNews(dt) { news.left -= dt; }
-
-export function drawNews() {
-    if (news.left <= 0) { return; }
-    let width = canvas.getFont().getWidth(news.text) + 14;
-    canvas.setColor(24, 20, 37, 0.75);
-    canvas.filledRectangle(6, 6, width, 20);
-    canvas.setColor(color.white);
-    canvas.print(news.text, 13, 6);
+export function play(name) {
+    if (!sounds.has(name)) { sounds[name] = new Source(`resources/${name}.sound`); }
+    sounds[name].play();
 }
 ```
 
-### Steering
+### On the way
 
-Now the part that makes a tank a tank. **It only ever moves where it points.** To go somewhere else, it has to turn
-first, and while it turns it is slow. The code for that is short: how far it gets depends on the cosine of the angle
-between where it points and where it wants to go. Straight ahead that is 1, to the side it is 0, and a tank with its
-goal behind it turns on the spot.
+A unit now has a `goal`, and a path that leads there. `cell` stays what it was: where it is, or where it is about to be.
+It takes one cell after the other from its path, and only enters one when nobody else is in the way.
 
 **`unit.gs`**, with the imports:
 
 ```ghost
+import { ahead, drawAt, headingOf, TILE } from "./art";
 import { effects } from "./effects";
-import { ground } from "./ground";
 import { findPath } from "./path";
-import { Thing, turned } from "./thing";
 ```
 
 **`unit.gs`**, below the imports:
@@ -1847,69 +1800,56 @@ export const paths = { left: 0 };
     // Where it is going, or `null`, and the cells on the way there with the next one last.
     goal = null;
     private path = null;
-
-    // Whether it stops to fight whoever it meets on its way.
-    isHunting = false;
-
-    // Places to go through before it goes to the middle of its cell, such as a door.
-    lane = [];
-    // The building that it is still inside of, and whether it drives backwards.
-    home = null;
-    isBacking = false;
-
     private wait = 0;
     private tries = 0;
+```
+
+**`unit.gs`**, in place of `constructor` in `Unit`:
+
+```ghost
+    constructor(side, kind, cell) {
+        super(side, kind, UNITS[kind]);
+        this.cell = cell;
+        let [x, y] = world.middle(cell);
+        this.x = x;
+        this.y = y;
+        world.units[cell] = this;
+        // Nobody is exactly as fast as the others, so that they don't march in step.
+        this.sprite.setSpeed(random.random(0.9, 1.1));
+    }
 ```
 
 **`unit.gs`**, in place of `update` in `Unit`:
 
 ```ghost
     update(dt) {
-        this.time += dt;
         this.wait -= dt;
-        // Nobody goes through a door that isn't open.
-        if (this.home != null and !this.home.opens()) { return; }
         let isMoving = this.move(dt);
-        this.pose = isMoving ? "walk" : "idle";
-        if (isMoving or this.wait > 0) { return; }
-        if (this.goal != null) { this.advance(); } else { this.idle(dt); }
+        if (!isMoving and this.wait <= 0) {
+            if (this.goal != null) { this.advance(); } else { this.idle(dt); }
+        }
+        this.show(isMoving ? "walk" : "idle", dt);
     }
+```
 
-    // Goes on to the next place in its lane or to the middle of its cell, and answers whether
-    // it is not there yet.
+**`unit.gs`**, in place of `move` in `Unit`:
+
+```ghost
+    // Goes on to the middle of its cell, and answers whether it is not there yet.
     move(dt) {
-        let [x, y] = this.lane.first() ?? world.middle(this.cell);
+        let [x, y] = world.middle(this.cell);
         let distance = math.distance(this.x, this.y, x, y);
         // Whoever goes on from here cuts the corner.
-        let isPassing = this.lane.isEmpty() and this.path != null and !this.path.isEmpty();
-        if (distance <= (isPassing ? TILE * 0.4 : 0.5)) {
-            if (this.lane.isEmpty()) { return false; }
-            this.lane.shift();
-            return true;
-        }
+        let isPassing = this.path != null and !this.path.isEmpty();
+        if (distance <= (isPassing ? TILE * 0.4 : 0.5)) { return false; }
         this.driveTo(x, y, distance, dt);
         return true;
     }
+```
 
-    private driveTo(x, y, distance, dt) {
-        let wanted = math.angle(this.x, this.y, x, y);
-        let front = this.isBacking ? wanted + math.pi : wanted;
-        let before = this.angle;
-        // The last bit is too short to turn for.
-        if (distance > 3) { this.angle = turned(this.angle, front, this.data.turn * dt); }
-        // A turret stays on the vehicle, and turns along with it.
-        this.aim += this.angle - before;
+**`unit.gs`**, in place of `leaveTracks` in `Unit`:
 
-        // It only gets ahead as far as it points there, so it slows down in a curve, and turns on
-        // the spot for what is behind it.
-        let ahead = distance > 3 ? math.max(0, math.cos(front - this.angle)) : 1;
-        let step = math.min(distance, this.data.speed * ahead * ahead * dt);
-        let heading = distance > 3 ? this.angle + (this.isBacking ? math.pi : 0) : wanted;
-        this.x += math.cos(heading) * step;
-        this.y += math.sin(heading) * step;
-        this.leaveTracks(step + (this.angle - before).abs() * 6);
-    }
-
+```ghost
     private leaveTracks(step) {
         let before = (this.driven / 5).floor();
         this.driven += step;
@@ -1923,31 +1863,28 @@ export const paths = { left: 0 };
     }
 ```
 
-`move` is what makes the curves. Whoever goes on after this cell doesn't drive to its middle, but takes the next cell as
-soon as the middle is near. So a path of straight pieces and sharp corners is driven as one smooth line.
-
-`lane`, `home` and `isBacking` are for doors, which come in the next chapter.
-
-### Going there
-
-**`unit.gs`**, at the end of `Unit`:
+**`unit.gs`**, in place of `moveTo` in `Unit`:
 
 ```ghost
-    moveTo(goal, isHunting = false) {
+    moveTo(goal) {
         this.goal = goal;
-        this.isHunting = isHunting;
         this.path = null;
         this.tries = 0;
         this.wait = 0;
     }
+```
 
+**`unit.gs`**, at the end of `Unit`:
+
+```ghost
     // What it does with nothing else to do. Harvesters have something.
     idle(dt) {}
 
     // Takes the next cell on the way, if nobody is on it.
     private advance() {
         if (this.path == null) {
-            if (paths.left <= 0) { return; }
+            // Whoever tries again leaves one for somebody who hasn't got any yet.
+            if (paths.left <= (this.tries > 0 ? 1 : 0)) { return; }
             paths.left--;
             this.path = findPath(this, this.goal, this.tries > 0);
         }
@@ -1958,13 +1895,11 @@ soon as the middle is near. So a path of straight pieces and sharp corners is dr
 
         let next = this.path.last();
         let other = world.blocker(this, next);
-        if (!world.isOpen(next, this)) {
+        if (!world.isOpen(next, this) or (world.fits(this.cell, this) and !world.fits(next, this))) {
             // Somebody built something there, so it needs another path.
             this.path = null;
         } else if (other != null) {
             this.waitFor(other);
-        } else if (this.isShutOut()) {
-            this.wait = 0.1;
         } else {
             this.path.pop();
             this.tries = 0;
@@ -1972,18 +1907,10 @@ soon as the middle is near. So a path of straight pieces and sharp corners is dr
         }
     }
 
-    // Whether one of the next three cells is in a gate that is still shut. That far ahead, because
-    // the front of a vehicle gets there long before its middle.
-    private isShutOut() {
-        let near = this.path.slice(math.max(0, this.path.length() - 3));
-        return near.some((it) => world.buildings[it]?.isShut ?? false);
-    }
-
     private enter(next) {
         world.units[this.cell] = null;
         world.units[next] = this;
         this.cell = next;
-        this.side.sees(next, this.data.sight);
     }
 
     private arrive() {
@@ -2009,124 +1936,219 @@ soon as the middle is near. So a path of straight pieces and sharp corners is dr
     makeWay(unit, cell) {
         if (this.goal != null) { return; }
         let place = world.freeCells(this.cell, 40).find((it) => {
+            if (!world.canPark(it, this)) { return false; }
             return !world.touches(this, it, unit, cell) and !world.touches(this, it, unit, unit.cell);
         });
         if (place != null) { this.moveTo(place); }
     }
 ```
 
-`waitFor` is all the politeness that an army needs. Somebody who just stands in the way is asked to step aside. If they
-are on their way themselves, waiting for a moment is often enough. After that a way around them is looked for, and
-whoever has tried six times calls it near enough.
+Most of the work in any strategy game is about units that are in each other's way. Here there are three steps, and each
+is only tried when the one before didn't help:
 
-### Giving the order
+1. Ask politely. `makeWay` sends whoever stands around to a free place nearby.
+2. Look for a new path, this time around everybody. The last argument of `findPath` is for that.
+3. After a few tries, near enough is good enough.
+
+A search takes time, and thirty at once would make the game stutter. So there are only two in each frame. A frame is a
+sixtieth of a second, so the last tank of an army of thirty leaves a quarter of a second after the first, which looks
+better than if all of them left at once.
+
+### Orders for many
 
 **`pointer.gs`**, with the imports:
 
 ```ghost
 import { effects } from "./effects";
 import { play } from "./news";
-import { world } from "./world";
 ```
 
-**`pointer.gs`**, in place of `pressed` in `Pointer`:
+**`pointer.gs`**, in place of `command` in `Pointer`:
 
 ```ghost
-    pressed(x, y, button, clicks) {
-        if (button == "right") {
-            this.command(x, y);
-        } else if (clicks == 2) {
-            this.selectAlike(x, y);
-        } else {
-            this.start = [x, y];
-        }
-    }
-
     // Sends whoever is selected to a place.
     command(x, y) {
         let cell = world.cellAt(x, y);
         if (this.selected.isEmpty() or cell == null) { return; }
         play("click");
-        this.send(cell, false);
-        effects.mark(x, y, color.green);
+        this.send(cell);
+        effects.mark(x, y, false);
     }
 
     // Everybody gets a place of their own. Whoever is nearest gets the first one, and vehicles
     // choose before soldiers, who can stand in between.
-    private send(cell, isHunting) {
+    private send(cell) {
         let steps = (it) => world.steps(it.cell, cell) + (it.isSoldier ? 1000 : 0);
         let units = this.selected.sort((a, b) => steps(a) - steps(b));
-        for (let index, place in world.placesFor(units, cell)) { units[index].moveTo(place, isHunting); }
+        for (let index, place in world.placesFor(units, cell)) { units[index].moveTo(place); }
     }
-```
-
-From now on a turret looks ahead, so the mouse has to let go of it:
-
-**`pointer.gs`**, in place of `update` in `Pointer`:
-
-```ghost
-    update() { this.selected = this.selected.filter((it) => !it.isDead); }
 ```
 
 **`main.gs`**, with the imports:
 
 ```ghost
 import { effects } from "./effects";
-import { drawNews, tell, updateNews } from "./news";
 import { paths } from "./unit";
+```
+
+**`main.gs`**, in place of `begin`:
+
+```ghost
+function begin() {
+    world.load("resources/battlefield.map");
+    ground.clear();
+    effects.clear();
+    sides = [new Side(0, true), new Side(1, false)];
+    for (let index, side in sides) {
+        let [start, rally] = world.startOf(["blue", "red"][index]);
+        for (let kind in ["tank", "tank", "buggy", "rifle", "rifle", "rifle", "rocket", "rocket"]) {
+            let unit = side.addUnit(kind, world.freeCells(rally, 1)[0]);
+            unit.moveTo(world.placesFor([unit], rally)[0]);
+        }
+    }
+    pointer = new Pointer(sides[0]);
+    camera.lookAt(sides[0].units[0].x, sides[0].units[0].y);
+}
 ```
 
 **`main.gs`**, in place of `update`:
 
 ```ghost
 function update(dt) {
-    updateNews(dt);
     camera.update(dt);
     paths.left = 2;
     for (let side in sides) { side.update(dt); }
     effects.update(dt);
     ground.update();
-    pointer.update();
+    pointer.update(dt);
 }
 ```
 
-**`main.gs`**, in place of `draw`:
+**`main.gs`**, in place of `things`:
 
 ```ghost
-function draw() {
-    camera.begin();
-    ground.draw();
-    drawOre();
-    effects.drawLow();
-    drawThings();
-    effects.drawHigh();
-    pointer.draw();
-    camera.end();
-    drawNews();
+// What the map draws among its trees and walls. Whatever touches the ground further down is nearer, so
+// it is drawn later and hides what is behind it. The ground comes first and what flies last.
+function things() {
+    let all = [{ y: -1, draw: drawGround }, { y: world.height * 2, draw: () => effects.drawHigh() }];
+    for (let side in sides) {
+        for (let it in side.units) {
+            if (camera.shows(it.x, it.y, 90)) { all.push({ y: it.front, draw: () => it.draw() }); }
+        }
+    }
+    return all;
 }
 ```
 
-![Tanks on their way, with their tracks behind them](rts/4.png)
+![Everybody on their way around the forest](rts/6.png)
 
-Draw a box around everybody and send them across the island. Send a tank to a place right behind it, and watch it turn.
+**Try it:** send a tank back and forth through a group of soldiers, and watch them step aside. Then open the map, draw a
+wall of trees right in front of an army, and save. The game goes on with the new map, but its list of blocked cells is
+from when it began, so press ⌘R for that one.
 
-**Try it:** set `turn` of the tank to 1, or take the cosine out of `driveTo`, and you see what each of them is for.
+## 7. Buildings with doors
 
-## 5. Buildings with doors
+### What the picture knows
 
-A building fills several cells, and it is in `world.buildings` at each of them. `world.isOpen` looks there already, so
-units go around buildings from the moment there are any.
+Open `resources/blue/factory.sprite` and take the Slice tool.
 
-The interesting part is the door. In many games a new tank just appears beside the factory. Here the shutter goes up,
-and the tank drives out. It takes four pictures, one over the other:
+![The slices of the factory](rts/7-slices.png)
 
-1. the dark inside of the building
-2. the unit that is in there, which is the building's `guest`
-3. the shutter, as far down as it still is
-4. the building, which has a hole where its door is
+There are four slices. `base` is the ground that it covers, which is 6 by 3 cells. `door` is where vehicles come out.
+The two `fire`s are where it burns when it is badly damaged. And in the timeline there are the animations `build`,
+`stand`, `damaged` and `door`, which has only the shutter.
 
-As soon as the unit is through the door, it has to be *in front of* the building. So its lower part, all that is below
-the doorstep, is drawn once more at the end.
+So the code doesn't have to know anything about any building. It reads all of that from the picture.
+
+**`plan.gs`** is new:
+
+```ghost
+// What the picture of a building says about it: how many cells it covers, where its door is, and
+// where it burns. All of that is drawn as slices in the pixel editor.
+
+import { spriteOf, TILE } from "./art";
+import { BUILDINGS } from "./data";
+import { world } from "./world";
+
+class Plan {
+    // One picture that isn't of any building yet. It shows the finished one.
+    sprite = null;
+
+    columns = 1;
+    rows = 1;
+
+    // How far the picture goes up from the middle of its cells.
+    height = 22;
+
+    // `column` is the one in front of the door, and `y` how far its sill is below the middle.
+    door = null;
+    fires = [];
+
+    constructor(kind) {
+        // Walls are tiles, and one cell large.
+        if (BUILDINGS[kind].tiles != null) { return; }
+        this.sprite = spriteOf(0, kind);
+        this.sprite.play((BUILDINGS[kind].isGate ?? false) ? "open" : "stand");
+        let base = this.sprite.getSlice("base");
+        let x = base.x + base.width / 2;
+        let y = base.y + base.height / 2;
+        this.columns = base.width / TILE;
+        this.rows = base.height / TILE;
+        this.height = y;
+        for (let it in this.sprite.getSlices()) {
+            let middle = it.x + it.width / 2;
+            if (it.name == "door") {
+                let column = ((middle - base.x) / TILE).floor();
+                this.door = { column, y: it.y + it.height - y, width: it.width, height: it.height };
+            } else if (it.name.startsWith("fire")) {
+                this.fires.push([middle - x, it.y + it.height - y]);
+            }
+        }
+    }
+}
+
+const plans = {};
+
+export function planOf(kind) {
+    if (!plans.has(kind)) { plans[kind] = new Plan(kind); }
+    return plans[kind];
+}
+
+// The cells that a building would cover, or `null` if a part of it would be outside.
+export function footprint(kind, cell) {
+    let { columns, rows } = planOf(kind);
+    let left = world.column(cell);
+    let top = world.row(cell);
+    if (!world.has(left + columns - 1, top + rows - 1)) { return null; }
+    let cells = [];
+    for (let row in 0..<rows) {
+        for (let column in 0..<columns) { cells.push(world.cell(left + column, top + row)); }
+    }
+    return cells;
+}
+
+// The cell in front of the door that a building would have, or `null` if it has none.
+export function exitOf(kind, cell) {
+    let { door, rows } = planOf(kind);
+    return door == null ? null : cell + world.cell(door.column, rows);
+}
+```
+
+### Buildings
+
+A building fills its cells, and those who look for a way go around it.
+
+**`world.gs`**, at the end of `World`:
+
+```ghost
+    // Puts a building on its cells, or takes it away from there.
+    fill(cells, building) {
+        for (let cell in cells) {
+            this.addNarrow(cell, building == null ? -1 : 1);
+            this.buildings[cell] = building;
+        }
+    }
+```
 
 **`building.gs`** is new:
 
@@ -2136,19 +2158,21 @@ the doorstep, is drawn once more at the end.
 import "ghost:math";
 import "lumen:canvas";
 import "lumen:color";
-import { drawPad, drawPicture, FINISHED, heightOf, TILE } from "./art";
+import { drawAt, TILE } from "./art";
 import { camera } from "./camera";
 import { BUILDINGS } from "./data";
+import { exitOf, footprint, planOf } from "./plan";
 import { Thing } from "./thing";
 import { world } from "./world";
-
-// How long it goes up for after it was placed.
-const RISING = 1.5;
 
 export class Building extends Thing {
     isBuilding = true;
     isSoldier = false;
     cells;
+    readonly plan;
+
+    // Whether it is still going up. That takes as long as its animation does.
+    private isRising = true;
     private age = 0;
 
     // The cell in front of its door, and the unit that is inside.
@@ -2163,24 +2187,28 @@ export class Building extends Thing {
     // `cell` is its top left corner.
     constructor(side, kind, readonly cell) {
         super(side, kind, BUILDINGS[kind]);
-        let [columns, rows] = this.data.size;
+        let { columns, rows } = planOf(kind);
+        this.plan = planOf(kind);
         this.cells = footprint(kind, cell);
         world.fill(this.cells, this);
-        for (let it in this.cells) { side.sees(it, this.data.sight); }
         this.x = (world.column(cell) + columns / 2) * TILE;
         this.y = (world.row(cell) + rows / 2) * TILE;
         this.exit = exitOf(kind, cell);
+        this.setSlabs("Slab");
+        this.sprite.play("build", "once");
     }
 
-    get isFence() { return this.data.isFence ?? false; }
-    get isGate() { return this.data.isGate ?? false; }
+    // The slabs that it stands on, and walls, are tiles. The map picks those that fit together.
+    private setSlabs(name) {
+        for (let it in this.cells) { world.map.setAutoTile("Slabs", world.column(it), world.row(it), name); }
+    }
 
-    // Whether a unit gets through. Chapter 9 has some that let one.
+    // Whether a unit gets through. Nobody does yet.
     lets(unit) { return false; }
 
     // The part of it that is nearest to a cell, which is what others walk up to.
     nearestCell(cell) {
-        let [columns, rows] = this.data.size;
+        let { columns, rows } = this.plan;
         let left = world.column(this.cell);
         let top = world.row(this.cell);
         let column = world.column(cell).clamp(left, left + columns - 1);
@@ -2188,11 +2216,18 @@ export class Building extends Thing {
         return world.cell(column, row);
     }
 
+    // Where it touches the ground at the front.
+    get front() { return this.y + this.plan.rows * TILE / 2; }
+
     // For what is there from the start, and doesn't have to be built first.
-    finish() { this.age = RISING; }
+    finish() { this.isRising = false; }
 
     update(dt) {
         this.age += dt;
+        if (this.isRising) {
+            this.sprite.update(dt);
+            this.isRising = !this.sprite.isFinished();
+        }
         this.untilShut -= dt;
         this.open = math.clamp(this.open + (this.untilShut > 0 ? 3 : -3) * dt, 0, 1);
         this.watchGuest();
@@ -2205,7 +2240,7 @@ export class Building extends Thing {
     }
 
     // Where the door is on the ground, and a place behind it where a vehicle is out of sight.
-    private get doorway() { return [world.middle(this.exit)[0], this.y + this.data.door.y]; }
+    private get doorway() { return [world.middle(this.exit)[0], this.y + this.plan.door.y]; }
     get inside() {
         let [x, y] = this.doorway;
         return [x, y - 21];
@@ -2226,89 +2261,113 @@ export class Building extends Thing {
     // Forgets the unit once it is out of the door, or no more.
     private watchGuest() {
         if (this.guest == null) { return; }
-        if (this.guest.isDead or (this.isLeaving and this.guest.y > this.y + this.data.door.y + 12)) {
+        if (this.guest.isDead or (this.isLeaving and this.guest.y > this.y + this.plan.door.y + 12)) {
             this.guest.home = null;
             this.guest = null;
         }
     }
 
-    // Which frame it is: those of being built, and then the finished one.
-    private get frame() {
-        return this.isFence ? 0 : math.min(FINISHED, (this.age / RISING * FINISHED).floor());
+    private drawSelf() {
+        if (!this.isRising) { this.sprite.play("stand"); }
+        drawAt(this.sprite, this.x, this.y);
     }
-
-    // Whether all of it lies on the ground, so that whoever is there is in front of it. Chapter 9
-    // has something that does.
-    private get isFlat() { return false; }
-
-    // The slabs that it stands on. They are drawn before everything else, as they lie on the ground.
-    drawGround() {
-        if (this.isFlat) { this.drawSelf(); }
-        let [columns, rows] = this.data.size;
-        if (this.cells.length() > 1 and !this.isFence) {
-            drawPad(world.column(this.cell) * TILE, world.row(this.cell) * TILE, columns, rows);
-        }
-    }
-
-    private drawSelf() { drawPicture(this.kind, this.x, this.y, this.side.index, 0, this.frame); }
 
     draw() {
-        if (this.isFlat) { return; }
-        let hasDoor = this.data.door != null and this.age >= RISING;
+        let hasDoor = this.plan.door != null and !this.isRising;
         if (hasDoor) { this.drawInside(); }
         this.drawSelf();
         // What is out of the door already is in front of the building.
         if (hasDoor and this.guest != null) {
-            camera.onlyBelow(this.y + this.data.door.y);
+            camera.onlyBelow(this.y + this.plan.door.y);
             this.guest.drawSelf();
             camera.onlyBelow(0);
         }
-        if (this.data.turret != null and this.age >= RISING) { this.drawTurret(); }
+        if (this.turret != null and !this.isRising) { this.drawTurret(); }
     }
 
     // The picture of the building has a hole where its door is. Behind that is the dark, then
     // whoever comes out, and then the shutter, which slides up.
     private drawInside() {
-        let { width, height } = this.data.door;
+        let { width, height } = this.plan.door;
         let [x, y] = this.doorway;
         canvas.setColor(38, 28, 44);
         canvas.filledRectangle(x - width / 2, y - height, width, height);
         canvas.setColor(color.white);
         if (this.guest != null) { this.guest.drawSelf(); }
-        drawPicture(this.kind + "Door", x, y - (this.open * height).round());
+        this.sprite.play("door");
+        drawAt(this.sprite, this.x, this.y - (this.open * height).round());
     }
 
-    drawSelection() {
-        let [columns] = this.data.size;
-        this.drawHealth(columns * TILE - 4, this.y - heightOf(this.kind) - 5);
-    }
-}
-
-// The cells that a building would cover, or `null` if a part of it would be outside.
-export function footprint(kind, cell) {
-    let [columns, rows] = BUILDINGS[kind].size;
-    let left = world.column(cell);
-    let top = world.row(cell);
-    if (!world.has(left + columns - 1, top + rows - 1)) { return null; }
-    let cells = [];
-    for (let row in 0..<rows) {
-        for (let column in 0..<columns) { cells.push(world.cell(left + column, top + row)); }
-    }
-    return cells;
-}
-
-// The cell in front of the door that a building would have, or `null` if it has none.
-export function exitOf(kind, cell) {
-    let { door, size } = BUILDINGS[kind];
-    return door == null ? null : cell + world.cell(door.column, size[1]);
+    drawSelection() { this.drawHealth(this.plan.columns * TILE - 4, this.y - this.plan.height - 5); }
 }
 ```
 
-`release` is the way out. The unit gets a `lane`, which is a list of places to go through before anything else: here it
-is one right in front of the door. It asks its `home` in every frame whether the door is open, and that question is also
-what keeps it open. Once the unit is outside, nobody asks anymore, and the shutter comes down.
+`setSlabs` is a line that does a lot. It puts the auto tile `Slab` on the empty layer *Slabs* of the map, and the map
+picks the right edges, exactly as it does in the editor. That is why you kept that layer free. If you made a map of your
+own and didn't, add it now, between *Details* and *Ore*.
 
-A unit that is inside must not be drawn by itself:
+### Through the door
+
+A tank that simply appears in front of a factory looks wrong. It should roll out of it. But a picture is flat, so how
+can something be inside?
+
+The picture of the factory has a **hole** where its door is. Everything behind that is drawn first, and in this order:
+
+1. the dark inside
+2. the vehicle that comes out
+3. the shutter, which slides up as far as the door is open
+4. the building with its hole, which hides whatever of these is not in front of the hole
+
+That is `drawInside` and `drawSelf`. Then the vehicle is half outside, and its front has to be *in front of* the
+building. So it is drawn once more, but only what is below the sill of the door. `camera.onlyBelow` cuts off the rest.
+The door in the picture and the exit on the map belong together, so the vehicle comes out in the middle of a cell, and
+drives on from there like any other.
+
+A unit inside of a building goes through places that are no cells. That is its `lane`.
+
+**`unit.gs`**, at the top of `Unit`:
+
+```ghost
+    // Places to go through before it goes to the middle of its cell, such as a door.
+    lane = [];
+    // The building that it is still inside of.
+    home = null;
+```
+
+**`unit.gs`**, in place of `update` in `Unit`:
+
+```ghost
+    update(dt) {
+        this.wait -= dt;
+        // Nobody goes through a door that isn't open.
+        if (this.home != null and !this.home.opens()) { return; }
+        let isMoving = this.move(dt);
+        if (!isMoving and this.wait <= 0) {
+            if (this.goal != null) { this.advance(); } else { this.idle(dt); }
+        }
+        this.show(isMoving ? "walk" : "idle", dt);
+    }
+```
+
+**`unit.gs`**, in place of `move` in `Unit`:
+
+```ghost
+    // Goes on to the next place in its lane or to the middle of its cell, and answers whether
+    // it is not there yet.
+    move(dt) {
+        let [x, y] = this.lane.first() ?? world.middle(this.cell);
+        let distance = math.distance(this.x, this.y, x, y);
+        // Whoever goes on from here cuts the corner.
+        let isPassing = this.lane.isEmpty() and this.path != null and !this.path.isEmpty();
+        if (distance <= (isPassing ? TILE * 0.4 : 0.5)) {
+            if (this.lane.isEmpty()) { return false; }
+            this.lane.shift();
+            return true;
+        }
+        this.driveTo(x, y, distance, dt);
+        return true;
+    }
+```
 
 **`unit.gs`**, in place of `draw` in `Unit`:
 
@@ -2318,6 +2377,8 @@ A unit that is inside must not be drawn by itself:
         if (this.home == null) { this.drawSelf(); }
     }
 ```
+
+### A base
 
 **`side.gs`**, with the imports:
 
@@ -2346,78 +2407,89 @@ import { Building } from "./building";
     }
 ```
 
-`drawPad` lays slabs of concrete below a building, one for each of its cells. They show which ground it takes, and they
-are drawn before everything else, as they lie flat.
-
-Each side begins with a construction yard and three riflemen below it. The factory and its tank are only here to try the
-door.
-
 **`main.gs`**, in place of `begin`:
 
 ```ghost
 function begin() {
-    world.load("resources/level.txt");
-    ground.paint();
-    plantTrees();
+    world.load("resources/battlefield.map");
+    ground.clear();
     effects.clear();
     sides = [new Side(0, true), new Side(1, false)];
-    sides[0].enemy = sides[1];
-    sides[1].enemy = sides[0];
     for (let index, side in sides) {
-        let start = world.starts[index];
+        let [start, rally] = world.startOf(["blue", "red"][index]);
         side.addBuilding("yard", start).finish();
-        for (let cell in world.freeCells(start + world.columns * 6, 3)) { side.addUnit("rifle", cell); }
+        for (let cell in world.freeCells(rally, 3)) { side.addUnit("rifle", cell); }
     }
-    let factory = sides[0].addBuilding("factory", world.starts[0] + 6);
-    factory.finish();
-    let tank = sides[0].addUnit("tank", factory.exit);
-    factory.release(tank);
-    tank.moveTo(factory.exit + world.columns * 3 + 4);
+    // To try the doors. The next chapter does without these two.
+    let yard = sides[0].buildings[0].cell;
+    sides[0].addBuilding("factory", yard + 9);
+    sides[0].addBuilding("barracks", yard + 18);
     pointer = new Pointer(sides[0]);
-    camera.lookAt(...world.middle(world.starts[0]));
-    tell("Welcome, commander");
+    camera.lookAt(sides[0].buildings[0].x, sides[0].buildings[0].y);
+}
+
+// Lets somebody out of a building, if nobody else is in its door.
+function letOut(building, kind) {
+    if (building.guest != null or world.units[building.exit] != null) { return; }
+    let unit = sides[0].addUnit(kind, building.exit);
+    building.release(unit);
+    let near = world.inside(world.column(building.exit), world.row(building.exit) + 4);
+    unit.moveTo(world.placesFor([unit], near)[0]);
 }
 ```
 
-**`main.gs`**, in place of `drawThings`:
+**`main.gs`**, in place of `things`:
 
 ```ghost
-// Whatever is further down is nearer, so it is drawn later and hides what is behind it.
-function drawThings() {
-    let things = trees;
+// What the map draws among its trees and walls. Whatever touches the ground further down is nearer, so
+// it is drawn later and hides what is behind it. The ground comes first and what flies last.
+function things() {
+    let all = [{ y: -1, draw: drawGround }, { y: world.height * 2, draw: () => effects.drawHigh() }];
     for (let side in sides) {
-        for (let building in side.buildings) { building.drawGround(); }
-        things = things.concat(side.buildings).concat(side.units);
+        for (let it in side.buildings.concat(side.units)) {
+            if (camera.shows(it.x, it.y, 90)) { all.push({ y: it.front, draw: () => it.draw() }); }
+        }
     }
-    let shown = things.filter((it) => camera.shows(it.x, it.y, 90));
-    for (let thing in shown.sort((a, b) => a.y - b.y)) { thing.draw(); }
+    return all;
 }
 ```
 
-![A tank drives out of the factory](rts/5.png)
+**`main.gs`**, in place of `keypressed`:
 
-Send the riflemen to the other side of the yard, and they walk around it, and behind its crane.
+```ghost
+function keypressed(key, isRepeat) {
+    if (isRepeat) { return; }
+    if (key == "F11") { window.toggleFullscreen(); }
+    if (key == "Escape") { pointer.selected = []; }
+    if (key == "T") { letOut(sides[0].buildings[1], "tank"); }
+    if (key == "S") { letOut(sides[0].buildings[2], "rifle"); }
+    if ("123456789".contains(key)) { pointer.group(key); }
+}
+```
 
-## 6. The sidebar
+![A tank rolls out of the factory](rts/7.png)
 
-This is the heart of a game like *Command & Conquer*. A click starts the work, the money drains away while it goes on, a
-finished building waits until you place it, and a finished unit comes out of a door.
+Start again, watch the two buildings go up, and press T and S.
 
-### Making things
+**Try it:** open the factory in the sprite editor and drag the slice `door` a few pixels to the side. When you save, the
+next tank comes out somewhere else. Then take it back with ⌘Z.
 
-The rules are in `Side`, and nothing about them is on the screen. That way the computer can play by the same ones in
-chapter 11.
+## 8. The sidebar
 
-A side has three **lines**, one each for buildings, soldiers and vehicles. They work at the same time, and each makes
-one thing after the other.
+Now for what makes it *Command & Conquer*: a bar on the right where you order things, wait for them, and put them down.
+
+### Orders and work
+
+Each side has three lines, one for buildings, one for soldiers and one for vehicles. Something is made in all three at
+the same time, and in each of them one after the other.
 
 **`side.gs`**, with the imports:
 
 ```ghost
 import "ghost:math";
-import { Building, exitOf, footprint } from "./building";
 import { BUILDINGS, BUILD_SPEED, dataOf, UNITS } from "./data";
 import { tell } from "./news";
+import { exitOf, footprint } from "./plan";
 import { world } from "./world";
 ```
 
@@ -2516,23 +2588,12 @@ class Line {
     say(text, sound) {
         if (this.isPlayer) { tell(text, sound); }
     }
-```
 
-Nothing is paid at once. `work` takes a little money in each frame, up to what is there, so you can start a refinery
-with half the money and finish it with what comes in. This is what gives these games their rhythm.
-
-A finished unit needs a door. `deliver` looks for a building that has one free, puts the unit inside, and tells it to
-drive on a bit once it is out. If somebody stands in front of the door, they are asked to go, and it tries again in the
-next frame.
-
-**`side.gs`**, at the end of `Side`:
-
-```ghost
     // Finds a door for a new unit to come out of. Answers whether there was one.
     private deliver(kind) {
         let home = this.buildings.find((it) => {
             if (it.kind != UNITS[kind].needs[0] or it.guest != null) { return false; }
-            return world.isOpen(it.exit) and this.blockerOf(kind, it.exit) == null;
+            return world.fits(it.exit, this.newcomer(kind, it.exit)) and this.blockerOf(kind, it.exit) == null;
         });
         if (home == null) {
             this.clearExits(kind);
@@ -2560,8 +2621,21 @@ next frame.
             this.blockerOf(kind, exit)?.makeWay(this.newcomer(kind, exit), exit);
         }
     }
+```
 
-    canBuildOn(cell) { return world.isFree(cell) and world.ore[cell] == 0; }
+In most games you pay when you order. Here, as in the classics, the money goes away bit by bit while the thing is built.
+So you can order something that you can't afford yet, and if the money runs out, the work stands still until there is
+more. Without enough **power** everything takes twice as long. Those few lines in `work` are most of the economy.
+
+`deliver` looks for a building with a free door, and `release` from the last chapter does the rest. If everybody stands
+in front of the factory, `clearExits` asks them to go away, and the tank waits inside.
+
+### Where something can stand
+
+**`side.gs`**, at the end of `Side`:
+
+```ghost
+    canBuildOn(cell) { return world.isFree(cell); }
 
     // Whether a building can stand there: on free ground, near another one of this side, and
     // with nothing in front of a door.
@@ -2569,8 +2643,12 @@ next frame.
         let cells = footprint(kind, cell);
         if (cells == null or !cells.every((it) => this.canBuildOn(it))) { return false; }
         let exit = exitOf(kind, cell);
-        if (exit != null and !world.isOpen(exit)) { return false; }
-        if (this.buildings.some((it) => it.exit != null and cells.contains(it.exit))) { return false; }
+        // In front of a door there have to be three free cells, as that is how wide a tank is.
+        let isAtDoor = (door, it) => (it - door).abs() < 2;
+        if (exit != null and !world.fits(exit, { isSoldier: false })) { return false; }
+        if (this.buildings.some((it) => it.exit != null and cells.some((cell) => isAtDoor(it.exit, cell)))) {
+            return false;
+        }
         // Every cell counts, so that it can be as far away on one side as on the other.
         let isNear = (cell, other) => world.steps(other.nearestCell(cell), cell) <= NEARBY;
         return this.buildings.some((other) => cells.some((it) => isNear(it, other)));
@@ -2582,10 +2660,54 @@ next frame.
     }
 ```
 
-### Showing it
+### What the player is told
 
-The panel is one picture with fifteen wells in it. The left column has the base, the middle one what guards it, and the
-right one the units.
+**`news.gs`**, with the imports:
+
+```ghost
+import "lumen:canvas";
+import "lumen:color";
+```
+
+**`news.gs`**, below the imports:
+
+```ghost
+let news = { text: "", left: 0 };
+```
+
+**`news.gs`**, in place of `play`:
+
+```ghost
+export function play(name) {
+    if (!sounds.has(name)) { sounds[name] = new Source(`resources/${name}.sound`); }
+    sounds[name].play();
+}
+
+export function tell(text, sound = null) {
+    news = { text, left: 3 };
+    if (sound != null) { play(sound); }
+}
+
+export function updateNews(dt) { news.left -= dt; }
+
+export function drawNews() {
+    if (news.left <= 0) { return; }
+    let width = canvas.getFont().getWidth(news.text) + 14;
+    canvas.setColor(24, 20, 37, 0.75);
+    canvas.filledRectangle(6, 6, width, 20);
+    canvas.setColor(color.white);
+    canvas.print(news.text, 13, 6);
+}
+```
+
+It wants a sound called `ready`. Make one: *New Sound…*, and this time try the preset *Coin* or *Power-up*. A few notes
+that go up say "done" in every language.
+
+![Notes that go up](rts/8-ready.png)
+
+### The bar itself
+
+`panel.png` is a picture with empty frames in it: one for the radar, one for the money, and three columns for buttons.
 
 **`sidebar.gs`** is new:
 
@@ -2595,8 +2717,8 @@ right one the units.
 import "ghost:math";
 import "lumen:canvas";
 import "lumen:color";
-import { Image } from "lumen:image";
 import "lumen:mouse";
+import { Image } from "lumen:image";
 import { drawIcon } from "./art";
 import { VIEW } from "./camera";
 import { BUILDINGS, dataOf } from "./data";
@@ -2607,7 +2729,7 @@ const panel = new Image("resources/panel.png");
 // Three columns of buttons: the base, what guards it, and the units.
 const COLUMNS = [
     ["power", "refinery", "barracks", "factory"],
-    ["turret", "sandbags", "wall", "gate", "tower"],
+    ["turret", "tower"],
     ["rifle", "rocket", "buggy", "tank", "harvester"],
 ];
 const LEFT = VIEW.width + 3;
@@ -2704,24 +2826,16 @@ export class Sidebar {
 }
 ```
 
-The sidebar only reads from `Side` and calls `order` and `cancel`. It keeps nothing of its own, so it can never show
-something that isn't true.
+Nothing here is a widget. A button is a place in a table: `kindAt` works out from the mouse which one it is on, and
+`drawButton` draws it. A left click orders one more, a right click takes one back, and what is ready says *Place*.
 
-### Placing a building
-
-A building always stands on whole cells. Its `size` says how many, its picture is drawn around the middle of them, and
-its door is in the middle of one. So whatever you put beside each other lines up, and a wall meets the next piece exactly.
-
-The mouse is hardly ever at the corner of a cell. `corner` takes the place where the top left corner of the building
-would be and looks up the cell there, and that is all there is to snapping. While you place something, the grid is drawn
-over the ground.
+### Put it down
 
 **`pointer.gs`**, with the imports:
 
 ```ghost
-import { drawPicture, FINISHED, TILE } from "./art";
-import { footprint } from "./building";
-import { BUILDINGS } from "./data";
+import { drawAt, TILE } from "./art";
+import { footprint, planOf } from "./plan";
 ```
 
 **`pointer.gs`**, at the top of `Pointer`:
@@ -2749,22 +2863,23 @@ import { BUILDINGS } from "./data";
     // The cell for the top left corner of a building with the mouse at its middle. A building only
     // ever stands on whole cells, so this is where it snaps to.
     private corner(x, y) {
-        let [columns, rows] = BUILDINGS[this.placing].size;
+        let { columns, rows } = planOf(this.placing);
         return world.cellAt(x - (columns - 1) * TILE / 2, y - (rows - 1) * TILE / 2);
     }
 
     private build(x, y) {
         let cell = this.corner(x, y);
-        if (cell == null or !this.side.canPlace(this.placing, cell)) { return; }
+        let { isReady } = this.side.lines.building;
+        if (!isReady or cell == null or !this.side.canPlace(this.placing, cell)) { return; }
         this.side.place(this.placing, cell);
-        this.placing = null;
         play("click");
+        this.placing = null;
     }
 
     // The cells of the map, which are only shown while they matter.
     private drawGrid() {
         canvas.setColor(24, 20, 37, 0.12);
-        camera.eachCorner((column, row) => {
+        camera.eachCell((column, row) => {
             canvas.filledRectangle(column * TILE - 1, row * TILE, 1, TILE - 1);
             canvas.filledRectangle(column * TILE - 1, row * TILE - 1, TILE, 1);
         });
@@ -2785,11 +2900,11 @@ import { BUILDINGS } from "./data";
             canvas.setColor(tint.withAlpha(0.45));
             canvas.filledRectangle(x - TILE / 2, y - TILE / 2, TILE - 1, TILE - 1);
         }
-        let [columns, rows] = BUILDINGS[this.placing].size;
+        let { sprite, columns, rows } = planOf(this.placing);
         let x = (world.column(cell) + columns / 2) * TILE;
         let y = (world.row(cell) + rows / 2) * TILE;
         canvas.setColor(255, 255, 255, 0.6);
-        drawPicture(this.placing, x, y, this.side.index, 0, FINISHED);
+        drawAt(sprite, x, y);
         canvas.setColor(color.white);
     }
 ```
@@ -2812,11 +2927,16 @@ import { BUILDINGS } from "./data";
     }
 ```
 
-This also shows the health of the building under the mouse.
+`corner` is all there is to **snapping**. It doesn't move the building to the nearest line. It only ever asks in which
+cell its top left corner would be, so a building can't be anywhere but on the grid. The grid itself is only shown while
+it matters.
+
+### Into the game
 
 **`main.gs`**, with the imports:
 
 ```ghost
+import { drawNews, tell, updateNews } from "./news";
 import { Sidebar } from "./sidebar";
 ```
 
@@ -2830,22 +2950,37 @@ let sidebar;
 
 ```ghost
 function begin() {
-    world.load("resources/level.txt");
-    ground.paint();
-    plantTrees();
+    world.load("resources/battlefield.map");
+    ground.clear();
     effects.clear();
     sides = [new Side(0, true), new Side(1, false)];
-    sides[0].enemy = sides[1];
-    sides[1].enemy = sides[0];
     for (let index, side in sides) {
-        let start = world.starts[index];
+        let [start, rally] = world.startOf(["blue", "red"][index]);
         side.addBuilding("yard", start).finish();
-        for (let cell in world.freeCells(start + world.columns * 6, 3)) { side.addUnit("rifle", cell); }
+        for (let cell in world.freeCells(rally, 3)) { side.addUnit("rifle", cell); }
     }
     pointer = new Pointer(sides[0]);
     sidebar = new Sidebar(sides[0], pointer);
-    camera.lookAt(...world.middle(world.starts[0]));
+    camera.lookAt(sides[0].buildings[0].x, sides[0].buildings[0].y);
     tell("Build a power plant");
+}
+```
+
+The factory has the sidebar now, so `letOut` can go:
+
+**`main.gs`**, without `letOut`.
+
+**`main.gs`**, in place of `update`:
+
+```ghost
+function update(dt) {
+    updateNews(dt);
+    camera.update(dt);
+    paths.left = 2;
+    for (let side in sides) { side.update(dt); }
+    effects.update(dt);
+    ground.update();
+    pointer.update(dt);
 }
 ```
 
@@ -2854,11 +2989,7 @@ function begin() {
 ```ghost
 function draw() {
     camera.begin();
-    ground.draw();
-    drawOre();
-    effects.drawLow();
-    drawThings();
-    effects.drawHigh();
+    world.map.drawSorted(things());
     pointer.draw();
     camera.end();
 
@@ -2893,17 +3024,53 @@ function keypressed(key, isRepeat) {
 }
 ```
 
-![Placing a power plant](rts/6.png)
+![A barracks is about to be placed](rts/8.png)
 
-Build a power plant, then barracks, then a few soldiers, and watch the door. What you can't have yet is pale, and the
-hint at the bottom says what is missing for it. Keep an eye on the bar: once a side uses more power than it makes, the
-bar turns red and all work takes twice as long.
+Build a power plant, then a refinery, then barracks and a factory, and order five riflemen at once.
 
-The space at the top is for the radar. Now you run out of money, and nothing brings any in.
+**Try it:** build two refineries with one power plant, and watch the bar below the money turn red. Everything takes
+twice as long until there is another plant.
 
-## 7. Ore
+## 9. Ore
 
-### What the map gives
+5,000 credits don't last. A **harvester** goes out to the ore, fills up, brings it home, and begins again, without being
+told.
+
+### How much there is
+
+You wrote the amounts into the tileset in chapter 3. The world reads them once.
+
+**`world.gs`**, below the imports:
+
+```ghost
+// How much ore there is in a small heap. A middling one has twice, and a large one three times that.
+const HEAP = 100;
+```
+
+**`world.gs`**, at the top of `World`:
+
+```ghost
+    ore = [];
+```
+
+**`world.gs`**, in place of `load` in `World`:
+
+```ghost
+    load(path) {
+        this.map = new Tilemap(path);
+        this.columns = this.map.getColumns();
+        this.rows = this.map.getRows();
+        let cells = 0..<this.columns * this.rows;
+        this.isBlocked = cells.map((it) => this.map.isSolid(...this.middle(it)));
+        this.ore = cells.map((it) => this.map.getValues("Ore", this.column(it), this.row(it))?.amount ?? 0);
+        this.units = cells.map((it) => null);
+        this.buildings = cells.map((it) => null);
+        this.narrow = cells.map((it) => 0);
+        for (let cell, it in this.isBlocked) {
+            if (it) { this.addNarrow(cell, 1); }
+        }
+    }
+```
 
 **`world.gs`**, at the end of `World`:
 
@@ -2913,7 +3080,7 @@ The space at the top is for the radar. Now you run out of money, and nothing bri
         let best = null;
         let least = math.infinity;
         for (let cell, ore in this.ore) {
-            if (ore > 0 and this.buildings[cell] == null) {
+            if (ore > 0 and this.fits(cell, unit)) {
                 let steps = this.steps(unit.cell, cell);
                 if (steps < least and this.blocker(unit, cell) == null) {
                     best = cell;
@@ -2927,15 +3094,22 @@ The space at the top is for the radar. Now you run out of money, and nothing bri
     // Takes up to so much ore out of a cell, and answers how much there was.
     takeOre(cell, wanted) {
         let taken = math.min(wanted, this.ore[cell]);
+        let before = (this.ore[cell] / HEAP).ceil();
         this.ore[cell] -= taken;
+        let left = (this.ore[cell] / HEAP).ceil();
+        if (left < before) {
+            // The next smaller heap is two tiles further left, as there are two of each size.
+            let at = ["Ore", this.column(cell), this.row(cell)];
+            this.map.setTile(...at, left == 0 ? null : this.map.getTile(...at) - 2);
+        }
         return taken;
     }
 ```
 
-### The harvester
+A field gets smaller while it is mined. `setTile` changes the map that is on the screen, never the file, so the next
+game begins with all of it again.
 
-A harvester is a unit that always knows what to do next. `Unit` calls `idle` whenever it stands still with nowhere to
-go, so that is the only place where it has to decide.
+### The harvester
 
 **`harvester.gs`** is new:
 
@@ -2977,7 +3151,6 @@ export class Harvester extends Unit {
         if (world.ore[this.cell] > 0) {
             this.cargo += world.takeOre(this.cell, MINING * dt);
             this.isFull = this.cargo >= LOAD;
-            this.driven += 12 * dt;
             if (random.integer(1, 12) == 1) {
                 let [x, y] = ahead(this.angle, 28);
                 effects.puff("dust", this.x + x + random.integer(-6, 6), this.y + y);
@@ -3031,11 +3204,47 @@ export class Harvester extends Unit {
 }
 ```
 
-There is no list of steps in here, only the question of what is true now. That makes it hard to break: send it somewhere
-else, take its ore away, destroy its refinery, and it goes on with whatever makes sense from there.
+It is a `Unit` with something to do. `idle` is called whenever a unit has nowhere to go, and that did nothing until now.
+A harvester asks itself where it is: inside of a refinery it empties, when it is full it drives home, and otherwise it
+mines. There is no list of states and no plan. If you send it somewhere yourself, it goes there, and has a look around
+for ore once it has arrived.
 
-It drives into the refinery through the same kind of door that a tank comes out of. There is no room to turn in there,
-so it leaves backwards, which takes one word: `isBacking` turns the angle by half a turn in `driveTo`.
+It has to drive in at the front and leave through the same door, and there is no room to turn. So vehicles can go
+backwards:
+
+**`unit.gs`**, at the top of `Unit`:
+
+```ghost
+    // Whether it drives backwards.
+    isBacking = false;
+```
+
+**`unit.gs`**, in place of `driveTo` in `Unit`:
+
+```ghost
+    private driveTo(x, y, distance, dt) {
+        let wanted = math.angle(this.x, this.y, x, y);
+        let front = this.isBacking ? wanted + math.pi : wanted;
+        let before = this.angle;
+        // The last bit is too short to turn for.
+        if (distance > 3) { this.angle = turned(this.angle, front, this.data.turn * dt); }
+        // A turret stays on the vehicle, and turns along with it.
+        this.aim += this.angle - before;
+
+        // It only gets ahead as far as it points there, so it slows down in a curve, and turns on
+        // the spot for what is behind it.
+        let ahead = distance > 3 ? math.max(0, math.cos(front - this.angle)) : 1;
+        // Roads are faster than grass.
+        let speed = this.data.speed * (world.isRoad(this.x, this.y) ? 1.3 : 1);
+        let step = math.min(distance, speed * ahead * ahead * dt);
+        let heading = distance > 3 ? this.angle + (this.isBacking ? math.pi : 0) : wanted;
+        this.x += math.cos(heading) * step;
+        this.y += math.sin(heading) * step;
+        this.leaveTracks(step + (this.angle - before).abs() * 6);
+    }
+```
+
+And the building lets somebody in:
 
 **`building.gs`**, at the end of `Building`:
 
@@ -3086,42 +3295,62 @@ import { Harvester } from "./harvester";
     }
 ```
 
-![A harvester backs out of the refinery](rts/7.png)
+**`side.gs`**, in place of `canBuildOn` in `Side`:
 
-Build a refinery near the ore, and money comes in. How near makes a real difference, and that is the first decision that
-this game asks of you.
+```ghost
+    canBuildOn(cell) { return world.isFree(cell) and world.ore[cell] == 0; }
+```
 
-## 8. Shooting
+![A harvester fills up](rts/9.png)
 
-### Shots and explosions
+Build a refinery, and look at the credits a minute later.
 
-A shot is on its way for a moment, and does its damage when it gets there. It follows its target, so it always hits:
-whether somebody dodged is hard to see with soldiers this small, and misses would only look like mistakes.
+**Try it:** select the harvester to see how full it is. Then open `ground.tiles`, change the `amount` of the large heaps
+to 3000, start again, and you are rich.
 
-It begins at the end of the barrel. `barrel` in the data is how far that is from the middle, and `up` how high, which is
-why the shots of a guard tower come from its top.
+## 10. Shooting
+
+### Three sounds
+
+A battle is mostly heard. Make three sounds with *New Sound…*, and use the presets to begin with:
+
+- `shot`, from **Laser**. It will be heard hundreds of times, so it has to be short and not too bright. Turn *Decay*
+  down, and let the *Filter* take away the top.
+- `blast`, from **Explosion**. Give it a long *Release* and some *Drive*.
+- `alarm`, from **Blip**. Draw two notes that take turns, high and low, in the steps.
+
+![A shot](rts/10-shot.png)
+
+Listen to them in the game before you call them done. Alone in the editor, everybody makes sounds that are too long.
+
+### What flies
+
+A shot begins where the barrel ends and follows its target, so it always hits. That is not how a real shell does it. But
+a tank that misses a target right in front of it looks like a mistake of the game, and nobody ever complains about one
+that hits.
 
 **`effects.gs`**, with the imports:
 
 ```ghost
-import "ghost:math";
-import "ghost:random";
-import { ahead, drawPicture, frameOf } from "./art";
-import { play } from "./news";
+import { play as playSound } from "./news";
 ```
 
-**`effects.gs`**, below the imports:
+**`effects.gs`**, in place of `spriteOf`:
 
 ```ghost
+function spriteOf(name) { return new Sprite(`resources/effects/${name}.sprite`); }
+
 class Shot {
     x;
     y;
     private angle;
     private weapon;
     private flown = 0;
+    private pictures;
 
     constructor(shooter, private target) {
         this.weapon = shooter.data.weapon;
+        this.pictures = spriteOf(this.weapon.shot).getSheet();
         this.angle = shooter.aim;
         // It begins where the barrel ends.
         let [x, y] = shooter.mount;
@@ -3153,7 +3382,13 @@ class Shot {
         return true;
     }
 
-    draw() { drawPicture(this.weapon.shot, this.x, this.y, 0, this.angle); }
+    // The pictures of a missile go once around, beginning at the right. A shell only has one.
+    draw() {
+        let count = this.pictures.getCount();
+        let turn = ((this.angle / math.tau * count).round() + count) % count;
+        let [width, height] = this.pictures.getFrameDimensions();
+        this.pictures.draw(turn, this.x.round() - (width / 2).floor(), this.y.round() - (height / 2).floor());
+    }
 }
 ```
 
@@ -3161,6 +3396,9 @@ class Shot {
 
 ```ghost
     private shots = [];
+
+    // What lies on the ground.
+    private low = [];
 ```
 
 **`effects.gs`**, in place of `clear` in `Effects`:
@@ -3175,42 +3413,27 @@ class Shot {
     fire(shooter, target) {
         let shot = new Shot(shooter, target);
         this.shots.push(shot);
-        let { x, y } = shot;
-        this.show(0.09, (share) => drawPicture("flash", x, y, 0, 0, (share * 2.99).floor()));
+        this.play("flash", shot.x, shot.y);
         this.hear("shot", shooter);
     }
 
     // Only what happens on the screen is heard.
     hear(sound, thing) {
-        if (camera.shows(thing.x, thing.y)) { play(sound); }
+        if (camera.shows(thing.x, thing.y)) { playSound(sound); }
     }
 
-    blast(x, y, isSmall = false, delay = 0) {
-        if (isSmall) {
-            this.show(0.35, (share) => drawPicture("pop", x, y, 0, 0, (share * 4.99).floor()), delay);
-        } else {
-            this.show(0.75, (share) => drawPicture("blast", x, y, 0, 0, (share * 7.99).floor()), delay);
-        }
-    }
+    blast(x, y, isSmall = false, delay = 0) { this.play(isSmall ? "pop" : "blast", x, y, 0, 0, delay); }
 
     // Something that is badly damaged smokes.
     smoke(thing, up) {
-        if (random.integer(1, 7) == 1) {
-            let x = thing.x + random.integer(-4, 4);
-            let y = thing.y - up;
-            this.show(0.9, (share) => {
-                drawPicture("smoke", x + share * 5, y - share * 18, 0, 0, (share * 3.99).floor());
-            });
-        }
+        if (random.integer(1, 7) == 1) { this.play("smoke", thing.x + random.integer(-4, 4), thing.y - up, 18, 5); }
     }
 
     // A soldier who falls, and lies there for a while.
-    fall(unit) {
-        let { kind, x, y, angle } = unit;
-        let side = unit.side.index;
+    fall(sprite, x, y) {
         let draw = (share) => {
             canvas.setColor(255, 255, 255, math.min(1, (1 - share) * 4));
-            drawPicture(kind, x, y, side, angle, frameOf("fall", share * 5, false));
+            drawAt(sprite, x, y);
             canvas.setColor(color.white);
         };
         this.low.push({ seconds: 5, draw, age: 0 });
@@ -3229,6 +3452,10 @@ class Shot {
         this.low = goOn(this.low);
         this.high = goOn(this.high);
     }
+
+    drawLow() {
+        for (let show in this.low) { show.draw(show.age); }
+    }
 ```
 
 **`effects.gs`**, in place of `drawHigh` in `Effects`:
@@ -3242,11 +3469,55 @@ class Shot {
     }
 ```
 
-### Aiming
+An explosion leaves something behind:
 
-Tanks, soldiers and turrets fight in the same way, so it goes into `Thing`: aim at what you were told to, or else at the
-nearest enemy in range, and shoot **once the barrel points there**. That last part is what makes the turrets worth it. A
-tank with an enemy behind it needs a second before its first shot, and a buggy that drives around it can use that.
+**`ground.gs`**, with the imports:
+
+```ghost
+import { Sprite } from "lumen:image";
+import { drawAt } from "./art";
+```
+
+**`ground.gs`**, below the imports:
+
+```ghost
+const scorch = new Sprite("resources/effects/scorch.sprite");
+```
+
+**`ground.gs`**, in place of `mark` in `Ground`:
+
+```ghost
+    // What drives over the grass wears it down, and what explodes burns it.
+    mark(x, y, width, height) { this.marks.push([x, y, width, height]); }
+
+    scorch(x, y) { this.marks.push([x, y]); }
+```
+
+**`ground.gs`**, in place of `update` in `Ground`:
+
+```ghost
+    // All of it goes into the picture at once, as changing the target takes time.
+    update() {
+        if (this.marks.isEmpty()) { return; }
+        canvas.setTarget(this.picture);
+        for (let [x, y, width, height] in this.marks) {
+            if (width == null) {
+                scorch.seek((x + y).round() % 2 + 0.5);
+                drawAt(scorch, x, y);
+            } else {
+                canvas.setColor(74, 47, 53, 0.06);
+                canvas.filledRectangle(x - width / 2, y - height / 2, width, height);
+                canvas.setColor(color.white);
+            }
+        }
+        canvas.setTarget();
+        this.marks = [];
+    }
+```
+
+### Who shoots at whom
+
+Tanks, soldiers, towers and gun turrets all fight in the same way, so it belongs into `Thing`.
 
 **`thing.gs`**, with the imports:
 
@@ -3263,6 +3534,20 @@ import { world } from "./world";
     foe = null;
     private untilLook = 0;
     private untilShot = 0;
+
+    // How far the barrel is pushed back by a shot. It comes forward again.
+    private recoil = 0;
+```
+
+**`thing.gs`**, in place of `drawTurret` in `Thing`:
+
+```ghost
+    drawTurret() {
+        let [x, y] = this.mount;
+        let [backX, backY] = ahead(this.aim, -this.recoil);
+        this.turret.play(`turret ${headingOf(this.aim)}`);
+        drawAt(this.turret, x + backX, y + backY);
+    }
 ```
 
 **`thing.gs`**, at the end of `Thing`:
@@ -3344,56 +3629,56 @@ import { world } from "./world";
     }
 ```
 
-`math.cos(wanted - this.aim) > 0.99` is the question whether two angles are nearly the same. A cosine doesn't care how
-often somebody has turned around, so there is nothing to go wrong with 350 and 10 degrees.
+`fight` does three things. It finds somebody, which is what it was told to attack if that is near enough, and otherwise
+whoever is most dangerous. It aims, which takes time. And it shoots once it has aimed and has loaded again.
 
-Whoever has a turret can shoot on the way, and everybody else has to stand still for it. When a unit stands still, or
-was told to attack, or to fight on its way, it stops for the enemy. On a plain move it keeps going, so that you can
-always get your tanks out of a fight.
+Looking for an enemy means measuring the distance to all of them, so nobody does it more than four times a second. You
+can't see the difference in the game, but with a hundred units you can see it in the frame rate.
 
-**`unit.gs`**, in place of `moveTo` in `Unit`:
+### Units that fight
+
+**`unit.gs`**, at the top of `Unit`:
 
 ```ghost
-    moveTo(goal, isHunting = false) {
-        this.goal = goal;
-        this.target = null;
-        this.isHunting = isHunting;
-        this.path = null;
-        this.tries = 0;
-        this.wait = 0;
-    }
+    // Whether it stops to fight whoever it meets on its way.
+    isHunting = false;
 
-    attack(target) {
-        this.moveTo(target.nearestCell(this.cell));
-        this.target = target;
-    }
+    isBuilding = false;
+    isFence = false;
 ```
 
 **`unit.gs`**, in place of `update` in `Unit`:
 
 ```ghost
+    nearestCell(cell) { return this.cell; }
+
     update(dt) {
-        this.time += dt;
         this.wait -= dt;
         // Nobody goes through a door that isn't open.
         if (this.home != null and !this.home.opens()) { return; }
         let isMoving = this.move(dt);
-        this.pose = isMoving ? "walk" : "idle";
-        // A turret can shoot on the way. Everybody else has to stand still for it.
-        if (isMoving and (this.data.turret == null or this.home != null)) { return; }
-
-        if (this.target != null) { this.chase(); }
-        let foe = this.fight(dt);
-        if (isMoving) { return; }
-        let isStaying = this.goal == null or foe == this.target or (this.isHunting and !this.isCrowded());
-        if (foe != null and isStaying) {
-            this.pose = "shoot";
-            return;
-        }
-        if (this.wait > 0) { return; }
-        if (this.goal != null) { this.advance(); } else { this.idle(dt); }
+        let isShooting = this.act(dt, isMoving);
+        this.show(isMoving ? "walk" : isShooting ? "shoot" : "idle", dt);
     }
 
+    // Fights, or goes on to where it was sent. Answers whether it stands and shoots.
+    private act(dt, isMoving) {
+        // A turret can shoot on the way. Everybody else has to stand still for it.
+        if (isMoving and (this.turret == null or this.home != null)) { return false; }
+        if (this.target != null) { this.chase(); }
+        let foe = this.fight(dt);
+        if (isMoving) { return false; }
+        let isStaying = this.goal == null or foe == this.target or (this.isHunting and !this.isCrowded());
+        if (foe != null and isStaying) { return true; }
+        if (this.wait > 0) { return false; }
+        if (this.goal != null) { this.advance(); } else { this.idle(dt); }
+        return false;
+    }
+```
+
+**`unit.gs`**, in place of `drawSelf` in `Unit`:
+
+```ghost
     get isPassing() { return this.goal != null; }
 
     // Whether another vehicle is right behind it. It then drives on a bit, to give it room.
@@ -3417,15 +3702,12 @@ always get your tanks out of a fight.
             this.path = null;
         }
     }
-```
 
-**`unit.gs`**, in place of `drawSelf` in `Unit`:
-
-```ghost
     die() {
         world.units[this.cell] = null;
         if (this.isSoldier) {
-            effects.fall(this);
+            this.sprite.play(`fall ${headingOf(this.angle)}`);
+            effects.fall(this.sprite, this.x, this.y);
         } else {
             effects.blast(this.x, this.y);
             ground.scorch(this.x, this.y);
@@ -3434,30 +3716,66 @@ always get your tanks out of a fight.
     }
 
     drawSelf() {
-        let frame = this.isSoldier ? frameOf(this.pose, this.time) : (this.driven / 2).floor() % 4;
-        drawPicture(this.kind, this.x, this.y, this.side.index, this.angle, frame);
-        if (this.data.turret != null) { this.drawTurret(); }
+        drawAt(this.sprite, this.x, this.y);
+        if (this.turret != null) { this.drawTurret(); }
         if (!this.isSoldier and this.share < 0.4) { effects.smoke(this, 18); }
     }
 ```
 
-Buildings that are badly damaged have holes in the roof and burn at the places in `fires`, and a turret needs power.
+**`unit.gs`**, in place of `moveTo` in `Unit`:
+
+```ghost
+    moveTo(goal, isHunting = false) {
+        this.goal = goal;
+        this.target = null;
+        this.isHunting = isHunting;
+        this.path = null;
+        this.tries = 0;
+        this.wait = 0;
+    }
+
+    attack(target) {
+        this.moveTo(target.nearestCell(this.cell));
+        this.target = target;
+    }
+```
+
+`act` reads like the rules of the game. A turret can shoot while its tank drives on, and everybody else has to stand
+still for it. Somebody who is only sent away doesn't stop for a fight, but somebody who *hunts* does, and also somebody
+who has reached what they were told to attack.
+
+`isCrowded` is there because of roads. The first tank of a column sees an enemy, stops and shoots, and nine others are
+stuck behind it. So it goes on a bit while somebody pushes from behind.
+
+### Buildings that fight and burn
 
 **`building.gs`**, with the imports:
 
 ```ghost
 import "ghost:random";
-import { DAMAGED, drawPad, drawPicture, FINISHED, heightOf, TILE } from "./art";
+import { Sprite } from "lumen:image";
 import { effects } from "./effects";
 import { ground } from "./ground";
+```
+
+**`building.gs`**, below the imports:
+
+```ghost
+const flame = new Sprite("resources/effects/flame.sprite");
 ```
 
 **`building.gs`**, in place of `update` in `Building`:
 
 ```ghost
+    get isFence() { return this.data.isFence ?? false; }
+
     update(dt) {
         this.age += dt;
-        if (this.age > RISING and (this.side.hasPower or this.data.power == 0)) { this.fight(dt); }
+        if (this.isRising) {
+            this.sprite.update(dt);
+            this.isRising = !this.sprite.isFinished();
+        }
+        if (!this.isRising and (this.side.hasPower or this.data.power == 0)) { this.fight(dt); }
         this.untilShut -= dt;
         this.open = math.clamp(this.open + (this.untilShut > 0 ? 3 : -3) * dt, 0, 1);
         this.watchGuest();
@@ -3466,12 +3784,10 @@ import { ground } from "./ground";
     die() {
         effects.hear("blast", this);
         if (this.guest != null) { this.guest.home = null; }
-        world.fill(this.cells, null);
+        this.clear();
         for (let cell in this.cells) {
             let [x, y] = world.middle(cell);
-            if (this.isFence) {
-                effects.blast(x, y, true);
-            } else if (random.integer(1, 5) < 4) {
+            if (random.integer(1, 5) < 4) {
                 // Not all of it at once, nor in a neat row.
                 x += random.integer(-6, 6);
                 y += random.integer(-12, 4);
@@ -3480,52 +3796,59 @@ import { ground } from "./ground";
             }
         }
     }
+
+    private clear() {
+        world.fill(this.cells, null);
+        this.setSlabs(null);
+    }
+```
+
+**`building.gs`**, in place of `drawSelf` in `Building`:
+
+```ghost
+    private get isBurning() { return this.share < 0.5 and !this.isRising; }
+
+    private drawSelf() {
+        if (!this.isRising) { this.sprite.play(this.isBurning ? "damaged" : "stand"); }
+        drawAt(this.sprite, this.x, this.y);
+    }
 ```
 
 **`building.gs`**, in place of `draw` in `Building`:
 
 ```ghost
     draw() {
-        if (this.isFlat) { return; }
-        let hasDoor = this.data.door != null and this.age >= RISING;
+        let hasDoor = this.plan.door != null and !this.isRising;
         if (hasDoor) { this.drawInside(); }
         this.drawSelf();
         // What is out of the door already is in front of the building.
         if (hasDoor and this.guest != null) {
-            camera.onlyBelow(this.y + this.data.door.y);
+            camera.onlyBelow(this.y + this.plan.door.y);
             this.guest.drawSelf();
             camera.onlyBelow(0);
         }
-        if (this.data.turret != null and this.age >= RISING) { this.drawTurret(); }
-        if (this.isBurning and !this.isFence) { this.drawFires(); }
+        if (this.turret != null and !this.isRising) { this.drawTurret(); }
+        if (this.isBurning) { this.drawFires(); }
     }
 
     private drawFires() {
-        for (let index, [x, y] in this.data.fires ?? []) {
-            drawPicture("flame", this.x + x, this.y + y, 0, 0, (this.age * 8 + index * 2).floor() % 4);
+        for (let index, [x, y] in this.plan.fires) {
+            flame.seek(this.age + index * 0.2);
+            drawAt(flame, this.x + x, this.y + y);
         }
         effects.smoke(this, 24);
     }
 ```
 
-**`building.gs`**, in place of `frame` in `Building`:
+The fires burn where the slices in the picture say, and a gun turret without power stands still. That is worth a raid on
+somebody's power plants.
 
-```ghost
-    private get isBurning() { return this.share < 0.5 and this.age >= RISING; }
-
-    // Which frame it is: those of being built, the finished one, and the one with holes in it.
-    private get frame() {
-        if (this.isFence) { return 0; }
-        let step = (this.age / RISING * FINISHED).floor();
-        return step < FINISHED ? step : this.isBurning ? DAMAGED : FINISHED;
-    }
-```
-
-### Who is gone, and who has to know
+### The other side
 
 **`side.gs`**, at the top of `Side`:
 
 ```ghost
+    enemy = null;
     private untilAlarm = 0;
 ```
 
@@ -3556,8 +3879,86 @@ import { ground } from "./ground";
     }
 ```
 
-Damage is only done while the shots fly. So the dead are buried right after that, and none of them ever has another
-turn.
+`bury` is called at the very end of a frame. Until then somebody who died is still in all lists, only with `isDead` set.
+If they were taken out at once, a loop that goes over a list right now would skip somebody.
+
+The right button now also attacks, and with A held down they fight on the way:
+
+**`pointer.gs`**, in place of `command` in `Pointer`:
+
+```ghost
+    // Sends whoever is selected to a place, or to attack who is there.
+    command(x, y) {
+        let cell = world.cellAt(x, y);
+        if (this.selected.isEmpty() or cell == null) { return; }
+        play("click");
+        let enemy = this.enemyAt(x, y);
+        if (enemy != null) {
+            let armed = this.selected.filter((it) => it.data.weapon != null);
+            for (let unit in armed) { unit.attack(enemy); }
+            effects.mark(enemy.x, enemy.y, true);
+            return;
+        }
+        let isHunting = keyboard.isDown("A");
+        this.send(cell, isHunting);
+        effects.mark(x, y, isHunting);
+    }
+
+    private enemyAt(x, y) {
+        let unit = this.unitAt(x, y, this.side.enemy);
+        if (unit != null) { return unit; }
+        let building = world.buildings[world.cellAt(x, y)];
+        return building?.side == this.side.enemy ? building : null;
+    }
+```
+
+**`pointer.gs`**, in place of `send` in `Pointer`:
+
+```ghost
+    // Everybody gets a place of their own. Whoever is nearest gets the first one, and vehicles
+    // choose before soldiers, who can stand in between.
+    private send(cell, isHunting) {
+        let steps = (it) => world.steps(it.cell, cell) + (it.isSoldier ? 1000 : 0);
+        let units = this.selected.sort((a, b) => steps(a) - steps(b));
+        for (let index, place in world.placesFor(units, cell)) { units[index].moveTo(place, isHunting); }
+    }
+```
+
+Turrets have something better to do now than to follow the mouse:
+
+**`pointer.gs`**, in place of `update` in `Pointer`:
+
+```ghost
+    update() { this.selected = this.selected.filter((it) => !it.isDead); }
+```
+
+**`main.gs`**, in place of `begin`:
+
+```ghost
+function begin() {
+    world.load("resources/battlefield.map");
+    ground.clear();
+    effects.clear();
+    sides = [new Side(0, true), new Side(1, false)];
+    sides[0].enemy = sides[1];
+    sides[1].enemy = sides[0];
+    for (let index, side in sides) {
+        let [start, rally] = world.startOf(["blue", "red"][index]);
+        side.addBuilding("yard", start).finish();
+        for (let cell in world.freeCells(rally, 3)) { side.addUnit("rifle", cell); }
+    }
+    // Somebody to practice on, until the computer plays by itself.
+    let [_, rally] = world.startOf("blue");
+    for (let kind in ["tank", "rifle", "rocket"]) {
+        let place = world.placesFor([sides[0].units[0]], rally + 30)[0];
+        sides[1].addUnit(kind, place).moveTo(rally, true);
+    }
+    pointer = new Pointer(sides[0]);
+    sidebar = new Sidebar(sides[0], pointer);
+    camera.lookAt(sides[0].buildings[0].x, sides[0].buildings[0].y);
+    tell("Build a power plant");
+}
+```
 
 **`main.gs`**, in place of `update`:
 
@@ -3574,61 +3975,92 @@ function update(dt) {
 }
 ```
 
-### Attack!
-
-A click with the right button on an enemy is an attack now. With A held down, everybody fights whoever they meet on the
-way.
-
-**`pointer.gs`**, in place of `command` in `Pointer`:
+**`main.gs`**, in place of `drawGround`:
 
 ```ghost
-    // Sends whoever is selected to a place, or to attack who is there.
-    command(x, y) {
-        let cell = world.cellAt(x, y);
-        if (this.selected.isEmpty() or cell == null) { return; }
-        play("click");
-        let enemy = this.enemyAt(x, y);
-        if (enemy != null) {
-            let armed = this.selected.filter((it) => it.data.weapon != null);
-            for (let unit in armed) { unit.attack(enemy); }
-            effects.mark(enemy.x, enemy.y, color.red);
-            return;
-        }
-        let isHunting = keyboard.isDown("A");
-        this.send(cell, isHunting);
-        effects.mark(x, y, isHunting ? color.red : color.green);
-    }
+function drawGround() {
+    ground.draw();
+    effects.drawLow();
+}
+```
 
-    private enemyAt(x, y) {
-        let unit = this.unitAt(x, y, this.side.enemy);
-        if (unit != null) { return unit; }
-        let building = world.buildings[world.cellAt(x, y)];
-        return building?.side == this.side.enemy ? building : null;
+![A fight](rts/10.png)
+
+**Try it:** three of them come for you at once, and your riflemen can't do much against the tank. Build barracks and
+order rocket soldiers, quickly.
+
+## 11. Walls and gates
+
+### A tileset for walls
+
+Open `resources/walls.png`. There are three blocks of 4 by 4 tiles: a blue wall, a red one, and sandbags. Each tile is
+16 pixels wide but **32 high**, since a wall stands up and hides a part of what is behind it.
+
+Make a tileset from it, like you did with the ground:
+
+1. ⌘K, *New Tileset from Image*. Set the height of a tile to 32.
+2. *Auto Tiles*: add `Blue wall` with the layout **4 × 4** and click the first tile. Then add `Red wall`, which begins
+   at column 4, and `Sandbags`, at column 8.
+3. *Depth*: drag over each of the four rows, one at a time. So every tile stands on its own bottom edge, and a wall is
+   drawn among the units.
+
+![Auto tiles for walls](rts/11-walls.png)
+
+4 × 4 has a tile for a single post, for the ends, and for each corner and crossing. So that is all: a wall that finds
+its own corners is the same thing as a coast that does.
+
+In the map, click the + beside *Layers*, choose `walls.tiles`, name the layer `Walls`, and drag it between `Trees` and
+`Fog`. The finished map has that already.
+
+### Tiles that are buildings
+
+A piece of a wall is a building like the others, with a price and health, but the map draws it. `data.gs` says so with
+`tiles`.
+
+**`thing.gs`**, in place of `constructor` in `Thing`:
+
+```ghost
+    constructor(readonly side, readonly kind, readonly data) {
+        this.health = data.health;
+        // Walls are part of the map, and have no picture of their own.
+        if (data.tiles != null) { return; }
+        this.sprite = spriteOf(side.index, kind);
+        if (this.sprite.getAnimations().contains("turret right")) { this.turret = this.sprite.clone(); }
     }
 ```
 
-![Tanks fire at the other base while they drive](rts/8.png)
+**`building.gs`**, in place of `constructor` in `Building`:
 
-The other side has a yard and three riflemen in the upper right corner, and does nothing yet. Build a few tanks and pay
-them a visit.
+```ghost
+    // `cell` is its top left corner.
+    constructor(side, kind, readonly cell) {
+        super(side, kind, BUILDINGS[kind]);
+        let { columns, rows } = planOf(kind);
+        this.plan = planOf(kind);
+        this.cells = footprint(kind, cell);
+        world.fill(this.cells, this);
+        this.x = (world.column(cell) + columns / 2) * TILE;
+        this.y = (world.row(cell) + rows / 2) * TILE;
+        this.exit = exitOf(kind, cell);
+        if (this.isFence) { this.isRising = false; } else { this.setSlabs("Slab"); }
+        this.sprite?.play(this.isGate ? "open" : "build", "once");
+        if (this.data.tiles != null) { this.setWall(this.data.tiles[side.index]); }
+    }
 
-**Try it:** change one number in `versus` and save. `--watch` puts it into the running battle.
+    private setWall(name) {
+        world.map.setAutoTile("Walls", world.column(this.cell), world.row(this.cell), name);
+    }
+```
 
-## 9. Walls and gates
+### Who gets through
 
-The middle column of the sidebar has four more things to guard a base with. The **guard tower** is done already: it is a
-building with a weapon and a turret, and its turret is a soldier with a gun. The other three are fences.
-
-- A **wall** stops everybody.
-- A **gate** is a wall that opens for its own side.
-- **Sandbags** stop vehicles. Soldiers get over them, and are hurt only half as much while they are there.
-
-All of that fits into one question that the map asks already: does this building let that unit through? `findPath` asks
-it for every cell, so your tanks find the gate by themselves, and the enemy's look for a way around.
+A gate opens for its own side and for nobody else, and soldiers climb over sandbags. That is what `lets` was for.
 
 **`building.gs`**, in place of `lets` in `Building`:
 
 ```ghost
+    get isGate() { return this.data.isGate ?? false; }
+
     get isShut() { return this.isGate and this.open < 1; }
 
     // Whether a unit gets through: everybody of its own side through a gate, and soldiers over
@@ -3644,7 +4076,11 @@ it for every cell, so your tanks find the gate by themselves, and the enemy's lo
 ```ghost
     update(dt) {
         this.age += dt;
-        if (this.age > RISING and (this.side.hasPower or this.data.power == 0)) { this.fight(dt); }
+        if (this.isRising) {
+            this.sprite.update(dt);
+            this.isRising = !this.sprite.isFinished();
+        }
+        if (!this.isRising and (this.side.hasPower or this.data.power == 0)) { this.fight(dt); }
         if (this.isGate and this.hasVisitor()) { this.opens(); }
         this.untilShut -= dt;
         this.open = math.clamp(this.open + (this.untilShut > 0 ? 3 : -3) * dt, 0, 1);
@@ -3660,37 +4096,144 @@ it for every cell, so your tanks find the gate by themselves, and the enemy's lo
     }
 ```
 
-A gate opens when somebody of its side comes near. `Unit.advance` has asked for `isShut` since chapter 4, so they wait
-until it is open. An open gate has sunk into the ground, so it is drawn with the slabs, below whoever drives over it.
+**`building.gs`**, in place of `die` in `Building`:
 
-**`building.gs`**, in place of `isFlat` in `Building`:
+```ghost
+    die() {
+        effects.hear("blast", this);
+        if (this.guest != null) { this.guest.home = null; }
+        this.clear();
+        for (let cell in this.cells) {
+            let [x, y] = world.middle(cell);
+            if (this.isFence) {
+                effects.blast(x, y, true);
+            } else if (random.integer(1, 5) < 4) {
+                // Not all of it at once, nor in a neat row.
+                x += random.integer(-6, 6);
+                y += random.integer(-12, 4);
+                effects.blast(x, y, false, random.random(0, 0.6));
+                ground.scorch(x, y);
+            }
+        }
+    }
+
+    // Takes it away without a bang, to make room for something else.
+    remove() {
+        this.isDead = true;
+        this.clear();
+    }
+```
+
+**`building.gs`**, in place of `clear` in `Building`:
+
+```ghost
+    private clear() {
+        world.fill(this.cells, null);
+        if (this.data.tiles != null) { this.setWall(null); } else if (!this.isFence) { this.setSlabs(null); }
+    }
+```
+
+The picture of a gate has an animation `open` in which it sinks into the ground. A gate that is halfway open is simply
+halfway through that animation, so it can turn around at any time.
+
+**`building.gs`**, in place of `drawSelf` in `Building`:
 
 ```ghost
     // Whether all of it lies on the ground, so that whoever is there is in front of it. An open gate
     // does.
     private get isFlat() { return this.isGate and !this.isShut; }
+
+    // Shows the picture that it needs now. A gate is as far into its animation as it is open.
+    private drawSelf() {
+        if (this.isGate) {
+            this.sprite.seek(this.open * this.sprite.getLength());
+        } else if (!this.isRising) {
+            this.sprite.play(this.isBurning ? "damaged" : "stand");
+        }
+        drawAt(this.sprite, this.x, this.y);
+    }
+
+    drawGround() {
+        if (this.isFlat) { this.drawSelf(); }
+    }
 ```
 
-### Walls that join
-
-A wall looks different depending on what is beside it: 16 ways again, and the same trick as with the ground. Each
-neighbor counts 1, 2, 4 or 8, and the sum is the frame.
-
-**`building.gs`**, in place of `frame` in `Building`:
+**`building.gs`**, in place of `draw` in `Building`:
 
 ```ghost
-    // Which frame it is. Fences look at who is beside them.
-    private get frame() {
-        if (this.isGate) { return (this.open * 3).floor(); }
-        if (!this.isFence) {
-            let step = (this.age / RISING * FINISHED).floor();
-            return step < FINISHED ? step : this.isBurning ? DAMAGED : FINISHED;
+    draw() {
+        // The map draws the walls.
+        if (this.isFlat or this.sprite == null) { return; }
+        let hasDoor = this.plan.door != null and !this.isRising;
+        if (hasDoor) { this.drawInside(); }
+        this.drawSelf();
+        // What is out of the door already is in front of the building.
+        if (hasDoor and this.guest != null) {
+            camera.onlyBelow(this.y + this.plan.door.y);
+            this.guest.drawSelf();
+            camera.onlyBelow(0);
         }
-        let joins = [[1, 0], [0, 1], [-1, 0], [0, -1]].map(([across, down]) => {
-            return world.buildings[this.cell + world.cell(across, down)]?.kind == this.kind;
-        });
-        let [right, below, left, above] = joins;
-        return (right ? 1 : 0) + (below ? 2 : 0) + (left ? 4 : 0) + (above ? 8 : 0);
+        if (this.turret != null and !this.isRising) { this.drawTurret(); }
+        if (this.isBurning) { this.drawFires(); }
+    }
+```
+
+An open gate lies in the ground, so whoever drives over it has to be in front of it, whatever `front` says. That is why
+it is drawn along with the ground then.
+
+**`world.gs`**, in place of `fill` in `World`:
+
+```ghost
+    // Puts a building on its cells, or takes it away from there. A gate is no obstacle.
+    fill(cells, building) {
+        for (let cell in cells) {
+            let gone = this.buildings[cell];
+            if (gone != null and !gone.isGate) { this.addNarrow(cell, -1); }
+            if (building != null and !building.isGate) { this.addNarrow(cell, 1); }
+            this.buildings[cell] = building;
+        }
+    }
+```
+
+Units wait in front of a gate until it is open, and sandbags protect who stands behind them:
+
+**`unit.gs`**, in place of `advance` in `Unit`:
+
+```ghost
+    // Takes the next cell on the way, if nobody is on it.
+    private advance() {
+        if (this.path == null) {
+            // Whoever tries again leaves one for somebody who hasn't got any yet.
+            if (paths.left <= (this.tries > 0 ? 1 : 0)) { return; }
+            paths.left--;
+            this.path = findPath(this, this.goal, this.tries > 0);
+        }
+        if (this.path.isEmpty()) {
+            this.arrive();
+            return;
+        }
+
+        let next = this.path.last();
+        let other = world.blocker(this, next);
+        if (!world.isOpen(next, this) or (world.fits(this.cell, this) and !world.fits(next, this))) {
+            // Somebody built something there, so it needs another path.
+            this.path = null;
+        } else if (other != null) {
+            this.waitFor(other);
+        } else if (this.isShutOut()) {
+            this.wait = 0.1;
+        } else {
+            this.path.pop();
+            this.tries = 0;
+            this.enter(next);
+        }
+    }
+
+    // Whether one of the next three cells is in a gate that is still shut. That far ahead, because
+    // the front of a vehicle gets there long before its middle.
+    private isShutOut() {
+        let near = this.path.slice(math.max(0, this.path.length() - 3));
+        return near.some((it) => world.buildings[it]?.isShut ?? false);
     }
 ```
 
@@ -3704,14 +4247,13 @@ neighbor counts 1, 2, 4 or 8, and the sum is the frame.
     }
 ```
 
-### Building a long one
+`findPath` needs no change at all. It asks `world.fits`, which asks `isOpen`, which asks the building. So your tanks
+look for the way through the gate, and those of the enemy for the way around the wall.
 
-Nobody wants to place forty pieces of a wall. So a new piece goes on by itself to the last one, if that is in a straight
-line and not too far away, and the next piece is ordered right after it. You click on the corners, and the wall is
-there.
+### Building a wall
 
-A gate is three cells wide, as a tank has to fit through. It may be placed over your own wall and takes the place of
-those three pieces, and `fit` turns it by itself if the wall goes up and down. Where there is no wall, R turns it.
+Nobody wants to click forty times for a wall. If there is a piece of one in the same row or column, not too far away,
+the gap between them is filled.
 
 **`side.gs`**, below the imports:
 
@@ -3737,21 +4279,15 @@ const GAP = 6;
         let isGood = (it) => this.canBuildOn(it) or (isGate and this.isWall(it));
         if (cells == null or !cells.every(isGood)) { return false; }
         let exit = exitOf(kind, cell);
-        if (exit != null and !world.isOpen(exit)) { return false; }
-        if (this.buildings.some((it) => it.exit != null and cells.contains(it.exit))) { return false; }
+        // In front of a door there have to be three free cells, as that is how wide a tank is.
+        let isAtDoor = (door, it) => (it - door).abs() < 2;
+        if (exit != null and !world.fits(exit, { isSoldier: false })) { return false; }
+        if (this.buildings.some((it) => it.exit != null and cells.some((cell) => isAtDoor(it.exit, cell)))) {
+            return false;
+        }
         // Every cell counts, so that it can be as far away on one side as on the other.
         let isNear = (cell, other) => world.steps(other.nearestCell(cell), cell) <= NEARBY;
         return this.buildings.some((other) => cells.some((it) => isNear(it, other)));
-    }
-```
-
-**`building.gs`**, at the end of `Building`:
-
-```ghost
-    // Takes it away without a bang, to make room for something else.
-    remove() {
-        this.isDead = true;
-        world.fill(this.cells, null);
     }
 ```
 
@@ -3792,6 +4328,15 @@ const GAP = 6;
         }
         return cells;
     }
+```
+
+A gate goes right into a wall and takes the place of three pieces of it, and it turns by itself if the wall goes up and
+down:
+
+**`pointer.gs`**, with the imports:
+
+```ghost
+import { BUILDINGS } from "./data";
 ```
 
 **`pointer.gs`**, in place of `build` in `Pointer`:
@@ -3846,14 +4391,41 @@ const GAP = 6;
             canvas.setColor(tint.withAlpha(0.45));
             canvas.filledRectangle(x - TILE / 2, y - TILE / 2, TILE - 1, TILE - 1);
         }
-        let [columns, rows] = BUILDINGS[this.placing].size;
+        // Of a wall there is no picture, and its cells say enough.
+        let { sprite, columns, rows } = planOf(this.placing);
+        if (sprite == null) {
+            canvas.setColor(color.white);
+            return;
+        }
         let x = (world.column(cell) + columns / 2) * TILE;
         let y = (world.row(cell) + rows / 2) * TILE;
         canvas.setColor(255, 255, 255, 0.6);
-        let isFence = BUILDINGS[this.placing].isFence ?? false;
-        drawPicture(this.placing, x, y, this.side.index, 0, isFence ? 0 : FINISHED);
+        drawAt(sprite, x, y);
         canvas.setColor(color.white);
     }
+```
+
+**`sidebar.gs`**, in place of `COLUMNS`:
+
+```ghost
+// Three columns of buttons: the base, what guards it, and the units.
+const COLUMNS = [
+    ["power", "refinery", "barracks", "factory"],
+    ["turret", "sandbags", "wall", "gate", "tower"],
+    ["rifle", "rocket", "buggy", "tank", "harvester"],
+];
+```
+
+**`main.gs`**, in place of `drawGround`:
+
+```ghost
+function drawGround() {
+    ground.draw();
+    effects.drawLow();
+    for (let side in sides) {
+        for (let building in side.buildings) { building.drawGround(); }
+    }
+}
 ```
 
 **`main.gs`**, in place of `keypressed`:
@@ -3871,43 +4443,108 @@ function keypressed(key, isRepeat) {
 }
 ```
 
-![A wall with a gate, sandbags and a guard tower](rts/9.png)
+![A wall with a gate, and a tower behind it](rts/11.png)
 
-The enemy ignores walls as long as there is something better to shoot at. That was in `nearestEnemy` all along: first
-what moves, then what shoots, then buildings, and fences last. If you leave no way in, though, they come as near as they
-can, and then the wall is the only thing left.
+**Try it:** close your base with a wall and leave no gate in it. Then order a tank and send it out. It drives up to the
+wall and stops, as near as it can get.
 
-## 10. Clouds and the radar
+## 12. Fog and the radar
 
-At the beginning the island lies under clouds, and whoever goes somewhere lifts them in a circle around themselves. What
-was seen once stays seen, as in the first of these games.
+### Fog
 
-**`world.gs`**, at the end of `World`:
+Nobody should see the whole map from the start. The auto tile `Fog` covers everything, and each unit clears a circle
+around it.
+
+Choose the layer `Fog` in the map, set its *Tint* to `#1c1c22`, a dark charcoal, and hide it with the eye, so that it
+isn't in your way while you draw. The game shows it again.
+
+![The layer for the fog](rts/12-fog.png)
+
+The tiles are white, and a tint colors all that is on a layer. So the same nine tiles could also be clouds, or snow.
+
+**`world.gs`**, below the imports:
 
 ```ghost
-    // Lifts the clouds in a circle around a cell.
+// Which layers of the map show what kind of ground there is, with the top one first.
+const GROUNDS = ["Trees", "Trees 2", "Hills", "Lakes", "Paths", "Land"];
+```
+
+**`world.gs`**, at the top of `World`:
+
+```ghost
+    // What the player has seen, and the cells that look different on the radar now.
+    seen = [];
+    changed = [];
+```
+
+**`world.gs`**, in place of `load` in `World`:
+
+```ghost
+    load(path) {
+        this.map = new Tilemap(path);
+        this.map.setVisible("Fog", true);
+        this.columns = this.map.getColumns();
+        this.rows = this.map.getRows();
+        let cells = 0..<this.columns * this.rows;
+        this.isBlocked = cells.map((it) => this.map.isSolid(...this.middle(it)));
+        this.ore = cells.map((it) => this.map.getValues("Ore", this.column(it), this.row(it))?.amount ?? 0);
+        this.units = cells.map((it) => null);
+        this.buildings = cells.map((it) => null);
+        this.narrow = cells.map((it) => 0);
+        for (let cell, it in this.isBlocked) {
+            if (it) { this.addNarrow(cell, 1); }
+        }
+        this.seen = cells.map((it) => false);
+        this.changed = [];
+    }
+```
+
+**`world.gs`**, in place of `takeOre` in `World`:
+
+```ghost
+    // Takes up to so much ore out of a cell, and answers how much there was.
+    takeOre(cell, wanted) {
+        let taken = math.min(wanted, this.ore[cell]);
+        let before = (this.ore[cell] / HEAP).ceil();
+        this.ore[cell] -= taken;
+        let left = (this.ore[cell] / HEAP).ceil();
+        if (left < before) {
+            // The next smaller heap is two tiles further left, as there are two of each size.
+            let at = ["Ore", this.column(cell), this.row(cell)];
+            this.map.setTile(...at, left == 0 ? null : this.map.getTile(...at) - 2);
+            if (left == 0 and this.seen[cell]) { this.changed.push(cell); }
+        }
+        return taken;
+    }
+
+    // Lifts the fog in a circle around a cell.
     reveal(cell, sight) {
         for (let down in -sight..sight) {
             for (let across in -sight..sight) {
                 let column = this.column(cell) + across;
                 let row = this.row(cell) + down;
                 let isNear = across * across + down * down <= sight * sight + 1;
-                if (isNear and this.has(column, row)) { this.seen[this.cell(column, row)] = true; }
+                if (!isNear or !this.has(column, row)) { continue; }
+                let there = this.cell(column, row);
+                if (this.seen[there]) { continue; }
+                this.seen[there] = true;
+                this.changed.push(there);
+                this.map.setAutoTile("Fog", column, row, null);
             }
         }
     }
-```
 
-Units and buildings have called `side.sees` all along, each time they entered a cell. Now it does something:
-
-**`side.gs`**, in place of `sees` in `Side`:
-
-```ghost
-    // Only for the player are there clouds to lift.
-    sees(cell, sight) {
-        if (this.isPlayer) { world.reveal(cell, sight); }
+    // What kind of ground is in a cell, as the name of its topmost layer.
+    groundAt(cell) {
+        let hasTile = (layer) => this.map.getTile(layer, this.column(cell), this.row(cell)) != null;
+        return GROUNDS.find(hasTile) ?? "Sea";
     }
 ```
+
+This is the auto tile again, the other way around. `setAutoTile` with `null` takes the fog away from one cell, and those
+around it get a soft edge. The map does that by itself.
+
+Now everybody has to say what they see. Only the player needs it, as the computer isn't fooled by fog anyway.
 
 **`side.gs`**, in place of `canBuildOn` in `Side`:
 
@@ -3915,34 +4552,61 @@ Units and buildings have called `side.sees` all along, each time they entered a 
     canBuildOn(cell) {
         return world.isFree(cell) and world.ore[cell] == 0 and (world.seen[cell] or !this.isPlayer);
     }
-```
 
-The clouds are one more kind of ground, with the same corners as a hill. Below them is a second row of tiles for their
-shadow.
-
-**`ground.gs`**, below the imports:
-
-```ghost
-const CLOUD = { at: [0, 320], size: [16, 16], before: [0, 0] };
-const SHADOW = { at: [0, 336], size: [16, 16], before: [0, -6] };
-```
-
-**`ground.gs`**, at the end of `Ground`:
-
-```ghost
-    // What nobody has seen yet is under clouds.
-    drawClouds(camera) {
-        for (let kind in [SHADOW, CLOUD]) {
-            camera.eachCorner((column, row) => {
-                this.drawCorner(kind, column, row, (cell) => !world.seen[cell]);
-            });
-        }
+    // Only for the player is there fog to lift.
+    sees(cell, sight) {
+        if (this.isPlayer) { world.reveal(cell, sight); }
     }
 ```
 
-They are drawn over the whole world, so they hide everything without anything else having to know of them. Two leaks are
-left. It must not be possible to find the enemy by clicking around in the clouds, or by the health of a building under
-the mouse:
+**`unit.gs`**, in place of `constructor` in `Unit`:
+
+```ghost
+    constructor(side, kind, cell) {
+        super(side, kind, UNITS[kind]);
+        this.cell = cell;
+        let [x, y] = world.middle(cell);
+        this.x = x;
+        this.y = y;
+        world.units[cell] = this;
+        // Nobody is exactly as fast as the others, so that they don't march in step.
+        this.sprite.setSpeed(random.random(0.9, 1.1));
+        side.sees(cell, this.data.sight);
+    }
+```
+
+**`unit.gs`**, in place of `enter` in `Unit`:
+
+```ghost
+    private enter(next) {
+        world.units[this.cell] = null;
+        world.units[next] = this;
+        this.cell = next;
+        this.side.sees(next, this.data.sight);
+    }
+```
+
+**`building.gs`**, in place of `constructor` in `Building`:
+
+```ghost
+    // `cell` is its top left corner.
+    constructor(side, kind, readonly cell) {
+        super(side, kind, BUILDINGS[kind]);
+        let { columns, rows } = planOf(kind);
+        this.plan = planOf(kind);
+        this.cells = footprint(kind, cell);
+        world.fill(this.cells, this);
+        for (let it in this.cells) { side.sees(it, this.data.sight); }
+        this.x = (world.column(cell) + columns / 2) * TILE;
+        this.y = (world.row(cell) + rows / 2) * TILE;
+        this.exit = exitOf(kind, cell);
+        if (this.isFence) { this.isRising = false; } else { this.setSlabs("Slab"); }
+        this.sprite?.play(this.isGate ? "open" : "build", "once");
+        if (this.data.tiles != null) { this.setWall(this.data.tiles[side.index]); }
+    }
+```
+
+What is in the fog can't be attacked, and doesn't show its health:
 
 **`pointer.gs`**, in place of `enemyAt` in `Pointer`:
 
@@ -3977,9 +4641,8 @@ the mouse:
 
 ### The radar
 
-The radar is a second `Target`, with one pixel for each cell. A cell is painted when it is seen for the first time, and
-again when its ore is gone, so there is hardly ever anything to do. Only the dots for units and buildings are drawn in
-every frame.
+The frame at the top of the sidebar is still empty. The radar is a target with one pixel for each cell, and only the
+cells that have changed are painted anew.
 
 **`sidebar.gs`**, with the imports:
 
@@ -3995,34 +4658,29 @@ import { world } from "./world";
 ```ghost
 // What the radar shows: each kind of ground, ore, and the two sides.
 const GROUND = {
-    ".": color.hex("#63c74d"), ":": color.hex("#e4a672"), "#": color.hex("#3e8948"),
-    "^": color.hex("#265c42"), "=": color.hex("#32dce8"), "~": color.hex("#0099db"),
+    Land: color.hex("#63c74d"), Paths: color.hex("#e4a672"), Hills: color.hex("#3e8948"),
+    Trees: color.hex("#265c42"), "Trees 2": color.hex("#265c42"), Lakes: color.hex("#32dce8"),
+    Sea: color.hex("#0099db"),
 };
 const ORE = color.hex("#ffcb52");
 const TINTS = [color.hex("#1e4fd5"), color.hex("#e23a43")];
-const CLOUD = color.hex("#dcebf2");
+const FOG = color.hex("#1c1c22");
 const DARK = color.hex("#181425");
 
 // Where the radar is on the screen.
 const RADAR = { x: VIEW.width + 3, y: 3, width: 122, height: 91 };
 ```
 
-**`sidebar.gs`**, at the top of `Sidebar`:
-
-```ghost
-    // One pixel for each cell. A cell is painted once it was seen, and again when its ore is gone.
-    private radar = new Target(world.columns, world.rows);
-    private painted = {};
-    private untilRadar = 0;
-    private scale = RADAR.width / world.columns;
-```
-
 **`sidebar.gs`**, in place of `constructor` in `Sidebar`:
 
 ```ghost
+    // One pixel for each cell.
+    private radar = new Target(world.columns, world.rows);
+    private scale = RADAR.width / world.columns;
+
     constructor(private side, private pointer) {
         canvas.setTarget(this.radar);
-        canvas.clear(CLOUD);
+        canvas.clear(FOG);
         canvas.setTarget();
     }
 ```
@@ -4046,21 +4704,17 @@ const RADAR = { x: VIEW.width + 3, y: 3, width: 122, height: 91 };
         if (button == "right") { this.pointer.command(x, y); } else { camera.lookAt(x, y); }
     }
 
-    update(dt) {
-        this.untilRadar -= dt;
-        if (this.untilRadar > 0) { return; }
-        this.untilRadar = 0.5;
+    // Paints what has changed since the last time, which is a few cells or none.
+    update() {
+        if (world.changed.isEmpty()) { return; }
         canvas.setTarget(this.radar);
-        for (let cell, isSeen in world.seen) {
-            if (!isSeen) { continue; }
-            let kind = world.ore[cell] > 0 ? "o" : world.map[cell];
-            if (this.painted[cell] == kind) { continue; }
-            this.painted[cell] = kind;
-            canvas.setColor(kind == "o" ? ORE : GROUND[kind] ?? GROUND["."]);
+        for (let cell in world.changed) {
+            canvas.setColor(world.ore[cell] > 0 ? ORE : GROUND[world.groundAt(cell)]);
             canvas.filledRectangle(world.column(cell), world.row(cell), 1, 1);
         }
         canvas.setTarget();
         canvas.setColor(color.white);
+        world.changed = [];
     }
 
     // The radar needs power, like everything else.
@@ -4078,7 +4732,7 @@ const RADAR = { x: VIEW.width + 3, y: 3, width: 122, height: 91 };
             canvas.setColor(TINTS[side.index]);
             for (let thing in side.buildings.concat(side.units)) {
                 if (!world.seen[thing.cell]) { continue; }
-                let [columns, rows] = thing.data.size ?? [1, 1];
+                let { columns, rows } = thing.isBuilding ? thing.plan : { columns: 1, rows: 1 };
                 let left = x + world.column(thing.cell) * this.scale;
                 let top = y + world.row(thing.cell) * this.scale;
                 let width = math.max(2, columns * this.scale);
@@ -4109,6 +4763,12 @@ const RADAR = { x: VIEW.width + 3, y: 3, width: 122, height: 91 };
     }
 ```
 
+`groundAt` looks through the layers from the top to find out which color a cell has. So the radar shows whatever you
+draw on the map, and there is no second picture to keep up to date.
+
+The radar is also a way to get around: the left button looks at a place, and the right one sends whoever is selected
+there.
+
 **`main.gs`**, in place of `update`:
 
 ```ghost
@@ -4121,40 +4781,19 @@ function update(dt) {
     ground.update();
     for (let side in sides) { side.bury(); }
     pointer.update();
-    sidebar.update(dt);
+    sidebar.update();
 }
 ```
 
-**`main.gs`**, in place of `draw`:
+![Most of the island is still in the fog](rts/12.png)
 
-```ghost
-function draw() {
-    camera.begin();
-    ground.draw();
-    drawOre();
-    effects.drawLow();
-    drawThings();
-    effects.drawHigh();
-    ground.drawClouds(camera);
-    pointer.draw();
-    camera.end();
+**Try it:** send a buggy around the coast. It sees further than a tank and is much faster, which is all that it is good
+for.
 
-    sidebar.draw();
-    drawNews();
-}
-```
+## 13. The other side
 
-![The island under its clouds, and the radar](rts/10.png)
-
-A click on the radar takes you there, and one with the right button sends whoever is selected. Like everything else, it
-needs power.
-
-## 11. The other side
-
-Your opponent thinks once a second, and does three things: build, train, attack. It uses the methods of `Side` that your
-clicks use. It pays the same prices, needs the same power, and loses its income if you destroy its harvesters.
-
-It cheats in one way only: it knows where you are.
+The opponent has a side like yours, with the same prices and the same rules. All that is missing is somebody who plays
+it.
 
 **`side.gs`**, at the end of `Side`:
 
@@ -4173,7 +4812,7 @@ It cheats in one way only: it knows where you are.
 
 import "ghost:math";
 import "ghost:random";
-import { BUILDINGS } from "./data";
+import { planOf } from "./plan";
 import { world } from "./world";
 
 // What it builds, in this order. Whatever is destroyed is built again.
@@ -4239,9 +4878,9 @@ export class Commander {
     }
 
     private hasRoom(kind, column, row) {
-        let [columns, rows] = BUILDINGS[kind].size;
+        let { columns, rows } = planOf(kind);
         for (let y in row - 3..row + rows + 2) {
-            for (let x in column - 2..column + columns + 1) {
+            for (let x in column - 3..column + columns + 2) {
                 if (!world.has(x, y) or !world.isOpen(world.cell(x, y))) { return false; }
             }
         }
@@ -4288,16 +4927,25 @@ export class Commander {
 }
 ```
 
-The plan is a list, and the computer always builds the first thing on it that it doesn't have. So there is no need to
-say what happens when you destroy its power plant: the plant is missing again, and gets built.
+It thinks once a second, and only about three things.
+
+`build` has a **plan**, a list of buildings in a good order. It builds the first one that is missing. That is the whole
+strategy, and it has a nice side effect: if you destroy its refinery, the refinery is the first thing in the plan that
+is missing, so it is built again before anything new.
+
+`train` keeps both lines busy. While there are fewer than three harvesters, it gets more of those, as money comes first.
+
+`attack` collects whoever has nothing to do. When the time has come and there are enough, all of them go at once. A wave
+of eight tanks is a problem, and eight tanks one after the other are not. Each wave is larger than the last.
+
+It doesn't cheat. But it does know where you are, which makes up for not being very clever.
 
 ### Winning and losing
-
-A side with nothing left but walls has lost.
 
 **`main.gs`**, with the imports:
 
 ```ghost
+import "lumen:color";
 import { Commander } from "./commander";
 ```
 
@@ -4311,31 +4959,30 @@ let commander;
 
 ```ghost
 function begin() {
-    world.load("resources/level.txt");
-    ground.paint();
-    plantTrees();
+    world.load("resources/battlefield.map");
+    ground.clear();
     effects.clear();
     sides = [new Side(0, true), new Side(1, false)];
     sides[0].enemy = sides[1];
     sides[1].enemy = sides[0];
     for (let index, side in sides) {
-        let start = world.starts[index];
+        let [start, rally] = world.startOf(["blue", "red"][index]);
         side.addBuilding("yard", start).finish();
-        for (let cell in world.freeCells(start + world.columns * 6, 3)) { side.addUnit("rifle", cell); }
+        for (let cell in world.freeCells(rally, 3)) { side.addUnit("rifle", cell); }
     }
     commander = new Commander(sides[1]);
     pointer = new Pointer(sides[0]);
     sidebar = new Sidebar(sides[0], pointer);
-    camera.lookAt(...world.middle(world.starts[0]));
+    camera.lookAt(sides[0].buildings[0].x, sides[0].buildings[0].y);
     tell("Build a power plant");
 }
+
+function isOver() { return sides.some((it) => it.isBeaten); }
 ```
 
 **`main.gs`**, in place of `update`:
 
 ```ghost
-function isOver() { return sides.some((it) => it.isBeaten); }
-
 function update(dt) {
     updateNews(dt);
     camera.update(dt);
@@ -4348,23 +4995,16 @@ function update(dt) {
     ground.update();
     for (let side in sides) { side.bury(); }
     pointer.update();
-    sidebar.update(dt);
+    sidebar.update();
 }
 ```
-
-The effects go on when it is over, so that the last building still blows up while everybody else stands still.
 
 **`main.gs`**, in place of `draw`:
 
 ```ghost
 function draw() {
     camera.begin();
-    ground.draw();
-    drawOre();
-    effects.drawLow();
-    drawThings();
-    effects.drawHigh();
-    ground.drawClouds(camera);
+    world.map.drawSorted(things());
     pointer.draw();
     camera.end();
 
@@ -4413,59 +5053,274 @@ function keypressed(key, isRepeat) {
 }
 ```
 
-`begin()` makes everything anew, which is why playing again is a single line.
+![An attack on the base](rts/13.png)
 
-![Mission accomplished](rts/11.png)
+This is a game now. The first wave comes after three minutes, so have a few rocket soldiers and a gun turret by then.
 
-The first attack comes after three minutes. Have a turret or two and a piece of wall by then.
+**Try it:** find out what beats it. If you always win in the same way, change the plan or the first wave in
+`commander.gs`, and it has an answer the next time.
 
-That is a complete game. Play it a few times before you go on.
+## 14. A march
 
-**Try it:** `untilWave`, `wave` and `PLAN` decide how hard the game is. Turn them into a choice between easy and hard.
+What is missing is music, and that is made in Studio too. Press ⌘K, choose *New Song…*, and name it `march`.
 
-## 12. Hand it to somebody
+The upper half of the **song editor** is the arrangement, with a row for each track. The lower half has the notes of the
+pattern that is selected, or its instrument. Tab changes between them, and Space plays.
 
-One command puts the game and Lumen into a single program, for the system that you run it on:
+Set the tempo to **112** and the key to **A minor**: serious, but with a spring in its step. The song is four bars long,
+over and over. It has four tracks:
 
-```bash
-lumen build . -o dust-and-ore
+**Drums.** Begin here, as the rest leans on them. One bar is enough, repeated four times. A closed hat on every second
+step, and a kick on the first and the third beat. The snare is on the second and the fourth, and two quick ones behind
+the last make it a march.
+
+![The drums](rts/14-drums.png)
+
+**Bass.** Double-click an empty place in the second track, and choose a length of four bars. The notes are A, A, F and
+G, one for each bar. Break each into eighths, and let a few jump up an octave, so that it walks. The brighter rows are
+the notes of the key. As long as you stay on those, nothing can go wrong.
+
+**Chords.** One for each bar, and quiet: A C E twice, then A C F, then G B D. Only one or two notes move from each to
+the next, which is why it sounds smooth.
+
+**Lead.** The melody. Name this track `Lead`, since the game looks for that name. Keep to a few notes, and let some of
+them be long.
+
+![The lead](rts/14-lead.png)
+
+### Louder in a fight
+
+A song is played by the game, note by note, so the game can also change it. The lead will only come in while there is a
+fight.
+
+**`news.gs`**, with the imports:
+
+```ghost
+import "ghost:math";
 ```
 
-Whoever gets it needs nothing else. Delete `viewer.gs` and `parade.gs` first, or leave them, as they do no harm.
+**`news.gs`**, below the imports:
+
+```ghost
+// The song goes on all the time. Its lead only comes in while there is a fight.
+const music = new Source("resources/march.song");
+let fight = 0;
+```
+
+**`news.gs`**, in place of `updateNews`:
+
+```ghost
+export function beginMusic() {
+    music.setLooping(true);
+    music.setVolume(0.5);
+    music.play();
+}
+
+// Somebody shoots, so the lead stays in for a while, and fades out after that.
+export function heat() { fight = 8; }
+
+export function updateNews(dt) {
+    news.left -= dt;
+    fight = math.max(0, fight - dt);
+    music.setTrackVolume("Lead", math.min(1, fight / 3));
+}
+```
+
+**`effects.gs`**, with the imports:
+
+```ghost
+import { heat, play as playSound } from "./news";
+```
+
+**`effects.gs`**, in place of `fire` in `Effects`:
+
+```ghost
+    fire(shooter, target) {
+        let shot = new Shot(shooter, target);
+        this.shots.push(shot);
+        this.play("flash", shot.x, shot.y);
+        this.hear("shot", shooter);
+        if (camera.shows(shot.x, shot.y)) { heat(); }
+    }
+```
+
+**`main.gs`**, with the imports:
+
+```ghost
+import { beginMusic, drawNews, tell, updateNews } from "./news";
+```
+
+**`main.gs`**, in place of `load`:
+
+```ghost
+function load() {
+    window.setTitle("Dust and Ore");
+    window.setLogicalSize(640, 360);
+    window.setPixelPerfect(true);
+    window.setMode(1280, 720);
+    window.setResizable(true);
+    begin();
+    beginMusic();
+}
+```
+
+Each shot on the screen sets `fight` to eight seconds. While that runs out, the lead fades away again.
+
+**Try it:** leave the song open while the game runs, change a note, and save. You hear it in the game. Four bars get old
+quickly, so give the song four more in which the drums are silent.
+
+## 15. Balance it while it runs
+
+Now the game works, but is it good? Is a tank worth 700 credits? Does the first wave come too early? You find out by
+playing, and it takes forever if you have to start again for each number.
+
+So give yourself some knobs. A **panel** is a function that says what is in it, and Lumen Studio shows that beside the
+game. Players never see it.
+
+**`tuning.gs`** is new:
+
+```ghost
+// The panel in Lumen Studio that changes the units while the game runs. What turns out to be good
+// goes into data.gs by hand.
+
+import { UNITS } from "./data";
+
+let kind = "tank";
+
+export function tuneUnits(panel) {
+    panel.choice("Unit", kind, UNITS.keys(), (name) => { kind = name; });
+    let data = UNITS[kind];
+    panel.slider("Speed", data.speed, 10, 120, (value) => { data.speed = value; });
+    panel.slider("Sight", data.sight, 4, 20, 1, (value) => { data.sight = value; });
+    if (data.weapon == null) { return; }
+    panel.slider("Damage", data.weapon.damage, 1, 80, (value) => { data.weapon.damage = value; });
+    panel.slider("Range", data.weapon.range, 2, 14, (value) => { data.weapon.range = value; });
+}
+```
+
+**`commander.gs`**, at the end of `Commander`:
+
+```ghost
+    // Sends whoever there is at once, for whoever tunes the game.
+    hurry() {
+        this.untilWave = 0;
+        this.wave = 1;
+    }
+```
+
+**`main.gs`**, with the imports:
+
+```ghost
+import "lumen:editor";
+import { tuneUnits } from "./tuning";
+```
+
+**`main.gs`**, below the imports:
+
+```ghost
+// How fast everything goes.
+let speed = 1;
+```
+
+**`main.gs`**, in place of `load`:
+
+```ghost
+function load() {
+    window.setTitle("Dust and Ore");
+    window.setLogicalSize(640, 360);
+    window.setPixelPerfect(true);
+    window.setMode(1280, 720);
+    window.setResizable(true);
+    begin();
+    beginMusic();
+    editor.panel("Battle", tune);
+    editor.panel("Units", tuneUnits);
+}
+
+// What Lumen Studio shows beside the game, to try things without playing up to them.
+function tune(panel) {
+    let us = sides[0];
+    panel.number("Credits", us.credits.round(), (value) => { us.credits = value; });
+    panel.slider("Speed", speed, 0, 4, (value) => { speed = value; });
+    panel.show("Units", `${us.units.length()} against ${us.enemy.units.length()}`);
+    panel.button("Attack Now", () => commander.hurry());
+    panel.button("Reveal Map", () => world.reveal(world.cell(world.columns / 2, world.rows / 2), 90));
+}
+```
+
+**`main.gs`**, in place of `update`:
+
+```ghost
+function update(dt) {
+    updateNews(dt);
+    camera.update(dt);
+    dt *= speed;
+    if (!isOver()) {
+        paths.left = 2;
+        for (let side in sides) { side.update(dt); }
+        commander.update(dt);
+    }
+    effects.update(dt);
+    ground.update();
+    for (let side in sides) { side.bury(); }
+    pointer.update();
+    sidebar.update();
+}
+```
+
+![The panels beside the game](rts/15.png)
+
+The two panels are in *Game* on the right, above the variables of the game. To see the game right beside them, turn on
+*Play in a tab* in *Settings → Run*, and start it again.
+
+Drag *Speed* to 4 and skip the first minutes. Press *Attack Now* and see whether your base holds. Choose the tank in
+*Units* and drag its *Damage* while it is shooting.
+
+A few things to look for:
+
+- **Is there one unit that beats everything?** Then nobody builds the others. Make it more expensive, or give something
+  else more `versus` it.
+- **Does somebody who only builds defenses win?** Then the waves have to grow faster.
+- **When is the first fight?** Before the fifth minute, or it gets boring.
+
+What you change here is forgotten when the game ends. When a number feels right, write it into `data.gs`.
+
+## 16. Hand it to somebody
+
+Choose *Export Game…* (⇧⌘E) and a place for it. What comes out is a single file with the whole game in it: an app on a
+Mac, an `.exe` on Windows, a program on Linux. It is for the system that you export it on, and whoever plays it needs
+neither Lumen nor Studio.
+
+![Dust and Ore](rts/finished.png)
+
+You made a real-time strategy game. Every picture, tile, note and line of it is in one folder, and all of it is yours to
+change.
+
+### What to take with you
+
+- **Let the editors know things.** Where a door is, where a base begins, how much ore a tile has and what a road is:
+  none of that is in the code. So you can change it without reading any.
+- **One rule for who is in front.** Whatever touches the ground further down is drawn later.
+- **A thing takes more room than its middle.** Ask whether all of it fits, before it goes there.
+- **Share the work between frames.** Two paths, a look around four times a second, one thought a second. Nobody notices,
+  and a hundred units run smoothly.
+- **The computer plays by the same rules.** Then everything that you make for the player is there for it as well.
 
 ### Where to go from here
 
-Roughly from easy to hard:
-
-- **Sell and repair.** Select a building, and give back half of its cost, or trade money for health.
-- **A place to gather.** Let a click with the right button say where new units go when they leave the factory.
-- **Ore that grows.** Every few seconds, let a cell with ore spread to a free one beside it.
-- **Tanks that crush sandbags.** Let them through in `lets`, and hurt what they drive over.
-- **Fog.** Let what nobody sees *now* be half dark, with its units hidden. You need a second list like `seen` that is
-  emptied and filled again a few times a second.
-- **A computer that builds walls.** `gapsTo` does most of the work: it only has to pick the corners.
-- **Bridges.** A path over `=`. One more character in the map, and one more look at `BLOCKED`.
-- **Missions.** More `level.txt` files, and a condition of its own for each: hold out for ten minutes, destroy the
-  refinery, bring a harvester home.
-- **Two players.** The rules are in `Side` and the computer only calls its methods, so a second player can take its
-  place.
-
-### What to remember of it
-
-- **One number for each cell** makes maps, paths and units simple.
-- **One unit on each cell, taken before it moves there,** means that nobody ever has to be pushed apart.
-- **Angles that turn a bit in each frame,** and never jump, are what gives a vehicle its weight.
-- **Tiles where four cells meet** find their own corners, for hills, paths and clouds.
-- **Rules in one place, for everybody.** The player's clicks and the computer's plans call the same methods.
-- **Ask what is true now** instead of keeping a list of steps. The harvester, the computer's plan and the sidebar all
-  work that way, and all of them get over surprises.
+- **A second island.** Make another map with the same layers and objects, and let the player choose. No code has to
+  change.
+- **A mission.** Put an object of the kind `reinforcements` on the map, and let two tanks appear there when somebody
+  comes near.
+- **A new unit.** Copy `tank.sprite`, draw on it, and add a line to `UNITS`: an artillery with a range of 14 that can't
+  defend itself.
+- **Repair.** A building that heals the vehicles beside it, for credits.
+- **Two players.** Everything that a player does goes through `Side`. It doesn't care who calls it.
 
 ### Credits
 
-The terrain is from [Sunnyside World](https://danieldiggle.itch.io/sunnyside) by Daniel Diggle. It is used here for a
-tutorial, so go to that page for the pack itself and for what the artist allows. The vehicles, buildings, panel and
-sounds in `examples/70_rts/resources` were made for this tutorial and are part of Lumen.
-
-The soldiers are drawn over [Small 8-direction Characters](https://axulart.itch.io/small-8-direction-characters) by
-AxulArt, which is under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). They were changed: they have
-uniforms, helmets and weapons, and more poses.
+- The terrain is from [Sunnyside World](https://danieldiggle.itch.io/sunnyside) by Daniel Diggle. It is here because
+  this is a tutorial. For a game of your own, get the pack from its page and read what the artist allows there.
+- The soldiers are drawn over [Small 8-direction Characters](https://axulart.itch.io/small-8-direction-characters) by
+  AxulArt, which is under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), and were changed.
+- Everything else was made for this tutorial and is part of Lumen.

@@ -5,7 +5,6 @@ import "lumen:canvas";
 import "lumen:keyboard";
 import "lumen:mouse";
 import "lumen:window";
-import { TILE } from "./art";
 import { world } from "./world";
 
 // How much of the screen shows the world. The rest is the sidebar.
@@ -106,12 +105,10 @@ class Camera {
         canvas.setScissor(this.x.round(), top, this.width, math.max(0, bottom - top));
     }
 
-    // Calls a function for every place on the screen where four cells meet.
-    eachCorner(act) {
-        let left = (this.x / TILE).floor();
-        let top = (this.y / TILE).floor();
-        let right = ((this.x + this.width) / TILE).floor() + 1;
-        let bottom = ((this.y + this.height) / TILE).floor() + 1;
+    // Calls a function for every cell on the screen.
+    eachCell(act) {
+        let [left, top] = world.map.toTile(this.x, this.y);
+        let [right, bottom] = world.map.toTile(this.x + this.width, this.y + this.height);
         for (let row in top..bottom) {
             for (let column in left..right) { act(column, row); }
         }

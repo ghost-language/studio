@@ -4,12 +4,12 @@ import "ghost:math";
 import "ghost:random";
 import "lumen:canvas";
 import "lumen:color";
-import { ahead, drawPicture, frameOf, TILE } from "./art";
+import { ahead, drawAt, headingOf, TILE } from "./art";
 import { UNITS } from "./data";
+import { ground } from "./ground";
 import { Thing, turned } from "./thing";
 import { world } from "./world";
 import { effects } from "./effects";
-import { ground } from "./ground";
 import { findPath } from "./path";
 
 // How many paths may still be looked for in this frame. Of thirty tanks that are sent off
@@ -17,32 +17,31 @@ import { findPath } from "./path";
 export const paths = { left: 0 };
 
 export class Unit extends Thing {
-    // Where it is going, or `null`, and the cells on the way there with the next one last.
-    goal = null;
-    private path = null;
-
     // Whether it stops to fight whoever it meets on its way.
     isHunting = false;
-
-    // Places to go through before it goes to the middle of its cell, such as a door.
-    lane = [];
-    // The building that it is still inside of, and whether it drives backwards.
-    home = null;
-    isBacking = false;
-
-    private wait = 0;
-    private tries = 0;
 
     isBuilding = false;
     isFence = false;
 
+    // Whether it drives backwards.
+    isBacking = false;
+
+    // Places to go through before it goes to the middle of its cell, such as a door.
+    lane = [];
+    // The building that it is still inside of.
+    home = null;
+
+    // Where it is going, or `null`, and the cells on the way there with the next one last.
+    goal = null;
+    private path = null;
+    private wait = 0;
+    private tries = 0;
+
     // The cell that it is on, or on its way into. Nobody else can have that one.
     cell;
 
-    private time = random.random(0, 5);
-    private pose = "idle";
-    // How far it has gone, which moves the tracks and leaves some behind.
-    driven = 0;
+    // How far it has gone, which leaves tracks behind.
+    private driven = 0;
 
     constructor(side, kind, cell) {
         super(side, kind, UNITS[kind]);
@@ -51,57 +50,45 @@ export class Unit extends Thing {
         this.x = x;
         this.y = y;
         world.units[cell] = this;
+        // Nobody is exactly as fast as the others, so that they don't march in step.
+        this.sprite.setSpeed(random.random(0.9, 1.1));
         side.sees(cell, this.data.sight);
     }
 
     get isSoldier() { return this.data.armor == "soldier"; }
 
+    // Where it touches the ground at the front.
+    get front() { return this.y + (this.isSoldier ? 3 : 11); }
+
     nearestCell(cell) { return this.cell; }
 
     update(dt) {
-        this.time += dt;
         this.wait -= dt;
         // Nobody goes through a door that isn't open.
         if (this.home != null and !this.home.opens()) { return; }
         let isMoving = this.move(dt);
-        this.pose = isMoving ? "walk" : "idle";
-        // A turret can shoot on the way. Everybody else has to stand still for it.
-        if (isMoving and (this.data.turret == null or this.home != null)) { return; }
+        let isShooting = this.act(dt, isMoving);
+        this.show(isMoving ? "walk" : isShooting ? "shoot" : "idle", dt);
+    }
 
+    // Fights, or goes on to where it was sent. Answers whether it stands and shoots.
+    private act(dt, isMoving) {
+        // A turret can shoot on the way. Everybody else has to stand still for it.
+        if (isMoving and (this.turret == null or this.home != null)) { return false; }
         if (this.target != null) { this.chase(); }
         let foe = this.fight(dt);
-        if (isMoving) { return; }
+        if (isMoving) { return false; }
         let isStaying = this.goal == null or foe == this.target or (this.isHunting and !this.isCrowded());
-        if (foe != null and isStaying) {
-            this.pose = "shoot";
-            return;
-        }
-        if (this.wait > 0) { return; }
+        if (foe != null and isStaying) { return true; }
+        if (this.wait > 0) { return false; }
         if (this.goal != null) { this.advance(); } else { this.idle(dt); }
+        return false;
     }
 
-    get isPassing() { return this.goal != null; }
-
-    // Whether another vehicle is right behind it. It then drives on a bit, to give it room.
-    private isCrowded() {
-        if (this.isSoldier) { return false; }
-        return this.side.units.some((other) => {
-            if (other.isSoldier or world.steps(other.cell, this.cell) > 3) { return false; }
-            return world.steps(other.cell, this.goal) > world.steps(this.cell, this.goal);
-        });
-    }
-
-    // Goes after its target when that has moved, and stops once it is gone.
-    private chase() {
-        if (this.target.isDead) {
-            this.moveTo(null);
-            return;
-        }
-        let cell = this.target.nearestCell(this.cell);
-        if (this.goal == null or world.steps(cell, this.goal) > 1) {
-            this.goal = cell;
-            this.path = null;
-        }
+    // Plays the animation for what it does. Vehicles only have one, which stops when they do.
+    private show(pose, dt) {
+        this.sprite.play(`${this.isSoldier ? pose : "drive"} ${headingOf(this.angle)}`);
+        if (this.isSoldier or pose == "walk") { this.sprite.update(dt); }
     }
 
     // Goes on to the next place in its lane or to the middle of its cell, and answers whether
@@ -132,7 +119,9 @@ export class Unit extends Thing {
         // It only gets ahead as far as it points there, so it slows down in a curve, and turns on
         // the spot for what is behind it.
         let ahead = distance > 3 ? math.max(0, math.cos(front - this.angle)) : 1;
-        let step = math.min(distance, this.data.speed * ahead * ahead * dt);
+        // Roads are faster than grass.
+        let speed = this.data.speed * (world.isRoad(this.x, this.y) ? 1.3 : 1);
+        let step = math.min(distance, speed * ahead * ahead * dt);
         let heading = distance > 3 ? this.angle + (this.isBacking ? math.pi : 0) : wanted;
         this.x += math.cos(heading) * step;
         this.y += math.sin(heading) * step;
@@ -156,10 +145,35 @@ export class Unit extends Thing {
         if (this.home == null) { this.drawSelf(); }
     }
 
+    get isPassing() { return this.goal != null; }
+
+    // Whether another vehicle is right behind it. It then drives on a bit, to give it room.
+    private isCrowded() {
+        if (this.isSoldier) { return false; }
+        return this.side.units.some((other) => {
+            if (other.isSoldier or world.steps(other.cell, this.cell) > 3) { return false; }
+            return world.steps(other.cell, this.goal) > world.steps(this.cell, this.goal);
+        });
+    }
+
+    // Goes after its target when that has moved, and stops once it is gone.
+    private chase() {
+        if (this.target.isDead) {
+            this.moveTo(null);
+            return;
+        }
+        let cell = this.target.nearestCell(this.cell);
+        if (this.goal == null or world.steps(cell, this.goal) > 1) {
+            this.goal = cell;
+            this.path = null;
+        }
+    }
+
     die() {
         world.units[this.cell] = null;
         if (this.isSoldier) {
-            effects.fall(this);
+            this.sprite.play(`fall ${headingOf(this.angle)}`);
+            effects.fall(this.sprite, this.x, this.y);
         } else {
             effects.blast(this.x, this.y);
             ground.scorch(this.x, this.y);
@@ -168,9 +182,8 @@ export class Unit extends Thing {
     }
 
     drawSelf() {
-        let frame = this.isSoldier ? frameOf(this.pose, this.time) : (this.driven / 2).floor() % 4;
-        drawPicture(this.kind, this.x, this.y, this.side.index, this.angle, frame);
-        if (this.data.turret != null) { this.drawTurret(); }
+        drawAt(this.sprite, this.x, this.y);
+        if (this.turret != null) { this.drawTurret(); }
         if (!this.isSoldier and this.share < 0.4) { effects.smoke(this, 18); }
     }
 
@@ -209,7 +222,8 @@ export class Unit extends Thing {
     // Takes the next cell on the way, if nobody is on it.
     private advance() {
         if (this.path == null) {
-            if (paths.left <= 0) { return; }
+            // Whoever tries again leaves one for somebody who hasn't got any yet.
+            if (paths.left <= (this.tries > 0 ? 1 : 0)) { return; }
             paths.left--;
             this.path = findPath(this, this.goal, this.tries > 0);
         }
@@ -220,7 +234,7 @@ export class Unit extends Thing {
 
         let next = this.path.last();
         let other = world.blocker(this, next);
-        if (!world.isOpen(next, this)) {
+        if (!world.isOpen(next, this) or (world.fits(this.cell, this) and !world.fits(next, this))) {
             // Somebody built something there, so it needs another path.
             this.path = null;
         } else if (other != null) {
@@ -271,6 +285,7 @@ export class Unit extends Thing {
     makeWay(unit, cell) {
         if (this.goal != null) { return; }
         let place = world.freeCells(this.cell, 40).find((it) => {
+            if (!world.canPark(it, this)) { return false; }
             return !world.touches(this, it, unit, cell) and !world.touches(this, it, unit, unit.cell);
         });
         if (place != null) { this.moveTo(place); }

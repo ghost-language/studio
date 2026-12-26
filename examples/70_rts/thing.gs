@@ -4,7 +4,7 @@
 import "ghost:math";
 import "lumen:canvas";
 import "lumen:color";
-import { ahead, drawPicture } from "./art";
+import { ahead, drawAt, headingOf, spriteOf } from "./art";
 import { effects } from "./effects";
 import { world } from "./world";
 
@@ -22,6 +22,9 @@ export class Thing {
     private untilLook = 0;
     private untilShot = 0;
 
+    // How far the barrel is pushed back by a shot. It comes forward again.
+    private recoil = 0;
+
     x = 0;
     y = 0;
     health = 0;
@@ -31,11 +34,16 @@ export class Thing {
     angle = math.pi / 2;
     aim = math.pi / 2;
 
-    // How far the barrel is pushed back by a shot. It comes forward again.
-    private recoil = 0;
+    // What it looks like, and the turret on top if the picture has one.
+    sprite = null;
+    turret = null;
 
     constructor(readonly side, readonly kind, readonly data) {
         this.health = data.health;
+        // Walls are part of the map, and have no picture of their own.
+        if (data.tiles != null) { return; }
+        this.sprite = spriteOf(side.index, kind);
+        if (this.sprite.getAnimations().contains("turret right")) { this.turret = this.sprite.clone(); }
     }
 
     get share() { return this.health / this.data.health; }
@@ -43,7 +51,7 @@ export class Thing {
     // Whoever has no turret turns all of itself.
     aimAt(angle, dt) {
         this.aim = turned(this.aim, angle, this.data.weapon.turn * dt);
-        if (this.data.turret == null) { this.angle = this.aim; }
+        if (this.turret == null) { this.angle = this.aim; }
     }
 
     // Where its turret is, which on a buggy is behind the middle.
@@ -55,7 +63,8 @@ export class Thing {
     drawTurret() {
         let [x, y] = this.mount;
         let [backX, backY] = ahead(this.aim, -this.recoil);
-        drawPicture(this.data.turret, x + backX, y + backY, this.side.index, this.aim);
+        this.turret.play(`turret ${headingOf(this.aim)}`);
+        drawAt(this.turret, x + backX, y + backY);
     }
 
     drawHealth(width, top) {

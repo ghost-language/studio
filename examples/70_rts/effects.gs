@@ -1,12 +1,15 @@
 // Shots, explosions, and all else that is only there for a moment.
 
-import "lumen:canvas";
-import "lumen:color";
-import { ahead, drawPicture, frameOf } from "./art";
-import { camera } from "./camera";
 import "ghost:math";
 import "ghost:random";
-import { play } from "./news";
+import "lumen:canvas";
+import "lumen:color";
+import { Sprite } from "lumen:image";
+import { ahead, drawAt } from "./art";
+import { camera } from "./camera";
+import { heat, play as playSound } from "./news";
+
+function spriteOf(name) { return new Sprite(`resources/effects/${name}.sprite`); }
 
 class Shot {
     x;
@@ -14,9 +17,11 @@ class Shot {
     private angle;
     private weapon;
     private flown = 0;
+    private pictures;
 
     constructor(shooter, private target) {
         this.weapon = shooter.data.weapon;
+        this.pictures = spriteOf(this.weapon.shot).getSheet();
         this.angle = shooter.aim;
         // It begins where the barrel ends.
         let [x, y] = shooter.mount;
@@ -48,14 +53,22 @@ class Shot {
         return true;
     }
 
-    draw() { drawPicture(this.weapon.shot, this.x, this.y, 0, this.angle); }
+    // The pictures of a missile go once around, beginning at the right. A shell only has one.
+    draw() {
+        let count = this.pictures.getCount();
+        let turn = ((this.angle / math.tau * count).round() + count) % count;
+        let [width, height] = this.pictures.getFrameDimensions();
+        this.pictures.draw(turn, this.x.round() - (width / 2).floor(), this.y.round() - (height / 2).floor());
+    }
 }
 
 class Effects {
     private shots = [];
 
-    // What lies on the ground, and what is above everything.
+    // What lies on the ground.
     private low = [];
+
+    // What is above everything.
     private high = [];
 
     clear() {
@@ -67,45 +80,41 @@ class Effects {
     fire(shooter, target) {
         let shot = new Shot(shooter, target);
         this.shots.push(shot);
-        let { x, y } = shot;
-        this.show(0.09, (share) => drawPicture("flash", x, y, 0, 0, (share * 2.99).floor()));
+        this.play("flash", shot.x, shot.y);
         this.hear("shot", shooter);
+        if (camera.shows(shot.x, shot.y)) { heat(); }
     }
 
     // Only what happens on the screen is heard.
     hear(sound, thing) {
-        if (camera.shows(thing.x, thing.y)) { play(sound); }
+        if (camera.shows(thing.x, thing.y)) { playSound(sound); }
     }
 
-    blast(x, y, isSmall = false, delay = 0) {
-        if (isSmall) {
-            this.show(0.35, (share) => drawPicture("pop", x, y, 0, 0, (share * 4.99).floor()), delay);
-        } else {
-            this.show(0.75, (share) => drawPicture("blast", x, y, 0, 0, (share * 7.99).floor()), delay);
-        }
-    }
+    blast(x, y, isSmall = false, delay = 0) { this.play(isSmall ? "pop" : "blast", x, y, 0, 0, delay); }
 
     // Something that is badly damaged smokes.
     smoke(thing, up) {
-        if (random.integer(1, 7) == 1) {
-            let x = thing.x + random.integer(-4, 4);
-            let y = thing.y - up;
-            this.show(0.9, (share) => {
-                drawPicture("smoke", x + share * 5, y - share * 18, 0, 0, (share * 3.99).floor());
-            });
-        }
+        if (random.integer(1, 7) == 1) { this.play("smoke", thing.x + random.integer(-4, 4), thing.y - up, 18, 5); }
     }
 
     // A soldier who falls, and lies there for a while.
-    fall(unit) {
-        let { kind, x, y, angle } = unit;
-        let side = unit.side.index;
+    fall(sprite, x, y) {
         let draw = (share) => {
             canvas.setColor(255, 255, 255, math.min(1, (1 - share) * 4));
-            drawPicture(kind, x, y, side, angle, frameOf("fall", share * 5, false));
+            drawAt(sprite, x, y);
             canvas.setColor(color.white);
         };
         this.low.push({ seconds: 5, draw, age: 0 });
+    }
+
+    // Plays the animation of an effect once. While it does, it moves up and to the right.
+    private play(name, x, y, up = 0, right = 0, delay = 0) {
+        let sprite = spriteOf(name);
+        let length = sprite.getLength();
+        this.show(length, (share) => {
+            sprite.seek(share * length);
+            drawAt(sprite, x + share * right, y - share * up);
+        }, delay);
     }
 
     // Shows something for some seconds: `draw` gets how much of the time is over, from 0 to 1.
@@ -113,17 +122,17 @@ class Effects {
     show(seconds, draw, delay = 0) { this.high.push({ seconds, draw, age: -delay / seconds }); }
 
     // A small cloud that rises and is gone.
-    puff(kind, x, y) {
-        if (!camera.shows(x, y, 10)) { return; }
-        this.show(0.45, (share) => drawPicture(kind, x, y - share * 5, 0, 0, (share * 3.99).floor()));
+    puff(name, x, y) {
+        if (camera.shows(x, y, 10)) { this.play(name, x, y, 5); }
     }
 
-    // A ring that closes in on where somebody was sent.
-    mark(x, y, tint) {
-        this.show(0.4, (share) => {
-            let size = 12 - 8 * share;
-            canvas.setColor(tint);
-            canvas.ellipse(x, y, size, size * 0.7);
+    // A flag where somebody was sent. A red one says that they fight on the way.
+    mark(x, y, isHunting) {
+        let flag = new Sprite("resources/flag.sprite");
+        this.show(1.2, (share) => {
+            flag.seek(share * 1.2);
+            canvas.setColor(isHunting ? color.red : color.white);
+            drawAt(flag, x, y);
             canvas.setColor(color.white);
         });
     }

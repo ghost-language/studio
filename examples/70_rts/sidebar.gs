@@ -3,23 +3,24 @@
 import "ghost:math";
 import "lumen:canvas";
 import "lumen:color";
-import { Image } from "lumen:image";
 import "lumen:mouse";
+import { Image } from "lumen:image";
+import { Target } from "lumen:canvas";
 import { drawIcon, TILE } from "./art";
 import { camera, VIEW } from "./camera";
 import { BUILDINGS, dataOf } from "./data";
 import { play } from "./news";
-import { Target } from "lumen:canvas";
 import { world } from "./world";
 
 // What the radar shows: each kind of ground, ore, and the two sides.
 const GROUND = {
-    ".": color.hex("#63c74d"), ":": color.hex("#e4a672"), "#": color.hex("#3e8948"),
-    "^": color.hex("#265c42"), "=": color.hex("#32dce8"), "~": color.hex("#0099db"),
+    Land: color.hex("#63c74d"), Paths: color.hex("#e4a672"), Hills: color.hex("#3e8948"),
+    Trees: color.hex("#265c42"), "Trees 2": color.hex("#265c42"), Lakes: color.hex("#32dce8"),
+    Sea: color.hex("#0099db"),
 };
 const ORE = color.hex("#ffcb52");
 const TINTS = [color.hex("#1e4fd5"), color.hex("#e23a43")];
-const CLOUD = color.hex("#dcebf2");
+const FOG = color.hex("#1c1c22");
 const DARK = color.hex("#181425");
 
 // Where the radar is on the screen.
@@ -39,15 +40,13 @@ const WIDTH = 41;
 const HEIGHT = 45;
 
 export class Sidebar {
-    // One pixel for each cell. A cell is painted once it was seen, and again when its ore is gone.
+    // One pixel for each cell.
     private radar = new Target(world.columns, world.rows);
-    private painted = {};
-    private untilRadar = 0;
     private scale = RADAR.width / world.columns;
 
     constructor(private side, private pointer) {
         canvas.setTarget(this.radar);
-        canvas.clear(CLOUD);
+        canvas.clear(FOG);
         canvas.setTarget();
     }
 
@@ -67,21 +66,17 @@ export class Sidebar {
         if (button == "right") { this.pointer.command(x, y); } else { camera.lookAt(x, y); }
     }
 
-    update(dt) {
-        this.untilRadar -= dt;
-        if (this.untilRadar > 0) { return; }
-        this.untilRadar = 0.5;
+    // Paints what has changed since the last time, which is a few cells or none.
+    update() {
+        if (world.changed.isEmpty()) { return; }
         canvas.setTarget(this.radar);
-        for (let cell, isSeen in world.seen) {
-            if (!isSeen) { continue; }
-            let kind = world.ore[cell] > 0 ? "o" : world.map[cell];
-            if (this.painted[cell] == kind) { continue; }
-            this.painted[cell] = kind;
-            canvas.setColor(kind == "o" ? ORE : GROUND[kind] ?? GROUND["."]);
+        for (let cell in world.changed) {
+            canvas.setColor(world.ore[cell] > 0 ? ORE : GROUND[world.groundAt(cell)]);
             canvas.filledRectangle(world.column(cell), world.row(cell), 1, 1);
         }
         canvas.setTarget();
         canvas.setColor(color.white);
+        world.changed = [];
     }
 
     // The radar needs power, like everything else.
@@ -99,7 +94,7 @@ export class Sidebar {
             canvas.setColor(TINTS[side.index]);
             for (let thing in side.buildings.concat(side.units)) {
                 if (!world.seen[thing.cell]) { continue; }
-                let [columns, rows] = thing.data.size ?? [1, 1];
+                let { columns, rows } = thing.isBuilding ? thing.plan : { columns: 1, rows: 1 };
                 let left = x + world.column(thing.cell) * this.scale;
                 let top = y + world.row(thing.cell) * this.scale;
                 let width = math.max(2, columns * this.scale);

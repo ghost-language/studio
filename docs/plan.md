@@ -385,8 +385,10 @@ sentence case. A name of our own needs a reason. The files use the same names as
 modules: a tileset has `autoTiles`, and a filter a `resonance`.
 
 The editor for sprites is built as well. Phase 2 is done when the hero of a new example was drawn in
-it, which nobody has done yet. The editor for maps is built too, the ones for sounds and music, the one for code
-and the documentation.
+it, which nobody has done yet: of `examples/70_rts`, only the flag was. The editor for maps is built too, the ones for
+sounds and music, the one for code and the documentation. The island of that example, its tilesets, its sounds and its
+march were made in them, and its [tutorial](tutorials/rts.md) goes through all of the editors, from an empty folder to
+the finished game.
 
 Sprites come before maps because a map needs tiles, and code comes late because everybody
 has an editor for it already.

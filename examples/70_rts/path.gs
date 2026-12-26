@@ -6,8 +6,15 @@ import { WAYS, world } from "./world";
 const DIAGONAL = 1.4;
 const NARROW = 0.6;
 
-// After looking at this many cells it gives up, and goes as near as it can.
-const ENOUGH = 3000;
+// How much more the rest of the way counts than what is behind. With 1 it finds the shortest way
+// there is. With more it tries what leads ahead first, which is nearly as short and found much
+// sooner.
+const HASTE = 1.5;
+
+// After looking at this many cells it gives up, and goes as near as it can. A way around others is
+// short or there is none: they stand where everybody wants to be.
+const ENOUGH = 1500;
+const ENOUGH_AROUND = 250;
 
 // The cells that are still to be looked at. The one with the lowest score is always first:
 // the two below entry `n` are at `2n + 1` and `2n + 2`, and neither is lower than it.
@@ -70,6 +77,7 @@ export function findPath(unit, goal, avoidsUnits = false) {
     let before = {};
     let isDone = {};
     let isVehicle = !unit.isSoldier;
+    let isStuck = !world.fits(start, unit);
     let looked = 0;
     let open = new Heap();
     let nearest = start;
@@ -77,7 +85,8 @@ export function findPath(unit, goal, avoidsUnits = false) {
     costs[start] = 0;
     open.push(start, least);
 
-    while (!open.isEmpty() and looked < ENOUGH) {
+    let enough = avoidsUnits ? ENOUGH_AROUND : ENOUGH;
+    while (!open.isEmpty() and looked < enough) {
         let cell = open.pop();
         if (cell == goal) {
             nearest = goal;
@@ -99,20 +108,22 @@ export function findPath(unit, goal, avoidsUnits = false) {
             if (!world.has(column, row)) { continue; }
             let beside = world.cell(column, row);
             if (beside != goal) {
-                if (!world.isOpen(beside, unit)) { continue; }
+                // Whoever is somewhere too narrow already, as a wall was built there, may get out.
+                let fits = isStuck ? world.isOpen(beside, unit) : world.fits(beside, unit);
+                if (!fits) { continue; }
                 if (avoidsUnits and world.blocker(unit, beside) != null) { continue; }
             }
             let isDiagonal = across != 0 and down != 0;
             // Nobody squeezes through between two corners.
-            let hasRoom = world.isOpen(cell + across, unit) and world.isOpen(beside - across, unit);
-            if (isDiagonal and !hasRoom) { continue; }
+            let hasRoom = world.fits(cell + across, unit) and world.fits(beside - across, unit);
+            if (isDiagonal and !hasRoom and !isStuck) { continue; }
             let cost = costs[cell] + (isDiagonal ? DIAGONAL : 1);
             // A vehicle needs more room than its cell, so it goes along walls only if it has to.
             if (isVehicle) { cost += math.min(world.narrow[beside], 3) * NARROW; }
             if (cost < (costs[beside] ?? math.infinity)) {
                 costs[beside] = cost;
                 before[beside] = cell;
-                open.push(beside, cost + guess(beside, goal));
+                open.push(beside, cost + guess(beside, goal) * HASTE);
             }
         }
     }
@@ -124,6 +135,6 @@ export function findPath(unit, goal, avoidsUnits = false) {
         cell = before[cell];
     }
     // The goal may be a rock or a building. Then the way ends beside it.
-    if (!path.isEmpty() and !world.isOpen(path[0], unit)) { path.removeAt(0); }
+    if (!path.isEmpty() and !world.fits(path[0], unit) and !isStuck) { path.removeAt(0); }
     return path;
 }

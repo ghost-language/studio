@@ -1,24 +1,29 @@
 // Buildings: they fill cells, some have a door that units come out of, and some shoot.
 
 import "ghost:math";
+import "ghost:random";
 import "lumen:canvas";
 import "lumen:color";
-import { DAMAGED, drawPad, drawPicture, FINISHED, heightOf, TILE } from "./art";
+import { Sprite } from "lumen:image";
+import { drawAt, TILE } from "./art";
 import { camera } from "./camera";
 import { BUILDINGS } from "./data";
+import { exitOf, footprint, planOf } from "./plan";
 import { Thing } from "./thing";
 import { world } from "./world";
-import "ghost:random";
 import { effects } from "./effects";
 import { ground } from "./ground";
 
-// How long it goes up for after it was placed.
-const RISING = 1.5;
+const flame = new Sprite("resources/effects/flame.sprite");
 
 export class Building extends Thing {
     isBuilding = true;
     isSoldier = false;
     cells;
+    readonly plan;
+
+    // Whether it is still going up. That takes as long as its animation does.
+    private isRising = true;
     private age = 0;
 
     // The cell in front of its door, and the unit that is inside.
@@ -33,16 +38,28 @@ export class Building extends Thing {
     // `cell` is its top left corner.
     constructor(side, kind, readonly cell) {
         super(side, kind, BUILDINGS[kind]);
-        let [columns, rows] = this.data.size;
+        let { columns, rows } = planOf(kind);
+        this.plan = planOf(kind);
         this.cells = footprint(kind, cell);
         world.fill(this.cells, this);
         for (let it in this.cells) { side.sees(it, this.data.sight); }
         this.x = (world.column(cell) + columns / 2) * TILE;
         this.y = (world.row(cell) + rows / 2) * TILE;
         this.exit = exitOf(kind, cell);
+        if (this.isFence) { this.isRising = false; } else { this.setSlabs("Slab"); }
+        this.sprite?.play(this.isGate ? "open" : "build", "once");
+        if (this.data.tiles != null) { this.setWall(this.data.tiles[side.index]); }
     }
 
-    get isFence() { return this.data.isFence ?? false; }
+    private setWall(name) {
+        world.map.setAutoTile("Walls", world.column(this.cell), world.row(this.cell), name);
+    }
+
+    // The slabs that it stands on, and walls, are tiles. The map picks those that fit together.
+    private setSlabs(name) {
+        for (let it in this.cells) { world.map.setAutoTile("Slabs", world.column(it), world.row(it), name); }
+    }
+
     get isGate() { return this.data.isGate ?? false; }
 
     get isShut() { return this.isGate and this.open < 1; }
@@ -56,7 +73,7 @@ export class Building extends Thing {
 
     // The part of it that is nearest to a cell, which is what others walk up to.
     nearestCell(cell) {
-        let [columns, rows] = this.data.size;
+        let { columns, rows } = this.plan;
         let left = world.column(this.cell);
         let top = world.row(this.cell);
         let column = world.column(cell).clamp(left, left + columns - 1);
@@ -64,12 +81,21 @@ export class Building extends Thing {
         return world.cell(column, row);
     }
 
+    // Where it touches the ground at the front.
+    get front() { return this.y + this.plan.rows * TILE / 2; }
+
     // For what is there from the start, and doesn't have to be built first.
-    finish() { this.age = RISING; }
+    finish() { this.isRising = false; }
+
+    get isFence() { return this.data.isFence ?? false; }
 
     update(dt) {
         this.age += dt;
-        if (this.age > RISING and (this.side.hasPower or this.data.power == 0)) { this.fight(dt); }
+        if (this.isRising) {
+            this.sprite.update(dt);
+            this.isRising = !this.sprite.isFinished();
+        }
+        if (!this.isRising and (this.side.hasPower or this.data.power == 0)) { this.fight(dt); }
         if (this.isGate and this.hasVisitor()) { this.opens(); }
         this.untilShut -= dt;
         this.open = math.clamp(this.open + (this.untilShut > 0 ? 3 : -3) * dt, 0, 1);
@@ -87,7 +113,7 @@ export class Building extends Thing {
     die() {
         effects.hear("blast", this);
         if (this.guest != null) { this.guest.home = null; }
-        world.fill(this.cells, null);
+        this.clear();
         for (let cell in this.cells) {
             let [x, y] = world.middle(cell);
             if (this.isFence) {
@@ -102,6 +128,17 @@ export class Building extends Thing {
         }
     }
 
+    // Takes it away without a bang, to make room for something else.
+    remove() {
+        this.isDead = true;
+        this.clear();
+    }
+
+    private clear() {
+        world.fill(this.cells, null);
+        if (this.data.tiles != null) { this.setWall(null); } else if (!this.isFence) { this.setSlabs(null); }
+    }
+
     // Opens its door or gate for a moment, and answers whether it is all the way open by now.
     opens() {
         this.untilShut = 0.4;
@@ -109,7 +146,7 @@ export class Building extends Thing {
     }
 
     // Where the door is on the ground, and a place behind it where a vehicle is out of sight.
-    private get doorway() { return [world.middle(this.exit)[0], this.y + this.data.door.y]; }
+    private get doorway() { return [world.middle(this.exit)[0], this.y + this.plan.door.y]; }
     get inside() {
         let [x, y] = this.doorway;
         return [x, y - 21];
@@ -130,61 +167,52 @@ export class Building extends Thing {
     // Forgets the unit once it is out of the door, or no more.
     private watchGuest() {
         if (this.guest == null) { return; }
-        if (this.guest.isDead or (this.isLeaving and this.guest.y > this.y + this.data.door.y + 12)) {
+        if (this.guest.isDead or (this.isLeaving and this.guest.y > this.y + this.plan.door.y + 12)) {
             this.guest.home = null;
             this.guest = null;
         }
     }
 
-    private get isBurning() { return this.share < 0.5 and this.age >= RISING; }
-
-    // Which frame it is. Fences look at who is beside them.
-    private get frame() {
-        if (this.isGate) { return (this.open * 3).floor(); }
-        if (!this.isFence) {
-            let step = (this.age / RISING * FINISHED).floor();
-            return step < FINISHED ? step : this.isBurning ? DAMAGED : FINISHED;
-        }
-        let joins = [[1, 0], [0, 1], [-1, 0], [0, -1]].map(([across, down]) => {
-            return world.buildings[this.cell + world.cell(across, down)]?.kind == this.kind;
-        });
-        let [right, below, left, above] = joins;
-        return (right ? 1 : 0) + (below ? 2 : 0) + (left ? 4 : 0) + (above ? 8 : 0);
-    }
+    private get isBurning() { return this.share < 0.5 and !this.isRising; }
 
     // Whether all of it lies on the ground, so that whoever is there is in front of it. An open gate
     // does.
     private get isFlat() { return this.isGate and !this.isShut; }
 
-    // The slabs that it stands on. They are drawn before everything else, as they lie on the ground.
-    drawGround() {
-        if (this.isFlat) { this.drawSelf(); }
-        let [columns, rows] = this.data.size;
-        if (this.cells.length() > 1 and !this.isFence) {
-            drawPad(world.column(this.cell) * TILE, world.row(this.cell) * TILE, columns, rows);
+    // Shows the picture that it needs now. A gate is as far into its animation as it is open.
+    private drawSelf() {
+        if (this.isGate) {
+            this.sprite.seek(this.open * this.sprite.getLength());
+        } else if (!this.isRising) {
+            this.sprite.play(this.isBurning ? "damaged" : "stand");
         }
+        drawAt(this.sprite, this.x, this.y);
     }
 
-    private drawSelf() { drawPicture(this.kind, this.x, this.y, this.side.index, 0, this.frame); }
+    drawGround() {
+        if (this.isFlat) { this.drawSelf(); }
+    }
 
     draw() {
-        if (this.isFlat) { return; }
-        let hasDoor = this.data.door != null and this.age >= RISING;
+        // The map draws the walls.
+        if (this.isFlat or this.sprite == null) { return; }
+        let hasDoor = this.plan.door != null and !this.isRising;
         if (hasDoor) { this.drawInside(); }
         this.drawSelf();
         // What is out of the door already is in front of the building.
         if (hasDoor and this.guest != null) {
-            camera.onlyBelow(this.y + this.data.door.y);
+            camera.onlyBelow(this.y + this.plan.door.y);
             this.guest.drawSelf();
             camera.onlyBelow(0);
         }
-        if (this.data.turret != null and this.age >= RISING) { this.drawTurret(); }
-        if (this.isBurning and !this.isFence) { this.drawFires(); }
+        if (this.turret != null and !this.isRising) { this.drawTurret(); }
+        if (this.isBurning) { this.drawFires(); }
     }
 
     private drawFires() {
-        for (let index, [x, y] in this.data.fires ?? []) {
-            drawPicture("flame", this.x + x, this.y + y, 0, 0, (this.age * 8 + index * 2).floor() % 4);
+        for (let index, [x, y] in this.plan.fires) {
+            flame.seek(this.age + index * 0.2);
+            drawAt(flame, this.x + x, this.y + y);
         }
         effects.smoke(this, 24);
     }
@@ -192,19 +220,17 @@ export class Building extends Thing {
     // The picture of the building has a hole where its door is. Behind that is the dark, then
     // whoever comes out, and then the shutter, which slides up.
     private drawInside() {
-        let { width, height } = this.data.door;
+        let { width, height } = this.plan.door;
         let [x, y] = this.doorway;
         canvas.setColor(38, 28, 44);
         canvas.filledRectangle(x - width / 2, y - height, width, height);
         canvas.setColor(color.white);
         if (this.guest != null) { this.guest.drawSelf(); }
-        drawPicture(this.kind + "Door", x, y - (this.open * height).round());
+        this.sprite.play("door");
+        drawAt(this.sprite, this.x, this.y - (this.open * height).round());
     }
 
-    drawSelection() {
-        let [columns] = this.data.size;
-        this.drawHealth(columns * TILE - 4, this.y - heightOf(this.kind) - 5);
-    }
+    drawSelection() { this.drawHealth(this.plan.columns * TILE - 4, this.y - this.plan.height - 5); }
 
     // Lets a unit in that stands in front of it.
     admit(unit) {
@@ -213,29 +239,4 @@ export class Building extends Thing {
         unit.home = this;
         unit.lane = [this.inside];
     }
-
-    // Takes it away without a bang, to make room for something else.
-    remove() {
-        this.isDead = true;
-        world.fill(this.cells, null);
-    }
-}
-
-// The cells that a building would cover, or `null` if a part of it would be outside.
-export function footprint(kind, cell) {
-    let [columns, rows] = BUILDINGS[kind].size;
-    let left = world.column(cell);
-    let top = world.row(cell);
-    if (!world.has(left + columns - 1, top + rows - 1)) { return null; }
-    let cells = [];
-    for (let row in 0..<rows) {
-        for (let column in 0..<columns) { cells.push(world.cell(left + column, top + row)); }
-    }
-    return cells;
-}
-
-// The cell in front of the door that a building would have, or `null` if it has none.
-export function exitOf(kind, cell) {
-    let { door, size } = BUILDINGS[kind];
-    return door == null ? null : cell + world.cell(door.column, size[1]);
 }

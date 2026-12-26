@@ -151,7 +151,7 @@ The same pages are built into Lumen Studio, where `F1` opens the page for the sy
 | [The game loop](docs/guides/game-loop.md) | The functions that Lumen calls in a game |
 | [Cameras and large worlds](docs/guides/cameras.md) | Transforms, cameras and performance |
 | [Hot reload](docs/guides/changing.md) | What happens when you save a file while the game runs |
-| [Make a real-time strategy game](docs/tutorials/rts.md) | A long tutorial: bases, harvesters, armies and an opponent |
+| [Make a real-time strategy game](docs/tutorials/rts.md) | A long tutorial in Lumen Studio: pictures, a map, sounds, a song, and a game with bases and armies |
 
 | Module | Description |
 | --- | --- |
