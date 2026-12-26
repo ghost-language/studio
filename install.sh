@@ -143,11 +143,12 @@ main() {
 	echo "Downloading $what $version"
 	fetch -o "$folder/checksums.txt" "$releases/download/v$version/checksums.txt" ||
 		fail "could not download version $version; see $releases"
+	# Every package of a release is in there, and some have none for this system.
+	expected=$(awk -v name="$archive" '$2 == name { print $1 }' "$folder/checksums.txt")
+	[ -n "$expected" ] || fail "there is no package of $what $version for this system ($platform); see $releases"
 	fetch -o "$folder/$archive" "$releases/download/v$version/$archive" ||
 		fail "could not download $archive; see $releases"
 
-	expected=$(awk -v name="$archive" '$2 == name { print $1 }' "$folder/checksums.txt")
-	[ -n "$expected" ] || fail "the release has no checksum for $archive"
 	actual=$(checksum "$folder/$archive")
 	[ "$actual" = "$expected" ] || fail "$archive is damaged: its checksum is wrong"
 
