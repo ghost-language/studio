@@ -537,7 +537,7 @@ impl App {
         let beside = beside.and_then(|path| files().find(|it| it.path == path));
         match other.or(beside) {
             Some(it) => it.folder().to_owned(),
-            None => self.sprites_folder(),
+            None => self.resources_folder(),
         }
     }
 

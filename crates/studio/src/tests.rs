@@ -1877,6 +1877,20 @@ fn the_first_sprite_goes_into_the_folder_for_pictures() {
     assert_eq!(window(Some(&game)).state.sprites_folder(), "resources");
 }
 
+#[test]
+fn what_is_new_goes_where_the_pictures_are_and_not_deeper() {
+    let game = Game::new("deeper");
+    let picture = fs::read(game.0.join("resources/hero.png")).unwrap();
+    fs::create_dir(game.0.join("resources/blue")).unwrap();
+    fs::write(game.0.join("resources/blue/tank.png"), picture).unwrap();
+    let mut window = window(Some(&game));
+    assert_eq!(window.state.songs_folder(), "resources");
+    // One that is open says where the next one goes, but not where sounds do.
+    window.update(|app, _| app.open_and_keep("resources/blue/tank.png"));
+    let app = &window.state;
+    assert_eq!([app.sprites_folder(), app.songs_folder()], ["resources/blue", "resources"]);
+}
+
 /// Instead of `lumen`, a program that says how it was called, or that it can't.
 #[cfg(unix)]
 #[test]
